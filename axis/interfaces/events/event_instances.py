@@ -9,12 +9,12 @@ from ...models.events.event_instance import (
     ListEventInstancesRequest,
 )
 from ..api_handler import ApiHandler
-from ..topic_normalizer import to_canonical, to_topic_filter
+from .topic_normalizer import to_canonical, to_topic_filter
 from .event_manager import BLACK_LISTED_TOPICS
 
 if TYPE_CHECKING:
     from ...models.events.event import Event
-    from ..event_extension_contracts import DesiredEventSubscription
+    from .event_extension_contracts import DesiredEventSubscription
 
 
 class EventInstanceHandler(ApiHandler[EventInstance]):

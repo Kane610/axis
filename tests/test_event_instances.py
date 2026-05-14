@@ -5,8 +5,8 @@ pytest --cov-report term-missing --cov=axis.event_instances tests/test_event_ins
 
 import pytest
 
-from axis.interfaces.event_extension_contracts import DesiredEventSubscription
 from axis.interfaces.event_instances import EventInstanceHandler
+from axis.interfaces.events.event_extension_contracts import DesiredEventSubscription
 from axis.interfaces.events.event_instances import (
     EventInstanceHandler as PackageEventInstanceHandler,
 )
