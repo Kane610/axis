@@ -6,7 +6,6 @@ pytest --cov-report term-missing --cov=axis.event_instances tests/test_event_ins
 import pytest
 
 from axis.interfaces.event_instances import EventInstanceHandler
-from axis.interfaces.events.event_extension_contracts import DesiredEventSubscription
 from axis.interfaces.events.event_instances import (
     EventInstanceHandler as PackageEventInstanceHandler,
 )
@@ -19,6 +18,7 @@ from axis.models.event_instance import (
     get_events,
 )
 from axis.models.events.event_instance import EventInstance as PackageEventInstance
+from axis.models.events.subscription_contracts import DesiredEventSubscription
 
 from .event_fixtures import (
     EVENT_INSTANCE_PIR_SENSOR,

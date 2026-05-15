@@ -14,7 +14,7 @@ from .event_manager import BLACK_LISTED_TOPICS
 
 if TYPE_CHECKING:
     from ...models.events.event import Event
-    from .event_extension_contracts import DesiredEventSubscription
+    from ...models.events.subscription_contracts import DesiredEventSubscription
 
 
 class EventInstanceHandler(ApiHandler[EventInstance]):
