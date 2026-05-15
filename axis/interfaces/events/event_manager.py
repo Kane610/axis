@@ -5,7 +5,7 @@ import logging
 from typing import Any
 
 from ...models.events.event import Event, EventOperation, EventTopic
-from .topic_normalizer import to_canonical
+from ...models.events.topic_normalizer import to_canonical
 
 type SubscriptionCallback = Callable[[Event], None]
 type SubscriptionType = tuple[

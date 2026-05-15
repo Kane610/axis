@@ -8,8 +8,8 @@ from ...models.events.event_instance import (
     EventInstance,
     ListEventInstancesRequest,
 )
+from ...models.events.topic_normalizer import to_canonical, to_topic_filter
 from ..api_handler import ApiHandler
-from .topic_normalizer import to_canonical, to_topic_filter
 from .event_manager import BLACK_LISTED_TOPICS
 
 if TYPE_CHECKING:
