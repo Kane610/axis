@@ -43,11 +43,6 @@ class EventManager:
             return
         self._allowed_topics = {to_canonical(topic) for topic in topics}
 
-    def seed_known_events(self, events: list[Event]) -> None:
-        """Seed known topics from expected startup events."""
-        for event in events:
-            self._known_topics.add(f"{to_canonical(event.topic)}_{event.id}")
-
     def handler(self, data: bytes | dict[str, Any]) -> None:
         """Decode an event, ignore unsupported topics, and notify matching subscribers."""
         event = Event.decode(data)
