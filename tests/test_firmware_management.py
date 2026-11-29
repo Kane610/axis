@@ -66,6 +66,25 @@ async def test_reboot(
     }
 
 
+async def test_reboot_companion_without_query_parameter(
+    mock_api_request,
+    axis_device: AxisDevice,
+    firmware_management: FirmwareManagementHandler,
+) -> None:
+    """Verify Companion devices reboot without the Axis-Orig-Sw parameter."""
+    axis_device.config.is_companion = True
+    route = mock_api_request(
+        RebootRequest,
+        response=MockApiResponseSpec(
+            json={"apiVersion": "1.4", "method": "reboot", "data": {}}
+        ),
+    )
+
+    await firmware_management.reboot()
+
+    assert not route.calls.last.request.url.params
+
+
 @pytest.mark.parametrize(
     ("response", "message"),
     [
