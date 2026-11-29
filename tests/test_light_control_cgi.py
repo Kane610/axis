@@ -6,9 +6,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from axis.errors import ResponseError
 from axis.interfaces.api_handler import HandlerGroup
 from axis.models.api_discovery import ApiId
-from axis.models.light_control_cgi import LightIntensityRequest
+from axis.models.light_control_cgi import (
+    LightIntensityCheckRequest,
+    LightIntensityRequest,
+)
 from axis.models.parameters.param_cgi import ParamRequest
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
@@ -90,3 +94,28 @@ async def test_prefer_light_control_api(axis_device: AxisDevice) -> None:
     axis_device.vapix.api_discovery._items[ApiId.LIGHT_CONTROL] = object()
 
     assert not lights.should_initialize_in_group(HandlerGroup.PARAM_CGI_FALLBACK)
+
+
+async def test_get_intensity(mock_api_request, axis_device: AxisDevice) -> None:
+    """Read the current intensity in percent."""
+    route = bind_mock_api_request(mock_api_request, LightIntensityCheckRequest)(
+        response=MockApiResponseSpec(text="light1=39.528471\r\n")
+    )
+
+    intensity = await axis_device.vapix.light_control_cgi.get_intensity("0")
+
+    assert intensity == pytest.approx(39.528471)
+    assert route.calls.last.request.url.params == {"check": "1"}
+
+
+@pytest.mark.parametrize("text", ["", "light1=", "Error: Request failed."])
+async def test_get_intensity_unexpected_response(
+    mock_api_request, axis_device: AxisDevice, text: str
+) -> None:
+    """Raise on a response without an intensity value."""
+    bind_mock_api_request(mock_api_request, LightIntensityCheckRequest)(
+        response=MockApiResponseSpec(text=text)
+    )
+
+    with pytest.raises(ResponseError, match="Unexpected light intensity response"):
+        await axis_device.vapix.light_control_cgi.get_intensity("0")

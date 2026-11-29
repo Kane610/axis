@@ -1,10 +1,13 @@
 """Axis Vapix legacy light control.
 
 Control lights through io/lightcontrol.cgi on firmware that predates the
-Light Control API. The device cannot report a light's current state.
+Light Control API.
 """
 
-from ..models.light_control_cgi import LightIntensityRequest
+from ..models.light_control_cgi import (
+    LightIntensityCheckRequest,
+    LightIntensityRequest,
+)
 from ..models.parameters.light_control import LightControlParam
 from .api_handler import ApiHandler, HandlerGroup
 
@@ -36,3 +39,8 @@ class LegacyLightHandler(ApiHandler[LightControlParam]):
             msg = f"Intensity must be between 0 and 100, got {intensity}"
             raise ValueError(msg)
         await self.vapix.api_request(LightIntensityRequest(light_id, intensity))
+
+    async def get_intensity(self, light_id: str) -> float:
+        """Return current intensity in percent, where 0 means off."""
+        response = await self.vapix.api_request(LightIntensityCheckRequest(light_id))
+        return response.data

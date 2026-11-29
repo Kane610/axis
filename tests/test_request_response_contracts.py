@@ -72,7 +72,11 @@ from axis.models.light_control import (
     GetValidIntensityRequest,
     GetValidIntensityResponse,
 )
-from axis.models.light_control_cgi import LightIntensityRequest
+from axis.models.light_control_cgi import (
+    LightIntensityCheckRequest,
+    LightIntensityRequest,
+    LightIntensityResponse,
+)
 from axis.models.mqtt import (
     ActivateClientRequest,
     ConfigureClientRequest,
@@ -172,6 +176,7 @@ from axis.models.virtual_input import (
         (GetManualIntensityRequest, GetManualIntensityResponse),
         (GetIndividualIntensityRequest, GetIndividualIntensityResponse),
         (GetCurrentIntensityRequest, GetCurrentIntensityResponse),
+        (LightIntensityCheckRequest, LightIntensityResponse),
         (
             GetValidAngleOfIlluminationRequest,
             GetValidAngleOfIlluminationResponse,
