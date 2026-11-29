@@ -72,6 +72,7 @@ from axis.models.light_control import (
     GetValidIntensityRequest,
     GetValidIntensityResponse,
 )
+from axis.models.light_control_cgi import LightIntensityRequest
 from axis.models.mqtt import (
     ActivateClientRequest,
     ConfigureClientRequest,
@@ -233,6 +234,7 @@ def test_request_response_type_contracts(request_cls, response_cls) -> None:
         ConfigureClientRequest,
         ConfigureEventPublicationRequest,
         DeactivateClientRequest,
+        LightIntensityRequest,
         PortActionRequest,
         SetPortsRequest,
         SetStateSequenceRequest,
