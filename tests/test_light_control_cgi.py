@@ -66,10 +66,10 @@ async def test_legacy_lights(mock_intensity_request, axis_device: AxisDevice) ->
     assert mock_intensity_request.calls.last.request.url.path == (
         "/axis-cgi/io/lightcontrol.cgi"
     )
-    assert mock_intensity_request.calls.last.request.url.params == {"action": "L1:-40"}
+    assert mock_intensity_request.calls.last.request.url.params == {"action": "L1:40"}
 
     await lights.set_intensity("0", 0)
-    assert mock_intensity_request.calls.last.request.url.params == {"action": "L1:-0"}
+    assert mock_intensity_request.calls.last.request.url.params == {"action": "L1:0"}
 
 
 @pytest.mark.parametrize("intensity", [-1, 101])

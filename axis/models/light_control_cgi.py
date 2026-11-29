@@ -11,6 +11,7 @@ class LightIntensityRequest(ApiRequest[ApiResponse[bytes]]):
 
     Lights are numbered from 1 in the action, so parameter light "L0" is "L1".
     Intensity is a percentage, where 0 turns the light off.
+    A "-" before the intensity makes the device fade, so it is not used.
     The device answers 200 with an empty body even for unknown lights.
     """
 
@@ -25,4 +26,4 @@ class LightIntensityRequest(ApiRequest[ApiResponse[bytes]]):
     @property
     def params(self) -> dict[str, str]:
         """Request query parameters."""
-        return {"action": f"L{int(self.light_id) + 1}:-{self.intensity}"}
+        return {"action": f"L{int(self.light_id) + 1}:{self.intensity}"}
