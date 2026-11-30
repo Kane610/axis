@@ -93,6 +93,7 @@ def verify() -> None:
                         "import axis, importlib.metadata, json; "
                         "d=importlib.metadata.distribution('axis'); "
                         "print(json.dumps({'origin':axis.__file__,"
+                        "'typed': __import__('pathlib').Path(axis.__file__).with_name('py.typed').is_file(),"
                         "'scripts':[e.name for e in d.entry_points if e.group=='console_scripts']}))"
                     ),
                 ],
@@ -104,6 +105,7 @@ def verify() -> None:
                 Path(metadata["origin"]).is_relative_to(environment),
                 f"Wrong package origin: {metadata}",
             )
+            require(metadata["typed"], "Installed package is missing axis/py.typed.")
             require(
                 metadata["scripts"] == ["axis"],
                 f"Wrong executable inventory: {metadata}",
