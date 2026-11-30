@@ -359,16 +359,19 @@ development tree. To run both Python and frontend checks from a checkout, see
 `uv` is required for development setup:
 
 ```bash
-uv python install 3.14
-uv sync --python 3.14 --all-extras
+uv sync --locked --inexact --python 3.14 --all-extras
 ```
 
-Or run the bootstrap script, which installs `uv` if needed and provisions Python 3.14 automatically:
+Or run the bootstrap script, which installs `uv` if needed and provisions the latest
+uv-managed Python 3.14 patch in `.uv-python`:
 
 ```bash
 ./script/setup.sh
 ```
 
+Setup preserves extra packages and refuses to replace a symlinked, malformed, or
+incompatible `.venv`. Preserve or move the existing environment aside manually
+before retrying. It also refuses a symlinked or invalid `.uv-python`.
 Dependencies are locked via `uv.lock`. The pre-commit hook installed by `./script/setup.sh`
 automatically refreshes it when `pyproject.toml` or `uv.lock` is included in a commit.
 If the hook modifies it, include the updated lockfile when retrying the commit.
@@ -407,12 +410,12 @@ This requires Git and an authenticated GitHub CLI (`gh`). From the repository's
 default branch at the same commit as `origin`, it creates a new dependency branch
 and PR. From a feature branch with one open PR targeting the default branch in
 the same repository, it reuses that branch and updates the existing PR. The
-local branch must include its latest `origin` commits; existing feature commits
+local branch must include the latest default branch and its own `origin` commits; existing feature commits
 and any unpushed local commits are retained and pushed, not discarded.
 
 It accepts a clean worktree or pending changes limited to `pyproject.toml`,
 `uv.lock`, `web/package.json`, `web/pnpm-lock.yaml`, and `axis/web/static/app.js`, including
-staged changes. Review these edits before publishing; unrelated staged,
+staged changes, but not partially staged files. Review these edits before publishing; unrelated staged,
 unstaged, or untracked files stop the script. It upgrades dependencies
 and runs `sh script/check.sh`, including
 Python, frontend, and installed-package checks. Only dependency manifests,
@@ -454,16 +457,30 @@ the library version, refreshes both lockfiles, and rebuilds the frontend, then
 commits all these changes together on a `release/bump-<version>` branch and opens
 one PR using the repository template. The private frontend package version and
 pinned pnpm version remain unchanged.
+Pass a higher integer to select a release explicitly, for example
+`./script/bump_version.sh 80`. Python dependency downgrades and prerelease
+resolutions, and downgraded or newly prerelease direct frontend requirements,
+are rejected. Existing unchanged frontend prerelease pins are retained.
 Failures leave local changes for review rather than publishing an unvalidated PR.
 The script does not merge the PR, create a GitHub release, or upload to PyPI;
 the existing release-publishing workflow still runs when a release is published.
+Publishing explicitly requests PyPI attestations. Before adding a protected GitHub
+environment named `pypi` to the publish job, create and protect that environment
+in repository settings and update the PyPI trusted publisher for this repository
+and workflow to use the same environment name. Enabling the environment first
+without updating PyPI's publisher can prevent releases; these settings are not
+configured by this checkout.
+
+`sh script/check.sh` validates a temporary copy with a separate locked Python
+environment and frontend installation, and verifies that the frontend build
+matches the packaged bundle. It does not replace the checkout's environments.
 
 Run checks with `uv`:
 
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis
+uv run mypy axis script
 uv run ty check axis
 uv run pytest
 ```

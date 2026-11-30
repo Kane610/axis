@@ -9,11 +9,13 @@ from datetime import UTC, datetime
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from typing import Any
 
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
@@ -69,11 +71,26 @@ def require_open_pr(repository: str, base: str, branch: str, number: int) -> Non
         )
 
 
+def require_staging(expected: dict[str, str] | None = None) -> dict[str, str]:
+    """Reject partial staging, except for untouched index entries from before an update."""
+    staged = set(command_output("git", "diff", "--cached", "--name-only").splitlines())
+    unstaged = set(command_output("git", "diff", "--name-only").splitlines())
+    entries = {
+        path: command_output("git", "rev-parse", f":{path}")
+        for path in staged & set(PR_FILES)
+    }
+    for path in staged & unstaged & set(PR_FILES):
+        if expected is None or entries[path] != expected.get(path):
+            sys.exit(f"Resolve partially staged changes in {path} before publishing.")
+    return entries
+
+
 def prepare_pr(*, version: str | None = None) -> tuple[str, str, str, str, int | None]:
     """Create a dependency branch or reuse the current branch's open PR."""
     operation = "bump_version.sh" if version else "--pr"
     if not shutil.which("git") or not shutil.which("gh"):
         sys.exit(f"{operation} requires git and the authenticated GitHub CLI (gh).")
+    require_staging()
     if command_output("git", "status", "--porcelain"):
         if version:
             sys.exit(
@@ -111,9 +128,15 @@ def prepare_pr(*, version: str | None = None) -> tuple[str, str, str, str, int |
         sys.exit(
             "Check out a branch before running --pr; detached HEAD is not supported."
         )
+    if branch == "master" and branch != base:
+        sys.exit("Refusing to publish from master when it is not the default branch.")
+    command_output("git", "fetch", "origin", base)
+    base_head = command_output("git", "rev-parse", f"origin/{base}")
     if branch != base:
         if version:
             sys.exit(f"Run {operation} from {base} to start a new release PR.")
+        if command_output("git", "merge-base", base_head, "HEAD") != base_head:
+            sys.exit(f"Your branch must include origin/{base} at its latest commit.")
         prs = json.loads(
             command_output(
                 "gh",
@@ -149,16 +172,15 @@ def prepare_pr(*, version: str | None = None) -> tuple[str, str, str, str, int |
             f"Updating PR #{number} on {branch}; existing feature commits and local commits will be retained and pushed.\n"
         )
         return repository["nameWithOwner"], base, branch, template, number
-    command_output("git", "fetch", "origin", base)
-    if command_output("git", "rev-parse", "HEAD") != command_output(
-        "git", "rev-parse", f"origin/{base}"
-    ):
+    if command_output("git", "rev-parse", "HEAD") != base_head:
         sys.exit(f"Update your local {base} to origin/{base} before running --pr.")
     branch = (
         f"release/bump-{version}"
         if version
         else f"dependencies/bump-{datetime.now(UTC):%Y%m%d-%H%M%S}"
     )
+    if command_output("git", "ls-remote", "--heads", "origin", f"refs/heads/{branch}"):
+        sys.exit(f"Remote branch {branch} already exists; refusing to overwrite it.")
     sys.stdout.write(
         f"Creating {branch} from {base}; only validated changes will be published.\n"
     )
@@ -198,6 +220,7 @@ def publish_pr(
     pnpm: list[str],
     *,
     version: str | None = None,
+    staged: dict[str, str] | None = None,
 ) -> None:
     """Run all checks before committing, pushing, and creating or updating a PR."""
     allowed_files = PR_FILES
@@ -212,6 +235,7 @@ def publish_pr(
         "git", "rev-parse", "HEAD"
     ) != command_output("git", "rev-parse", f"origin/{branch}")
     files = changed_files()
+    require_staging(staged)
     if files - set(allowed_files):
         sys.exit(
             f"Unexpected changes; review them before publishing: {', '.join(sorted(files - set(allowed_files)))}"
@@ -221,6 +245,11 @@ def publish_pr(
         sys.stdout.write("No manifest changes; no commit, push, or PR created.\n")
         return
     with TemporaryDirectory(prefix="axis-dependency-pr-") as temporary:
+        before = {
+            path: (ROOT / path).read_bytes() if (ROOT / path).is_file() else None
+            for path in allowed_files
+        }
+        head = command_output("git", "rev-parse", "HEAD")
         env = os.environ.copy()
         if pnpm[0] != "pnpm":
             wrapper = Path(temporary) / "pnpm"
@@ -234,6 +263,12 @@ def publish_pr(
             check=True,
         )
         files = changed_files()
+        require_staging(staged)
+        if command_output("git", "rev-parse", "HEAD") != head or any(
+            ((ROOT / path).read_bytes() if (ROOT / path).is_file() else None) != content
+            for path, content in before.items()
+        ):
+            sys.exit("Validated files or HEAD changed during checks; review and retry.")
         if files - set(allowed_files):
             sys.exit("Checks left unrelated changes. Review them before publishing.")
         files = changed_files(include_index_only=False)
@@ -271,20 +306,55 @@ def publish_pr(
                 sys.exit(
                     "Commit hooks left changes. Review them before pushing or opening a PR."
                 )
+            committed = set(
+                command_output(
+                    "git", "diff-tree", "--no-commit-id", "--name-only", "-r", "HEAD"
+                ).splitlines()
+            )
+            if committed != files:
+                sys.exit(
+                    "Commit hooks changed the committed file list; refusing to push."
+                )
+            for path in files:
+                content = before[path]
+                actual = subprocess.run(  # noqa: S603
+                    ["git", "show", f"HEAD:{path}"],  # noqa: S607
+                    cwd=ROOT,
+                    stdout=subprocess.PIPE,
+                    check=True,
+                ).stdout
+                if actual != content:
+                    sys.exit(
+                        f"Commit hooks changed validated {path}; refusing to push."
+                    )
         sys.stdout.write(
             f"Checks passed. Pushing {branch} and publishing the PR update.\n"
         )
         require_pr_branch(branch, base)
         if existing_pr is not None:
             require_open_pr(repository, base, branch, existing_pr)
+        command_output("git", "fetch", "origin", base)
+        base_head = command_output("git", "rev-parse", f"origin/{base}")
+        if command_output("git", "merge-base", base_head, "HEAD") != base_head:
+            sys.exit(f"Your branch must include the latest origin/{base}.")
+        if existing_pr is not None:
+            command_output("git", "fetch", "origin", branch)
+            remote_head = command_output("git", "rev-parse", f"origin/{branch}")
+            if command_output("git", "merge-base", remote_head, "HEAD") != remote_head:
+                sys.exit(f"Your branch must include the latest origin/{branch}.")
+        lease = (
+            []
+            if existing_pr is not None
+            else [f"--force-with-lease=refs/heads/{branch}:"]
+        )
         subprocess.run(  # noqa: S603
-            ["git", "push", "--set-upstream", "origin", branch],  # noqa: S607
+            ["git", "push", "--set-upstream", *lease, "origin", branch],  # noqa: S607
             cwd=ROOT,
             check=True,
         )
         checks = [
             line
-            for line in (ROOT / "script/check.sh").read_text().splitlines()
+            for line in (ROOT / "script/_run_checks.sh").read_text().splitlines()
             if line.startswith(("uv ", "pnpm "))
         ]
         evidence = "\n".join(f"- `{command}` - passed." for command in checks)
@@ -368,6 +438,29 @@ def updated_requirement(requirement: Requirement, version: str) -> str:
     if requirement.extras:
         name += f"[{','.join(sorted(requirement.extras))}]"
     operators = {specifier.operator for specifier in requirement.specifier}
+    if not (
+        operators == {"=="}
+        or (operators <= {">", ">=", "<"} and operators & {">", ">="})
+    ):
+        msg = f"Unsupported version constraint: {requirement}. Update it manually."
+        raise ValueError(msg)
+    selected = Version(version)
+    lower = [
+        Version(specifier.version)
+        for specifier in requirement.specifier
+        if specifier.operator in {"==", ">", ">="}
+    ]
+    if selected.is_prerelease or selected.is_devrelease:
+        msg = f"Prerelease dependency: {requirement.name} {version}"
+        raise ValueError(msg)
+    if not lower or selected < max(lower):
+        msg = f"Dependency resolution would downgrade {requirement}"
+        raise ValueError(msg)
+    if selected == max(lower):
+        if selected in requirement.specifier:
+            return str(requirement)
+        msg = f"Resolved version does not satisfy {requirement}"
+        raise ValueError(msg)
     if operators == {"=="}:
         bounds = f"=={version}"
     elif operators <= {">", ">=", "<"}:
@@ -381,7 +474,45 @@ def updated_requirement(requirement: Requirement, version: str) -> str:
     return f"{name}{bounds}{marker}"
 
 
-def main(*, create_pr: bool = False, bump_version: bool = False) -> None:
+def check_frontend_updates(before: dict[str, Any], after: dict[str, Any]) -> None:
+    """Reject changed direct frontend requirements that downgrade or select prereleases."""
+    for group in (
+        "dependencies",
+        "devDependencies",
+        "optionalDependencies",
+        "peerDependencies",
+    ):
+        old = before.get(group, {})
+        new = after.get(group, {})
+        if old.keys() != new.keys():
+            msg = f"Frontend {group} changed its dependency inventory; review manually."
+            raise ValueError(msg)
+        for name, previous in old.items():
+            selected = new[name]
+            if selected == previous:
+                continue
+            pattern = r"^(?:\^|~|>=)?\s*(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$"
+            old_match = re.fullmatch(pattern, previous)
+            new_match = re.fullmatch(pattern, selected)
+            if old_match is None or new_match is None:
+                msg = f"Unsupported frontend version change for {name}: {previous} to {selected}."
+                raise ValueError(msg)
+            if new_match[4]:
+                msg = f"Prerelease frontend dependency: {name} {selected}."
+                raise ValueError(msg)
+            if tuple(map(int, new_match.group(1, 2, 3))) < tuple(
+                map(int, old_match.group(1, 2, 3))
+            ):
+                msg = f"Frontend dependency downgrade: {name} {previous} to {selected}."
+                raise ValueError(msg)
+
+
+def main(
+    *,
+    create_pr: bool = False,
+    bump_version: bool = False,
+    requested_version: int | None = None,
+) -> None:
     """Update dependencies and optionally bump the integer release version in the same PR."""
     uv = shutil.which("uv")
     if not uv:
@@ -431,7 +562,10 @@ def main(*, create_pr: bool = False, bump_version: bool = False) -> None:
             or not current.isdecimal()
         ):
             sys.exit("Expected an integer release version; no changes were made.")
-        version = str(int(current) + 1)
+        target = int(current) + 1 if requested_version is None else requested_version
+        if target <= int(current):
+            sys.exit(f"Requested version must be greater than {current}.")
+        version = str(target)
     floors = [
         specifier.version
         for specifier in SpecifierSet(project["requires-python"])
@@ -456,6 +590,7 @@ def main(*, create_pr: bool = False, bump_version: bool = False) -> None:
             "Source/URL dependencies need manual upgrades; no manifests were changed."
         )
     pr = prepare_pr(version=version) if create_pr or bump_version else None
+    staged = require_staging() if pr else None
     names = sorted(
         {canonicalize_name(requirement.name) for requirement in requirements}
     )
@@ -502,7 +637,10 @@ def main(*, create_pr: bool = False, bump_version: bool = False) -> None:
     for array in arrays:
         for index, value in enumerate(array):
             if isinstance(value, str):
-                array[index] = replacements[str(Requirement(value))]
+                normalized = str(Requirement(value))
+                replacement = replacements[normalized]
+                if replacement != normalized:
+                    array[index] = replacement
     path.write_text(tomlkit.dumps(document))
     if version:
         subprocess.run(  # noqa: S603
@@ -518,7 +656,9 @@ def main(*, create_pr: bool = False, bump_version: bool = False) -> None:
         [uv, "lock", "--upgrade", *project_options], cwd=ROOT, check=True
     )
     subprocess.run(  # noqa: S603
-        [uv, "sync", "--locked", "--all-extras", *project_options], cwd=ROOT, check=True
+        [uv, "sync", "--locked", "--inexact", "--all-extras", *project_options],
+        cwd=ROOT,
+        check=True,
     )
     frontend_names = sorted(
         {
@@ -537,10 +677,11 @@ def main(*, create_pr: bool = False, bump_version: bool = False) -> None:
         cwd=frontend,
         check=True,
     )
+    check_frontend_updates(package, json.loads((frontend / "package.json").read_text()))
     subprocess.run([*pnpm, "install", "--frozen-lockfile"], cwd=frontend, check=True)  # noqa: S603
     subprocess.run([*pnpm, "build"], cwd=frontend, check=True)  # noqa: S603
     if pr:
-        publish_pr(*pr, pnpm, version=version)
+        publish_pr(*pr, pnpm, version=version, staged=staged)
     else:
         sys.stdout.write(
             "Dependencies updated and frontend rebuilt. Review the diff and run sh script/check.sh before committing.\n"
@@ -562,6 +703,10 @@ if __name__ == "__main__":
         action="store_true",
         help=argparse.SUPPRESS,
     )
+    if version_mode:
+        parser.add_argument(
+            "version", nargs="?", type=int, help="Higher integer release version."
+        )
     if not version_mode:
         parser.add_argument(
             "--pr",
@@ -569,4 +714,8 @@ if __name__ == "__main__":
             help="Validate and publish dependency updates in a new or existing GitHub PR.",
         )
     args = parser.parse_args()
-    main(create_pr=not version_mode and args.pr, bump_version=args.bump_version)
+    main(
+        create_pr=not version_mode and args.pr,
+        bump_version=args.bump_version,
+        requested_version=args.version if version_mode else None,
+    )
