@@ -372,7 +372,7 @@ uv-managed Python 3.14 patch in `.uv-python`:
 Setup preserves extra packages and refuses to replace a symlinked, malformed, or
 incompatible `.venv`. Preserve or move the existing environment aside manually
 before retrying. It also refuses a symlinked or invalid `.uv-python`.
-Dependencies are locked via `uv.lock`. The pre-commit hook installed by `./script/setup.sh`
+Dependencies are locked via `uv.lock`. The prek hook installed by `./script/setup.sh`
 automatically refreshes it when `pyproject.toml` or `uv.lock` is included in a commit.
 If the hook modifies it, include the updated lockfile when retrying the commit.
 CI rejects stale or missing lockfiles, even when local hooks are bypassed, and

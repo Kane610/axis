@@ -56,7 +56,7 @@ requirements-test = [
     "types-xmltodict==1.0.1.20260518",
 ]
 requirements-dev = [
-    "pre-commit==4.7.0",
+    "prek==0.5.12",
     "uv==0.13.6",
 ]
 

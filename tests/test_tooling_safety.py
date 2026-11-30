@@ -178,7 +178,7 @@ def test_setup_uses_locked_inexact_local_python(
     commands = log.read_text()
     assert "python install --upgrade --no-bin 3.14" in commands
     assert "sync --locked --inexact" in commands
-    assert "pre-commit install" in commands
+    assert "prek install" in commands
 
 
 def test_setup_rejects_different_base(
