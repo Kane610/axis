@@ -3,7 +3,7 @@ repos:
     hooks:
       - id: uv-lock
         name: uv lock
-        entry: uv lock
+        entry: sh -c 'if [ ! -x .venv/bin/python ]; then echo "Missing .venv. Run ./script/setup.sh first."; exit 1; fi; .venv/bin/python -m uv lock'
         language: system
         files: ^(pyproject\.toml|uv\.lock)$
         pass_filenames: false
@@ -21,7 +21,7 @@ repos:
         pass_filenames: false
       - id: mypy
         name: mypy
-        entry: sh -c 'if [ ! -x .venv/bin/python ]; then echo "Missing .venv. Run ./script/setup.sh (or uv sync --all-extras) first."; exit 1; fi; .venv/bin/python -m mypy axis'
+        entry: sh -c 'if [ ! -x .venv/bin/python ]; then echo "Missing .venv. Run ./script/setup.sh (or uv sync --all-extras) first."; exit 1; fi; .venv/bin/python -m mypy axis script'
         language: system
         pass_filenames: false
       - id: ty

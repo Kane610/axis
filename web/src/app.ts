@@ -51,12 +51,17 @@ import {
 } from "./application-versions";
 import { contentStyles } from "./resources/theme";
 import "./components/axis-button";
+import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
+import "./components/axis-dialog";
 import { macKey, type DiscoveryState } from "./components/axis-device-list";
+import "./components/axis-view-status";
+import type { ViewStatus } from "./components/axis-view-status";
 
 const DEVICE_VIEWS = ["Health", "Applications", "APIs", "Interfaces"] as const;
 type DeviceView = (typeof DEVICE_VIEWS)[number];
+type StatusView = Exclude<DeviceView, "Applications">;
 
 const CONNECTION_LABELS = {
   connecting: "Connecting to Axis…",
@@ -120,6 +125,21 @@ type DeviceCapabilities = {
   interfaces?: DeviceInterface[];
 };
 
+type ViewRefresh = {
+  refreshedAt: number | null;
+  stale: boolean;
+  error: string;
+};
+
+type ApplicationPart = "support" | "list" | "policy" | "updates";
+type PartStatus = "missing" | "pending" | "fresh" | "stale" | "failed";
+type ApplicationRefresh = {
+  parts: Record<ApplicationPart, PartStatus>;
+  supported: boolean | null;
+  hasData: boolean;
+  refreshedAt: number | null;
+};
+
 class AxisApp extends LitElement {
   static properties = {
     status: { state: true },
@@ -162,12 +182,15 @@ class AxisApp extends LitElement {
     applicationSupportError: { state: true },
     applications: { state: true },
     applicationsStale: { state: true },
+    applicationListError: { state: true },
     selectedApplication: { state: true },
     applicationLoading: { state: true },
     applicationPending: { state: true },
     applicationConfirmation: { state: true },
     applicationUpdates: { state: true },
     applicationUpdatesError: { state: true },
+    applicationUpdatesLoading: { state: true },
+    applicationUpdatesStale: { state: true },
     updateApp: { state: true },
     expandedUpdates: { state: true },
     updateConfirmation: { state: true },
@@ -190,6 +213,7 @@ class AxisApp extends LitElement {
     applicationArchitecture: { state: true },
     applicationSdks: { state: true },
     applicationPolicy: { state: true },
+    applicationPolicyStale: { state: true },
     policyConfirmation: { state: true },
     applicationPolicyError: { state: true },
     licenseSelection: { state: true },
@@ -202,6 +226,7 @@ class AxisApp extends LitElement {
 
   static styles = [
     contentStyles,
+    buttonListStyles,
     css`
       main {
         max-inline-size: var(--axis-content-width);
@@ -290,7 +315,7 @@ class AxisApp extends LitElement {
       dialog.installation-dialog,
       dialog.application-dialog,
       dialog.update-dialog,
-      dialog.package-dialog,
+      dialog.axis-dialog:not(.device-dialog),
       dialog.license-dialog {
         inline-size: min(36rem, calc(100% - var(--axis-space-4)));
         inset: 0;
@@ -345,8 +370,6 @@ class AxisApp extends LitElement {
       .folder-list {
         display: grid;
         justify-items: start;
-        max-block-size: 15rem;
-        overflow: auto;
         gap: var(--axis-space-1);
       }
       .dialog-header {
@@ -385,24 +408,6 @@ class AxisApp extends LitElement {
       .server-interface-detail {
         font-size: 0.875rem;
         font-weight: 400;
-      }
-      .application-list {
-        display: grid;
-        gap: var(--axis-space-2);
-        list-style: none;
-        margin-block: var(--axis-space-2) 0;
-        padding: 0;
-      }
-      .application-list li {
-        min-inline-size: 0;
-      }
-      .application-list axis-button {
-        display: block;
-        inline-size: 100%;
-      }
-      .application-list axis-button::part(base) {
-        justify-content: flex-start;
-        text-align: start;
       }
       .application-info {
         display: grid;
@@ -495,6 +500,15 @@ class AxisApp extends LitElement {
         background: var(--axis-color-surface-muted);
         color: var(--axis-color-primary);
       }
+      .view-label {
+        position: relative;
+        display: inline-block;
+      }
+      .view-label axis-view-status {
+        position: absolute;
+        inset-block-start: 100%;
+        inset-inline: 0;
+      }
       .settings-form input::placeholder {
         color: color-mix(
           in srgb,
@@ -514,6 +528,9 @@ class AxisApp extends LitElement {
         overflow: auto;
         overscroll-behavior: contain;
         padding: var(--axis-space-4);
+      }
+      dialog[data-covered] > .dialog-content {
+        overflow: hidden;
       }
       .error {
         color: var(--axis-color-danger);
@@ -567,6 +584,11 @@ class AxisApp extends LitElement {
   private selected = "";
   private deviceView: DeviceView = "Health";
   private viewData: DeviceViewData = {};
+  private readonly healthStatuses = new Map<string, ViewRefresh>();
+  private readonly apiStatuses = new Map<string, ViewRefresh>();
+  private readonly interfaceStatuses = new Map<string, ViewRefresh>();
+  private readonly interfaceResultStatuses = new Map<string, ViewRefresh>();
+  private readonly applicationStatuses = new Map<string, ApplicationRefresh>();
   private readonly capabilities = new Map<string, DeviceCapabilities>();
   private selectedInterface: string | null = null;
   private error = "";
@@ -616,15 +638,25 @@ class AxisApp extends LitElement {
     promise: Promise<void>;
   } | null = null;
   private applications: Application[] | null = null;
+  private applicationContextSerial = "";
+  private applicationRefreshRequest = 0;
+  private applicationListRequest = 0;
   private readonly applicationViews = new Map<
     string,
     {
       applications: Application[];
+      applicationsStale: boolean;
+      listError: string;
       updates: AcapUpdate[];
+      updatesError: string;
+      updatesStale: boolean;
       policy: boolean | null;
+      policyError: string;
+      policyStale: boolean;
     }
   >();
   private applicationsStale = false;
+  private applicationListError = "";
   private selectedApplication: Application | null = null;
   private applicationLoading = false;
   private applicationPending = false;
@@ -634,6 +666,8 @@ class AxisApp extends LitElement {
   } | null = null;
   private applicationUpdates: AcapUpdate[] = [];
   private applicationUpdatesError = "";
+  private applicationUpdatesLoading = false;
+  private applicationUpdatesStale = false;
   private updateApp: Application | null = null;
   private expandedUpdates = false;
   private updateConfirmation: {
@@ -650,7 +684,6 @@ class AxisApp extends LitElement {
     refreshError: string;
   } | null = null;
   private updatesRequest = 0;
-  private updatesTimer: ReturnType<typeof setTimeout> | undefined;
   private installationOpen = false;
   private installationFile: File | null = null;
   private installationError = "";
@@ -670,6 +703,7 @@ class AxisApp extends LitElement {
   private applicationArchitecture = "";
   private applicationSdks = "";
   private applicationPolicy: boolean | null = null;
+  private applicationPolicyStale = false;
   private policyConfirmation: boolean | null = null;
   private applicationPolicyError = "";
   private licenseSelection: Application | null = null;
@@ -746,6 +780,7 @@ class AxisApp extends LitElement {
       this.serverSettingsOpen ||
       this.registration !== null ||
       this.selected !== "";
+    this.toggleAttribute("modal-open", hasView);
     if (hasView) {
       this.alignDeviceDialog();
       if (!dialog.open) dialog.showModal();
@@ -762,17 +797,11 @@ class AxisApp extends LitElement {
       else if (!this.installationOpen && installation.open)
         installation.close();
     }
-    const packageDetail =
-      this.renderRoot.querySelector<HTMLDialogElement>(".package-dialog");
-    if (packageDetail) {
-      if (this.installDetail && this.installationOpen && !packageDetail.open)
-        packageDetail.showModal();
-      else if (
-        (!this.installDetail || !this.installationOpen) &&
-        packageDetail.open
+    this.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.package-detail",
       )
-        packageDetail.close();
-    }
+      ?.syncOpen(Boolean(this.installDetail && this.installationOpen));
     const application = this.renderRoot.querySelector<HTMLDialogElement>(
       ".application-dialog",
     );
@@ -808,6 +837,17 @@ class AxisApp extends LitElement {
       return;
     const serverWasOpen = this.serverSettingsOpen;
     ++this.operation;
+    ++this.applicationRefreshRequest;
+    ++this.applicationListRequest;
+    this.healthStatuses.delete(this.selected);
+    if (!this.capabilities.get(this.selected)?.apis)
+      this.apiStatuses.delete(this.selected);
+    if (!this.capabilities.get(this.selected)?.interfaces)
+      this.interfaceStatuses.delete(this.selected);
+    if (!this.applicationViews.has(this.selected))
+      this.applicationStatuses.delete(this.selected);
+    else this.stopApplicationRefresh(this.selected);
+    this.interfaceResultStatuses.clear();
     this.registration = null;
     this.serverSettingsOpen = false;
     this.settings = null;
@@ -823,7 +863,9 @@ class AxisApp extends LitElement {
     this.applicationsOpen = false;
     this.resetApplicationSupport();
     this.applications = null;
+    this.applicationContextSerial = "";
     this.applicationsStale = false;
+    this.applicationListError = "";
     this.selectedApplication = null;
     this.clearApplicationUpdates();
     ++this.architectureRequest;
@@ -854,24 +896,35 @@ class AxisApp extends LitElement {
 
   private connectionChanged(status: ConnectionStatus): void {
     if (this.status === status && status === "reconnecting") return;
+    const reconnected =
+      this.status === "reconnecting" && status === "connected";
     this.status = status;
     this.error =
       status === "denied"
         ? "Open the private URL printed by the running server."
         : "";
     if (status === "connected") {
-      void this.refreshDevices();
+      void this.refreshDevices(reconnected);
       void this.scanLocalNetwork();
       if (this.applicationsOpen && this.selected) {
         const serial = this.selected;
-        void this.ensureApplicationSupport(serial).then(() => {
+        const refresh = ++this.applicationRefreshRequest;
+        this.beginApplicationRefresh(serial);
+        const support = this.ensureApplicationSupport(serial);
+        const request = this.applicationSupportRequest;
+        void support.then(() => {
           if (
-            !this.applicationsOpen ||
-            this.selected !== serial ||
-            this.applicationSupported !== true ||
-            this.applicationPending
+            request !== this.applicationSupportRequest ||
+            refresh !== this.applicationRefreshRequest
           )
             return;
+          this.finishApplicationSupport(serial);
+          if (this.selected !== serial || this.applicationSupported !== true)
+            return;
+          if (this.applicationPending) {
+            this.stopApplicationRefresh(serial);
+            return;
+          }
           void this.loadApplicationInfo(serial);
           if (this.updateRecovery) void this.refreshUpdateRecovery(serial);
           else void this.loadApplications(serial);
@@ -885,10 +938,31 @@ class AxisApp extends LitElement {
       return;
     }
     ++this.operation;
+    ++this.applicationRefreshRequest;
+    ++this.applicationListRequest;
     ++this.refreshId;
+    for (const health of this.healthStatuses.values()) health.stale = true;
+    for (const apis of this.apiStatuses.values()) apis.stale = true;
+    for (const interfaces of this.interfaceStatuses.values())
+      interfaces.stale = true;
+    for (const result of this.interfaceResultStatuses.values())
+      result.stale = true;
+    for (const serial of this.applicationStatuses.keys())
+      this.staleApplicationRefresh(serial);
     this.capabilities.clear();
-    this.applicationViews.clear();
+    if (status === "reconnecting") {
+      for (const cached of this.applicationViews.values()) {
+        cached.applicationsStale = true;
+        cached.policyStale = true;
+        cached.updatesStale = true;
+      }
+    } else {
+      this.applicationViews.clear();
+      this.applicationStatuses.clear();
+    }
     this.applicationsStale = this.applications !== null;
+    this.applicationPolicyStale = this.applicationPolicy !== null;
+    this.applicationUpdatesStale = true;
     this.resetApplicationSupport();
     if (this.discovery)
       this.discovery = {
@@ -905,6 +979,10 @@ class AxisApp extends LitElement {
     this.saveError = "";
     if (status !== "reconnecting") {
       this.viewData = {};
+      this.healthStatuses.clear();
+      this.apiStatuses.clear();
+      this.interfaceStatuses.clear();
+      this.interfaceResultStatuses.clear();
       this.selectedInterface = null;
     }
     this.loading = null;
@@ -922,7 +1000,7 @@ class AxisApp extends LitElement {
         confirming: false,
       };
     } else if (!this.applicationPending || !this.updateConfirmation)
-      this.clearApplicationUpdates();
+      this.clearApplicationUpdates(true);
     ++this.installCandidatesRequest;
     this.installDetail = null;
     this.installCandidatesLoading = false;
@@ -932,7 +1010,7 @@ class AxisApp extends LitElement {
         "Connection lost. Reconnect to check catalog packages.";
   }
 
-  private async refreshDevices(): Promise<void> {
+  private async refreshDevices(reconnected = false): Promise<void> {
     const refreshId = ++this.refreshId;
     try {
       const devices = await fetchDevices(this.connection);
@@ -944,17 +1022,50 @@ class AxisApp extends LitElement {
       for (const serial of this.applicationViews.keys())
         if (!devices.some((device) => device.serial === serial))
           this.applicationViews.delete(serial);
+      for (const serial of this.applicationStatuses.keys())
+        if (!devices.some((device) => device.serial === serial))
+          this.applicationStatuses.delete(serial);
+      for (const serial of this.healthStatuses.keys())
+        if (!devices.some((device) => device.serial === serial))
+          this.healthStatuses.delete(serial);
+      for (const serial of this.apiStatuses.keys())
+        if (!devices.some((device) => device.serial === serial))
+          this.apiStatuses.delete(serial);
+      for (const serial of this.interfaceStatuses.keys())
+        if (!devices.some((device) => device.serial === serial))
+          this.interfaceStatuses.delete(serial);
       this.error = "";
       if (
         this.selected &&
         this.devices.some((device) => device.serial === this.selected)
       ) {
-        if (!this.applicationPending && !this.applicationsOpen)
-          await this.showDeviceView(this.selected, this.deviceView);
+        if (!this.applicationPending && !this.applicationsOpen) {
+          if (
+            reconnected &&
+            this.deviceView === "Interfaces" &&
+            this.selectedInterface !== null
+          )
+            await this.showInterface(
+              this.selected,
+              this.selectedInterface,
+              true,
+            );
+          else
+            await this.showDeviceView(
+              this.selected,
+              this.deviceView,
+              reconnected &&
+                (this.deviceView === "Health" ||
+                  this.deviceView === "APIs" ||
+                  (this.deviceView === "Interfaces" &&
+                    this.selectedInterface === null)),
+            );
+        }
       } else if (!this.applicationPending) {
         ++this.operation;
         this.selected = "";
         this.viewData = {};
+        this.interfaceResultStatuses.clear();
         this.selectedInterface = null;
         this.loading = null;
       }
@@ -1118,8 +1229,11 @@ class AxisApp extends LitElement {
     if (
       !refresh &&
       ((view === "Health" && this.viewData.health) ||
-        (view === "APIs" && this.viewData.apis) ||
-        (view === "Interfaces" && this.viewData.interfaces))
+        (view === "APIs" &&
+          (this.viewData.apis || this.apiStatuses.get(serial)?.error)) ||
+        (view === "Interfaces" &&
+          (this.viewData.interfaces ||
+            this.interfaceStatuses.get(serial)?.error)))
     ) {
       this.useCachedView();
       return;
@@ -1139,11 +1253,27 @@ class AxisApp extends LitElement {
           let cached = this.capabilities.get(serial);
           if (
             !valid ||
-            (cached && cached.firmware !== health.firmware_version)
+            (cached && cached.firmware !== health.firmware_version) ||
+            (previous &&
+              (previous.serial !== health.serial ||
+                previous.firmware_version !== health.firmware_version))
           ) {
             this.capabilities.delete(serial);
             this.applicationViews.delete(serial);
+            this.applicationStatuses.delete(serial);
+            if (this.applicationContextSerial === serial) {
+              this.applicationContextSerial = "";
+              ++this.applicationRefreshRequest;
+              ++this.applicationListRequest;
+              ++this.applicationPolicyRequest;
+              ++this.updatesRequest;
+              this.applicationLoading = false;
+              this.applicationUpdatesLoading = false;
+            }
             cached = undefined;
+            if (!this.viewData.apis) this.apiStatuses.delete(serial);
+            if (!this.viewData.interfaces)
+              this.interfaceStatuses.delete(serial);
             this.resetApplicationSupport();
           }
           if (
@@ -1153,6 +1283,10 @@ class AxisApp extends LitElement {
                 previous.firmware_version !== health.firmware_version))
           ) {
             this.viewData = {};
+            this.apiStatuses.delete(serial);
+            this.interfaceStatuses.delete(serial);
+            this.interfaceResultStatuses.clear();
+            this.selectedInterface = null;
             this.resetApplicationSupport();
           }
           if (valid && !cached) {
@@ -1173,8 +1307,21 @@ class AxisApp extends LitElement {
               ? { interfaces: cached.interfaces }
               : {}),
           };
+          this.healthStatuses.set(serial, {
+            refreshedAt: Date.now(),
+            stale: false,
+            error: "",
+          });
           if (this.applicationSupported === null)
             void this.ensureApplicationSupport(serial);
+        },
+        "view",
+        (error) => {
+          this.healthStatuses.set(serial, {
+            refreshedAt: this.healthStatuses.get(serial)?.refreshedAt ?? null,
+            stale: true,
+            error: error.message,
+          });
         },
       );
     }
@@ -1183,6 +1330,11 @@ class AxisApp extends LitElement {
         () => fetchApis(this.connection, serial),
         (apis) => {
           this.viewData = { ...this.viewData, apis };
+          this.apiStatuses.set(serial, {
+            refreshedAt: Date.now(),
+            stale: false,
+            error: "",
+          });
           const cached = this.capabilities.get(serial);
           if (
             cached &&
@@ -1192,11 +1344,34 @@ class AxisApp extends LitElement {
             cached.apis = apis;
           else if (cached) delete cached.apis;
         },
+        "view",
+        (error) => {
+          this.apiStatuses.set(serial, {
+            refreshedAt: this.apiStatuses.get(serial)?.refreshedAt ?? null,
+            stale: true,
+            error: error.message,
+          });
+        },
       );
     return this.browse(
       () => fetchInterfaces(this.connection, serial),
       (interfaces) => {
-        this.viewData = { ...this.viewData, interfaces };
+        const supported = new Set(
+          interfaces
+            .filter((item) => item.supported && item.name !== "applications")
+            .map((item) => item.name),
+        );
+        const interfaceResults = new Map(this.viewData.interfaceResults);
+        for (const name of interfaceResults.keys())
+          if (!supported.has(name)) interfaceResults.delete(name);
+        for (const name of this.interfaceResultStatuses.keys())
+          if (!supported.has(name)) this.interfaceResultStatuses.delete(name);
+        this.viewData = { ...this.viewData, interfaces, interfaceResults };
+        this.interfaceStatuses.set(serial, {
+          refreshedAt: Date.now(),
+          stale: false,
+          error: "",
+        });
         const cached = this.capabilities.get(serial);
         if (
           cached &&
@@ -1207,10 +1382,22 @@ class AxisApp extends LitElement {
         else if (cached) delete cached.interfaces;
         if (refresh) this.selectedInterface = null;
       },
+      "view",
+      (error) => {
+        this.interfaceStatuses.set(serial, {
+          refreshedAt: this.interfaceStatuses.get(serial)?.refreshedAt ?? null,
+          stale: true,
+          error: error.message,
+        });
+      },
     );
   }
 
-  private async showInterface(serial: string, name: string): Promise<void> {
+  private async showInterface(
+    serial: string,
+    name: string,
+    forceRefresh = false,
+  ): Promise<void> {
     if (name === "applications") {
       const opening = this.openApplications(serial);
       void this.updateComplete.then(() =>
@@ -1220,9 +1407,13 @@ class AxisApp extends LitElement {
       );
       return opening;
     }
-    const refresh = this.selectedInterface === name;
+    const refresh = forceRefresh || this.selectedInterface === name;
     this.selectedInterface = name;
-    if (!refresh && this.viewData.interfaceResults?.has(name)) {
+    if (
+      !refresh &&
+      (this.viewData.interfaceResults?.has(name) ||
+        this.interfaceResultStatuses.get(name)?.error)
+    ) {
       this.useCachedView();
       return;
     }
@@ -1232,8 +1423,21 @@ class AxisApp extends LitElement {
         const interfaceResults = new Map(this.viewData.interfaceResults);
         interfaceResults.set(name, result);
         this.viewData = { ...this.viewData, interfaceResults };
+        this.interfaceResultStatuses.set(name, {
+          refreshedAt: Date.now(),
+          stale: false,
+          error: "",
+        });
       },
       "interface",
+      (error) => {
+        this.interfaceResultStatuses.set(name, {
+          refreshedAt:
+            this.interfaceResultStatuses.get(name)?.refreshedAt ?? null,
+          stale: true,
+          error: error.message,
+        });
+      },
     );
   }
 
@@ -1259,8 +1463,19 @@ class AxisApp extends LitElement {
           )
             return;
           this.applicationSupported = supported;
-          const useApis = apis !== null && !this.viewData.apis;
-          if (apis && useApis) this.viewData = { ...this.viewData, apis };
+          const useApis =
+            apis !== null &&
+            !this.viewData.apis &&
+            !this.apiStatuses.has(serial) &&
+            !(this.deviceView === "APIs" && this.loading === "view");
+          if (apis && useApis) {
+            this.apiStatuses.set(serial, {
+              refreshedAt: Date.now(),
+              stale: false,
+              error: "",
+            });
+            this.viewData = { ...this.viewData, apis };
+          }
           const cached = this.capabilities.get(serial);
           if (
             cached &&
@@ -1289,20 +1504,110 @@ class AxisApp extends LitElement {
     return promise;
   }
 
+  private applicationStatus(serial: string): ViewStatus {
+    const refresh = this.applicationStatuses.get(serial);
+    if (!refresh) return "unavailable";
+    if (Object.values(refresh.parts).includes("pending")) return "fetching";
+    if (
+      refresh.parts.support === "fresh" &&
+      (refresh.supported === false ||
+        Object.values(refresh.parts).every((part) => part === "fresh"))
+    )
+      return "fresh";
+    return refresh.hasData ? "cached" : "unavailable";
+  }
+
+  private setApplicationPart(
+    serial: string,
+    part: ApplicationPart,
+    value: PartStatus,
+    hasData = false,
+  ): void {
+    const refresh = this.applicationStatuses.get(serial);
+    if (!refresh) return;
+    const previous = this.applicationStatus(serial);
+    refresh.parts[part] = value;
+    refresh.hasData ||= hasData;
+    if (previous !== "fresh" && this.applicationStatus(serial) === "fresh")
+      refresh.refreshedAt = Date.now();
+    this.requestUpdate();
+  }
+
+  private beginApplicationRefresh(serial: string): void {
+    const previous = this.applicationStatuses.get(serial);
+    this.applicationStatuses.set(serial, {
+      parts: {
+        support: "pending",
+        list: "pending",
+        policy: "pending",
+        updates: "pending",
+      },
+      supported: previous?.supported ?? null,
+      hasData: previous?.hasData ?? this.applications !== null,
+      refreshedAt: previous?.refreshedAt ?? null,
+    });
+    this.requestUpdate();
+  }
+
+  private finishApplicationSupport(serial: string): void {
+    const refresh = this.applicationStatuses.get(serial);
+    if (!refresh || this.selected !== serial) return;
+    refresh.supported = this.applicationSupported;
+    if (this.applicationSupported !== true) {
+      refresh.parts.list = "stale";
+      refresh.parts.policy = "stale";
+      refresh.parts.updates = "stale";
+    }
+    this.setApplicationPart(
+      serial,
+      "support",
+      this.applicationSupported === null ? "failed" : "fresh",
+      this.applicationSupported === false,
+    );
+  }
+
+  private staleApplicationRefresh(serial: string): void {
+    const refresh = this.applicationStatuses.get(serial);
+    if (!refresh) return;
+    for (const part of Object.keys(refresh.parts) as ApplicationPart[])
+      if (refresh.parts[part] === "fresh" || refresh.parts[part] === "pending")
+        refresh.parts[part] = "stale";
+    this.requestUpdate();
+  }
+
+  private stopApplicationRefresh(serial: string): void {
+    const refresh = this.applicationStatuses.get(serial);
+    if (!refresh) return;
+    for (const part of Object.keys(refresh.parts) as ApplicationPart[])
+      if (refresh.parts[part] === "pending") refresh.parts[part] = "stale";
+    this.requestUpdate();
+  }
+
   private async openApplications(
     serial: string,
     refresh = false,
   ): Promise<void> {
     if (this.applicationPending) return;
-    const operation = ++this.operation;
+    ++this.operation;
     this.loading = null;
     this.applicationsOpen = true;
     this.restartConfirming = false;
-    const cached = this.applicationViews.get(serial);
-    this.applications = cached?.applications ?? null;
-    this.applicationUpdates = cached?.updates ?? [];
-    this.applicationPolicy = cached?.policy ?? null;
-    this.applicationsStale = false;
+    if (this.applicationContextSerial !== serial) {
+      const cached = this.applicationViews.get(serial);
+      this.applicationContextSerial = serial;
+      this.applications = cached?.applications ?? null;
+      this.applicationUpdates = cached?.updates ?? [];
+      this.applicationUpdatesError = cached?.updatesError ?? "";
+      this.applicationUpdatesStale = cached?.updatesStale ?? false;
+      this.applicationPolicy = cached?.policy ?? null;
+      this.applicationPolicyError = cached?.policyError ?? "";
+      this.applicationPolicyStale = cached?.policyStale ?? false;
+      this.applicationsStale = cached?.applicationsStale ?? false;
+      this.applicationListError = cached?.listError ?? "";
+      const support = this.applicationStatuses.get(serial);
+      if (support?.parts.support === "fresh")
+        this.applicationSupported = support.supported;
+    }
     this.selectedApplication = null;
     this.error = "";
     this.applicationMessage = "";
@@ -1311,15 +1616,20 @@ class AxisApp extends LitElement {
     this.installationOpen = false;
     this.installationFile = null;
     this.installationError = "";
+    if (!refresh && this.applicationStatuses.has(serial)) return;
+    const request = ++this.applicationRefreshRequest;
+    ++this.applicationListRequest;
+    ++this.applicationPolicyRequest;
+    ++this.updatesRequest;
+    this.applicationLoading = false;
+    this.applicationUpdatesLoading = false;
+    this.beginApplicationRefresh(serial);
     if (refresh && this.applicationSupported !== true)
       this.resetApplicationSupport();
     await this.ensureApplicationSupport(serial);
-    if (
-      this.operation !== operation ||
-      !this.applicationsOpen ||
-      this.selected !== serial
-    )
+    if (this.applicationRefreshRequest !== request || this.selected !== serial)
       return;
+    this.finishApplicationSupport(serial);
     if (this.applicationSupported !== true) return;
     void this.loadApplicationInfo(serial);
     await this.loadApplications(serial);
@@ -1328,53 +1638,82 @@ class AxisApp extends LitElement {
   private invalidateDeviceViews(serial: string): void {
     this.applicationResult = null;
     this.applicationViews.delete(serial);
+    ++this.applicationRefreshRequest;
+    ++this.applicationListRequest;
+    ++this.applicationPolicyRequest;
+    ++this.updatesRequest;
+    this.applicationLoading = false;
+    this.applicationUpdatesLoading = false;
+    this.staleApplicationRefresh(serial);
     this.capabilities.delete(serial);
+    this.healthStatuses.delete(serial);
+    this.apiStatuses.delete(serial);
+    this.interfaceStatuses.delete(serial);
+    this.interfaceResultStatuses.clear();
     this.viewData = {};
+    this.selectedInterface = null;
   }
 
   private async loadApplications(
     serial: string,
   ): Promise<Application[] | null> {
-    const operation = ++this.operation;
+    const request = ++this.applicationListRequest;
     const afterWrite = this.applicationPending;
+    ++this.updatesRequest;
+    this.applicationUpdatesLoading = false;
+    this.setApplicationPart(serial, "list", "pending");
+    this.setApplicationPart(serial, "updates", "pending");
     this.applicationLoading = true;
     try {
       const applications = await fetchApplications(this.connection, serial);
       if (
-        this.operation === operation &&
-        this.applicationsOpen &&
+        this.applicationListRequest === request &&
+        this.selected === serial &&
         (!this.applicationPending || afterWrite)
       ) {
         this.applications = applications;
         this.applicationViews.set(serial, {
           applications,
+          applicationsStale: false,
+          listError: "",
           updates: this.applicationUpdates,
+          updatesError: this.applicationUpdatesError,
+          updatesStale: this.applicationUpdatesStale,
           policy: this.applicationPolicy,
+          policyError: this.applicationPolicyError,
+          policyStale: this.applicationPolicyStale,
         });
         this.applicationsStale = false;
+        this.applicationListError = "";
         if (this.selectedApplication)
           this.selectedApplication =
             applications.find(
               (app) => app.name === this.selectedApplication?.name,
             ) ?? null;
+        this.setApplicationPart(serial, "list", "fresh", true);
         void this.loadAcapUpdates(serial);
         return applications;
       }
     } catch (error) {
       if (
-        this.operation === operation &&
-        this.applicationsOpen &&
+        this.applicationListRequest === request &&
+        this.selected === serial &&
         (!this.applicationPending || afterWrite)
       ) {
         this.applicationsStale = this.applications !== null;
-        this.applicationFailed = true;
+        this.applicationListError = (error as Error).message;
+        const cached = this.applicationViews.get(serial);
+        if (cached) {
+          cached.applicationsStale = this.applicationsStale;
+          cached.listError = this.applicationListError;
+        }
         this.selectedApplication = null;
-        this.applicationMessage = this.applicationMessage
-          ? `${this.applicationMessage} Refresh failed: ${(error as Error).message}`
-          : (error as Error).message;
+        this.setApplicationPart(serial, "list", "failed");
+        this.setApplicationPart(serial, "updates", "stale");
       }
     } finally {
-      if (this.operation === operation) this.applicationLoading = false;
+      if (this.applicationListRequest === request)
+        this.applicationLoading = false;
     }
     return null;
   }
@@ -1416,11 +1755,14 @@ class AxisApp extends LitElement {
     }
   }
 
-  private clearApplicationUpdates(): void {
+  private clearApplicationUpdates(keepData = false): void {
     ++this.updatesRequest;
-    clearTimeout(this.updatesTimer);
-    this.applicationUpdates = [];
-    this.applicationUpdatesError = "";
+    if (!keepData) {
+      this.applicationUpdates = [];
+      this.applicationUpdatesError = "";
+      this.applicationUpdatesStale = false;
+    }
+    this.applicationUpdatesLoading = false;
     this.updateApp = null;
     this.expandedUpdates = false;
     this.updateConfirmation = null;
@@ -1428,8 +1770,9 @@ class AxisApp extends LitElement {
   }
 
   private async loadAcapUpdates(serial: string): Promise<void> {
-    clearTimeout(this.updatesTimer);
     const request = ++this.updatesRequest;
+    this.setApplicationPart(serial, "updates", "pending");
+    this.applicationUpdatesLoading = true;
     try {
       const catalog = await this.connection.callWS("acap/catalog", {});
       if (catalog.error) throw new Error(catalog.error);
@@ -1437,11 +1780,7 @@ class AxisApp extends LitElement {
         catalog.folder && catalog.packages.length
           ? await fetchAcapUpdates(this.connection, serial)
           : [];
-      if (
-        request === this.updatesRequest &&
-        this.applicationsOpen &&
-        this.selected === serial
-      ) {
+      if (request === this.updatesRequest && this.selected === serial) {
         const ordered = updates.map((update) => ({
           ...update,
           candidates: [...update.candidates].sort((a, b) =>
@@ -1449,27 +1788,30 @@ class AxisApp extends LitElement {
           ),
         }));
         this.applicationUpdates = ordered;
+        this.applicationUpdatesStale = false;
         const cached = this.applicationViews.get(serial);
-        if (cached) cached.updates = ordered;
+        if (cached) {
+          cached.updates = ordered;
+          cached.updatesError = "";
+          cached.updatesStale = false;
+        }
         this.applicationUpdatesError = "";
+        this.setApplicationPart(serial, "updates", "fresh", true);
       }
     } catch (error) {
-      if (request === this.updatesRequest && this.applicationsOpen) {
-        this.applicationUpdates = [];
+      if (request === this.updatesRequest && this.selected === serial) {
         const cached = this.applicationViews.get(serial);
-        if (cached) cached.updates = [];
         this.applicationUpdatesError = (error as Error).message;
+        this.applicationUpdatesStale = true;
+        if (cached) {
+          cached.updatesError = this.applicationUpdatesError;
+          cached.updatesStale = true;
+        }
+        this.setApplicationPart(serial, "updates", "failed");
       }
     } finally {
-      if (
-        request === this.updatesRequest &&
-        this.applicationsOpen &&
-        this.selected === serial
-      )
-        this.updatesTimer = setTimeout(
-          () => void this.loadAcapUpdates(serial),
-          60_000,
-        );
+      if (request === this.updatesRequest)
+        this.applicationUpdatesLoading = false;
     }
   }
 
@@ -1488,32 +1830,41 @@ class AxisApp extends LitElement {
 
   private async loadApplicationInfo(serial: string): Promise<void> {
     const policyRequest = ++this.applicationPolicyRequest;
+    this.setApplicationPart(serial, "policy", "pending");
     if (this.applicationPolicy === null)
       this.applicationPolicyError = "Loading…";
     try {
       const policy = await fetchApplicationPolicy(this.connection, serial);
       if (
         policyRequest === this.applicationPolicyRequest &&
-        this.applicationsOpen &&
         this.selected === serial
       ) {
         if (policy !== this.applicationPolicy) this.policyConfirmation = null;
         this.applicationPolicy = policy;
+        this.applicationPolicyStale = false;
         const cached = this.applicationViews.get(serial);
-        if (cached) cached.policy = policy;
+        if (cached) {
+          cached.policy = policy;
+          cached.policyError = "";
+          cached.policyStale = false;
+        }
         this.applicationPolicyError = "";
+        this.setApplicationPart(serial, "policy", "fresh", true);
       }
     } catch (error) {
       if (
         policyRequest === this.applicationPolicyRequest &&
-        this.applicationsOpen &&
         this.selected === serial
       ) {
-        this.applicationPolicy = null;
+        this.applicationPolicyStale = true;
         this.policyConfirmation = null;
-        const cached = this.applicationViews.get(serial);
-        if (cached) cached.policy = null;
         this.applicationPolicyError = `Unavailable: ${(error as Error).message}`;
+        const cached = this.applicationViews.get(serial);
+        if (cached) {
+          cached.policyError = this.applicationPolicyError;
+          cached.policyStale = true;
+        }
+        this.setApplicationPart(serial, "policy", "failed");
       }
     }
   }
@@ -1536,6 +1887,7 @@ class AxisApp extends LitElement {
     if (
       previous === null ||
       this.applicationPolicy !== previous ||
+      this.applicationPolicyStale ||
       this.applicationsStale ||
       this.applicationSupported !== true ||
       this.applicationPending ||
@@ -1543,6 +1895,7 @@ class AxisApp extends LitElement {
     )
       return;
     ++this.applicationPolicyRequest;
+    this.setApplicationPart(device.serial, "policy", "stale");
     this.applicationPending = true;
     this.policyConfirmation = null;
     try {
@@ -1553,11 +1906,21 @@ class AxisApp extends LitElement {
         !previous,
       );
       this.applicationPolicy = !previous;
+      this.applicationPolicyStale = false;
       this.applicationPolicyError = "";
+      this.setApplicationPart(device.serial, "policy", "fresh", true);
     } catch (error) {
       this.applicationPolicy = null;
+      this.applicationPolicyStale = true;
       this.applicationPolicyError = (error as Error).message;
+      this.setApplicationPart(device.serial, "policy", "failed");
     } finally {
+      const cached = this.applicationViews.get(device.serial);
+      if (cached) {
+        cached.policy = this.applicationPolicy;
+        cached.policyError = this.applicationPolicyError;
+        cached.policyStale = this.applicationPolicyStale;
+      }
       this.applicationPending = false;
     }
   }
@@ -1684,20 +2047,20 @@ class AxisApp extends LitElement {
     if (this.applicationPending) return;
     ++this.operation;
     this.applicationsOpen = false;
-    this.clearApplicationUpdates();
+    this.updateApp = null;
+    this.expandedUpdates = false;
+    this.updateConfirmation = null;
+    this.updateRecovery = null;
     ++this.architectureRequest;
     ++this.applicationInfoRequest;
-    ++this.applicationPolicyRequest;
     this.applicationArchitecture = "";
     this.applicationSdks = "";
-    this.applicationPolicy = null;
     this.licenseSelection = null;
     this.licenseOpen = false;
     this.licenseAppName = "";
     this.licenseFile = null;
     this.licenseError = "";
     this.licenseDragging = false;
-    this.applicationLoading = false;
     this.selectedApplication = null;
     this.applicationConfirmation = null;
     this.installationOpen = false;
@@ -1782,6 +2145,18 @@ class AxisApp extends LitElement {
     if (
       !selection ||
       !this.applications?.includes(selection.app) ||
+      this.applicationsStale ||
+      this.applicationSupported !== true ||
+      this.applicationUpdatesLoading ||
+      this.applicationUpdatesStale ||
+      !!this.applicationUpdatesError ||
+      !this.applicationUpdates.some(
+        (update) =>
+          update.name === selection.app.name &&
+          update.version === selection.app.version &&
+          update.status === selection.app.status &&
+          update.candidates.includes(selection.candidate),
+      ) ||
       this.applicationPending ||
       this.status !== "connected"
     )
@@ -2102,7 +2477,12 @@ class AxisApp extends LitElement {
   }
 
   private renderApplications(device: Device, connected: boolean) {
-    if (this.applicationSupported !== true)
+    if (
+      this.applicationSupported === false ||
+      (this.applicationSupported === null &&
+        this.applications === null &&
+        this.applicationPolicy === null)
+    )
       return html`<axis-card>
         <h3>Installed applications</h3>
         ${
@@ -2147,6 +2527,18 @@ class AxisApp extends LitElement {
       );
     return html`
       <axis-card>
+        ${
+          this.applicationSupported !== true
+            ? html`<p role=${this.applicationSupportError ? "alert" : "status"}>
+                  ${this.applicationSupportError || "Application support must be checked before making changes."}
+                </p>
+                <axis-button
+                  ?disabled=${!connected || this.applicationSupportPending !== null}
+                  @click=${() => this.openApplications(device.serial, true)}
+                  >Retry support check</axis-button
+                >`
+            : nothing
+        }
         <div class="application-heading">
           <h3>Installed applications</h3>
           <div class="actions">
@@ -2175,7 +2567,7 @@ class AxisApp extends LitElement {
               type="checkbox"
               role="switch"
               .checked=${this.applicationPolicy === true}
-              ?disabled=${controlsDisabled || this.applicationPolicy === null}
+              ?disabled=${controlsDisabled || this.applicationPolicy === null || this.applicationPolicyStale}
               @change=${(event: Event) => {
                 const input = event.currentTarget as HTMLInputElement;
                 input.checked = this.applicationPolicy === true;
@@ -2193,7 +2585,7 @@ class AxisApp extends LitElement {
                   <div class="actions">
                     <axis-button
                       variant=${this.policyConfirmation ? "brand" : "danger"}
-                      ?disabled=${!connected || this.applicationsStale || this.applicationPending || this.applicationPolicy === null}
+                      ?disabled=${!connected || this.applicationsStale || this.applicationPending || this.applicationPolicy === null || this.applicationPolicyStale}
                       @click=${() => this.applyPolicy(device)}
                       >Confirm policy change</axis-button
                     >
@@ -2206,10 +2598,13 @@ class AxisApp extends LitElement {
               : nothing
           }
           ${
-            this.applicationPolicy === null
-              ? html`<p role="status">Policy: ${this.applicationPolicyError}</p>
+            this.applicationPolicy === null || this.applicationPolicyStale
+              ? html`<p role="status">
+                    Policy:
+                    ${this.applicationPolicyError || "Refresh required."}
+                  </p>
                   <axis-button
-                    ?disabled=${!connected || this.applicationPending || this.installationOpen || this.licenseOpen}
+                    ?disabled=${!connected || this.applicationSupported !== true || this.applicationPending || this.installationOpen || this.licenseOpen}
                     @click=${() => this.loadApplicationInfo(device.serial)}
                     >Refresh application information</axis-button
                   >`
@@ -2218,8 +2613,11 @@ class AxisApp extends LitElement {
         </div>
         ${
           this.applicationMessage
-            ? html`<p role=${this.applicationFailed ? "alert" : "status"}>
+            ? html`<p
+                  role=${this.applicationFailed || this.applicationListError ? "alert" : "status"}
+                >
                   ${this.applicationMessage}
+                  ${this.applicationListError ? `Refresh failed: ${this.applicationListError}` : nothing}
                 </p>
                 ${
                   !this.applicationFailed && stopped
@@ -2241,64 +2639,87 @@ class AxisApp extends LitElement {
         }
         ${
           this.applicationsStale ||
+          this.applicationListError ||
           (this.applicationFailed && this.applications !== null)
-            ? html`${this.applicationsStale ? html`<p role="status">Application list may be out of date.</p>` : nothing}
+            ? html`${this.applicationListError && !this.applicationMessage ? html`<p role="alert">${this.applicationListError}</p>` : nothing}
+                ${this.applicationsStale ? html`<p role="status">Application list may be out of date.</p>` : nothing}
                 <axis-button
-                  ?disabled=${!connected || this.applicationLoading || this.applicationPending || this.updateApp !== null}
+                  ?disabled=${!connected || this.applicationSupported !== true || this.applicationLoading || this.applicationPending || this.updateApp !== null}
                   @click=${() => this.loadApplications(device.serial)}
                   >Refresh applications</axis-button
                 >`
             : nothing
         }
         ${this.applications?.length === 0 ? html`<p>No applications installed.</p>` : nothing}
-        ${this.applicationUpdatesError ? html`<p role="alert">Update check failed: ${this.applicationUpdatesError}</p>` : nothing}
-        <ul class="application-list" aria-label="Applications">
-          ${this.applications
-            ?.slice()
-            .sort((a, b) =>
-              (a.nice_name || a.name).localeCompare(
-                b.nice_name || b.name,
-                undefined,
-                { numeric: true },
-              ),
-            )
-            .map((app) => {
-              const update = this.applicationUpdates.find(
-                (item) =>
-                  item.name === app.name &&
-                  item.version === app.version &&
-                  item.status === app.status,
-              );
-              const upgrade = update?.candidates.find(
-                (candidate) =>
-                  !candidate.downgrade && candidate.warnings.length === 0,
-              );
-              const incomplete = upgrade?.findings.some(
-                (finding) => finding.kind === "not_checked",
-              );
-              return html`
-                <li>
-                  <axis-button
-                    ?disabled=${controlsDisabled}
-                    @click=${() => {
-                      this.applicationMessage = "";
-                      this.selectedApplication = app;
-                    }}
-                  >
-                    <span class="application-info">
-                      <span>${app.nice_name || app.name}</span>
-                      <span class="application-meta">
-                        ${app.status || "Unknown"} — Version
-                        ${app.version || "Unknown"} — Signature:
-                        ${app.signature_status || "Unknown"}
+        ${
+          this.applicationUpdatesError || this.applicationUpdatesStale
+            ? html`${
+                  this.applicationUpdatesError
+                    ? html`<p role="alert">
+                        Update check failed: ${this.applicationUpdatesError}
+                      </p>`
+                    : html`<p role="status">
+                        Update information may be out of date.
+                      </p>`
+                }
+                <axis-button
+                  ?disabled=${!connected || this.applicationSupported !== true || this.applicationUpdatesLoading || this.applicationPending}
+                  @click=${() => this.loadAcapUpdates(device.serial)}
+                  >Retry update check</axis-button
+                >`
+            : nothing
+        }
+        <axis-button-list
+          .eventContext=${this}
+          .label=${"Applications"}
+          .items=${
+            this.applications
+              ?.slice()
+              .sort((a, b) =>
+                (a.nice_name || a.name).localeCompare(
+                  b.nice_name || b.name,
+                  undefined,
+                  { numeric: true },
+                ),
+              )
+              .map((app) => {
+                const update = this.applicationUpdates.find(
+                  (item) =>
+                    item.name === app.name &&
+                    item.version === app.version &&
+                    item.status === app.status,
+                );
+                const upgrade = update?.candidates.find(
+                  (candidate) =>
+                    !candidate.downgrade && candidate.warnings.length === 0,
+                );
+                const incomplete = upgrade?.findings.some(
+                  (finding) => finding.kind === "not_checked",
+                );
+                return html`
+                  <li>
+                    <axis-button
+                      ?disabled=${controlsDisabled}
+                      @click=${() => {
+                        this.applicationMessage = "";
+                        this.selectedApplication = app;
+                      }}
+                    >
+                      <span class="application-info">
+                        <span>${app.nice_name || app.name}</span>
+                        <span class="application-meta">
+                          ${app.status || "Unknown"} — Version
+                          ${app.version || "Unknown"} — Signature:
+                          ${app.signature_status || "Unknown"}
+                        </span>
+                        ${upgrade ? html`<span class="application-meta ${incomplete ? "update-warning" : "application-update"}">${incomplete ? "Update candidate" : "Update available"}: ${upgrade.package.version}${incomplete ? " — verification incomplete" : ""}</span>` : nothing}
                       </span>
-                      ${upgrade ? html`<span class="application-meta ${incomplete ? "update-warning" : "application-update"}">${incomplete ? "Update candidate" : "Update available"}: ${upgrade.package.version}${incomplete ? " — verification incomplete" : ""}</span>` : nothing}
-                    </span>
-                  </axis-button>
-                </li>
-              `;
-            })}
-        </ul>
+                    </axis-button>
+                  </li>
+                `;
+              }) ?? []
+          }
+        ></axis-button-list>
       </axis-card>
     `;
   }
@@ -2330,28 +2751,15 @@ class AxisApp extends LitElement {
     const url = app ? this.applicationUrl(device, app) : null;
     const canOpenConfiguration = app?.status === "Running" && !controlsDisabled;
     return html`
-      <dialog
-        class="application-dialog"
-        aria-labelledby="application-dialog-title"
-        @cancel=${this.closeApplicationDialog}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="application-dialog-title">
-              ${app?.nice_name || app?.name || ""}
-            </h2>
-            <div class="dialog-controls">
-              <button
-                type="button"
-                ?disabled=${this.applicationPending}
-                @click=${this.closeApplicationDialog}
-              >
-                Close
-              </button>
-            </div>
-          </header>
-        </div>
-        <div class="dialog-content">
+      <axis-dialog
+        .eventContext=${this}
+        .dialogClass=${"application-dialog"}
+        .heading=${app?.nice_name || app?.name || ""}
+        .closeDisabled=${this.applicationPending}
+        .covered=${this.updateApp !== null}
+        @axis-close=${this.closeApplicationDialog}
+        @axis-cancel=${(event: CustomEvent<Event>) => this.closeApplicationDialog(event.detail)}
+        .content=${html`
           ${
             app
               ? html`
@@ -2425,7 +2833,7 @@ class AxisApp extends LitElement {
                   ${
                     update
                       ? html`<axis-button
-                          ?disabled=${controlsDisabled}
+                          ?disabled=${controlsDisabled || this.applicationUpdatesLoading || this.applicationUpdatesStale || !!this.applicationUpdatesError}
                           @click=${() => {
                             this.applicationMessage = "";
                             this.updateApp = app;
@@ -2527,8 +2935,8 @@ class AxisApp extends LitElement {
                 `
               : nothing
           }
-        </div>
-      </dialog>
+        `}
+      ></axis-dialog>
     `;
   }
 
@@ -2557,8 +2965,10 @@ class AxisApp extends LitElement {
     selected?: AcapCandidate | null,
   ) {
     return html`
-      <ul class="application-list" aria-label="Package versions">
-        ${(expanded ? candidates : candidates.slice(0, 5)).map(
+      <axis-button-list
+        .eventContext=${this}
+        .label=${"Package versions"}
+        .items=${(expanded ? candidates : candidates.slice(0, 5)).map(
           (candidate) =>
             html`<li>
               <axis-button
@@ -2580,7 +2990,7 @@ class AxisApp extends LitElement {
               </axis-button>
             </li>`,
         )}
-      </ul>
+      ></axis-button-list>
       ${candidates.length > 5 ? html`<axis-button ?disabled=${disabled} .expanded=${expanded} @click=${toggle}>${expanded ? "Show fewer versions" : `Show ${candidates.length - 5} more ${candidates.length === 6 ? "version" : "versions"}`}</axis-button>` : nothing}
     `;
   }
@@ -2652,50 +3062,37 @@ class AxisApp extends LitElement {
   private renderInstallDetail(connected: boolean) {
     const candidate = this.installDetail;
     const packageFile = candidate?.package;
-    return html`<dialog
-      class="package-dialog"
-      aria-labelledby="package-dialog-title"
-      @cancel=${this.closeInstallDetail}
-    >
-      <div class="dialog-header">
-        <header class="dialog-heading">
-          <h2 id="package-dialog-title">
-            ${packageFile?.friendly_name || packageFile?.name || "Package"} —
-            ${packageFile?.version || "Unknown version"}
-          </h2>
-          <div class="dialog-controls">
-            <button type="button" @click=${this.closeInstallDetail}>
-              Close
-            </button>
-          </div>
-        </header>
-      </div>
-      <div class="dialog-content">
-        ${
-          candidate && packageFile
-            ? html`
-                ${this.renderPackageDetails(candidate)}
-                <axis-button
-                  variant="brand"
-                  ?disabled=${!connected || this.applicationPending || !this.installCandidates?.includes(candidate)}
-                  @click=${() => {
-                    this.installCandidate = candidate;
-                    this.installationFile = null;
-                    this.installationError = "";
-                    this.installDetail = null;
-                    void this.updateComplete.then(() =>
-                      this.renderRoot
-                        .querySelector<HTMLElement>(".installation-selection")
-                        ?.focus(),
-                    );
-                  }}
-                  >Select package</axis-button
-                >
-              `
-            : nothing
-        }
-      </div>
-    </dialog>`;
+    return html`<axis-dialog
+      .eventContext=${this}
+      class="package-detail"
+      .dialogClass=${"package-dialog"}
+      .heading=${`${packageFile?.friendly_name || packageFile?.name || "Package"} — ${packageFile?.version || "Unknown version"}`}
+      @axis-close=${this.closeInstallDetail}
+      @axis-cancel=${(event: CustomEvent<Event>) => this.closeInstallDetail(event.detail)}
+      .content=${
+        candidate && packageFile
+          ? html`
+              ${this.renderPackageDetails(candidate)}
+              <axis-button
+                variant="brand"
+                ?disabled=${!connected || this.applicationPending || !this.installCandidates?.includes(candidate)}
+                @click=${() => {
+                  this.installCandidate = candidate;
+                  this.installationFile = null;
+                  this.installationError = "";
+                  this.installDetail = null;
+                  void this.updateComplete.then(() =>
+                    this.renderRoot
+                      .querySelector<HTMLElement>(".installation-selection")
+                      ?.focus(),
+                  );
+                }}
+                >Select package</axis-button
+              >
+            `
+          : nothing
+      }
+    ></axis-dialog>`;
   }
 
   private renderUpdateDialog(device: Device, connected: boolean) {
@@ -2709,28 +3106,14 @@ class AxisApp extends LitElement {
         item.status === app.status,
     );
     return html`
-      <dialog
-        class="update-dialog"
-        aria-labelledby="update-dialog-title"
-        @cancel=${this.closeUpdateDialog}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="update-dialog-title">
-              Application versions: ${app?.nice_name || app?.name || ""}
-            </h2>
-            <div class="dialog-controls">
-              <button
-                type="button"
-                ?disabled=${this.applicationPending}
-                @click=${this.closeUpdateDialog}
-              >
-                Close
-              </button>
-            </div>
-          </header>
-        </div>
-        <div class="dialog-content">
+      <axis-dialog
+        .eventContext=${this}
+        .dialogClass=${"update-dialog"}
+        .heading=${`Application versions: ${app?.nice_name || app?.name || ""}`}
+        .closeDisabled=${this.applicationPending}
+        @axis-close=${this.closeUpdateDialog}
+        @axis-cancel=${(event: CustomEvent<Event>) => this.closeUpdateDialog(event.detail)}
+        .content=${html`
           ${
             recovery
               ? html`
@@ -2820,7 +3203,7 @@ class AxisApp extends LitElement {
                       <axis-button
                         variant="brand"
                         .busy=${this.applicationPending}
-                        ?disabled=${!connected || this.applicationPending}
+                        ?disabled=${!connected || this.applicationPending || this.applicationUpdatesLoading || this.applicationUpdatesStale || !!this.applicationUpdatesError}
                         @click=${() => this.applyApplicationUpdate(device)}
                         >Confirm
                         ${selection.candidate.downgrade ? "downgrade" : "update"}</axis-button
@@ -2836,7 +3219,11 @@ class AxisApp extends LitElement {
                   ? this.renderAcapCandidates(
                       update.candidates,
                       this.expandedUpdates,
-                      !connected || this.applicationPending,
+                      !connected ||
+                        this.applicationPending ||
+                        this.applicationUpdatesLoading ||
+                        this.applicationUpdatesStale ||
+                        !!this.applicationUpdatesError,
                       "update",
                       (candidate) =>
                         (this.updateConfirmation = { app, candidate }),
@@ -2847,8 +3234,8 @@ class AxisApp extends LitElement {
                       application list.
                     </p>`
           }
-        </div>
-      </dialog>
+        `}
+      ></axis-dialog>
     `;
   }
 
@@ -2868,28 +3255,16 @@ class AxisApp extends LitElement {
       ),
     );
     return html`
-      <dialog
-        class="installation-dialog"
-        aria-labelledby="installation-dialog-title"
-        @cancel=${this.closeInstallation}
-        @dragover=${(event: DragEvent) => event.preventDefault()}
-        @drop=${(event: DragEvent) => event.preventDefault()}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="installation-dialog-title">Install application</h2>
-            <div class="dialog-controls">
-              <button
-                type="button"
-                ?disabled=${this.applicationPending}
-                @click=${this.closeInstallation}
-              >
-                Close
-              </button>
-            </div>
-          </header>
-        </div>
-        <div class="dialog-content">
+      <axis-dialog
+        .eventContext=${this}
+        .dialogClass=${"installation-dialog"}
+        .heading=${"Install application"}
+        .closeDisabled=${this.applicationPending}
+        .covered=${Boolean(this.installDetail && this.installationOpen)}
+        .preventDrops=${true}
+        @axis-close=${this.closeInstallation}
+        @axis-cancel=${(event: CustomEvent<Event>) => this.closeInstallation(event.detail)}
+        .content=${html`
           <p>
             Choose a server package or upload an .eap file up to 1024 MB (1
             GiB). Administrator credentials are required.
@@ -2911,8 +3286,10 @@ class AxisApp extends LitElement {
           ${this.installCandidatesLoading ? html`<p role="status">Checking server packages…</p>` : nothing}
           ${this.installCandidatesError ? html`<p class="error" role="alert">${this.installCandidatesError}</p>` : nothing}
           ${this.installCandidates?.length === 0 ? html`<p>No new applications found in the server catalog.</p>` : nothing}
-          <ul class="application-list" aria-label="Suggested applications">
-            ${(this.installAppsExpanded ? apps : apps.slice(0, 5)).map(
+          <axis-button-list
+            .eventContext=${this}
+            .label=${"Suggested applications"}
+            .items=${(this.installAppsExpanded ? apps : apps.slice(0, 5)).map(
               ([name, candidates]) => {
                 const candidate = candidates[0];
                 const friendly = candidate.package.friendly_name || name;
@@ -2973,7 +3350,7 @@ class AxisApp extends LitElement {
                 `;
               },
             )}
-          </ul>
+          ></axis-button-list>
           ${
             apps.length > 5
               ? html`
@@ -3154,8 +3531,8 @@ class AxisApp extends LitElement {
               >Cancel</axis-button
             >
           </div>
-        </div>
-      </dialog>
+        `}
+      ></axis-dialog>
     `;
   }
 
@@ -3164,28 +3541,15 @@ class AxisApp extends LitElement {
       (item) => item.name === this.licenseAppName,
     );
     return html`
-      <dialog
-        class="license-dialog"
-        aria-labelledby="license-dialog-title"
-        @cancel=${this.closeLicense}
-        @dragover=${(event: DragEvent) => event.preventDefault()}
-        @drop=${(event: DragEvent) => event.preventDefault()}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="license-dialog-title">Manage licenses</h2>
-            <div class="dialog-controls">
-              <button
-                type="button"
-                ?disabled=${this.applicationPending}
-                @click=${this.closeLicense}
-              >
-                Close
-              </button>
-            </div>
-          </header>
-        </div>
-        <div class="dialog-content">
+      <axis-dialog
+        .eventContext=${this}
+        .dialogClass=${"license-dialog"}
+        .heading=${"Manage licenses"}
+        .closeDisabled=${this.applicationPending}
+        .preventDrops=${true}
+        @axis-close=${this.closeLicense}
+        @axis-cancel=${(event: CustomEvent<Event>) => this.closeLicense(event.detail)}
+        .content=${html`
           <p>
             Choose an application and a license file up to 1 MiB. Administrator
             credentials are required. Uploading a license may replace an
@@ -3319,8 +3683,8 @@ class AxisApp extends LitElement {
               >Cancel</axis-button
             >
           </div>
-        </div>
-      </dialog>
+        `}
+      ></axis-dialog>
     `;
   }
 
@@ -3355,6 +3719,7 @@ class AxisApp extends LitElement {
     load: () => Promise<T>,
     apply: (result: T) => void,
     target: "view" | "interface" = "view",
+    onError?: (error: Error) => void,
   ): Promise<void> {
     const operation = ++this.operation;
     this.loading = target;
@@ -3364,7 +3729,10 @@ class AxisApp extends LitElement {
       if (this.operation !== operation) return;
       apply(result);
     } catch (error) {
-      if (this.operation === operation) this.error = (error as Error).message;
+      if (this.operation === operation) {
+        if (onError) onError(error as Error);
+        else this.error = (error as Error).message;
+      }
     } finally {
       if (this.operation === operation) this.loading = null;
     }
@@ -3372,7 +3740,18 @@ class AxisApp extends LitElement {
 
   private renderSavedView(device: Device, connected: boolean) {
     if (this.deviceView === "Health") {
+      const error = this.healthStatuses.get(device.serial)?.error;
       return html`
+        ${
+          error
+            ? html`<p class="error" role="alert">${error}</p>
+                <axis-button
+                  ?disabled=${!connected || this.loading === "view"}
+                  @click=${() => this.showDeviceView(device.serial, "Health", true)}
+                  >Retry health</axis-button
+                >`
+            : nothing
+        }
         <axis-device-health
           .device=${device}
           .health=${this.viewData.health ?? null}
@@ -3381,6 +3760,11 @@ class AxisApp extends LitElement {
       `;
     }
     const { apis, interfaces, interfaceResults } = this.viewData;
+    const selectedInterface = this.selectedInterface;
+    const resultError =
+      this.deviceView === "Interfaces" && selectedInterface !== null
+        ? this.interfaceResultStatuses.get(selectedInterface)?.error
+        : undefined;
     const data =
       this.deviceView === "APIs"
         ? apis
@@ -3390,6 +3774,34 @@ class AxisApp extends LitElement {
     return html`
       <axis-card>
         <h3>${this.deviceView}</h3>
+        ${
+          this.deviceView === "APIs" &&
+          this.apiStatuses.get(device.serial)?.error
+            ? html`<p class="error" role="alert">
+                  ${this.apiStatuses.get(device.serial)?.error}
+                </p>
+                <axis-button
+                  ?disabled=${!connected || this.loading === "view"}
+                  @click=${() => this.showDeviceView(device.serial, "APIs", true)}
+                  >Retry APIs</axis-button
+                >`
+            : nothing
+        }
+        ${this.deviceView === "APIs" && apis?.length === 0 ? html`<p>No APIs reported by the device.</p>` : nothing}
+        ${
+          this.deviceView === "Interfaces" &&
+          this.interfaceStatuses.get(device.serial)?.error
+            ? html`<p class="error" role="alert">
+                  ${this.interfaceStatuses.get(device.serial)?.error}
+                </p>
+                <axis-button
+                  ?disabled=${!connected || this.loading === "view" || this.restartPending}
+                  @click=${() => this.showDeviceView(device.serial, "Interfaces", true)}
+                  >Retry interfaces</axis-button
+                >`
+            : nothing
+        }
+        ${this.deviceView === "Interfaces" && interfaces?.length === 0 ? html`<p>No interfaces reported by the device.</p>` : nothing}
         ${
           this.deviceView === "Interfaces"
             ? html`
@@ -3443,11 +3855,31 @@ class AxisApp extends LitElement {
                       ?disabled=${!connected || !item.supported || this.restartPending}
                       @click=${() => this.showInterface(device.serial, item.name)}
                     >
-                      ${item.name}
+                      ${
+                        item.name === "applications"
+                          ? item.name
+                          : html`<span class="view-label"
+                              >${item.name}<axis-view-status
+                                aria-hidden="true"
+                                .state=${this.interfaceResultStatus(item.name)}
+                                .refreshedAt=${this.interfaceResultStatuses.get(item.name)?.refreshedAt ?? null}
+                              ></axis-view-status
+                            ></span>`
+                      }
                     </axis-button>
                   `,
                 )}
               </div>`
+            : nothing
+        }
+        ${
+          resultError && selectedInterface !== null
+            ? html`<p class="error" role="alert">${resultError}</p>
+                <axis-button
+                  ?disabled=${!connected || this.loading === "interface" || this.restartPending}
+                  @click=${() => this.showInterface(device.serial, selectedInterface, true)}
+                  >Retry ${selectedInterface}</axis-button
+                >`
             : nothing
         }
         ${
@@ -3546,11 +3978,14 @@ class AxisApp extends LitElement {
       void this.closeSettings();
       if (result.connection_changed) {
         this.invalidateDeviceViews(target.serial);
+        this.applicationStatuses.delete(target.serial);
+        this.applicationContextSerial = "";
         this.resetApplicationSupport();
         this.selectedInterface = null;
         void this.showDeviceView(
           target.serial,
           this.applicationsOpen ? "Applications" : this.deviceView,
+          true,
         );
       }
     } catch (error) {
@@ -4179,6 +4614,43 @@ class AxisApp extends LitElement {
     `;
   }
 
+  private viewStatuses(view: StatusView): Map<string, ViewRefresh> {
+    if (view === "Health") return this.healthStatuses;
+    if (view === "APIs") return this.apiStatuses;
+    return this.interfaceStatuses;
+  }
+
+  private interfaceResultStatus(name: string): ViewStatus {
+    if (
+      this.deviceView === "Interfaces" &&
+      !this.applicationsOpen &&
+      this.selectedInterface === name &&
+      this.loading === "interface"
+    )
+      return "fetching";
+    if (!this.viewData.interfaceResults?.has(name)) return "unavailable";
+    const refresh = this.interfaceResultStatuses.get(name);
+    return refresh && !refresh.stale ? "fresh" : "cached";
+  }
+
+  private viewStatus(view: StatusView, serial: string): ViewStatus {
+    if (
+      this.deviceView === view &&
+      !this.applicationsOpen &&
+      this.loading === "view"
+    )
+      return "fetching";
+    const data =
+      view === "Health"
+        ? this.viewData.health
+        : view === "APIs"
+          ? this.viewData.apis
+          : this.viewData.interfaces;
+    if (!data) return "unavailable";
+    const refresh = this.viewStatuses(view).get(serial);
+    return refresh && !refresh.stale ? "fresh" : "cached";
+  }
+
   protected render() {
     const device = this.devices.find((item) => item.serial === this.selected);
     const connected = this.status === "connected";
@@ -4222,12 +4694,19 @@ class AxisApp extends LitElement {
         >
         </axis-device-list>
       </main>
-      <dialog
-        aria-labelledby="device-dialog-title"
+      <axis-dialog
+        .eventContext=${this}
+        .dialogClass=${"device-dialog"}
+        .heading=${this.serverSettingsOpen ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
+        .covered=${Boolean(this.installationOpen || this.selectedApplication || this.updateApp || this.licenseOpen)}
+        .closeDisabled=${this.saving || this.settingsPending || this.serverPending || this.restartPending || this.applicationPending}
+        .autofocusClose=${true}
+        .contentClass=${"panels"}
+        @axis-close=${this.dismissDevice}
         @pointerdown=${(event: PointerEvent) => {
-          const dialog = event.currentTarget;
+          const dialog = event.target;
           this.backdropPressed = false;
-          if (event.target === dialog && dialog instanceof HTMLDialogElement) {
+          if (dialog instanceof HTMLDialogElement) {
             const rect = dialog.getBoundingClientRect();
             this.backdropPressed =
               event.clientX < rect.left ||
@@ -4240,12 +4719,8 @@ class AxisApp extends LitElement {
           this.backdropPressed = false;
         }}
         @click=${(event: MouseEvent) => {
-          const dialog = event.currentTarget;
-          if (
-            this.backdropPressed &&
-            event.target === dialog &&
-            dialog instanceof HTMLDialogElement
-          ) {
+          const dialog = event.target;
+          if (this.backdropPressed && dialog instanceof HTMLDialogElement) {
             const rect = dialog.getBoundingClientRect();
             if (
               event.clientX < rect.left ||
@@ -4257,7 +4732,8 @@ class AxisApp extends LitElement {
           }
           this.backdropPressed = false;
         }}
-        @cancel=${(event: Event) => {
+        @axis-cancel=${(request: CustomEvent<Event>) => {
+          const event = request.detail;
           if (this.settings) {
             event.preventDefault();
             if (!this.settingsPending) void this.closeSettings();
@@ -4270,81 +4746,62 @@ class AxisApp extends LitElement {
           }
           this.dismissDevice(event);
         }}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="device-dialog-title">
-              ${this.serverSettingsOpen ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
-            </h2>
-            <div class="dialog-controls">
-              ${
-                device
-                  ? html`<button
-                      type="button"
-                      class="settings-trigger"
-                      aria-pressed=${String(this.settings !== null)}
-                      ?disabled=${!connected || this.settingsPending || this.restartPending || this.applicationPending}
-                      @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
-                    >
-                      Settings
-                    </button>`
-                  : nothing
-              }
-              <button
+        .extraControls=${
+          device
+            ? html`<button
                 type="button"
-                autofocus
-                ?disabled=${this.saving || this.settingsPending || this.serverPending || this.restartPending || this.applicationPending}
-                @click=${this.dismissDevice}
+                class="settings-trigger"
+                aria-pressed=${String(this.settings !== null)}
+                ?disabled=${!connected || this.settingsPending || this.restartPending || this.applicationPending}
+                @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
               >
-                Close
-              </button>
-            </div>
-          </header>
-          ${
-            device
-              ? html`<nav
-                  class="actions device-views"
-                  aria-label="Device views"
-                >
-                  ${DEVICE_VIEWS.map(
-                    (view) => html`
-                      <axis-button
-                        class=${!this.settings && (view === "Applications" ? this.applicationsOpen : !this.applicationsOpen && this.deviceView === view) ? "active" : ""}
-                        variant="neutral"
-                        .pressed=${!this.settings && (view === "Applications" ? this.applicationsOpen : !this.applicationsOpen && this.deviceView === view)}
-                        .busy=${view === "Applications" ? this.applicationsOpen && this.applications === null && (this.applicationLoading || this.applicationSupportPending !== null) : this.loading === "view" && this.deviceView === view}
-                        ?disabled=${!connected || this.settingsPending || this.restartPending || this.applicationPending}
-                        @click=${() => {
-                          const refresh =
-                            !this.settings &&
-                            (view === "Applications"
-                              ? this.applicationsOpen
-                              : !this.applicationsOpen &&
-                                this.deviceView === view);
-                          this.settings = null;
-                          this.connectionTest = null;
-                          this.restartConfirming = false;
-                          void this.showDeviceView(
-                            device.serial,
-                            view,
-                            refresh,
-                          );
-                        }}
-                        >${view}</axis-button
-                      >
-                    `,
-                  )}
-                </nav>`
-              : nothing
-          }
-        </div>
-        <div class="panels dialog-content">
+                Settings
+              </button>`
+            : nothing
+        }
+        .extraHeader=${
+          device
+            ? html`<nav class="actions device-views" aria-label="Device views">
+                ${DEVICE_VIEWS.map(
+                  (view) => html`
+                    <axis-button
+                      class=${!this.settings && (view === "Applications" ? this.applicationsOpen : !this.applicationsOpen && this.deviceView === view) ? "active" : ""}
+                      variant="neutral"
+                      .pressed=${!this.settings && (view === "Applications" ? this.applicationsOpen : !this.applicationsOpen && this.deviceView === view)}
+                      .busy=${view === "Applications" ? this.applicationsOpen && this.applications === null && (this.applicationLoading || this.applicationSupportPending !== null) : this.loading === "view" && this.deviceView === view}
+                      ?disabled=${!connected || this.settingsPending || this.restartPending || this.applicationPending}
+                      @click=${() => {
+                        const refresh =
+                          !this.settings &&
+                          (view === "Applications"
+                            ? this.applicationsOpen
+                            : !this.applicationsOpen &&
+                              this.deviceView === view);
+                        this.settings = null;
+                        this.connectionTest = null;
+                        this.restartConfirming = false;
+                        void this.showDeviceView(device.serial, view, refresh);
+                      }}
+                      >${html`<span class="view-label"
+                        >${view}<axis-view-status
+                          aria-hidden="true"
+                          .state=${view === "Applications" ? this.applicationStatus(device.serial) : this.viewStatus(view, device.serial)}
+                          .refreshedAt=${view === "Applications" ? (this.applicationStatuses.get(device.serial)?.refreshedAt ?? null) : (this.viewStatuses(view).get(device.serial)?.refreshedAt ?? null)}
+                        ></axis-view-status
+                      ></span>`}</axis-button
+                    >
+                  `,
+                )}
+              </nav>`
+            : nothing
+        }
+        .content=${html`
           ${hasView ? error : nothing}
           ${this.serverSettingsOpen ? this.renderServerSettings() : nothing}
           ${this.registration ? this.renderRegistration(this.registration) : nothing}
           ${this.settings ? this.renderSettings() : device && this.applicationsOpen ? this.renderApplications(device, connected) : device ? this.renderSavedView(device, connected) : nothing}
-        </div>
-      </dialog>
+        `}
+      ></axis-dialog>
       ${device && this.applicationsOpen ? this.renderInstallationDialog(device, connected) : nothing}
       ${device && this.applicationsOpen ? this.renderInstallDetail(connected) : nothing}
       ${device && this.applicationsOpen ? this.renderApplicationDialog(device, connected) : nothing}

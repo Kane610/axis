@@ -3,6 +3,7 @@ import type { Device, DiscoveredDevice } from "../data/devices";
 import { deviceName } from "../device-name";
 import { contentStyles } from "../resources/theme";
 import "./axis-button";
+import { buttonListStyles } from "./axis-button-list";
 import "./axis-card";
 
 export type DiscoveryState =
@@ -64,25 +65,8 @@ export class AxisDeviceList extends LitElement {
 
   static styles = [
     contentStyles,
+    buttonListStyles,
     css`
-      .device-rows {
-        display: grid;
-        gap: var(--axis-space-2);
-        list-style: none;
-        margin-block: var(--axis-space-2) 0;
-        padding: 0;
-      }
-      .device-rows li {
-        min-inline-size: 0;
-      }
-      .device-rows axis-button {
-        display: block;
-        inline-size: 100%;
-      }
-      .device-rows axis-button::part(base) {
-        justify-content: flex-start;
-        text-align: start;
-      }
       .device-info {
         display: grid;
         gap: var(--axis-space-1);
@@ -163,41 +147,45 @@ export class AxisDeviceList extends LitElement {
         ${
           this.devices.length || discovered.length
             ? html`
-                <ul class="device-rows" role="list" aria-label="Devices">
-                  ${this.devices.map(
-                    (device) => html`
-                      <li>
-                        <axis-button
-                          variant=${device.serial === this.selected ? "brand" : "neutral"}
-                          appearance=${device.serial === this.selected ? "accent" : "outlined"}
-                          .pressed=${device.serial === this.selected}
-                          ?disabled=${!this.connected}
-                          @click=${() => this.dispatchEvent(new CustomEvent("axis-select", { detail: device.serial }))}
-                        >
-                          ${deviceLabel(
-                            deviceName(device),
-                            device.host,
-                            device.discovery?.macaddress ||
-                              macKey(device.serial)?.match(/../g)?.join(":"),
-                          )}
-                        </axis-button>
-                      </li>
-                    `,
-                  )}
-                  ${discovered.map(
-                    (device) => html`
-                      <li>
-                        <axis-button
-                          class="discovered"
-                          ?disabled=${!this.connected}
-                          @click=${() => this.dispatchEvent(new CustomEvent("axis-register", { detail: device }))}
-                        >
-                          ${deviceLabel(device.name, device.host, device.macaddress, device.model, true)}
-                        </axis-button>
-                      </li>
-                    `,
-                  )}
-                </ul>
+                <axis-button-list
+                  .eventContext=${this}
+                  .label=${"Devices"}
+                  .items=${[
+                    ...this.devices.map(
+                      (device) => html`
+                        <li>
+                          <axis-button
+                            variant=${device.serial === this.selected ? "brand" : "neutral"}
+                            appearance=${device.serial === this.selected ? "accent" : "outlined"}
+                            .pressed=${device.serial === this.selected}
+                            ?disabled=${!this.connected}
+                            @click=${() => this.dispatchEvent(new CustomEvent("axis-select", { detail: device.serial }))}
+                          >
+                            ${deviceLabel(
+                              deviceName(device),
+                              device.host,
+                              device.discovery?.macaddress ||
+                                macKey(device.serial)?.match(/../g)?.join(":"),
+                            )}
+                          </axis-button>
+                        </li>
+                      `,
+                    ),
+                    ...discovered.map(
+                      (device) => html`
+                        <li>
+                          <axis-button
+                            class="discovered"
+                            ?disabled=${!this.connected}
+                            @click=${() => this.dispatchEvent(new CustomEvent("axis-register", { detail: device }))}
+                          >
+                            ${deviceLabel(device.name, device.host, device.macaddress, device.model, true)}
+                          </axis-button>
+                        </li>
+                      `,
+                    ),
+                  ]}
+                ></axis-button-list>
               `
             : nothing
         }
