@@ -48,6 +48,8 @@ class RebootRequest(ApiRequest[RebootResponse]):
     path = "/axis-cgi/firmwaremanagement.cgi"
     content_type = "application/json"
     response_type = RebootResponse
+    # Rejected with "method must be specified before parameters" otherwise
+    supports_companion_param = False
 
     api_version: str = API_VERSION
     context: str = CONTEXT
