@@ -39,8 +39,11 @@ async function openApp(
   installCandidates = [],
   appSupport = { apis: null, supported: true },
   holdUpdates = false,
+  cachedViews = {},
+  cacheWarning = "",
 ) {
   const requests = [];
+  const cacheRequests = [];
   const supportRequests = [];
   const catalogRequests = [];
   const updateRequests = [];
@@ -118,6 +121,15 @@ async function openApp(
         );
       } else if (message.type === "device/application-policy" && !holdPolicy) {
         socket.send(JSON.stringify({ id: message.id, result: false }));
+      } else if (message.type === "device/cache") {
+        cacheRequests.push({ ...message, socket });
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: { views: cachedViews[message.device] ?? {} },
+            ...(cacheWarning ? { cache_warning: cacheWarning } : {}),
+          }),
+        );
       } else if (message.type === "devices/discover" && firstDiscovery) {
         firstDiscovery = false;
         automaticScans.push({ ...message, socket });
@@ -138,6 +150,7 @@ async function openApp(
     ).toBeEnabled();
   return {
     requests,
+    cacheRequests,
     automaticScans,
     sockets,
     tokens,
@@ -147,11 +160,41 @@ async function openApp(
   };
 }
 
-async function respond(page, request, result, error) {
-  request.socket.send(JSON.stringify({ id: request.id, result, error }));
+async function respond(page, request, result, error, cacheWarning = "") {
+  request.socket.send(
+    JSON.stringify({
+      id: request.id,
+      result,
+      error,
+      ...(cacheWarning ? { cache_warning: cacheWarning } : {}),
+    }),
+  );
   await page.waitForFunction(
     (id) => !document.querySelector("axis-app").connection.pending.has(id),
     request.id,
+  );
+}
+
+async function openAppWithCache(
+  page,
+  cachedViews,
+  cacheWarning = "",
+  holdPolicy = false,
+) {
+  return openApp(
+    page,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    holdPolicy,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    cachedViews,
+    cacheWarning,
   );
 }
 
@@ -171,6 +214,203 @@ function viewStatus(container, name) {
     .filter({ hasText: name })
     .locator("axis-view-status");
 }
+
+test("shows persisted health while refreshing the view after startup", async ({
+  page,
+}) => {
+  const { requests, cacheRequests } = await openAppWithCache(page, {
+    A: {
+      health: {
+        refreshed_at: 1700000000000,
+        data: {
+          serial: "A",
+          product: "Persisted product",
+          model: "Persisted model",
+          firmware_version: "11.11",
+          observed_at: "2023-11-14T22:13:20Z",
+        },
+      },
+      apis: {
+        refreshed_at: 1700000000000,
+        data: [
+          {
+            id: "persisted-api",
+            name: "Persisted API",
+            version: "1.0",
+            status: "ok",
+            doc_link: "",
+          },
+        ],
+      },
+      interfaces: {
+        refreshed_at: 1700000000000,
+        data: [
+          {
+            name: "persisted-interface",
+            supported: true,
+            api_id: "persisted-api",
+            api_version: "1.0",
+            initialized: true,
+            items: 1,
+            listed: true,
+            probe_attempted: true,
+            probe_succeeded: true,
+          },
+        ],
+      },
+    },
+  });
+  await select(page, "A", requests, 1);
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await expect(dialog.getByText("Persisted product")).toBeVisible();
+  await expect.poll(() => cacheRequests.length).toBe(1);
+  await expect(viewStatus(dialog, "Health")).toHaveAttribute(
+    "state",
+    "fetching",
+  );
+  expect(requests[0]).toMatchObject({ type: "device/health", device: "A" });
+  await dialog.getByRole("button", { name: "APIs", exact: true }).click();
+  await expect(dialog.locator("pre")).toContainText("Persisted API");
+  await expect(viewStatus(dialog, "APIs")).toHaveAttribute("state", "fetching");
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "persisted-interface", exact: true }),
+  ).toBeVisible();
+  await expect(viewStatus(dialog, "Interfaces")).toHaveAttribute(
+    "state",
+    "fetching",
+  );
+  expect(requests.slice(1)).toMatchObject([
+    { type: "device/apis", device: "A" },
+    { type: "device/interfaces", device: "A" },
+  ]);
+});
+
+test("shows saved-cache warnings without failing the view", async ({
+  page,
+}) => {
+  const { requests } = await openAppWithCache(
+    page,
+    {},
+    "Saved view data is unavailable.",
+  );
+  await select(page, "A", requests, 1);
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await expect(dialog.locator(".cache-warning")).toHaveText(
+    "Saved view data is unavailable.",
+  );
+  await expect(viewStatus(dialog, "Health")).toHaveAttribute(
+    "state",
+    "fetching",
+  );
+});
+
+test("shows cache-save warnings while keeping refreshed view data usable", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(
+    page,
+    requests[0],
+    health("Live product"),
+    undefined,
+    "This Health refresh may not survive a server restart.",
+  );
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await expect(dialog.getByText("Live product")).toBeVisible();
+  await expect(dialog.locator(".cache-warning")).toHaveText(
+    "This Health refresh may not survive a server restart.",
+  );
+  await expect(viewStatus(dialog, "Health")).toHaveAttribute("state", "fresh");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
+test("restores saved Applications summaries without enabling actions", async ({
+  page,
+}) => {
+  const { requests, cacheRequests } = await openAppWithCache(
+    page,
+    {
+      A: {
+        applications: {
+          refreshed_at: 1700000000000,
+          data: [
+            {
+              name: "example",
+              nice_name: "Example",
+              status: "Running",
+              version: "1.2.0",
+              signature_status: "Signed",
+            },
+          ],
+        },
+        policy: { refreshed_at: 1700000000000, data: true },
+        updates: {
+          refreshed_at: 1700000000000,
+          data: [
+            {
+              name: "example",
+              version: "1.2.0",
+              status: "Running",
+              candidate_versions: ["2.0.0"],
+            },
+          ],
+        },
+      },
+    },
+    "",
+    true,
+  );
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  await expect.poll(() => cacheRequests.length).toBe(1);
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog
+    .getByRole("button", { name: "Applications", exact: true })
+    .click();
+  const rows = dialog.getByRole("list", { name: "Applications" });
+  const row = rows.getByRole("button", { name: /^Example/ });
+  await expect(row).toHaveAccessibleName(/Version 1\.2\.0/);
+  await expect(row).toHaveAccessibleName(
+    /Saved update candidates: 2\.0\.0 — refresh to review/,
+  );
+  await expect(row).toBeDisabled();
+  await expect(
+    dialog.getByText(/Details and actions require a live refresh/),
+  ).toBeVisible();
+  const policy = dialog.getByRole("switch", {
+    name: "Allow unsigned applications (AllowUnsigned)",
+  });
+  await expect(policy).toBeChecked();
+  await expect(policy).toBeDisabled();
+  await expect(viewStatus(dialog, "Applications")).toHaveAttribute(
+    "state",
+    "fetching",
+  );
+  expect(requests.map((request) => request.type)).toContain(
+    "device/application-policy",
+  );
+  expect(requests.map((request) => request.type)).toContain(
+    "device/applications",
+  );
+  const applicationRequest = requests.find(
+    (request) => request.type === "device/applications",
+  );
+  await respond(page, applicationRequest, [
+    {
+      name: "example",
+      nice_name: "Example",
+      status: "Running",
+      version: "1.3.0",
+      vendor: "Vendor",
+      license_status: "None",
+    },
+  ]);
+  await expect(row).toHaveAccessibleName(/Version 1\.3\.0/);
+  await expect(row).toBeEnabled();
+  await expect(row).not.toHaveAccessibleName(/Saved update candidates/);
+});
 
 test("opens Applications directly using lightweight discovery and reuses its API list", async ({
   page,
@@ -207,10 +447,19 @@ test("opens Applications directly using lightweight discovery and reuses its API
     type: "device/applications",
     device: "A",
   });
-  await respond(page, requests[1], []);
+  await respond(
+    page,
+    requests[1],
+    [],
+    undefined,
+    "This Applications refresh may not survive a server restart.",
+  );
   await expect(
     dialog.getByRole("heading", { name: "Installed applications" }),
   ).toBeVisible();
+  await expect(dialog.locator(".cache-warning")).toHaveText(
+    "This Applications refresh may not survive a server restart.",
+  );
   await views.getByRole("button", { name: "APIs", exact: true }).click();
   await expect(dialog.locator("pre")).toContainText("application");
   expect(requests).toHaveLength(2);
@@ -798,7 +1047,7 @@ for (const outcome of ["success", "error"]) {
 }
 
 for (const outcome of ["success", "error"]) {
-  test(`ignores obsolete browse ${outcome} after leaving and returning`, async ({
+  test(`ignores an interface read after device dismissal (${outcome})`, async ({
     page,
   }) => {
     const { requests } = await openApp(page);
@@ -807,27 +1056,17 @@ for (const outcome of ["success", "error"]) {
     await page.getByRole("button", { name: "Interfaces", exact: true }).click();
     await expect.poll(() => requests.length).toBe(2);
     await select(page, "B", requests, 3);
-    await select(page, "A", requests, 4);
-
     await respond(
       page,
       requests[1],
-      outcome === "success"
-        ? [{ name: "Obsolete", supported: true }]
-        : undefined,
+      outcome === "success" ? [] : undefined,
       outcome === "error"
         ? { code: "connection", message: "Obsolete error" }
         : undefined,
     );
-    await expect(
-      page.getByRole("button", { name: "Health", exact: true }),
-    ).toHaveAttribute("aria-busy", "true");
-    await expect(page.getByRole("button", { name: "Obsolete" })).toHaveCount(0);
-    await expect(page.locator("pre")).toHaveCount(0);
-    await expect(page.getByRole("alert")).toHaveCount(0);
-
-    await respond(page, requests[3], health("Current"));
+    await respond(page, requests[2], health("Current"));
     await expect(page.getByText("Current", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Obsolete" })).toHaveCount(0);
   });
 }
 
@@ -848,6 +1087,56 @@ test("keeps the newest health when an older response arrives last", async ({
   await expect(status).toHaveAttribute("title", title);
   await expect(page.getByText("Current", { exact: true })).toBeVisible();
   await expect(page.getByText("Obsolete", { exact: true })).toHaveCount(0);
+});
+
+test("view and interface reads finish in the background while navigating", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const views = dialog.getByRole("navigation", { name: "Device views" });
+  const healthButton = views.getByRole("button", {
+    name: "Health",
+    exact: true,
+  });
+  const apis = views.getByRole("button", { name: "APIs", exact: true });
+  const interfaces = views.getByRole("button", {
+    name: "Interfaces",
+    exact: true,
+  });
+  const healthStatus = viewStatus(views, "Health");
+  const apiStatus = viewStatus(views, "APIs");
+  const interfacesStatus = viewStatus(views, "Interfaces");
+
+  await apis.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await healthButton.click();
+  await respond(page, requests[1], [{ id: "background-api" }]);
+  await expect(apiStatus).toHaveAttribute("state", "fresh");
+  await expect(healthStatus).toHaveAttribute("state", "fetching");
+  await respond(page, requests[0], health("Background health"));
+  await expect(healthStatus).toHaveAttribute("state", "fresh");
+  await apis.click();
+  expect(requests).toHaveLength(2);
+  await expect(dialog.locator("pre")).toContainText("background-api");
+
+  await interfaces.click();
+  await expect.poll(() => requests.length).toBe(3);
+  await healthButton.click();
+  await respond(page, requests[2], [{ name: "Light", supported: true }]);
+  await expect(interfacesStatus).toHaveAttribute("state", "fresh");
+  await interfaces.click();
+  expect(requests).toHaveLength(3);
+  const light = dialog.getByRole("button", { name: "Light", exact: true });
+  await light.click();
+  await expect.poll(() => requests.length).toBe(4);
+  await healthButton.click();
+  await respond(page, requests[3], { enabled: true });
+  await interfaces.click();
+  await expect(viewStatus(dialog, "Light")).toHaveAttribute("state", "fresh");
+  expect(requests).toHaveLength(4);
+  await expect(dialog.locator("pre")).toContainText('"enabled": true');
 });
 
 test("ignores an outstanding read after dismissal", async ({ page }) => {
@@ -1133,6 +1422,169 @@ test("server settings select discovery interfaces and show warnings", async ({
   await expect(
     page.getByRole("status").filter({ hasText: "vpn" }),
   ).toBeVisible();
+});
+
+test("clearing cached data requires confirmation and reports success", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await page.getByRole("button", { name: "Server settings" }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  await respond(page, requests[0], {
+    selected: null,
+    interfaces: [],
+    acap_folder: null,
+  });
+  const dialog = page.getByRole("dialog", { name: "Server settings" });
+
+  await dialog.getByRole("button", { name: "Clear cached data" }).click();
+  await expect(dialog.getByRole("status")).toContainText(
+    "This cannot be undone",
+  );
+  await dialog.getByRole("button", { name: "Keep cached data" }).click();
+  expect(requests).toHaveLength(1);
+
+  await dialog.getByRole("button", { name: "Clear cached data" }).click();
+  await dialog
+    .getByRole("button", { name: "Confirm clear cached data" })
+    .click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
+    type: "server/cache-clear",
+    confirmed: true,
+  });
+  await respond(page, requests[1], null);
+  await expect(dialog.getByRole("status")).toContainText(
+    "Saved device-view data has been cleared.",
+  );
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: "Clear cached data" }).click();
+  await dialog
+    .getByRole("button", { name: "Confirm clear cached data" })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], null, {
+    message: "Cannot clear device view cache.",
+  });
+  await expect(dialog.getByRole("alert")).toContainText(
+    "Cannot clear device view cache.",
+  );
+  await expect(
+    dialog.getByRole("button", { name: "Confirm clear cached data" }),
+  ).toBeVisible();
+});
+
+test("clearing cached data refreshes another tab's active device view", async ({
+  page,
+}) => {
+  const secondPage = await page.context().newPage();
+  const first = await openApp(page);
+  const second = await openApp(secondPage);
+
+  await secondPage
+    .getByRole("button", { name: "Camera A", exact: false })
+    .click();
+  await expect
+    .poll(
+      () =>
+        second.requests.filter((request) => request.type === "device/health")
+          .length,
+    )
+    .toBe(1);
+  const initialHealth = second.requests.find(
+    (request) => request.type === "device/health",
+  );
+  await respond(secondPage, initialHealth, health("Initial"));
+  const deviceDialog = secondPage.getByRole("dialog", { name: "Camera A" });
+  await expect(secondPage.getByText("Initial", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Server settings" }).click();
+  await expect
+    .poll(
+      () =>
+        first.requests.filter((request) => request.type === "server/settings")
+          .length,
+    )
+    .toBe(1);
+  const settingsRequest = first.requests.find(
+    (request) => request.type === "server/settings",
+  );
+  await respond(page, settingsRequest, {
+    selected: null,
+    interfaces: [],
+    acap_folder: null,
+  });
+  const settingsDialog = page.getByRole("dialog", { name: "Server settings" });
+  await settingsDialog
+    .getByRole("button", { name: "Clear cached data" })
+    .click();
+  await settingsDialog
+    .getByRole("button", { name: "Confirm clear cached data" })
+    .click();
+  await expect
+    .poll(
+      () =>
+        first.requests.filter(
+          (request) => request.type === "server/cache-clear",
+        ).length,
+    )
+    .toBe(1);
+  const clearRequest = first.requests.find(
+    (request) => request.type === "server/cache-clear",
+  );
+  await respond(page, clearRequest, null);
+
+  await expect
+    .poll(
+      () =>
+        second.requests.filter((request) => request.type === "device/health")
+          .length,
+    )
+    .toBe(2);
+  const refreshedHealth = second.requests
+    .filter((request) => request.type === "device/health")
+    .at(-1);
+  await respond(secondPage, refreshedHealth, health("Updated elsewhere"));
+  await expect(
+    secondPage.getByText("Updated elsewhere", { exact: true }),
+  ).toBeVisible();
+  await expect(deviceDialog).toBeVisible();
+  await secondPage.close();
+});
+
+test("a device restart refreshes another tab without repeating the write", async ({
+  page,
+}) => {
+  const secondPage = await page.context().newPage();
+  const first = await openApp(page);
+  const second = await openApp(secondPage);
+
+  await select(secondPage, "A", second.requests, 1);
+  await respond(secondPage, second.requests[0], health("Initial"));
+  await select(page, "A", first.requests, 1);
+  await respond(page, first.requests[0], health("Initial"));
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Interfaces" }).click();
+  await expect.poll(() => first.requests.length).toBe(2);
+  await respond(page, first.requests[1], []);
+  await dialog.getByRole("button", { name: "Restart device" }).click();
+  await dialog.getByRole("button", { name: "Confirm restart" }).click();
+  await expect.poll(() => first.requests.length).toBe(3);
+  expect(first.requests[2]).toMatchObject({
+    type: "device/restart",
+    confirmed: true,
+  });
+  await respond(page, first.requests[2], null);
+
+  await expect.poll(() => second.requests.length).toBe(2);
+  expect(second.requests[1].type).toBe("device/health");
+  await respond(secondPage, second.requests[1], health("After restart"));
+  await expect(
+    secondPage.getByText("After restart", { exact: true }),
+  ).toBeVisible();
+  await expect(secondPage.getByRole("dialog")).toBeVisible();
+  await secondPage.close();
 });
 
 test("server settings save the ACAP folder and show catalog metadata", async ({
@@ -4367,7 +4819,7 @@ test("keyboard selection and typed API commands work through the component bound
   await expect(camera).toBeFocused();
 });
 
-test("switches modal views while a request is pending without showing stale results", async ({
+test("switches modal views while pending reads update their own cached content", async ({
   page,
 }) => {
   const { requests } = await openApp(page);
@@ -4380,6 +4832,9 @@ test("switches modal views while a request is pending without showing stale resu
   await respond(page, requests[0], health("Obsolete health"));
   await expect(dialog.locator("pre")).toContainText("current-api");
   await expect(dialog.getByText("Obsolete health")).toHaveCount(0);
+  await views.getByRole("button", { name: "Health", exact: true }).click();
+  await expect(dialog.getByText("Obsolete health")).toBeVisible();
+  expect(requests).toHaveLength(2);
   await views.getByRole("button", { name: "Health", exact: true }).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], health("Current health"));
@@ -4772,10 +5227,13 @@ test("obsolete APIs errors do not change the view status", async ({ page }) => {
   });
   await expect(status).toHaveAttribute("state", "unavailable");
   await views.getByRole("button", { name: "APIs", exact: true }).click();
+  expect(requests).toHaveLength(2);
+  await expect(dialog.getByRole("alert")).toHaveText("Obsolete API error");
+  await dialog.getByRole("button", { name: "Retry APIs" }).click();
   await expect.poll(() => requests.length).toBe(3);
-  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await respond(page, requests[2], []);
   await expect(status).toHaveAttribute("state", "fresh");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
 });
 
 test("Interfaces status preserves errors and results until a successful retry", async ({
@@ -5042,7 +5500,7 @@ test("interface results keep separate status, errors, and cached values", async 
 });
 
 for (const outcome of ["success", "error"]) {
-  test(`ignores an obsolete interface result ${outcome} after switching buttons`, async ({
+  test(`preserves interface result ${outcome} after switching buttons`, async ({
     page,
   }) => {
     const { requests } = await openApp(page);
@@ -5072,14 +5530,24 @@ for (const outcome of ["success", "error"]) {
         ? { code: "connection", message: "Old error" }
         : undefined,
     );
-    await expect(lightStatus).toHaveAttribute("state", "unavailable");
-    await expect(dialog.getByRole("alert")).toHaveCount(0);
     await respond(page, requests[3], { level: 2 });
     await light.click();
-    await expect.poll(() => requests.length).toBe(5);
-    await respond(page, requests[4], { enabled: true });
-    await expect(lightStatus).toHaveAttribute("state", "fresh");
-    await expect(dialog.locator("pre")).toContainText('"enabled": true');
+    if (outcome === "success") {
+      await expect(lightStatus).toHaveAttribute("state", "fresh");
+      await expect(dialog.locator("pre")).toContainText('"old": true');
+      await light.click();
+      await expect.poll(() => requests.length).toBe(5);
+      await respond(page, requests[4], { enabled: true });
+      await expect(dialog.locator("pre")).toContainText('"enabled": true');
+    } else {
+      await expect(lightStatus).toHaveAttribute("state", "unavailable");
+      await expect(dialog.getByRole("alert")).toHaveText("Old error");
+      await dialog.getByRole("button", { name: "Retry Light" }).click();
+      await expect.poll(() => requests.length).toBe(5);
+      await respond(page, requests[4], { enabled: true });
+      await expect(lightStatus).toHaveAttribute("state", "fresh");
+      await expect(dialog.locator("pre")).toContainText('"enabled": true');
+    }
   });
 }
 
@@ -5539,15 +6007,17 @@ test("does not replace a fresh read with an unverified cached snapshot", async (
   await respond(page, requests[3], [{ id: "fresh-api" }]);
   await respond(page, requests[2], health("Obsolete"));
   await healthView.click();
-  await expect.poll(() => requests.length).toBe(5);
+  expect(requests).toHaveLength(4);
+  await expect(dialog.getByText("Obsolete", { exact: true })).toBeVisible();
+  await apis.click();
+  await expect(dialog.locator("pre")).toContainText("fresh-api");
+  await select(page, "A", requests, 5);
   await respond(page, requests[4], health("Camera"));
   await apis.click();
   await expect(dialog.locator("pre")).toContainText("fresh-api");
-  await select(page, "A", requests, 6);
-  await respond(page, requests[5], health("Camera"));
   await apis.click();
-  await expect.poll(() => requests.length).toBe(7);
-  await respond(page, requests[6], [{ id: "latest-api" }]);
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], [{ id: "latest-api" }]);
 });
 
 test("edits a saved device in Settings without reloading health for an alias change", async ({

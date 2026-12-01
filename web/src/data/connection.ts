@@ -6,6 +6,7 @@ import type {
   AcapCandidate,
   AcapCatalog,
   AcapUpdate,
+  CachedDeviceViews,
   Device,
   DeviceApi,
   DeviceConnection,
@@ -34,6 +35,10 @@ type Commands = {
     result: DiscoveredDevice[];
   };
   "server/settings": { args: Record<string, never>; result: ServerSettings };
+  "server/cache-clear": {
+    args: { confirmed: true };
+    result: null;
+  };
   "server/browse-folders": {
     args: { path: string | null };
     result: {
@@ -60,6 +65,10 @@ type Commands = {
     result: ConfiguredDevice;
   };
   "device/health": { args: { device: string }; result: Health };
+  "device/cache": {
+    args: { device: string };
+    result: { views: CachedDeviceViews };
+  };
   "device/architecture": { args: { device: string }; result: string };
   "device/apis": { args: { device: string }; result: DeviceApi[] };
   "device/interfaces": { args: { device: string }; result: DeviceInterface[] };
@@ -117,6 +126,7 @@ type Response = {
   device?: DiscoveredDevice;
   message?: string;
   error?: { code: string; message: string };
+  cache_warning?: string;
 };
 
 type Pending = {
@@ -187,7 +197,10 @@ export class AxisConnection {
       clearTimeout(pending.timer);
       this.pending.delete(message.id);
       if (message.error) pending.reject(new Error(message.error.message));
-      else pending.resolve(message.result);
+      else {
+        if (message.cache_warning) pending.onWarning?.(message.cache_warning);
+        pending.resolve(message.result);
+      }
     };
     socket.onclose = (event) => {
       if (this.socket !== socket) return;
