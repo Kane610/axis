@@ -320,11 +320,16 @@ def _initial_scan_for_request(
 
 
 async def _read_device_cache(
-    registry: DeviceRegistry, cache: DeviceViewCache, identifier: object
+    registry: DeviceRegistry,
+    cache: DeviceViewCache,
+    identifier: object,
+    *,
+    record: DeviceRecord | None = None,
 ) -> _WebResult | dict[str, object]:
     if not isinstance(identifier, str) or not identifier:
         raise ValueError
-    record = registry.resolve(identifier)
+    if record is None:
+        record = registry.resolve(identifier)
     try:
         views = (await asyncio.to_thread(cache.read))["devices"].get(record.serial, {})
     except StorageError as err:
@@ -637,13 +642,15 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         identifier = message.get("device")
         if not isinstance(identifier, str) or not identifier:
             raise ValueError
-        serial = registry.resolve(identifier).serial
+        record = registry.resolve(identifier)
 
         async def read_cache() -> object:
-            return await _read_device_cache(registry, view_cache, identifier)
+            return await _read_device_cache(
+                registry, view_cache, identifier, record=record
+            )
 
         return await read_coordinator.run(
-            serial, command, (), read_cache, clear_sensitive=True
+            record.serial, command, (), read_cache, clear_sensitive=True
         )
     if command == "server/cache-clear":
         if message.get("confirmed") is not True:
@@ -776,12 +783,12 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     }:
         if not isinstance(identifier, str) or not identifier:
             raise ValueError
-        serial = registry.resolve(identifier).serial
+        record = registry.resolve(identifier)
 
         async def mutate_device() -> object:
-            return await _saved_operation(registry, command, message)
+            return await _saved_operation(registry, command, message, record=record)
 
-        return await read_coordinator.mutate(serial, mutate_device)
+        return await read_coordinator.mutate(record.serial, mutate_device)
     if isinstance(command, str) and command in {
         "device/health",
         "device/architecture",
@@ -804,7 +811,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             identity = (name,)
 
         async def read_device() -> object:
-            return await _saved_operation(registry, command, message)
+            return await _saved_operation(registry, command, message, record=record)
 
         view = _cache_view(command)
         save_result_callback: Callable[[object], Awaitable[object]] | None = None
@@ -924,7 +931,11 @@ def _now_milliseconds() -> int:
 
 
 async def _saved_operation(  # noqa: PLR0911 - each command returns its own response
-    registry: DeviceRegistry, command: object, message: dict[str, Any]
+    registry: DeviceRegistry,
+    command: object,
+    message: dict[str, Any],
+    *,
+    record: DeviceRecord | None = None,
 ) -> object:
     identifier = message.get("device")
     if (
@@ -949,7 +960,8 @@ async def _saved_operation(  # noqa: PLR0911 - each command returns its own resp
         or not identifier
     ):
         raise ValueError
-    record = registry.resolve(identifier)
+    if record is None:
+        record = registry.resolve(identifier)
     if command == "device/application-support":
         return await operations.application_support(record)
     if command == "device/application-action":

@@ -239,6 +239,79 @@ async def test_device_coordinator_tracks_overlapping_mutations() -> None:
             await asyncio.gather(first, return_exceptions=True)
 
 
+@pytest.mark.parametrize("kind", ["device/apis", "device/cache", "device/restart"])
+async def test_coordinated_operation_keeps_original_resolved_device(
+    registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """Keep the original device and connection when its alias changes before work."""
+    registry.upsert(
+        DeviceRecord(
+            "SERIAL-B", ConnectionSettings("other.local", "root", "other"), alias="Back"
+        )
+    )
+    cache = DeviceViewCache(registry.path)
+    cache.write_view("SERIAL", "policy", True, 1)
+    cache.write_view("SERIAL-B", "policy", False, 1)
+    records: list[DeviceRecord] = []
+
+    async def list_apis(record: DeviceRecord) -> list[dict[str, str]]:
+        records.append(record)
+        return [
+            {
+                "id": record.serial,
+                "name": "",
+                "version": "",
+                "status": "",
+                "doc_link": "",
+            }
+        ]
+
+    async def restart(record: DeviceRecord, *, confirmed: bool) -> None:
+        assert confirmed
+        records.append(record)
+
+    monkeypatch.setattr(server.operations, "list_apis", list_apis)
+    monkeypatch.setattr(server.operations, "restart_device", restart)
+
+    class ReassignAlias(server._DeviceReadCoordinator):
+        def reassign(self) -> None:
+            original = registry.resolve("SERIAL")
+            registry.update_settings(
+                original, ConnectionSettings("changed.local", "root", "new"), "Lobby"
+            )
+            registry.update_alias("SERIAL-B", "Front")
+
+        async def run(self, *args: Any, **kwargs: Any) -> object:
+            self.reassign()
+            return await super().run(*args, **kwargs)
+
+        async def mutate(self, *args: Any, **kwargs: Any) -> object:
+            self.reassign()
+            return await super().mutate(*args, **kwargs)
+
+    result = await server._execute(
+        MagicMock(),
+        registry,
+        {"type": kind, "device": "Front", "confirmed": True},
+        {},
+        cache=cache,
+        reads=ReassignAlias(),
+    )
+    if kind == "device/cache":
+        assert result == {"views": {"policy": {"refreshed_at": 1, "data": True}}}
+    else:
+        assert records[0].serial == "SERIAL"
+        assert records[0].config.host == "camera.local"
+        assert records[0].config.password == "private-password"
+        if kind == "device/apis":
+            assert result[0]["id"] == "SERIAL"
+            saved = cache.read()["devices"]
+            assert saved["SERIAL"]["apis"]["data"][0]["id"] == "SERIAL"
+            assert "apis" not in saved["SERIAL-B"]
+        else:
+            assert result is None
+
+
 async def test_device_coordinator_invalidates_removed_device_reads() -> None:
     """Do not save a pending read after its device leaves the registry."""
     coordinator = server._DeviceReadCoordinator()
