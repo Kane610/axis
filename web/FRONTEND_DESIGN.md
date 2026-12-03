@@ -348,3 +348,11 @@ Cross-tab invalidation keeps other tabs' content visible but stale and refreshes
 their active view without repeating writes. Sharing identical in-flight reads
 across tabs now uses server-side singleflight coordination; a later refresh
 starts a new operation after the current read completes.
+
+Applications support checks, composite refresh status, per-device live data and
+saved summaries, installation, updates, policy, and license workflows are owned
+by `src/features/applications.ts`. `src/features/applications-view.ts` renders
+those workflows into the existing application root, preserving its theme,
+dialogs, focus behavior, and single-scroll layout. The shell delegates
+connection, cache, dismissal, and device-removal lifecycle events to the
+controller.
