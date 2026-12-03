@@ -15,7 +15,7 @@ function setup() {
   const host = {
     requestUpdate: vi.fn(),
     updateComplete: Promise.resolve(true),
-    renderRoot: { querySelectorAll: vi.fn() },
+    renderRoot: { querySelector: vi.fn(), querySelectorAll: vi.fn() },
   };
   const controller = new ServerSettingsController(host, connection, vi.fn());
   return { controller, request };

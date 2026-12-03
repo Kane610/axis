@@ -4,7 +4,7 @@ import type { AcapCatalog, ServerSettings } from "../data/devices";
 type SettingsHost = {
   requestUpdate(): void;
   readonly updateComplete: Promise<boolean>;
-  readonly renderRoot: Pick<ParentNode, "querySelectorAll">;
+  readonly renderRoot: Pick<ParentNode, "querySelector" | "querySelectorAll">;
 };
 
 export type SettingsGroup =
@@ -100,6 +100,14 @@ export class ServerSettingsController {
     ++this.catalogRequest;
     this.closeFolderBrowser();
     this.update({ open: false, group: null, pending: false });
+  }
+
+  syncDialog(): void {
+    this.host.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.server-settings-group",
+      )
+      ?.syncOpen(this.state.open && this.state.group !== null);
   }
 
   private draft(settings: ServerSettings) {

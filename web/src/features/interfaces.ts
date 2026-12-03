@@ -1,0 +1,179 @@
+import type { AxisConnection } from "../data/connection";
+import { readInterface, restartDevice, type Device } from "../data/devices";
+import type {
+  DeviceViews,
+  ReadKey,
+  StatusView,
+} from "../controllers/device-views";
+
+type InterfacesState = {
+  selected: string | null;
+  detailsOpen: boolean;
+  restartConfirming: boolean;
+  restartPending: boolean;
+  restartMessage: string;
+  restartFailed: boolean;
+};
+
+type InterfacesHost = {
+  select(serial: string): void;
+  view(): StatusView;
+  exists(serial: string): boolean;
+  requestUpdate(): void;
+  updateComplete(): Promise<boolean>;
+  root(): Pick<ParentNode, "querySelector" | "querySelectorAll">;
+  clearError(): void;
+  clearLoading(): void;
+  syncLoading(): void;
+  openApplications(serial: string): Promise<void>;
+  showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
+  invalidate(serial: string): void;
+};
+
+export class InterfacesController {
+  readonly state: InterfacesState = {
+    selected: null,
+    detailsOpen: false,
+    restartConfirming: false,
+    restartPending: false,
+    restartMessage: "",
+    restartFailed: false,
+  };
+
+  constructor(
+    private readonly connection: AxisConnection,
+    private readonly views: DeviceViews,
+    private readonly host: InterfacesHost,
+  ) {}
+
+  update(patch: Partial<InterfacesState>): void {
+    Object.assign(this.state, patch);
+    this.host.syncLoading();
+    this.host.requestUpdate();
+  }
+
+  readKey(name: string): ReadKey {
+    return `interface:${name}`;
+  }
+
+  hide(): void {
+    this.update({ detailsOpen: false });
+  }
+
+  reset(): void {
+    this.update({
+      selected: null,
+      detailsOpen: false,
+      restartConfirming: false,
+      restartMessage: "",
+    });
+  }
+
+  syncDialog(visible: boolean): void {
+    this.host
+      .root()
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.interface-details",
+      )
+      ?.syncOpen(
+        Boolean(
+          visible &&
+          this.state.detailsOpen &&
+          this.state.selected &&
+          this.host.view() === "Interfaces",
+        ),
+      );
+  }
+
+  show = async (
+    serial: string,
+    name: string,
+    forceRefresh = false,
+  ): Promise<void> => {
+    if (name === "applications" || name === "api_discovery") {
+      const opening =
+        name === "applications"
+          ? this.host.openApplications(serial)
+          : this.host.showView(serial, "APIs", forceRefresh);
+      void this.host
+        .updateComplete()
+        .then(() =>
+          this.host
+            .root()
+            .querySelector<HTMLElement>(".device-views axis-button.active")
+            ?.focus(),
+        );
+      return opening;
+    }
+    const refresh =
+      forceRefresh || (this.state.detailsOpen && this.state.selected === name);
+    this.host.select(serial);
+    this.update({ selected: name, detailsOpen: true });
+    const key = this.readKey(name);
+    if (!refresh && this.views.pending(serial, key)) return;
+    if (
+      !refresh &&
+      (this.views.data(serial).interfaceResults?.has(name) ||
+        this.views.resultRefresh(serial, name)?.error)
+    ) {
+      this.host.clearError();
+      return;
+    }
+    this.host.clearError();
+    await this.views.read(
+      serial,
+      key,
+      () => readInterface(this.connection, serial, name),
+      (result) => {
+        const interfaceResults = new Map(
+          this.views.data(serial).interfaceResults,
+        );
+        interfaceResults.set(name, result);
+        this.views.setData(serial, {
+          ...this.views.data(serial),
+          interfaceResults,
+        });
+      },
+      () => this.host.exists(serial),
+    );
+  };
+
+  close = (): void => {
+    const name = this.state.selected;
+    this.hide();
+    void this.host.updateComplete().then(() =>
+      Array.from(
+        this.host
+          .root()
+          .querySelectorAll<HTMLElement>("axis-button[data-interface]"),
+      )
+        .find((button) => button.dataset.interface === name)
+        ?.focus(),
+    );
+  };
+
+  restart = async (device: Device): Promise<void> => {
+    if (this.state.restartPending || !this.state.restartConfirming) return;
+    this.update({ restartPending: true, restartMessage: "" });
+    this.host.clearLoading();
+    try {
+      await restartDevice(this.connection, device.serial);
+      this.update({
+        restartMessage: "Restart requested.",
+        restartFailed: false,
+      });
+    } catch (error) {
+      this.update({
+        restartMessage: (error as Error).message,
+        restartFailed: true,
+      });
+    } finally {
+      this.host.invalidate(device.serial);
+      this.update({
+        selected: null,
+        restartConfirming: false,
+        restartPending: false,
+      });
+    }
+  };
+}

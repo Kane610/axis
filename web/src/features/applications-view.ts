@@ -141,6 +141,39 @@ export class ApplicationsView {
     private readonly host: ApplicationsViewHost,
   ) {}
 
+  syncDialogs(): void {
+    const root = this.host.root();
+    const sync = (selector: string, open: boolean) => {
+      const dialog = root.querySelector<HTMLDialogElement>(selector);
+      if (!dialog) return;
+      if (open && !dialog.open) dialog.showModal();
+      else if (!open && dialog.open) dialog.close();
+    };
+    sync(".installation-dialog", this.applications.installationOpen);
+    root
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.package-detail",
+      )
+      ?.syncOpen(
+        Boolean(
+          this.applications.installDetail && this.applications.installationOpen,
+        ),
+      );
+    sync(".application-dialog", this.applications.selectedApplication !== null);
+    sync(".update-dialog", this.applications.updateApp !== null);
+    sync(".license-dialog", this.applications.licenseOpen);
+  }
+
+  renderDialogs(device: Device, connected: boolean) {
+    return html`
+      ${this.renderInstallationDialog(device, connected)}
+      ${this.renderInstallDetail(connected)}
+      ${this.renderApplicationDialog(device, connected)}
+      ${this.renderUpdateDialog(device, connected)}
+      ${this.renderLicenseDialog(device, connected)}
+    `;
+  }
+
   applicationUrl(device: Device, app: Application): string | null {
     const path = app.configuration_page;
     if (!path || path.includes("\\") || !/^\/?local\//.test(path)) return null;

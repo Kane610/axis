@@ -2,6 +2,21 @@ import { html, nothing } from "lit";
 import { sortByName } from "../components/axis-button-list";
 import type { ServerSettingsController } from "./server-settings";
 
+export function renderServerSettingsDialog(settings: ServerSettingsController) {
+  return html`
+    <axis-dialog
+      class="server-settings-group"
+      .eventContext=${settings}
+      .dialogClass=${"server-settings-group-dialog"}
+      .heading=${settings.state.group ?? "Server settings"}
+      .closeDisabled=${settings.state.pending}
+      @axis-close=${settings.closeServerSettingsGroup}
+      @axis-cancel=${settings.closeServerSettingsGroup}
+      .content=${settings.state.group ? renderServerSettingsGroup(settings) : nothing}
+    ></axis-dialog>
+  `;
+}
+
 export function renderServerSettings(settings: ServerSettingsController) {
   return html`
     ${settings.state.error && !settings.state.group ? html`<p role="alert">${settings.state.error}</p>` : nothing}

@@ -1,0 +1,259 @@
+import { html, nothing } from "lit";
+import type { Device } from "../data/devices";
+import { deviceName } from "../device-name";
+import { sortByName } from "../components/axis-button-list";
+import type { DeviceViews, StatusView } from "../controllers/device-views";
+import type { InterfacesController } from "./interfaces";
+
+function documentationUrl(value: string): URL | null {
+  try {
+    const url = new URL(value);
+    if (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password
+    )
+      return url;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+type ViewHost = {
+  view(): StatusView;
+  loading(): "view" | "interface" | null;
+  showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
+  readonly eventContext: HTMLElement;
+};
+
+export class DeviceViewsView {
+  constructor(
+    private readonly views: DeviceViews,
+    private readonly interfaces: InterfacesController,
+    private readonly host: ViewHost,
+  ) {}
+
+  renderInterfaceDialog(device: Device, connected: boolean) {
+    const name = this.interfaces.state.selected;
+    const pending = name
+      ? this.views.pending(device.serial, this.interfaces.readKey(name))
+      : false;
+    const error = name
+      ? this.views.resultRefresh(device.serial, name)?.error
+      : "";
+    const results = this.views.data(device.serial).interfaceResults;
+    return html`
+      <axis-dialog
+        class="interface-details"
+        .eventContext=${this.host.eventContext}
+        .dialogClass=${"interface-details-dialog"}
+        .heading=${name ? `Interface: ${name}` : "Interface details"}
+        .autofocusClose=${true}
+        @axis-close=${this.interfaces.close}
+        @axis-cancel=${this.interfaces.close}
+        .extraControls=${html`
+          <axis-button
+            .busy=${pending}
+            ?disabled=${!connected || pending || !name}
+            @click=${() => name && this.interfaces.show(device.serial, name, true)}
+            >Refresh interface</axis-button
+          >
+        `}
+        .content=${html`
+          <p>Read-only device interface data.</p>
+          ${pending && !(name && results?.has(name)) ? html`<p role="status">Reading interface…</p>` : nothing}
+          ${
+            error
+              ? html`<p class="error" role="alert">${error}</p>
+                  <axis-button
+                    ?disabled=${!connected || pending}
+                    @click=${() => name && this.interfaces.show(device.serial, name, true)}
+                    >Retry ${name}</axis-button
+                  >`
+              : nothing
+          }
+          ${name && results?.has(name) ? html`<pre>${JSON.stringify(results.get(name), null, 2)}</pre>` : nothing}
+        `}
+      ></axis-dialog>
+    `;
+  }
+
+  renderSavedView(device: Device, connected: boolean) {
+    if (this.host.view() === "Health") {
+      const error = this.views.refresh(device.serial, "Health")?.error;
+      return html`
+        ${
+          error
+            ? html`<p class="error" role="alert">${error}</p>
+                <axis-button
+                  ?disabled=${!connected || this.host.loading() === "view"}
+                  @click=${() => this.host.showView(device.serial, "Health", true)}
+                  >Retry health</axis-button
+                >`
+            : nothing
+        }
+        <axis-device-health
+          .device=${device}
+          .health=${this.views.data(device.serial).health ?? null}
+          .loading=${this.host.loading() === "view"}
+        ></axis-device-health>
+      `;
+    }
+    const { apis, interfaces } = this.views.data(device.serial);
+    return html`
+      <axis-card>
+        <h3>${this.host.view()}</h3>
+        ${
+          this.host.view() === "APIs" &&
+          this.views.refresh(device.serial, "APIs")?.error
+            ? html`<p class="error" role="alert">
+                  ${this.views.refresh(device.serial, "APIs")?.error}
+                </p>
+                <axis-button
+                  ?disabled=${!connected || this.host.loading() === "view"}
+                  @click=${() => this.host.showView(device.serial, "APIs", true)}
+                  >Retry APIs</axis-button
+                >`
+            : nothing
+        }
+        ${this.host.view() === "APIs" && apis?.length === 0 ? html`<p>No APIs reported by the device.</p>` : nothing}
+        ${
+          this.host.view() === "Interfaces" &&
+          this.views.refresh(device.serial, "Interfaces")?.error
+            ? html`<p class="error" role="alert">
+                  ${this.views.refresh(device.serial, "Interfaces")?.error}
+                </p>
+                <axis-button
+                  ?disabled=${!connected || this.host.loading() === "view" || this.interfaces.state.restartPending}
+                  @click=${() => this.host.showView(device.serial, "Interfaces", true)}
+                  >Retry interfaces</axis-button
+                >`
+            : nothing
+        }
+        ${this.host.view() === "Interfaces" && interfaces?.length === 0 ? html`<p>No interfaces reported by the device.</p>` : nothing}
+        ${
+          this.host.view() === "Interfaces"
+            ? html`
+                ${
+                  this.interfaces.state.restartConfirming
+                    ? html`<p>
+                          Restart ${deviceName(device)} (${device.serial})?
+                        </p>
+                        <div class="actions">
+                          <axis-button
+                            variant="brand"
+                            .busy=${this.interfaces.state.restartPending}
+                            ?disabled=${this.interfaces.state.restartPending || !connected}
+                            @click=${() => this.interfaces.restart(device)}
+                            >Confirm restart</axis-button
+                          >
+                          <axis-button
+                            ?disabled=${this.interfaces.state.restartPending}
+                            @click=${() => this.interfaces.update({ restartConfirming: false })}
+                            >Cancel</axis-button
+                          >
+                        </div>`
+                    : html`<axis-button
+                        ?disabled=${!connected || this.interfaces.state.restartPending}
+                        @click=${() => {
+                          this.interfaces.update({ restartMessage: "" });
+                          this.interfaces.update({ restartConfirming: true });
+                        }}
+                        >Restart device</axis-button
+                      >`
+                }
+                ${
+                  this.interfaces.state.restartMessage
+                    ? html`<p
+                        role=${this.interfaces.state.restartFailed ? "alert" : "status"}
+                      >
+                        ${this.interfaces.state.restartMessage}
+                      </p>`
+                    : nothing
+                }
+              `
+            : nothing
+        }
+        ${
+          this.host.view() === "Interfaces" && interfaces?.length
+            ? html`<axis-button-list
+                .eventContext=${this.host.eventContext}
+                .label=${"Interfaces"}
+                .items=${sortByName(interfaces, (item) => item.name).map(
+                  (item) => {
+                    const details = [
+                      `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
+                      `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
+                      `${item.name === "applications" ? "Opens Applications" : item.name === "api_discovery" ? "Opens APIs" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
+                    ];
+                    return html`<li>
+                      <axis-button
+                        data-interface=${item.name}
+                        aria-label=${item.name}
+                        title=${details.join(". ")}
+                        class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
+                        .pressed=${this.interfaces.state.selected === item.name}
+                        .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}
+                        ?disabled=${!connected || !item.supported || this.interfaces.state.restartPending}
+                        @click=${() => this.interfaces.show(device.serial, item.name)}
+                      >
+                        <span class="application-info">
+                          <span class="view-label">
+                            ${item.name}
+                            ${
+                              item.name === "applications" ||
+                              item.name === "api_discovery"
+                                ? nothing
+                                : html`<axis-view-status
+                                    aria-hidden="true"
+                                    .state=${this.views.resultStatus(device.serial, item.name)}
+                                    .refreshedAt=${this.views.resultRefresh(device.serial, item.name)?.refreshedAt ?? null}
+                                  ></axis-view-status>`
+                            }
+                          </span>
+                          ${details.map((detail) => html`<span class="application-meta">${detail}</span>`)}
+                        </span>
+                      </axis-button>
+                    </li> `;
+                  },
+                )}
+              ></axis-button-list>`
+            : nothing
+        }
+        ${
+          this.host.view() === "APIs" && apis
+            ? html`<axis-button-list
+                .eventContext=${this.host.eventContext}
+                .label=${"APIs"}
+                .items=${sortByName(apis, (api) => api.name || api.id).map(
+                  (api) => {
+                    const url = documentationUrl(api.doc_link);
+                    return html`<li>
+                      <axis-button
+                        href=${url?.href ?? nothing}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        ?disabled=${!url}
+                      >
+                        <span class="application-info">
+                          <span>${api.name || api.id}</span>
+                          <span class="application-meta">
+                            ID: ${api.id} — Version ${api.version || "Unknown"}
+                            — Status: ${api.status || "Unknown"}
+                          </span>
+                          <span class="application-meta">
+                            ${url ? api.doc_link : "Documentation unavailable"}
+                          </span>
+                        </span>
+                      </axis-button>
+                    </li>`;
+                  },
+                )}
+              ></axis-button-list>`
+            : nothing
+        }
+      </axis-card>
+    `;
+  }
+}

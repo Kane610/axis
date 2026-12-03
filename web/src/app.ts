@@ -10,8 +10,6 @@ import {
   fetchDeviceSettings,
   fetchHealth,
   fetchInterfaces,
-  readInterface,
-  restartDevice,
   saveDevice,
   type CachedDeviceViews,
   type Device,
@@ -27,12 +25,14 @@ import {
 } from "./features/applications-view";
 import {
   renderServerSettings,
-  renderServerSettingsGroup,
+  renderServerSettingsDialog,
 } from "./features/server-settings-view";
+import { InterfacesController } from "./features/interfaces";
+import { DeviceViewsView } from "./features/device-views-view";
 import { deviceName } from "./device-name";
 import { contentStyles } from "./resources/theme";
 import "./components/axis-button";
-import { buttonListStyles, sortByName } from "./components/axis-button-list";
+import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
 import "./components/axis-dialog";
@@ -81,21 +81,6 @@ function connectionDraft(
   };
 }
 
-function documentationUrl(value: string): URL | null {
-  try {
-    const url = new URL(value);
-    if (
-      (url.protocol === "https:" || url.protocol === "http:") &&
-      !url.username &&
-      !url.password
-    )
-      return url;
-  } catch {
-    return null;
-  }
-  return null;
-}
-
 type DeviceCapabilities = {
   firmware: string;
 };
@@ -125,8 +110,6 @@ class AxisApp extends LitElement {
     discovery: { state: true },
     selected: { state: true },
     deviceView: { state: true },
-    selectedInterface: { state: true },
-    interfaceDetailsOpen: { state: true },
     error: { state: true },
     loading: { state: true },
     registration: { state: true },
@@ -138,10 +121,6 @@ class AxisApp extends LitElement {
     connectionEdited: { state: true },
     connectionTest: { state: true },
     discoveryWarning: { state: true },
-    restartConfirming: { state: true },
-    restartPending: { state: true },
-    restartMessage: { state: true },
-    restartFailed: { state: true },
   };
 
   static styles = [
@@ -394,8 +373,6 @@ class AxisApp extends LitElement {
     this.requestUpdate();
   });
   private readonly capabilities = new Map<string, DeviceCapabilities>();
-  private selectedInterface: string | null = null;
-  private interfaceDetailsOpen = false;
   private error = "";
   private loading: "view" | "interface" | null = null;
   private registration: DiscoveredDevice | null = null;
@@ -412,10 +389,6 @@ class AxisApp extends LitElement {
     draft?: DeviceConnection;
   } | null = null;
   private discoveryWarning = "";
-  private restartConfirming = false;
-  private restartPending = false;
-  private restartMessage = "";
-  private restartFailed = false;
   private refreshId = 0;
   private backdropPressed = false;
   private readonly portDrafts = new WeakMap<
@@ -433,41 +406,80 @@ class AxisApp extends LitElement {
     () => this.broadcastCacheMessage({ type: "cache-cleared" }),
   );
 
-  private readonly applications = new ApplicationsController({
-    connection: this.connection,
-    deviceViews: this.deviceViews,
-    capabilities: this.capabilities,
-    root: () => this.renderRoot,
-    selected: () => this.selected,
-    selectedInterface: () => this.selectedInterface,
-    setSelectedInterface: (value) => {
-      this.selectedInterface = value;
-    },
-    deviceView: () => this.deviceView,
-    viewLoading: () => this.loading,
-    connectionStatus: () => this.status,
-    requestUpdate: () => this.requestUpdate(),
-    updateComplete: () => this.updateComplete,
-    clearError: () => {
-      this.error = "";
-    },
-    setLoading: (value) => {
-      this.loading = value;
-    },
-    clearRestartConfirmation: () => {
-      this.restartConfirming = false;
-    },
-    broadcastCacheMessage: (message) => this.broadcastCacheMessage(message),
-    loadDeviceCache: (serial) => this.loadDeviceCache(serial),
-    showDeviceView: (serial, view, refresh) =>
-      this.showDeviceView(serial, view, refresh),
-  });
+  private readonly applications: ApplicationsController =
+    new ApplicationsController({
+      connection: this.connection,
+      deviceViews: this.deviceViews,
+      capabilities: this.capabilities,
+      root: () => this.renderRoot,
+      selected: () => this.selected,
+      selectedInterface: () => this.interfaces.state.selected,
+      setSelectedInterface: (value) => {
+        this.interfaces.update({ selected: value });
+      },
+      deviceView: () => this.deviceView,
+      viewLoading: () => this.loading,
+      connectionStatus: () => this.status,
+      requestUpdate: () => this.requestUpdate(),
+      updateComplete: () => this.updateComplete,
+      clearError: () => {
+        this.error = "";
+      },
+      setLoading: (value) => {
+        this.loading = value;
+      },
+      clearRestartConfirmation: () => {
+        this.interfaces.update({ restartConfirming: false });
+      },
+      broadcastCacheMessage: (message) => this.broadcastCacheMessage(message),
+      loadDeviceCache: (serial) => this.loadDeviceCache(serial),
+      showDeviceView: (serial, view, refresh) =>
+        this.showDeviceView(serial, view, refresh),
+    });
   private readonly applicationsView = new ApplicationsView(this.applications, {
     root: () => this.renderRoot,
     eventContext: this,
     updateComplete: () => this.updateComplete,
   });
 
+  private readonly interfaces: InterfacesController = new InterfacesController(
+    this.connection,
+    this.deviceViews,
+    {
+      select: (serial) => {
+        this.selected = serial;
+        this.deviceView = "Interfaces";
+      },
+      view: () => this.deviceView,
+      exists: (serial) =>
+        this.devices.some((device) => device.serial === serial),
+      requestUpdate: () => this.requestUpdate(),
+      updateComplete: () => this.updateComplete,
+      root: () => this.renderRoot,
+      clearError: () => {
+        this.error = "";
+      },
+      clearLoading: () => {
+        this.loading = null;
+      },
+      syncLoading: () => this.syncDeviceReadLoading(),
+      openApplications: (serial) => this.applications.openApplications(serial),
+      showView: (serial, view, refresh) =>
+        this.showDeviceView(serial, view, refresh),
+      invalidate: (serial) => this.applications.invalidateDeviceViews(serial),
+    },
+  );
+  private readonly deviceViewsView = new DeviceViewsView(
+    this.deviceViews,
+    this.interfaces,
+    {
+      view: () => this.deviceView,
+      loading: () => this.loading,
+      showView: (serial, view, refresh) =>
+        this.showDeviceView(serial, view, refresh),
+      eventContext: this,
+    },
+  );
   connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("hashchange", this.openAccessLink);
@@ -560,10 +572,10 @@ class AxisApp extends LitElement {
       this.applications.refreshActive(serial);
     } else if (
       this.deviceView === "Interfaces" &&
-      this.interfaceDetailsOpen &&
-      this.selectedInterface !== null
+      this.interfaces.state.detailsOpen &&
+      this.interfaces.state.selected !== null
     ) {
-      void this.showInterface(serial, this.selectedInterface, true);
+      void this.interfaces.show(serial, this.interfaces.state.selected, true);
     } else {
       void this.showDeviceView(serial, this.deviceView, true);
     }
@@ -602,66 +614,11 @@ class AxisApp extends LitElement {
       if (!this.shadowRoot?.activeElement)
         this.renderRoot.querySelector("h1")?.focus();
     }
-    this.renderRoot
-      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
-        "axis-dialog.interface-details",
-      )
-      ?.syncOpen(
-        Boolean(
-          this.interfaceDetailsOpen &&
-          this.selectedInterface &&
-          this.deviceView === "Interfaces" &&
-          !this.settings &&
-          !this.applications.applicationsOpen,
-        ),
-      );
-    this.renderRoot
-      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
-        "axis-dialog.server-settings-group",
-      )
-      ?.syncOpen(
-        this.serverSettings.state.open &&
-          this.serverSettings.state.group !== null,
-      );
-    const installation = this.renderRoot.querySelector<HTMLDialogElement>(
-      ".installation-dialog",
+    this.interfaces.syncDialog(
+      !this.settings && !this.applications.applicationsOpen,
     );
-    if (installation) {
-      if (this.applications.installationOpen && !installation.open)
-        installation.showModal();
-      else if (!this.applications.installationOpen && installation.open)
-        installation.close();
-    }
-    this.renderRoot
-      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
-        "axis-dialog.package-detail",
-      )
-      ?.syncOpen(
-        Boolean(
-          this.applications.installDetail && this.applications.installationOpen,
-        ),
-      );
-    const application = this.renderRoot.querySelector<HTMLDialogElement>(
-      ".application-dialog",
-    );
-    if (application) {
-      if (this.applications.selectedApplication && !application.open)
-        application.showModal();
-      else if (!this.applications.selectedApplication && application.open)
-        application.close();
-    }
-    const update =
-      this.renderRoot.querySelector<HTMLDialogElement>(".update-dialog");
-    if (update) {
-      if (this.applications.updateApp && !update.open) update.showModal();
-      else if (!this.applications.updateApp && update.open) update.close();
-    }
-    const license =
-      this.renderRoot.querySelector<HTMLDialogElement>(".license-dialog");
-    if (license) {
-      if (this.applications.licenseOpen && !license.open) license.showModal();
-      else if (!this.applications.licenseOpen && license.open) license.close();
-    }
+    this.serverSettings.syncDialog();
+    this.applicationsView.syncDialogs();
   }
 
   private dismissDevice(event?: Event): void {
@@ -670,7 +627,7 @@ class AxisApp extends LitElement {
       this.saving ||
       this.settingsPending ||
       this.serverSettings.state.pending ||
-      this.restartPending ||
+      this.interfaces.state.restartPending ||
       this.applications.applicationPending
     )
       return;
@@ -685,12 +642,9 @@ class AxisApp extends LitElement {
     this.settings = null;
     this.connectionTest = null;
     this.selected = "";
-    this.selectedInterface = null;
-    this.interfaceDetailsOpen = false;
+    this.interfaces.reset();
     this.loading = null;
     this.error = "";
-    this.restartConfirming = false;
-    this.restartMessage = "";
     if (serverWasOpen)
       void this.updateComplete.then(() =>
         this.renderRoot
@@ -732,7 +686,7 @@ class AxisApp extends LitElement {
     this.saveError = "";
     if (status !== "reconnecting") {
       this.deviceViews.clear();
-      this.selectedInterface = null;
+      this.interfaces.update({ selected: null });
     }
     this.loading = null;
   }
@@ -768,12 +722,12 @@ class AxisApp extends LitElement {
           if (
             reconnected &&
             this.deviceView === "Interfaces" &&
-            this.interfaceDetailsOpen &&
-            this.selectedInterface !== null
+            this.interfaces.state.detailsOpen &&
+            this.interfaces.state.selected !== null
           )
-            await this.showInterface(
+            await this.interfaces.show(
               this.selected,
-              this.selectedInterface,
+              this.interfaces.state.selected,
               true,
             );
           else
@@ -784,12 +738,12 @@ class AxisApp extends LitElement {
                 (this.deviceView === "Health" ||
                   this.deviceView === "APIs" ||
                   (this.deviceView === "Interfaces" &&
-                    !this.interfaceDetailsOpen)),
+                    !this.interfaces.state.detailsOpen)),
             );
         }
       } else if (!this.applications.applicationPending) {
         this.selected = "";
-        this.selectedInterface = null;
+        this.interfaces.update({ selected: null });
         this.loading = null;
       }
     } catch (error) {
@@ -938,10 +892,6 @@ class AxisApp extends LitElement {
     return `view:${view}`;
   }
 
-  private interfaceResultKey(name: string): ReadKey {
-    return `interface:${name}`;
-  }
-
   private loadDeviceCache(serial: string): Promise<void> {
     return this.deviceViews.loadCache(
       serial,
@@ -961,9 +911,10 @@ class AxisApp extends LitElement {
   private syncDeviceReadLoading(): void {
     const viewKey = this.deviceViewKey(this.deviceView);
     const interfaceKey =
-      !this.interfaceDetailsOpen || this.selectedInterface === null
+      !this.interfaces.state.detailsOpen ||
+      this.interfaces.state.selected === null
         ? null
-        : this.interfaceResultKey(this.selectedInterface);
+        : this.interfaces.readKey(this.interfaces.state.selected);
     const key = this.deviceViews.pending(this.selected, viewKey)
       ? viewKey
       : interfaceKey && this.deviceViews.pending(this.selected, interfaceKey)
@@ -990,14 +941,14 @@ class AxisApp extends LitElement {
     refresh = false,
   ): Promise<void> {
     if (this.applications.applicationPending) return;
-    this.interfaceDetailsOpen = false;
+    this.interfaces.hide();
     if (view === "Applications")
       return this.applications.openApplications(serial, refresh);
     if (this.applications.applicationsOpen)
       this.applications.closeApplications(false);
     if (this.selected !== serial) {
       this.selected = serial;
-      this.selectedInterface = null;
+      this.interfaces.update({ selected: null });
     }
     if (this.deviceView !== view) {
       const content = this.renderRoot.querySelector(".dialog-content");
@@ -1074,7 +1025,8 @@ class AxisApp extends LitElement {
             this.capabilities.delete(serial);
             this.applications.forget(serial);
             cached = undefined;
-            if (this.selected === serial) this.selectedInterface = null;
+            if (this.selected === serial)
+              this.interfaces.update({ selected: null });
           }
           if (valid && !cached) {
             cached = { firmware: health.firmware_version };
@@ -1142,327 +1094,14 @@ class AxisApp extends LitElement {
           this.selected === serial &&
           this.deviceView === "Interfaces"
         )
-          this.selectedInterface = null;
+          this.interfaces.update({ selected: null });
       },
     );
-  }
-
-  private async showInterface(
-    serial: string,
-    name: string,
-    forceRefresh = false,
-  ): Promise<void> {
-    if (name === "applications" || name === "api_discovery") {
-      const opening =
-        name === "applications"
-          ? this.applications.openApplications(serial)
-          : this.showDeviceView(serial, "APIs", forceRefresh);
-      void this.updateComplete.then(() =>
-        this.renderRoot
-          .querySelector<HTMLElement>(".device-views axis-button.active")
-          ?.focus(),
-      );
-      return opening;
-    }
-    if (this.selected !== serial) {
-      this.selected = serial;
-    }
-    const refresh =
-      forceRefresh ||
-      (this.interfaceDetailsOpen && this.selectedInterface === name);
-    this.selectedInterface = name;
-    this.interfaceDetailsOpen = true;
-    this.deviceView = "Interfaces";
-    this.syncDeviceReadLoading();
-    const requestKey = this.interfaceResultKey(name);
-    if (!refresh && this.deviceViews.pending(serial, requestKey)) {
-      this.syncDeviceReadLoading();
-      return;
-    }
-    if (
-      !refresh &&
-      (this.deviceViews.data(serial).interfaceResults?.has(name) ||
-        this.deviceViews.resultRefresh(serial, name)?.error)
-    ) {
-      this.useCachedView();
-      return;
-    }
-    return this.browseDeviceRead(
-      serial,
-      requestKey,
-      () => readInterface(this.connection, serial, name),
-      (result) => {
-        const interfaceResults = new Map(
-          this.deviceViews.data(serial).interfaceResults,
-        );
-        interfaceResults.set(name, result);
-        this.deviceViews.setData(serial, {
-          ...this.deviceViews.data(serial),
-          interfaceResults,
-        });
-      },
-    );
-  }
-
-  private closeInterfaceDetails(): void {
-    const name = this.selectedInterface;
-    this.interfaceDetailsOpen = false;
-    this.syncDeviceReadLoading();
-    void this.updateComplete.then(() =>
-      Array.from(
-        this.renderRoot.querySelectorAll<HTMLElement>(
-          "axis-button[data-interface]",
-        ),
-      )
-        .find((button) => button.dataset.interface === name)
-        ?.focus(),
-    );
-  }
-
-  private renderInterfaceDialog(device: Device, connected: boolean) {
-    const name = this.selectedInterface;
-    const pending = name
-      ? this.deviceViews.pending(device.serial, this.interfaceResultKey(name))
-      : false;
-    const error = name
-      ? this.deviceViews.resultRefresh(device.serial, name)?.error
-      : "";
-    const results = this.deviceViews.data(device.serial).interfaceResults;
-    return html`
-      <axis-dialog
-        class="interface-details"
-        .eventContext=${this}
-        .dialogClass=${"interface-details-dialog"}
-        .heading=${name ? `Interface: ${name}` : "Interface details"}
-        .autofocusClose=${true}
-        @axis-close=${this.closeInterfaceDetails}
-        @axis-cancel=${this.closeInterfaceDetails}
-        .extraControls=${html`
-          <axis-button
-            .busy=${pending}
-            ?disabled=${!connected || pending || !name}
-            @click=${() => name && this.showInterface(device.serial, name, true)}
-            >Refresh interface</axis-button
-          >
-        `}
-        .content=${html`
-          <p>Read-only device interface data.</p>
-          ${pending && !(name && results?.has(name)) ? html`<p role="status">Reading interface…</p>` : nothing}
-          ${
-            error
-              ? html`<p class="error" role="alert">${error}</p>
-                  <axis-button
-                    ?disabled=${!connected || pending}
-                    @click=${() => name && this.showInterface(device.serial, name, true)}
-                    >Retry ${name}</axis-button
-                  >`
-              : nothing
-          }
-          ${name && results?.has(name) ? html`<pre>${JSON.stringify(results.get(name), null, 2)}</pre>` : nothing}
-        `}
-      ></axis-dialog>
-    `;
-  }
-
-  private async restart(device: Device): Promise<void> {
-    if (this.restartPending || !this.restartConfirming) return;
-    this.restartPending = true;
-    this.restartMessage = "";
-    this.loading = null;
-    try {
-      await restartDevice(this.connection, device.serial);
-      this.restartMessage = "Restart requested.";
-      this.restartFailed = false;
-    } catch (error) {
-      this.restartMessage = (error as Error).message;
-      this.restartFailed = true;
-    } finally {
-      this.applications.invalidateDeviceViews(device.serial);
-      this.selectedInterface = null;
-      this.restartConfirming = false;
-      this.restartPending = false;
-    }
   }
 
   private useCachedView(): void {
     this.error = "";
     this.syncDeviceReadLoading();
-  }
-
-  private renderSavedView(device: Device, connected: boolean) {
-    if (this.deviceView === "Health") {
-      const error = this.deviceViews.refresh(device.serial, "Health")?.error;
-      return html`
-        ${
-          error
-            ? html`<p class="error" role="alert">${error}</p>
-                <axis-button
-                  ?disabled=${!connected || this.loading === "view"}
-                  @click=${() => this.showDeviceView(device.serial, "Health", true)}
-                  >Retry health</axis-button
-                >`
-            : nothing
-        }
-        <axis-device-health
-          .device=${device}
-          .health=${this.deviceViews.data(device.serial).health ?? null}
-          .loading=${this.loading === "view"}
-        ></axis-device-health>
-      `;
-    }
-    const { apis, interfaces } = this.deviceViews.data(device.serial);
-    return html`
-      <axis-card>
-        <h3>${this.deviceView}</h3>
-        ${
-          this.deviceView === "APIs" &&
-          this.deviceViews.refresh(device.serial, "APIs")?.error
-            ? html`<p class="error" role="alert">
-                  ${this.deviceViews.refresh(device.serial, "APIs")?.error}
-                </p>
-                <axis-button
-                  ?disabled=${!connected || this.loading === "view"}
-                  @click=${() => this.showDeviceView(device.serial, "APIs", true)}
-                  >Retry APIs</axis-button
-                >`
-            : nothing
-        }
-        ${this.deviceView === "APIs" && apis?.length === 0 ? html`<p>No APIs reported by the device.</p>` : nothing}
-        ${
-          this.deviceView === "Interfaces" &&
-          this.deviceViews.refresh(device.serial, "Interfaces")?.error
-            ? html`<p class="error" role="alert">
-                  ${this.deviceViews.refresh(device.serial, "Interfaces")?.error}
-                </p>
-                <axis-button
-                  ?disabled=${!connected || this.loading === "view" || this.restartPending}
-                  @click=${() => this.showDeviceView(device.serial, "Interfaces", true)}
-                  >Retry interfaces</axis-button
-                >`
-            : nothing
-        }
-        ${this.deviceView === "Interfaces" && interfaces?.length === 0 ? html`<p>No interfaces reported by the device.</p>` : nothing}
-        ${
-          this.deviceView === "Interfaces"
-            ? html`
-                ${
-                  this.restartConfirming
-                    ? html`<p>
-                          Restart ${deviceName(device)} (${device.serial})?
-                        </p>
-                        <div class="actions">
-                          <axis-button
-                            variant="brand"
-                            .busy=${this.restartPending}
-                            ?disabled=${this.restartPending || !connected}
-                            @click=${() => this.restart(device)}
-                            >Confirm restart</axis-button
-                          >
-                          <axis-button
-                            ?disabled=${this.restartPending}
-                            @click=${() => (this.restartConfirming = false)}
-                            >Cancel</axis-button
-                          >
-                        </div>`
-                    : html`<axis-button
-                        ?disabled=${!connected || this.restartPending}
-                        @click=${() => {
-                          this.restartMessage = "";
-                          this.restartConfirming = true;
-                        }}
-                        >Restart device</axis-button
-                      >`
-                }
-                ${
-                  this.restartMessage
-                    ? html`<p role=${this.restartFailed ? "alert" : "status"}>
-                        ${this.restartMessage}
-                      </p>`
-                    : nothing
-                }
-              `
-            : nothing
-        }
-        ${
-          this.deviceView === "Interfaces" && interfaces?.length
-            ? html`<axis-button-list
-                .eventContext=${this}
-                .label=${"Interfaces"}
-                .items=${sortByName(interfaces, (item) => item.name).map(
-                  (item) => {
-                    const details = [
-                      `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
-                      `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
-                      `${item.name === "applications" ? "Opens Applications" : item.name === "api_discovery" ? "Opens APIs" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
-                    ];
-                    return html`<li>
-                      <axis-button
-                        data-interface=${item.name}
-                        aria-label=${item.name}
-                        title=${details.join(". ")}
-                        class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
-                        .pressed=${this.selectedInterface === item.name}
-                        .busy=${this.deviceViews.pending(device.serial, this.interfaceResultKey(item.name))}
-                        ?disabled=${!connected || !item.supported || this.restartPending}
-                        @click=${() => this.showInterface(device.serial, item.name)}
-                      >
-                        <span class="application-info">
-                          <span class="view-label">
-                            ${item.name}
-                            ${
-                              item.name === "applications" ||
-                              item.name === "api_discovery"
-                                ? nothing
-                                : html`<axis-view-status
-                                    aria-hidden="true"
-                                    .state=${this.interfaceResultStatus(item.name)}
-                                    .refreshedAt=${this.deviceViews.resultRefresh(device.serial, item.name)?.refreshedAt ?? null}
-                                  ></axis-view-status>`
-                            }
-                          </span>
-                          ${details.map((detail) => html`<span class="application-meta">${detail}</span>`)}
-                        </span>
-                      </axis-button>
-                    </li> `;
-                  },
-                )}
-              ></axis-button-list>`
-            : nothing
-        }
-        ${
-          this.deviceView === "APIs" && apis
-            ? html`<axis-button-list
-                .eventContext=${this}
-                .label=${"APIs"}
-                .items=${sortByName(apis, (api) => api.name || api.id).map(
-                  (api) => {
-                    const url = documentationUrl(api.doc_link);
-                    return html`<li>
-                      <axis-button
-                        href=${url?.href ?? nothing}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        ?disabled=${!url}
-                      >
-                        <span class="application-info">
-                          <span>${api.name || api.id}</span>
-                          <span class="application-meta">
-                            ID: ${api.id} — Version ${api.version || "Unknown"}
-                            — Status: ${api.status || "Unknown"}
-                          </span>
-                          <span class="application-meta">
-                            ${url ? api.doc_link : "Documentation unavailable"}
-                          </span>
-                        </span>
-                      </axis-button>
-                    </li>`;
-                  },
-                )}
-              ></axis-button-list>`
-            : nothing
-        }
-      </axis-card>
-    `;
   }
 
   private async openSettings(serial: string): Promise<void> {
@@ -1528,7 +1167,7 @@ class AxisApp extends LitElement {
       if (result.connection_changed) {
         this.applications.invalidateDeviceViews(target.serial);
         this.applications.forget(target.serial);
-        this.selectedInterface = null;
+        this.interfaces.update({ selected: null });
         void this.showDeviceView(
           target.serial,
           this.applications.applicationsOpen ? "Applications" : this.deviceView,
@@ -1856,10 +1495,6 @@ class AxisApp extends LitElement {
     );
   }
 
-  private interfaceResultStatus(name: string): ViewStatus {
-    return this.deviceViews.resultStatus(this.selected, name);
-  }
-
   private viewStatus(view: StatusView, serial: string): ViewStatus {
     return this.deviceViews.status(serial, view);
   }
@@ -1911,8 +1546,8 @@ class AxisApp extends LitElement {
         .eventContext=${this}
         .dialogClass=${"device-dialog"}
         .heading=${this.serverSettings.state.open ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
-        .covered=${Boolean((this.interfaceDetailsOpen && this.selectedInterface) || this.serverSettings.state.group || this.applications.installationOpen || this.applications.selectedApplication || this.applications.updateApp || this.applications.licenseOpen)}
-        .closeDisabled=${this.saving || this.settingsPending || this.serverSettings.state.pending || this.restartPending || this.applications.applicationPending}
+        .covered=${Boolean((this.interfaces.state.detailsOpen && this.interfaces.state.selected) || this.serverSettings.state.group || this.applications.installationOpen || this.applications.selectedApplication || this.applications.updateApp || this.applications.licenseOpen)}
+        .closeDisabled=${this.saving || this.settingsPending || this.serverSettings.state.pending || this.interfaces.state.restartPending || this.applications.applicationPending}
         .autofocusClose=${true}
         .contentClass=${"panels"}
         @axis-close=${this.dismissDevice}
@@ -1965,7 +1600,7 @@ class AxisApp extends LitElement {
                 type="button"
                 class="settings-trigger"
                 aria-pressed=${String(this.settings !== null)}
-                ?disabled=${!connected || this.settingsPending || this.restartPending || this.applications.applicationPending}
+                ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.applications.applicationPending}
                 @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
               >
                 Settings
@@ -1982,7 +1617,7 @@ class AxisApp extends LitElement {
                       variant="neutral"
                       .pressed=${!this.settings && (view === "Applications" ? this.applications.applicationsOpen : !this.applications.applicationsOpen && this.deviceView === view)}
                       .busy=${view === "Applications" ? this.applications.applicationStatus(device.serial) === "fetching" : this.deviceViews.pending(device.serial, this.deviceViewKey(view))}
-                      ?disabled=${!connected || this.settingsPending || this.restartPending || this.applications.applicationPending}
+                      ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.applications.applicationPending}
                       @click=${() => {
                         const refresh =
                           !this.settings &&
@@ -1992,7 +1627,7 @@ class AxisApp extends LitElement {
                               this.deviceView === view);
                         this.settings = null;
                         this.connectionTest = null;
-                        this.restartConfirming = false;
+                        this.interfaces.update({ restartConfirming: false });
                         void this.showDeviceView(device.serial, view, refresh);
                       }}
                       >${html`<span class="view-label"
@@ -2013,25 +1648,12 @@ class AxisApp extends LitElement {
           ${device && !this.settings ? this.renderCacheWarnings(device.serial) : nothing}
           ${this.serverSettings.state.open ? renderServerSettings(this.serverSettings) : nothing}
           ${this.registration ? this.renderRegistration(this.registration) : nothing}
-          ${this.settings ? this.renderSettings() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.renderSavedView(device, connected) : nothing}
+          ${this.settings ? this.renderSettings() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
         `}
       ></axis-dialog>
-      ${device ? this.renderInterfaceDialog(device, connected) : nothing}
-      <axis-dialog
-        class="server-settings-group"
-        .eventContext=${this}
-        .dialogClass=${"server-settings-group-dialog"}
-        .heading=${this.serverSettings.state.group ?? "Server settings"}
-        .closeDisabled=${this.serverSettings.state.pending}
-        @axis-close=${this.serverSettings.closeServerSettingsGroup}
-        @axis-cancel=${this.serverSettings.closeServerSettingsGroup}
-        .content=${this.serverSettings.state.group ? renderServerSettingsGroup(this.serverSettings) : nothing}
-      ></axis-dialog>
-      ${device && this.applications.applicationsOpen ? this.applicationsView.renderInstallationDialog(device, connected) : nothing}
-      ${device && this.applications.applicationsOpen ? this.applicationsView.renderInstallDetail(connected) : nothing}
-      ${device && this.applications.applicationsOpen ? this.applicationsView.renderApplicationDialog(device, connected) : nothing}
-      ${device && this.applications.applicationsOpen ? this.applicationsView.renderUpdateDialog(device, connected) : nothing}
-      ${device && this.applications.applicationsOpen ? this.applicationsView.renderLicenseDialog(device, connected) : nothing}
+      ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
+      ${renderServerSettingsDialog(this.serverSettings)}
+      ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
     `;
   }
 }
