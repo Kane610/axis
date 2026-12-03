@@ -26,15 +26,29 @@ Applications experience as the reference; preserve workflow-specific behavior.
   A user can explicitly refresh other views.
 - A refresh does not replace existing content with a loading screen. If it
   fails, keep available content and show the error in the affected view.
+- Show the animated dashed border on a view or interface-result button while
+  its reads are in progress, including background refreshes with cached data.
+  Switching to already-loaded data without a read does not show the border.
+
+### API list
+
+Sort APIs alphabetically by name, falling back to ID when the name is missing.
+Show every advertised API in the shared button list, with its name, ID, version,
+status, and usable documentation URL on the button. Documentation buttons open
+HTTP or HTTPS URLs without embedded credentials in a new tab, without granting
+access to the opener. Keep APIs with missing or unsafe URLs visible as disabled
+buttons labeled "Documentation unavailable". Do not duplicate the list as raw
+JSON or separate documentation links.
 
 ### Data status lines
 
 Show a line beneath each device-view and individual interface-result button's
 label, inside the button. The Interfaces line describes the interface list;
-each interface line describes its own result. The applications shortcut opens
-the Applications view rather than an interface result, so it has no separate
-result line. Dialogs use their parent view's status rather than adding a line
-per dialog.
+each interface line describes its own result. The applications and api_discovery
+shortcuts open the Applications and APIs views rather than interface results,
+so they have no separate result lines. Both entry points reuse their destination
+view's data, refresh status, and errors without a separate interface read.
+Dialogs use their parent view's status rather than adding a line per dialog.
 
 | State                                     | Line             |
 | ----------------------------------------- | ---------------- |
@@ -168,6 +182,14 @@ expand nested choices, or select an item. Preserve ordering, controls, and
 selection behavior specific to each list.
 
 ### Dialogs and scrolling
+
+The Server settings button opens a modal containing buttons for Discovery
+network interfaces, ACAP packages, and Saved device-view data. Each group opens
+a child modal. Discovery and package settings save independently without applying
+another group's unsaved edits. Saving returns to the group list; cancelling or
+closing a group discards its draft. Cache clearing retains its explicit
+confirmation and does not save settings. A pending save or cache clear blocks
+closing its modal until the operation completes.
 
 Use a shared dialog shell with a title, Close button, and independently
 scrolling content. Keep the device dialog's special positioning and center

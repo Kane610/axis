@@ -270,7 +270,9 @@ test("shows persisted health while refreshing the view after startup", async ({
   );
   expect(requests[0]).toMatchObject({ type: "device/health", device: "A" });
   await dialog.getByRole("button", { name: "APIs", exact: true }).click();
-  await expect(dialog.locator("pre")).toContainText("Persisted API");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("Persisted API");
   await expect(viewStatus(dialog, "APIs")).toHaveAttribute("state", "fetching");
   await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
   await expect(
@@ -461,7 +463,9 @@ test("opens Applications directly using lightweight discovery and reuses its API
     "This Applications refresh may not survive a server restart.",
   );
   await views.getByRole("button", { name: "APIs", exact: true }).click();
-  await expect(dialog.locator("pre")).toContainText("application");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("application");
   expect(requests).toHaveLength(2);
 });
 
@@ -621,8 +625,12 @@ test("late support discovery does not replace a refreshed API list", async ({
     apis: [{ id: "older-api" }],
     supported: true,
   });
-  await expect(dialog.locator("pre")).toContainText("fresh-api");
-  await expect(dialog.locator("pre")).not.toContainText("older-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("fresh-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).not.toContainText("older-api");
 });
 
 async function select(page, name, requests, count) {
@@ -1119,7 +1127,9 @@ test("view and interface reads finish in the background while navigating", async
   await expect(healthStatus).toHaveAttribute("state", "fresh");
   await apis.click();
   expect(requests).toHaveLength(2);
-  await expect(dialog.locator("pre")).toContainText("background-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("background-api");
 
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(3);
@@ -1393,10 +1403,17 @@ test("server settings select discovery interfaces and show warnings", async ({
     ],
   });
   const dialog = page.getByRole("dialog", { name: "Server settings" });
-  await dialog.getByLabel("Use selected interfaces").check();
-  await expect(dialog.getByLabel(/Ethernet/)).toBeChecked();
-  await dialog.getByLabel(/VPN/).check();
-  await dialog.getByRole("button", { name: "Save settings" }).click();
+  await dialog
+    .getByRole("button", { name: "Discovery network interfaces" })
+    .click();
+  const discovery = page.getByRole("dialog", {
+    name: "Discovery network interfaces",
+    exact: true,
+  });
+  await discovery.getByLabel("Use selected interfaces").check();
+  await expect(discovery.getByLabel(/Ethernet/)).toBeChecked();
+  await discovery.getByLabel(/VPN/).check();
+  await discovery.getByRole("button", { name: "Save settings" }).click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1]).toMatchObject({
     type: "server/configure",
@@ -1406,7 +1423,9 @@ test("server settings select discovery interfaces and show warnings", async ({
     selected: ["lan", "vpn"],
     interfaces: [],
   });
-  await expect(dialog).not.toBeVisible();
+  await expect(discovery).not.toBeVisible();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(open).toBeFocused();
 
   await page.getByRole("button", { name: /Discover devices/ }).click();
@@ -1424,6 +1443,109 @@ test("server settings select discovery interfaces and show warnings", async ({
   ).toBeVisible();
 });
 
+test("server settings groups cancel drafts and save independently", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page
+    .getByRole("button", { name: "Server settings", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(1);
+  const settings = {
+    selected: ["lan"],
+    interfaces: [
+      { name: "lan", label: "Ethernet", addresses: ["192.0.2.10"], up: true },
+    ],
+    acap_folder: "/saved",
+  };
+  await respond(page, requests[0], settings);
+  const parent = page.getByRole("dialog", {
+    name: "Server settings",
+    exact: true,
+  });
+  const packages = parent.getByRole("button", {
+    name: "ACAP packages",
+    exact: true,
+  });
+  await expect(
+    parent.getByRole("list", { name: "Server settings" }).getByRole("button"),
+  ).toHaveCount(3);
+  await expect(parent.getByRole("textbox")).toHaveCount(0);
+  await packages.click();
+  const folder = page.getByRole("dialog", {
+    name: "ACAP packages",
+    exact: true,
+  });
+  await expect(
+    folder.getByLabel("Use all interfaces automatically"),
+  ).toHaveCount(0);
+  await folder.getByLabel("Server folder").fill("/discarded");
+  await page.keyboard.press("Escape");
+  await expect(folder).not.toBeVisible();
+  await expect(packages).toBeFocused();
+  expect(requests).toHaveLength(1);
+
+  const discoveryButton = parent.getByRole("button", {
+    name: "Discovery network interfaces",
+  });
+  await discoveryButton.click();
+  const discovery = page.getByRole("dialog", {
+    name: "Discovery network interfaces",
+    exact: true,
+  });
+  await expect(discovery.getByLabel("Server folder")).toHaveCount(0);
+  await discovery.getByLabel("Use all interfaces automatically").check();
+  await discovery.getByRole("button", { name: "Cancel", exact: true }).click();
+  await discoveryButton.click();
+  await expect(discovery.getByLabel("Use selected interfaces")).toBeChecked();
+  await discovery.getByLabel("Use all interfaces automatically").check();
+  await discovery.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
+    type: "server/configure",
+    interfaces: null,
+  });
+  expect(requests[1]).not.toHaveProperty("acap_folder");
+  await page.keyboard.press("Escape");
+  await expect(discovery).toBeVisible();
+  await expect(
+    discovery.getByRole("button", { name: "Close", exact: true }),
+  ).toBeDisabled();
+  await respond(page, requests[1], { ...settings, selected: null });
+  await expect(discovery).not.toBeVisible();
+  await expect(discoveryButton).toBeFocused();
+  await packages.click();
+  await expect(folder.getByLabel("Server folder")).toHaveValue("/saved");
+  const bounds = await folder.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  await folder.getByLabel("Server folder").fill("/new");
+  await folder.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({ interfaces: null, acap_folder: "/new" });
+  await respond(page, requests[2], null, { message: "Folder unavailable." });
+  await expect(folder.getByRole("alert")).toHaveText("Folder unavailable.");
+  await expect(folder.getByLabel("Server folder")).toHaveValue("/new");
+  await folder.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], {
+    ...settings,
+    selected: null,
+    acap_folder: "/new",
+  });
+  await expect(folder).not.toBeVisible();
+  await expect(packages).toBeFocused();
+  await packages.click();
+  await expect(folder.getByLabel("Server folder")).toHaveValue("/new");
+  await folder.getByRole("button", { name: "Close", exact: true }).click();
+  await parent.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(parent).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Server settings", exact: true }),
+  ).toBeFocused();
+});
+
 test("clearing cached data requires confirmation and reports success", async ({
   page,
 }) => {
@@ -1435,7 +1557,14 @@ test("clearing cached data requires confirmation and reports success", async ({
     interfaces: [],
     acap_folder: null,
   });
-  const dialog = page.getByRole("dialog", { name: "Server settings" });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "Saved device-view data" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Saved device-view data",
+    exact: true,
+  });
 
   await dialog.getByRole("button", { name: "Clear cached data" }).click();
   await expect(dialog.getByRole("status")).toContainText(
@@ -1515,7 +1644,14 @@ test("clearing cached data refreshes another tab's active device view", async ({
     interfaces: [],
     acap_folder: null,
   });
-  const settingsDialog = page.getByRole("dialog", { name: "Server settings" });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "Saved device-view data" })
+    .click();
+  const settingsDialog = page.getByRole("dialog", {
+    name: "Saved device-view data",
+    exact: true,
+  });
   await settingsDialog
     .getByRole("button", { name: "Clear cached data" })
     .click();
@@ -1626,7 +1762,14 @@ test("server settings save the ACAP folder and show catalog metadata", async ({
     interfaces: [],
     acap_folder: "/srv/acaps",
   });
-  const dialog = page.getByRole("dialog", { name: "Server settings" });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "ACAP packages" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "ACAP packages",
+    exact: true,
+  });
   await expect(
     dialog
       .locator("p")
@@ -1659,7 +1802,14 @@ test("browse server folders and save the selected path", async ({ page }) => {
     interfaces: [],
     acap_folder: null,
   });
-  const dialog = page.getByRole("dialog", { name: "Server settings" });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "ACAP packages" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "ACAP packages",
+    exact: true,
+  });
   await dialog.getByRole("button", { name: "Browse folders" }).click();
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1]).toMatchObject({
@@ -1717,7 +1867,14 @@ test("cancelling folder browsing ignores an obsolete response", async ({
     interfaces: [],
     acap_folder: null,
   });
-  const dialog = page.getByRole("dialog", { name: "Server settings" });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "ACAP packages" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "ACAP packages",
+    exact: true,
+  });
   await dialog.getByRole("button", { name: "Browse folders" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await expect(
@@ -1921,9 +2078,24 @@ test("Applications keeps cached rows during background refresh and read failures
   await page.keyboard.press("Escape");
   await applications.click();
   await expect.poll(() => requests.length).toBe(3);
+  await expect(applications).toHaveAttribute("aria-busy", "true");
+  await expect(
+    views
+      .locator("axis-button")
+      .filter({ hasText: "Applications" })
+      .locator(".busy-outline rect"),
+  ).toBeVisible();
+  await expect(row).toBeVisible();
   await respond(page, requests[2], [{ ...app, version: "2.0.0" }]);
   await expect(row).toBeEnabled();
   await expect(row).toHaveAccessibleName(/Version 2\.0\.0/);
+  await expect(applications).not.toHaveAttribute("aria-busy", "true");
+  await expect(
+    views
+      .locator("axis-button")
+      .filter({ hasText: "Applications" })
+      .locator(".busy-outline"),
+  ).toHaveCount(0);
   await views.getByRole("button", { name: "Health", exact: true }).click();
   await applications.click();
   expect(requests).toHaveLength(3);
@@ -1965,13 +2137,21 @@ test("Applications finishes support, policy, and list reads while another view i
   });
   await applications.click();
   await expect(status).toHaveAttribute("state", "fetching");
+  await expect(applications).toHaveAttribute("aria-busy", "true");
   await views.getByRole("button", { name: "Health", exact: true }).click();
+  await expect(
+    views
+      .locator("axis-button")
+      .filter({ hasText: "Applications" })
+      .locator(".busy-outline rect"),
+  ).toBeVisible();
   await respond(page, supportRequests[0], { apis: null, supported: true });
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], [{ name: "example", nice_name: "Example" }]);
   await expect(status).toHaveAttribute("state", "fetching");
   await respond(page, requests[1], false);
   await expect(status).toHaveAttribute("state", "fresh");
+  await expect(applications).not.toHaveAttribute("aria-busy", "true");
   const title = await status.getAttribute("title");
   await applications.click();
   expect(requests).toHaveLength(3);
@@ -4022,16 +4202,19 @@ test("application status waits for updates and ignores obsolete responses", asyn
   await respond(page, requests[1], []);
   await expect.poll(() => updateRequests.length).toBe(1);
   await expect(status).toHaveAttribute("state", "fetching");
+  await expect(applications).toHaveAttribute("aria-busy", "true");
 
   await applications.click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, updateRequests[0], []);
   await expect(status).toHaveAttribute("state", "fetching");
+  await expect(applications).toHaveAttribute("aria-busy", "true");
   await respond(page, requests[2], []);
   await expect.poll(() => updateRequests.length).toBe(2);
   await expect(status).toHaveAttribute("state", "fetching");
   await respond(page, updateRequests[1], []);
   await expect(status).toHaveAttribute("state", "fresh");
+  await expect(applications).not.toHaveAttribute("aria-busy", "true");
 });
 
 test("reconnected application policy stays disabled until reread succeeds", async ({
@@ -4789,7 +4972,9 @@ test("keyboard selection and typed API commands work through the component bound
   await respond(page, requests[1], [
     { id: "basic-device-info", version: "1.0" },
   ]);
-  await expect(page.locator("pre")).toContainText("basic-device-info");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("basic-device-info");
 
   await views.getByRole("button", { name: "Interfaces", exact: true }).click();
   await expect.poll(() => requests.length).toBe(3);
@@ -4802,9 +4987,9 @@ test("keyboard selection and typed API commands work through the component bound
     page.getByRole("button", { name: "unavailable" }),
   ).toBeDisabled();
   await expect(views.getByRole("button")).toHaveCount(4);
-  await expect(dialog.locator("pre")).not.toContainText(
-    '"id": "basic-device-info"',
-  );
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "basic_device_info" }).click();
   await expect.poll(() => requests.length).toBe(4);
   expect(requests[3]).toMatchObject({
@@ -4830,7 +5015,9 @@ test("switches modal views while pending reads update their own cached content",
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ id: "current-api" }]);
   await respond(page, requests[0], health("Obsolete health"));
-  await expect(dialog.locator("pre")).toContainText("current-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("current-api");
   await expect(dialog.getByText("Obsolete health")).toHaveCount(0);
   await views.getByRole("button", { name: "Health", exact: true }).click();
   await expect(dialog.getByText("Obsolete health")).toBeVisible();
@@ -5066,7 +5253,11 @@ test("APIs status keeps errors and data until a successful retry", async ({
   await expect(
     dialog.getByText("No APIs reported by the device."),
   ).toBeVisible();
-  await expect(dialog.locator("pre")).toHaveText("[]");
+  await expect(
+    dialog
+      .getByRole("list", { name: "APIs", exact: true })
+      .getByRole("listitem"),
+  ).toHaveCount(0);
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   const title = await status.getAttribute("title");
   expect(title).toMatch(/^Last refreshed: /);
@@ -5074,14 +5265,18 @@ test("APIs status keeps errors and data until a successful retry", async ({
   await apisButton.click();
   await expect.poll(() => requests.length).toBe(4);
   await expect(status).toHaveAttribute("state", "fetching");
-  await expect(dialog.locator("pre")).toHaveText("[]");
+  await expect(
+    dialog.getByText("No APIs reported by the device."),
+  ).toBeVisible();
   await respond(page, requests[3], undefined, {
     code: "connection",
     message: "API refresh failed",
   });
   await expect(status).toHaveAttribute("state", "cached");
   await expect(status).toHaveAttribute("title", title);
-  await expect(dialog.locator("pre")).toHaveText("[]");
+  await expect(
+    dialog.getByText("No APIs reported by the device."),
+  ).toBeVisible();
   await healthButton.click();
   await apisButton.click();
   expect(requests).toHaveLength(4);
@@ -5090,7 +5285,9 @@ test("APIs status keeps errors and data until a successful retry", async ({
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], [{ id: "fresh-api" }]);
   await expect(status).toHaveAttribute("state", "fresh");
-  await expect(dialog.locator("pre")).toContainText("fresh-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("fresh-api");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 });
 
@@ -5110,7 +5307,9 @@ test("APIs reconnect retains data and refreshes the active view", async ({
   await expect(status).toHaveAttribute("state", "fresh");
   sockets[0].close({ code: 1001 });
   await expect(status).toHaveAttribute("state", "cached");
-  await expect(dialog.locator("pre")).toContainText("cached-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("cached-api");
   await page.clock.fastForward(2100);
   await expect.poll(() => tokens.length).toBe(2);
   await expect.poll(() => requests.length).toBe(3);
@@ -5118,7 +5317,9 @@ test("APIs reconnect retains data and refreshes the active view", async ({
   await expect(status).toHaveAttribute("state", "fetching");
   await respond(page, requests[2], [{ id: "reconnected-api" }]);
   await expect(status).toHaveAttribute("state", "fresh");
-  await expect(dialog.locator("pre")).toContainText("reconnected-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("reconnected-api");
   await expect(viewStatus(views, "Health")).toHaveAttribute("state", "cached");
 });
 
@@ -5150,14 +5351,18 @@ test("late application support does not replace an in-flight APIs read", async (
     supported: true,
   });
   await expect(status).toHaveAttribute("state", "fetching");
-  await expect(dialog.locator("pre")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toHaveCount(0);
   await respond(page, requests[1], undefined, {
     code: "connection",
     message: "API read failed",
   });
   await expect(status).toHaveAttribute("state", "unavailable");
   await expect(dialog.getByRole("alert")).toHaveText("API read failed");
-  await expect(dialog.locator("pre")).toHaveCount(0);
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toHaveCount(0);
 });
 
 test("reused API snapshots retain their error and freshness until invalidated", async ({
@@ -5189,7 +5394,9 @@ test("reused API snapshots retain their error and freshness until invalidated", 
   await apis.click();
   expect(requests).toHaveLength(4);
   await expect(dialog.getByRole("alert")).toHaveText("API refresh failed");
-  await expect(dialog.locator("pre")).toContainText("original-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("original-api");
 
   const healthButton = views.getByRole("button", {
     name: "Health",
@@ -5410,6 +5617,99 @@ test("reused Interfaces snapshots retain their error and freshness", async ({
     "Interfaces refresh failed",
   );
   await expect(dialog.getByRole("button", { name: "Light" })).toBeVisible();
+});
+
+test("api_discovery opens APIs and shares its data, pending refresh, and errors", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const views = dialog.getByRole("navigation", { name: "Device views" });
+  const interfaces = views.getByRole("button", {
+    name: "Interfaces",
+    exact: true,
+  });
+  const apis = views.getByRole("button", { name: "APIs", exact: true });
+  const status = viewStatus(views, "APIs");
+  const outline = views
+    .locator("axis-button")
+    .filter({ hasText: "APIs" })
+    .locator(".busy-outline rect");
+  const shortcut = dialog.getByRole("button", {
+    name: "api_discovery",
+    exact: true,
+  });
+  await interfaces.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "api_discovery", supported: true },
+  ]);
+  await expect(
+    dialog.locator("axis-button.api-trigger axis-view-status"),
+  ).toHaveCount(0);
+  await shortcut.click();
+  await expect(apis).toBeFocused();
+  await expect(apis).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({ type: "device/apis", device: "A" });
+  await expect(status).toHaveAttribute("state", "fetching");
+  await expect(outline).toBeVisible();
+  await respond(page, requests[2], [
+    { id: "light-control", name: "Light control", version: "1.0" },
+  ]);
+  await expect(status).toHaveAttribute("state", "fresh");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("Light control");
+  await expect(outline).toHaveCount(0);
+
+  await interfaces.click();
+  await shortcut.click();
+  await expect(apis).toBeFocused();
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("Light control");
+  expect(requests).toHaveLength(3);
+  await expect(status).toHaveAttribute("state", "fresh");
+  await expect(outline).toHaveCount(0);
+
+  await apis.click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/apis", device: "A" });
+  await interfaces.click();
+  await shortcut.click();
+  expect(requests).toHaveLength(4);
+  await expect(status).toHaveAttribute("state", "fetching");
+  await expect(outline).toBeVisible();
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("Light control");
+  await respond(page, requests[3], undefined, {
+    code: "connection",
+    message: "API discovery unavailable",
+  });
+  await expect(status).toHaveAttribute("state", "cached");
+  await expect(outline).toHaveCount(0);
+  await interfaces.click();
+  await shortcut.click();
+  expect(requests).toHaveLength(4);
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "API discovery unavailable",
+  );
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("Light control");
+  await dialog.getByRole("button", { name: "Retry APIs" }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4]).toMatchObject({ type: "device/apis", device: "A" });
+  await respond(page, requests[4], []);
+  await expect(status).toHaveAttribute("state", "fresh");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(
+    dialog.getByText("No APIs reported by the device."),
+  ).toBeVisible();
 });
 
 test("interface results keep separate status, errors, and cached values", async ({
@@ -5705,10 +6005,19 @@ test("firmware changes discard cached API and interface errors before reopening"
   );
 });
 
-test("shows safe API documentation links without trusting device-provided URLs", async ({
+test("API buttons show every API and open only safe documentation URLs in a new tab", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
   const { requests } = await openApp(page);
+  const documentation =
+    "https://developer.axis.com/vapix/applications/application-api/";
+  await page.context().route(documentation, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<title>API docs</title>",
+    }),
+  );
   await select(page, "A", requests, 1);
   await respond(page, requests[0], health("Camera"));
   const dialog = page.getByRole("dialog");
@@ -5718,8 +6027,9 @@ test("shows safe API documentation links without trusting device-provided URLs",
     {
       id: "application",
       name: "Application",
-      doc_link:
-        "https://developer.axis.com/vapix/applications/application-api/",
+      version: "1.2",
+      status: "released",
+      doc_link: documentation,
     },
     { id: "invalid", name: "Invalid", doc_link: "javascript:alert(1)" },
     {
@@ -5728,26 +6038,72 @@ test("shows safe API documentation links without trusting device-provided URLs",
       doc_link: "https://user:pass@example.com/",
     },
     { id: "missing", name: "Missing", doc_link: "" },
+    { id: "id-only" },
+    { id: "relative", name: "Relative", doc_link: "/documentation" },
+    { id: "file", name: "File", doc_link: "file:///tmp/documentation" },
+    { id: "http", name: "HTTP", doc_link: "http://example.com/api" },
   ]);
-  const section = dialog.getByRole("region", { name: "API documentation" });
-  const link = section.getByRole("link", {
-    name: "Application — developer.axis.com",
-  });
-  await expect(link).toHaveAttribute(
-    "href",
-    "https://developer.axis.com/vapix/applications/application-api/",
+  const list = dialog.getByRole("list", { name: "APIs", exact: true });
+  await expect(list.getByRole("listitem")).toHaveCount(8);
+  await expect(list.locator(".application-info > span:first-child")).toHaveText(
+    [
+      "Application",
+      "Credentials",
+      "File",
+      "HTTP",
+      "id-only",
+      "Invalid",
+      "Missing",
+      "Relative",
+    ],
   );
+  const link = list.getByRole("link", { name: /^Application / });
+  const application = list.getByRole("listitem").filter({
+    has: page.getByRole("link", { name: /^Application / }),
+  });
+  await expect(application).toContainText("ID: application");
+  await expect(application).toContainText("Version 1.2");
+  await expect(application).toContainText("Status: released");
+  await expect(application).toContainText(documentation);
+  await expect(link).toHaveAttribute("href", documentation);
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");
-  await expect(section.getByRole("link")).toHaveCount(1);
-  await expect(section).toContainText(
-    "Invalid: documentation link unavailable",
+  await expect(list.getByRole("link")).toHaveCount(2);
+  await expect(list.getByRole("link", { name: /^HTTP / })).toHaveAttribute(
+    "href",
+    "http://example.com/api",
   );
-  await expect(section).toContainText(
-    "Credentials: documentation link unavailable",
-  );
-  await expect(section).not.toContainText("Missing");
-  await expect(dialog.locator("pre")).toContainText("application");
+  for (const name of [
+    "Invalid",
+    "Credentials",
+    "Missing",
+    "id-only",
+    "Relative",
+    "File",
+  ]) {
+    const button = list.getByRole("button", { name: new RegExp(`^${name} `) });
+    await expect(button).toBeDisabled();
+    const row = list.getByRole("listitem").filter({
+      has: page.getByRole("button", { name: new RegExp(`^${name} `) }),
+    });
+    await expect(row).toContainText("Documentation unavailable");
+    await expect(row).toContainText("Version Unknown");
+    await expect(row).toContainText("Status: Unknown");
+  }
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  const bounds = await link.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  await link.focus();
+  const popupPromise = page.waitForEvent("popup");
+  await link.press("Enter");
+  const popup = await popupPromise;
+  await popup.waitForLoadState();
+  expect(popup.url()).toBe(documentation);
+  expect(await popup.evaluate(() => window.opener)).toBeNull();
+  await popup.close();
+  await expect(dialog).toBeVisible();
+  expect(requests).toHaveLength(2);
 });
 
 test("reuses loaded views and interface results until the active button is clicked again", async ({
@@ -5796,7 +6152,9 @@ test("reuses loaded views and interface results until the active button is click
   await expect(dialog.getByText("Cached health")).toBeVisible();
   await expect(healthStatus).toHaveAttribute("state", "fresh");
   await apis.click();
-  await expect(result).toContainText("cached-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("cached-api");
   await interfaces.click();
   await expect(light).toHaveAttribute("aria-pressed", "true");
   await expect(result).toHaveText("null");
@@ -5824,7 +6182,9 @@ test("reuses loaded views and interface results until the active button is click
   await expect(result).toHaveText("[]");
   await expect(info).toHaveCount(0);
   await apis.click();
-  await expect(result).toContainText("cached-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("cached-api");
   await interfaces.click();
   await expect(result).toHaveText("[]");
   expect(requests).toHaveLength(7);
@@ -5866,7 +6226,9 @@ test("reuses capabilities only after rechecking the device and firmware", async 
   expect(requests[5]).toMatchObject({ type: "device/read" });
   await respond(page, requests[5], { model: "fresh data" });
   await apis.click();
-  await expect(dialog.locator("pre")).toContainText("api-v1");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("api-v1");
   expect(requests).toHaveLength(6);
 
   await select(page, "A", requests, 7);
@@ -5938,7 +6300,9 @@ test("keeps capability snapshots separate and invalidates them on firmware refre
   await select(page, "A", requests, 5);
   await respond(page, requests[4], health("Camera A"));
   await apis.click();
-  await expect(dialog.locator("pre")).toContainText("api-a");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("api-a");
   expect(requests).toHaveLength(5);
   await apis.click();
   await expect.poll(() => requests.length).toBe(6);
@@ -5956,7 +6320,9 @@ test("keeps capability snapshots separate and invalidates them on firmware refre
   await select(page, "B", requests, 9);
   await respond(page, requests[8], { ...health("Camera B"), serial: "B" });
   await apis.click();
-  await expect(dialog.locator("pre")).toContainText("api-b");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("api-b");
   expect(requests).toHaveLength(9);
 });
 
@@ -6010,11 +6376,15 @@ test("does not replace a fresh read with an unverified cached snapshot", async (
   expect(requests).toHaveLength(4);
   await expect(dialog.getByText("Obsolete", { exact: true })).toBeVisible();
   await apis.click();
-  await expect(dialog.locator("pre")).toContainText("fresh-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("fresh-api");
   await select(page, "A", requests, 5);
   await respond(page, requests[4], health("Camera"));
   await apis.click();
-  await expect(dialog.locator("pre")).toContainText("fresh-api");
+  await expect(
+    dialog.getByRole("list", { name: "APIs", exact: true }),
+  ).toContainText("fresh-api");
   await apis.click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], [{ id: "latest-api" }]);

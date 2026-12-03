@@ -184,6 +184,7 @@ class AxisApp extends LitElement {
     connectionEdited: { state: true },
     connectionTest: { state: true },
     serverSettingsOpen: { state: true },
+    serverSettingsGroup: { state: true },
     serverSettings: { state: true },
     serverPending: { state: true },
     serverError: { state: true },
@@ -656,6 +657,11 @@ class AxisApp extends LitElement {
     draft?: DeviceConnection;
   } | null = null;
   private serverSettingsOpen = false;
+  private serverSettingsGroup:
+    | "Discovery network interfaces"
+    | "ACAP packages"
+    | "Saved device-view data"
+    | null = null;
   private serverSettings: ServerSettings | null = null;
   private serverPending = false;
   private serverError = "";
@@ -951,6 +957,11 @@ class AxisApp extends LitElement {
       if (!this.shadowRoot?.activeElement)
         this.renderRoot.querySelector("h1")?.focus();
     }
+    this.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.server-settings-group",
+      )
+      ?.syncOpen(this.serverSettingsOpen && this.serverSettingsGroup !== null);
     const installation = this.renderRoot.querySelector<HTMLDialogElement>(
       ".installation-dialog",
     );
@@ -1021,6 +1032,8 @@ class AxisApp extends LitElement {
         this.interfaceResultStatuses.delete(key);
     this.registration = null;
     this.serverSettingsOpen = false;
+    this.serverSettingsGroup = null;
+    this.closeFolderBrowser();
     this.settings = null;
     this.connectionTest = null;
     this.selected = "";
@@ -1143,6 +1156,8 @@ class AxisApp extends LitElement {
       };
     this.registration = null;
     this.serverSettingsOpen = false;
+    this.serverSettingsGroup = null;
+    this.closeFolderBrowser();
     this.serverPending = false;
     this.settings = null;
     this.connectionTest = null;
@@ -1959,8 +1974,11 @@ class AxisApp extends LitElement {
     name: string,
     forceRefresh = false,
   ): Promise<void> {
-    if (name === "applications") {
-      const opening = this.openApplications(serial);
+    if (name === "applications" || name === "api_discovery") {
+      const opening =
+        name === "applications"
+          ? this.openApplications(serial)
+          : this.showDeviceView(serial, "APIs", forceRefresh);
       void this.updateComplete.then(() =>
         this.renderRoot
           .querySelector<HTMLElement>(".device-views axis-button.active")
@@ -4564,14 +4582,15 @@ class AxisApp extends LitElement {
                 ${interfaces.map(
                   (item) => html`
                     <axis-button
-                      class=${item.name === "applications" ? "application-trigger" : ""}
+                      class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
                       .pressed=${this.selectedInterface === item.name}
                       .busy=${this.pendingDeviceReads.has(this.interfaceResultKey(device.serial, item.name))}
                       ?disabled=${!connected || !item.supported || this.restartPending}
                       @click=${() => this.showInterface(device.serial, item.name)}
                     >
                       ${
-                        item.name === "applications"
+                        item.name === "applications" ||
+                        item.name === "api_discovery"
                           ? item.name
                           : html`<span class="view-label"
                               >${item.name}<axis-view-status
@@ -4598,35 +4617,43 @@ class AxisApp extends LitElement {
             : nothing
         }
         ${
-          this.deviceView === "APIs" && apis?.some((api) => api.doc_link)
-            ? html`
-                <section aria-label="API documentation">
-                  <h4>API documentation</h4>
-                  <ul>
-                    ${apis
-                      .filter((api) => api.doc_link)
-                      .map((api) => {
-                        const url = documentationUrl(api.doc_link);
-                        return html`<li>
-                          ${
-                            url
-                              ? html`<a
-                                  href=${url.href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  >${api.name || api.id} — ${url.host}</a
-                                >`
-                              : html`${api.name || api.id}: documentation link
-                                unavailable`
-                          }
-                        </li>`;
-                      })}
-                  </ul>
-                </section>
-              `
+          this.deviceView === "APIs" && apis
+            ? html`<axis-button-list
+                .eventContext=${this}
+                .label=${"APIs"}
+                .items=${apis
+                  .slice()
+                  .sort((a, b) =>
+                    (a.name || a.id).localeCompare(b.name || b.id, undefined, {
+                      numeric: true,
+                    }),
+                  )
+                  .map((api) => {
+                    const url = documentationUrl(api.doc_link);
+                    return html`<li>
+                      <axis-button
+                        href=${url?.href ?? nothing}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        ?disabled=${!url}
+                      >
+                        <span class="application-info">
+                          <span>${api.name || api.id}</span>
+                          <span class="application-meta">
+                            ID: ${api.id} — Version ${api.version || "Unknown"}
+                            — Status: ${api.status || "Unknown"}
+                          </span>
+                          <span class="application-meta">
+                            ${url ? api.doc_link : "Documentation unavailable"}
+                          </span>
+                        </span>
+                      </axis-button>
+                    </li>`;
+                  })}
+              ></axis-button-list>`
             : nothing
         }
-        ${data !== undefined ? html`<pre>${JSON.stringify(data, null, 2)}</pre>` : nothing}
+        ${this.deviceView !== "APIs" && data !== undefined ? html`<pre>${JSON.stringify(data, null, 2)}</pre>` : nothing}
       </axis-card>
     `;
   }
@@ -5007,6 +5034,7 @@ class AxisApp extends LitElement {
 
   private async openServerSettings(): Promise<void> {
     this.serverSettingsOpen = true;
+    this.serverSettingsGroup = null;
     this.closeFolderBrowser();
     this.serverSettings = null;
     this.acapCatalog = null;
@@ -5032,6 +5060,40 @@ class AxisApp extends LitElement {
     } finally {
       this.serverPending = false;
     }
+  }
+
+  private openServerSettingsGroup(
+    group: NonNullable<AxisApp["serverSettingsGroup"]>,
+  ): void {
+    if (!this.serverSettings || this.serverPending) return;
+    this.serverSettingsGroup = group;
+    this.serverError = "";
+    this.cacheClearConfirming = false;
+    this.cacheClearSucceeded = false;
+    this.acapFolder = this.serverSettings.acap_folder ?? "";
+    this.serverAutomatic = this.serverSettings.selected === null;
+    this.serverSelection =
+      this.serverSettings.selected ??
+      this.serverSettings.interfaces
+        .filter((item) => item.up && item.addresses.length)
+        .map((item) => item.name);
+  }
+
+  private closeServerSettingsGroup(): void {
+    if (this.serverPending) return;
+    const group = this.serverSettingsGroup;
+    this.serverSettingsGroup = null;
+    this.serverError = "";
+    this.closeFolderBrowser();
+    void this.updateComplete.then(() =>
+      [
+        ...this.renderRoot.querySelectorAll<HTMLElement>(
+          ".server-setting-trigger",
+        ),
+      ]
+        .find((button) => button.textContent?.trim() === group)
+        ?.focus(),
+    );
   }
 
   private closeFolderBrowser(): void {
@@ -5081,8 +5143,20 @@ class AxisApp extends LitElement {
 
   private async saveServerSettings(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (this.folderBrowserOpen) return;
-    if (!this.serverAutomatic && !this.serverSelection.length) {
+    const group = this.serverSettingsGroup;
+    const settings = this.serverSettings;
+    if (
+      this.serverPending ||
+      this.folderBrowserOpen ||
+      !settings ||
+      (group !== "Discovery network interfaces" && group !== "ACAP packages")
+    )
+      return;
+    if (
+      group === "Discovery network interfaces" &&
+      !this.serverAutomatic &&
+      !this.serverSelection.length
+    ) {
       this.serverError =
         "Select at least one interface, or use automatic discovery.";
       return;
@@ -5090,12 +5164,20 @@ class AxisApp extends LitElement {
     this.serverPending = true;
     this.serverError = "";
     try {
-      await this.connection.callWS("server/configure", {
-        interfaces: this.serverAutomatic ? null : this.serverSelection,
-        acap_folder: this.acapFolder.trim() || null,
+      this.serverSettings = await this.connection.callWS("server/configure", {
+        interfaces:
+          group === "Discovery network interfaces"
+            ? this.serverAutomatic
+              ? null
+              : this.serverSelection
+            : settings.selected,
+        ...(group === "ACAP packages"
+          ? { acap_folder: this.acapFolder.trim() || null }
+          : {}),
       });
       this.serverPending = false;
-      this.dismissDevice();
+      this.closeServerSettingsGroup();
+      if (group === "ACAP packages") void this.loadAcapCatalog();
     } catch (error) {
       if (this.serverSettingsOpen) this.serverError = (error as Error).message;
     } finally {
@@ -5121,266 +5203,322 @@ class AxisApp extends LitElement {
   }
 
   private renderServerSettings() {
+    return html`
+      ${this.serverError && !this.serverSettingsGroup ? html`<p role="alert">${this.serverError}</p>` : nothing}
+      ${this.serverPending && !this.serverSettings ? html`<p role="status">Loading server settings…</p>` : nothing}
+      <axis-button-list
+        .eventContext=${this}
+        .label=${"Server settings"}
+        .items=${(
+          [
+            "Discovery network interfaces",
+            "ACAP packages",
+            "Saved device-view data",
+          ] as const
+        ).map(
+          (group) => html`
+            <li>
+              <axis-button
+                class="server-setting-trigger"
+                ?disabled=${!this.serverSettings || this.serverPending}
+                @click=${() => this.openServerSettingsGroup(group)}
+                >${group}</axis-button
+              >
+            </li>
+          `,
+        )}
+      ></axis-button-list>
+    `;
+  }
+
+  private renderServerSettingsGroup() {
     const settings = this.serverSettings;
     return html`
       <axis-card>
-        <h3>Discovery network interfaces</h3>
-        <p>Changes apply to the next web discovery scan.</p>
         ${this.serverError ? html`<p class="error" role="alert">${this.serverError}</p>` : nothing}
         ${
           settings
             ? html`
                 <form @submit=${this.saveServerSettings}>
-                  <fieldset
-                    class="server-interfaces"
-                    ?disabled=${this.serverPending}
-                  >
-                    <label>
-                      <input
-                        type="radio"
-                        name="mode"
-                        .checked=${this.serverAutomatic}
-                        @change=${() => (this.serverAutomatic = true)}
-                      />
-                      Use all interfaces automatically
-                    </label>
-                    <label>
-                      <input
-                        type="radio"
-                        name="mode"
-                        .checked=${!this.serverAutomatic}
-                        @change=${() => (this.serverAutomatic = false)}
-                      />
-                      Use selected interfaces
-                    </label>
-                    ${settings.interfaces.map(
-                      (item) => html`
-                        <label>
-                          <input
-                            type="checkbox"
-                            .checked=${this.serverSelection.includes(item.name)}
-                            ?disabled=${this.serverAutomatic}
-                            @change=${(event: Event) => {
-                              const checked = (event.target as HTMLInputElement)
-                                .checked;
-                              this.serverSelection = checked
-                                ? [...this.serverSelection, item.name]
-                                : this.serverSelection.filter(
-                                    (name) => name !== item.name,
-                                  );
-                            }}
-                          />
-                          <span>
-                            ${item.label}${item.label !== item.name ? ` (${item.name})` : ""}
-                            <span class="server-interface-detail">
-                              —
-                              ${
-                                item.up === false
-                                  ? "Down"
-                                  : item.up === null
-                                    ? "Unavailable"
-                                    : item.addresses.join(", ") ||
-                                      "No IPv4 address"
-                              }
-                            </span>
-                          </span>
-                        </label>
-                      `,
-                    )}
-                  </fieldset>
-                  <h3>ACAP package folder</h3>
-                  <p>
-                    Browse or enter an absolute folder path on the server.
-                    Packages are scanned automatically; updates always require
-                    confirmation.
-                  </p>
-                  <label>
-                    Server folder
-                    <input
-                      type="text"
-                      .value=${this.acapFolder}
-                      ?disabled=${this.serverPending}
-                      @input=${(event: Event) => {
-                        this.acapFolder = (
-                          event.currentTarget as HTMLInputElement
-                        ).value;
-                      }}
-                    />
-                  </label>
-                  <axis-button
-                    type="button"
-                    ?disabled=${this.serverPending || this.folderBrowserOpen}
-                    @click=${() => this.browseFolders(this.acapFolder.trim() || null)}
-                    >Browse folders</axis-button
-                  >
                   ${
-                    this.folderBrowserOpen
+                    this.serverSettingsGroup === "Discovery network interfaces"
                       ? html`
-                          <section
-                            class="folder-browser"
-                            aria-label="Browse server folders"
+                          <p>Changes apply to the next web discovery scan.</p>
+                          <fieldset
+                            class="server-interfaces"
+                            ?disabled=${this.serverPending}
                           >
-                            <h4>Browse server folders</h4>
-                            ${this.folderBrowser ? html`<p>Current folder: ${this.folderBrowser.path}</p>` : nothing}
-                            ${this.folderBrowserPending ? html`<p role="status">Loading folders…</p>` : nothing}
-                            ${this.folderBrowserError ? html`<p class="error" role="alert">${this.folderBrowserError}</p>` : nothing}
-                            <div class="actions">
-                              <axis-button
-                                type="button"
-                                ?disabled=${this.folderBrowserPending}
-                                @click=${() => this.browseFolders(null)}
-                                >Home</axis-button
-                              >
-                              <axis-button
-                                type="button"
-                                ?disabled=${this.folderBrowserPending || !this.folderBrowser?.parent}
-                                @click=${() => this.folderBrowser?.parent && this.browseFolders(this.folderBrowser.parent)}
-                                >Parent folder</axis-button
-                              >
-                            </div>
-                            <div class="folder-list">
-                              ${this.folderBrowser?.directories.map(
-                                (directory) => html`
-                                  <axis-button
-                                    type="button"
-                                    ?disabled=${this.folderBrowserPending}
-                                    @click=${() => this.browseFolders(directory.path)}
-                                    >Open ${directory.name}</axis-button
-                                  >
-                                `,
-                              )}
-                            </div>
-                            ${this.folderBrowser && !this.folderBrowserPending && !this.folderBrowser.directories.length ? html`<p>No subfolders.</p>` : nothing}
-                            <div class="actions">
-                              <axis-button
-                                type="button"
-                                variant="brand"
-                                ?disabled=${this.folderBrowserPending || !this.folderBrowser}
-                                @click=${() => {
-                                  if (this.folderBrowser)
-                                    this.acapFolder = this.folderBrowser.path;
-                                  this.closeFolderBrowser();
-                                }}
-                                >Select this folder</axis-button
-                              >
-                              <axis-button
-                                type="button"
-                                @click=${this.closeFolderBrowser}
-                                >Cancel browsing</axis-button
-                              >
-                            </div>
-                          </section>
+                            <label>
+                              <input
+                                type="radio"
+                                name="mode"
+                                .checked=${this.serverAutomatic}
+                                @change=${() => (this.serverAutomatic = true)}
+                              />
+                              Use all interfaces automatically
+                            </label>
+                            <label>
+                              <input
+                                type="radio"
+                                name="mode"
+                                .checked=${!this.serverAutomatic}
+                                @change=${() => (this.serverAutomatic = false)}
+                              />
+                              Use selected interfaces
+                            </label>
+                            ${settings.interfaces.map(
+                              (item) => html`
+                                <label>
+                                  <input
+                                    type="checkbox"
+                                    .checked=${this.serverSelection.includes(item.name)}
+                                    ?disabled=${this.serverAutomatic}
+                                    @change=${(event: Event) => {
+                                      const checked = (
+                                        event.target as HTMLInputElement
+                                      ).checked;
+                                      this.serverSelection = checked
+                                        ? [...this.serverSelection, item.name]
+                                        : this.serverSelection.filter(
+                                            (name) => name !== item.name,
+                                          );
+                                    }}
+                                  />
+                                  <span>
+                                    ${item.label}${item.label !== item.name ? ` (${item.name})` : ""}
+                                    <span class="server-interface-detail">
+                                      —
+                                      ${
+                                        item.up === false
+                                          ? "Down"
+                                          : item.up === null
+                                            ? "Unavailable"
+                                            : item.addresses.join(", ") ||
+                                              "No IPv4 address"
+                                      }
+                                    </span>
+                                  </span>
+                                </label>
+                              `,
+                            )}
+                          </fieldset>
                         `
                       : nothing
                   }
                   ${
-                    settings.acap_folder
+                    this.serverSettingsGroup === "ACAP packages"
                       ? html`
-                          <p>Catalog for ${settings.acap_folder}</p>
+                          <h3>ACAP package folder</h3>
+                          <p>
+                            Browse or enter an absolute folder path on the
+                            server. Packages are scanned automatically; updates
+                            always require confirmation.
+                          </p>
+                          <label>
+                            Server folder
+                            <input
+                              type="text"
+                              .value=${this.acapFolder}
+                              ?disabled=${this.serverPending}
+                              @input=${(event: Event) => {
+                                this.acapFolder = (
+                                  event.currentTarget as HTMLInputElement
+                                ).value;
+                              }}
+                            />
+                          </label>
                           <axis-button
                             type="button"
-                            ?disabled=${this.serverPending}
-                            @click=${() => this.loadAcapCatalog(true)}
-                            >Scan ACAP folder</axis-button
+                            ?disabled=${this.serverPending || this.folderBrowserOpen}
+                            @click=${() => this.browseFolders(this.acapFolder.trim() || null)}
+                            >Browse folders</axis-button
                           >
-                          ${this.acapCatalogError ? html`<p role="alert">${this.acapCatalogError}</p>` : nothing}
-                          ${this.acapCatalog?.errors.map((error) => html`<p role="alert">${error.filename}: ${error.message}</p>`)}
                           ${
-                            this.acapCatalog
-                              ? html`<p>
-                                    ${this.acapCatalog.packages.length} packages
-                                    found.
-                                  </p>
-                                  ${this.acapCatalog.packages.map(
-                                    (item) =>
-                                      html`<p>
-                                        ${item.friendly_name || item.name || item.filename}
-                                        (${item.name || "Unknown"}), version
-                                        ${item.version || "Unknown"},
-                                        architecture
-                                        ${item.architecture || "Unknown"},
-                                        vendor ${item.vendor || "Unknown"},
-                                        vendor ID
-                                        ${item.vendor_id || "Unknown"}, SDK
-                                        ${item.sdk || "Unknown"}, size
-                                        ${item.size} bytes, AXIS OS
-                                        ${item.os_ranges.length ? item.os_ranges.map(([min, max]) => `${min || "?"}–${max || "?"}`).join(", ") : "Unknown"},
-                                        signature
-                                        ${item.signature === "present_unverified" ? "present, not verified" : item.signature === "not_detected" ? "not detected" : "unknown"}.
-                                        The device must verify the signature,
-                                        vendor ID, and other installation
-                                        requirements.
-                                      </p>`,
-                                  )}`
+                            this.folderBrowserOpen
+                              ? html`
+                                  <section
+                                    class="folder-browser"
+                                    aria-label="Browse server folders"
+                                  >
+                                    <h4>Browse server folders</h4>
+                                    ${this.folderBrowser ? html`<p>Current folder: ${this.folderBrowser.path}</p>` : nothing}
+                                    ${this.folderBrowserPending ? html`<p role="status">Loading folders…</p>` : nothing}
+                                    ${this.folderBrowserError ? html`<p class="error" role="alert">${this.folderBrowserError}</p>` : nothing}
+                                    <div class="actions">
+                                      <axis-button
+                                        type="button"
+                                        ?disabled=${this.folderBrowserPending}
+                                        @click=${() => this.browseFolders(null)}
+                                        >Home</axis-button
+                                      >
+                                      <axis-button
+                                        type="button"
+                                        ?disabled=${this.folderBrowserPending || !this.folderBrowser?.parent}
+                                        @click=${() => this.folderBrowser?.parent && this.browseFolders(this.folderBrowser.parent)}
+                                        >Parent folder</axis-button
+                                      >
+                                    </div>
+                                    <div class="folder-list">
+                                      ${this.folderBrowser?.directories.map(
+                                        (directory) => html`
+                                          <axis-button
+                                            type="button"
+                                            ?disabled=${this.folderBrowserPending}
+                                            @click=${() => this.browseFolders(directory.path)}
+                                            >Open ${directory.name}</axis-button
+                                          >
+                                        `,
+                                      )}
+                                    </div>
+                                    ${this.folderBrowser && !this.folderBrowserPending && !this.folderBrowser.directories.length ? html`<p>No subfolders.</p>` : nothing}
+                                    <div class="actions">
+                                      <axis-button
+                                        type="button"
+                                        variant="brand"
+                                        ?disabled=${this.folderBrowserPending || !this.folderBrowser}
+                                        @click=${() => {
+                                          if (this.folderBrowser)
+                                            this.acapFolder =
+                                              this.folderBrowser.path;
+                                          this.closeFolderBrowser();
+                                        }}
+                                        >Select this folder</axis-button
+                                      >
+                                      <axis-button
+                                        type="button"
+                                        @click=${this.closeFolderBrowser}
+                                        >Cancel browsing</axis-button
+                                      >
+                                    </div>
+                                  </section>
+                                `
+                              : nothing
+                          }
+                          ${
+                            settings.acap_folder
+                              ? html`
+                                  <p>Catalog for ${settings.acap_folder}</p>
+                                  <axis-button
+                                    type="button"
+                                    ?disabled=${this.serverPending}
+                                    @click=${() => this.loadAcapCatalog(true)}
+                                    >Scan ACAP folder</axis-button
+                                  >
+                                  ${this.acapCatalogError ? html`<p role="alert">${this.acapCatalogError}</p>` : nothing}
+                                  ${this.acapCatalog?.errors.map((error) => html`<p role="alert">${error.filename}: ${error.message}</p>`)}
+                                  ${
+                                    this.acapCatalog
+                                      ? html`<p>
+                                            ${this.acapCatalog.packages.length}
+                                            packages found.
+                                          </p>
+                                          ${this.acapCatalog.packages.map(
+                                            (item) =>
+                                              html`<p>
+                                                ${item.friendly_name || item.name || item.filename}
+                                                (${item.name || "Unknown"}),
+                                                version
+                                                ${item.version || "Unknown"},
+                                                architecture
+                                                ${item.architecture || "Unknown"},
+                                                vendor
+                                                ${item.vendor || "Unknown"},
+                                                vendor ID
+                                                ${item.vendor_id || "Unknown"},
+                                                SDK ${item.sdk || "Unknown"},
+                                                size ${item.size} bytes, AXIS OS
+                                                ${item.os_ranges.length ? item.os_ranges.map(([min, max]) => `${min || "?"}–${max || "?"}`).join(", ") : "Unknown"},
+                                                signature
+                                                ${item.signature === "present_unverified" ? "present, not verified" : item.signature === "not_detected" ? "not detected" : "unknown"}.
+                                                The device must verify the
+                                                signature, vendor ID, and other
+                                                installation requirements.
+                                              </p>`,
+                                          )}`
+                                      : nothing
+                                  }
+                                `
                               : nothing
                           }
                         `
                       : nothing
                   }
-                  <h3>Saved device-view data</h3>
-                  <p>
-                    Clear persisted view data for all devices. This does not
-                    remove saved devices, credentials, or ACAP package files.
-                    Views already open may keep their in-memory content.
-                  </p>
                   ${
-                    this.cacheClearSucceeded
-                      ? html`<p role="status">
-                          Saved device-view data has been cleared.
-                        </p>`
+                    this.serverSettingsGroup === "Saved device-view data"
+                      ? html`
+                          <p>
+                            Clear persisted view data for all devices. This does
+                            not remove saved devices, credentials, or ACAP
+                            package files. Views already open may keep their
+                            in-memory content.
+                          </p>
+                          ${
+                            this.cacheClearSucceeded
+                              ? html`<p role="status">
+                                  Saved device-view data has been cleared.
+                                </p>`
+                              : nothing
+                          }
+                          ${
+                            this.cacheClearConfirming
+                              ? html`
+                                  <p role="status">
+                                    Clear all saved device-view data? This
+                                    cannot be undone.
+                                  </p>
+                                  <div class="actions">
+                                    <axis-button
+                                      type="button"
+                                      variant="danger"
+                                      .busy=${this.serverPending}
+                                      ?disabled=${this.serverPending}
+                                      @click=${this.clearCachedData}
+                                      >Confirm clear cached data</axis-button
+                                    >
+                                    <axis-button
+                                      type="button"
+                                      ?disabled=${this.serverPending}
+                                      @click=${() => (this.cacheClearConfirming = false)}
+                                      >Keep cached data</axis-button
+                                    >
+                                  </div>
+                                `
+                              : html`
+                                  <axis-button
+                                    type="button"
+                                    variant="danger"
+                                    ?disabled=${this.serverPending}
+                                    @click=${() => {
+                                      this.cacheClearSucceeded = false;
+                                      this.serverError = "";
+                                      this.cacheClearConfirming = true;
+                                    }}
+                                    >Clear cached data</axis-button
+                                  >
+                                `
+                          }
+                        `
                       : nothing
                   }
-                  ${
-                    this.cacheClearConfirming
-                      ? html`
-                          <p role="status">
-                            Clear all saved device-view data? This cannot be
-                            undone.
-                          </p>
-                          <div class="actions">
-                            <axis-button
-                              type="button"
-                              variant="danger"
-                              .busy=${this.serverPending}
-                              ?disabled=${this.serverPending}
-                              @click=${this.clearCachedData}
-                              >Confirm clear cached data</axis-button
-                            >
-                            <axis-button
-                              type="button"
-                              ?disabled=${this.serverPending}
-                              @click=${() => (this.cacheClearConfirming = false)}
-                              >Keep cached data</axis-button
-                            >
-                          </div>
-                        `
-                      : html`
-                          <axis-button
-                            type="button"
-                            variant="danger"
-                            ?disabled=${this.serverPending}
-                            @click=${() => {
-                              this.cacheClearSucceeded = false;
-                              this.serverError = "";
-                              this.cacheClearConfirming = true;
-                            }}
-                            >Clear cached data</axis-button
-                          >
-                        `
-                  }
                   <div class="actions">
-                    <axis-button
-                      type="submit"
-                      variant="brand"
-                      .busy=${this.serverPending}
-                      ?disabled=${this.serverPending || this.folderBrowserOpen}
-                      >Save settings</axis-button
-                    >
+                    ${
+                      this.serverSettingsGroup !== "Saved device-view data"
+                        ? html`
+                            <axis-button
+                              type="submit"
+                              variant="brand"
+                              .busy=${this.serverPending}
+                              ?disabled=${this.serverPending || this.folderBrowserOpen}
+                              >Save settings</axis-button
+                            >
+                          `
+                        : nothing
+                    }
                     <axis-button
                       type="button"
                       ?disabled=${this.serverPending}
-                      @click=${this.dismissDevice}
-                      >Cancel</axis-button
+                      @click=${this.closeServerSettingsGroup}
+                      >${this.serverSettingsGroup === "Saved device-view data" ? "Done" : "Cancel"}</axis-button
                     >
                   </div>
                 </form>
@@ -5496,7 +5634,7 @@ class AxisApp extends LitElement {
         .eventContext=${this}
         .dialogClass=${"device-dialog"}
         .heading=${this.serverSettingsOpen ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
-        .covered=${Boolean(this.installationOpen || this.selectedApplication || this.updateApp || this.licenseOpen)}
+        .covered=${Boolean(this.serverSettingsGroup || this.installationOpen || this.selectedApplication || this.updateApp || this.licenseOpen)}
         .closeDisabled=${this.saving || this.settingsPending || this.serverPending || this.restartPending || this.applicationPending}
         .autofocusClose=${true}
         .contentClass=${"panels"}
@@ -5566,7 +5704,7 @@ class AxisApp extends LitElement {
                       class=${!this.settings && (view === "Applications" ? this.applicationsOpen : !this.applicationsOpen && this.deviceView === view) ? "active" : ""}
                       variant="neutral"
                       .pressed=${!this.settings && (view === "Applications" ? this.applicationsOpen : !this.applicationsOpen && this.deviceView === view)}
-                      .busy=${view === "Applications" ? this.applicationsOpen && this.applications === null && (this.applicationLoading || this.applicationSupportPending !== null) : this.pendingDeviceReads.has(this.deviceViewKey(device.serial, view))}
+                      .busy=${view === "Applications" ? this.applicationStatus(device.serial) === "fetching" : this.pendingDeviceReads.has(this.deviceViewKey(device.serial, view))}
                       ?disabled=${!connected || this.settingsPending || this.restartPending || this.applicationPending}
                       @click=${() => {
                         const refresh =
@@ -5600,6 +5738,16 @@ class AxisApp extends LitElement {
           ${this.registration ? this.renderRegistration(this.registration) : nothing}
           ${this.settings ? this.renderSettings() : device && this.applicationsOpen ? this.renderApplications(device, connected) : device ? this.renderSavedView(device, connected) : nothing}
         `}
+      ></axis-dialog>
+      <axis-dialog
+        class="server-settings-group"
+        .eventContext=${this}
+        .dialogClass=${"server-settings-group-dialog"}
+        .heading=${this.serverSettingsGroup ?? "Server settings"}
+        .closeDisabled=${this.serverPending}
+        @axis-close=${this.closeServerSettingsGroup}
+        @axis-cancel=${this.closeServerSettingsGroup}
+        .content=${this.serverSettingsGroup ? this.renderServerSettingsGroup() : nothing}
       ></axis-dialog>
       ${device && this.applicationsOpen ? this.renderInstallationDialog(device, connected) : nothing}
       ${device && this.applicationsOpen ? this.renderInstallDetail(connected) : nothing}
