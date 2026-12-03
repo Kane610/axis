@@ -394,17 +394,21 @@ class DeviceViewCache:
     def _write(self, snapshot: dict[str, Any]) -> None:
         pending = self.path.with_name(f".{self.path.name}.{uuid4().hex}.pending")
         try:
+            contents = json.dumps(
+                snapshot, ensure_ascii=True, separators=(",", ":")
+            ).encode()
+        except TypeError, ValueError:
+            _fail("Cannot save device view cache; check its permissions and retry.")
+        if len(contents) > MAX_CACHE_SIZE:
+            _fail("Device view cache exceeds the supported size.")
+        try:
             descriptor = os.open(
                 pending, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600
             )
             try:
                 with os.fdopen(descriptor, "wb") as handle:
                     os.fchmod(handle.fileno(), 0o600)
-                    handle.write(
-                        json.dumps(
-                            snapshot, ensure_ascii=True, separators=(",", ":")
-                        ).encode()
-                    )
+                    handle.write(contents)
                     handle.flush()
                     os.fsync(handle.fileno())
                 os.replace(pending, self.path)

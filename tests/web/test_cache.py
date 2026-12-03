@@ -134,6 +134,35 @@ def test_missing_cache_is_empty_and_writes_private_allowlisted_views(
     assert stat.S_IMODE(cache.path.stat().st_mode) == 0o600
 
 
+def test_cache_size_boundary_preserves_previous_snapshot(
+    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Measure serialized bytes, preserving prior data after an oversized update."""
+    data = [{"id": "a", "name": "é", "version": "", "status": "", "doc_link": ""}]
+    cache.write_view("SERIAL", "apis", data, 1)
+    original = cache.path.read_bytes()
+    monkeypatch.setattr(cache_module, "MAX_CACHE_SIZE", len(original))
+    cache.write_view("SERIAL", "apis", data, 1)
+    assert cache.path.read_bytes() == original
+    with pytest.raises(StorageError, match="exceeds the supported size"):
+        cache.write_view("SERIAL", "apis", [data[0] | {"name": "éé"}], 1)
+    assert cache.path.read_bytes() == original
+    assert cache.read()["devices"]["SERIAL"]["apis"]["data"] == data
+    cache.write_view("SERIAL", "apis", [data[0] | {"name": "a"}], 1)
+    assert cache.read()["devices"]["SERIAL"]["apis"]["data"][0]["name"] == "a"
+
+
+def test_cache_rejects_real_oversized_snapshot(cache: DeviceViewCache) -> None:
+    """Reject an otherwise valid large API list instead of writing unreadable data."""
+    cache.write_view("SERIAL", "apis", [], 1)
+    original = cache.path.read_bytes()
+    entry = {"id": "a", "name": "x" * 2048, "version": "", "status": "", "doc_link": ""}
+    with pytest.raises(StorageError, match="exceeds the supported size"):
+        cache.write_view("SERIAL", "apis", [entry] * 5000, 1)
+    assert cache.path.read_bytes() == original
+    assert cache.read()["devices"]["SERIAL"]["apis"]["data"] == []
+
+
 def test_cache_sanitizes_supported_view_sections(cache: DeviceViewCache) -> None:
     """Allow only the documented fields and primitive values for each view."""
     cache.write_view(
