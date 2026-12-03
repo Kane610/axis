@@ -1,9 +1,8 @@
-# Web interface behavior and refactor
+# Web interface behavior and ownership
 
-This document records the agreed direction for the local web interface. It is a
-design target, **not a description of behavior already implemented**. The
-current implementation and tests remain the source for existing behavior until
-the changes are made and verified.
+This document records the implemented interaction contract and ownership of the
+local web interface. Keep it aligned with the implementation and regression
+tests when changing behavior.
 
 The goal is to make the interface easier to extend by sharing presentation and
 interaction patterns, without replacing the existing Lit components with a new
@@ -166,6 +165,11 @@ fields, catalog package metadata, and unreviewed links are not part of this
 schema. Corrupt or unsupported cache files are errors and must not be replaced
 by an ordinary save.
 
+The whole cache file is limited to 8 MiB. Check the serialized byte size before
+replacing the existing file. An oversized update leaves the last valid snapshot
+intact and reports a cache-save warning; it does not discard entries or turn a
+successful live read into a failure.
+
 ### Invalidation and errors
 
 - Delete a device's persisted cache when the device is removed or its
@@ -199,6 +203,8 @@ scroll position.
 Share identical in-flight reads for the same device and view across tabs.
 Different views can load independently; a later explicit refresh starts a new
 read. Results invalidated by a device change must not overwrite newer state.
+Resolve device identifiers once: the operation, coordination key, and cache
+entry use the same device and connection snapshot, even if an alias changes.
 Do not add a general request queue or concurrency limit without a demonstrated
 need.
 
@@ -221,6 +227,10 @@ another group's unsaved edits. Saving returns to the group list; cancelling or
 closing a group discards its draft. Cache clearing retains its explicit
 confirmation and does not save settings. A pending save or cache clear blocks
 closing its modal until the operation completes.
+Each group submits only its own settings. The server preserves omitted fields;
+an explicit `null` selects automatic discovery or clears the ACAP folder.
+Catalogue and folder-browser responses cannot replace results from a newer
+request or a later settings session.
 
 Use a shared dialog shell with a title, Close button, and independently
 scrolling content. Keep the device dialog's special positioning and center
@@ -260,9 +270,9 @@ Preserve current confirmation, pending-operation, and verification safeguards.
 
 ## Screens and workflows to preserve
 
-The existing screens and behavior are implemented primarily in
-[app.ts](src/app.ts), [the device list](src/components/axis-device-list.ts),
-and [the health view](src/components/axis-device-health.ts). The
+The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
+[the device list](src/components/axis-device-list.ts), and
+[the health view](src/components/axis-device-health.ts). The
 [browser tests](tests/app.spec.js) provide regression examples.
 
 | Screen or workflow               | Purpose and important behavior                                                                                                                                             |
@@ -288,71 +298,47 @@ the device for updates happens on demand, such as loading or refreshing
 Applications or following a relevant change. A filesystem watcher is a
 possible separate improvement, not a prerequisite for this refactor.
 
-## Migration and verification
+## Ownership
 
-1. Prove the shared list and dialog patterns against the existing
-   Applications screens before applying them more broadly.
-2. Apply the patterns to the device list and remaining views and dialogs
-   incrementally, including the single-scroll rule.
-3. Add status lines and on-demand refresh behavior using memory-only data.
-4. Add persistent caching and synchronization for Health, Applications, APIs,
-   and Interfaces; interface results remain memory-only.
-5. Preserve and extend focused browser tests for cache transitions, refresh and
-   failure handling, reconnects, multi-tab invalidation, write safeguards,
-   focus, dismissal, and scrolling. Keep the server and client wire contracts
-   aligned if persistence or synchronization adds commands.
+Use composition rather than a shared workflow base class or a generic screen
+registry. Each feature owns its state and actions; shared controls know only
+about presentation and interaction.
 
-The version 1 cache schema and owner-restricted atomic file boundary are
-implemented in [cache.py](../axis/web/cache.py) and covered by
-[test_cache.py](../tests/web/test_cache.py). Browser tabs broadcast cache
-clearing, device removal, device mutations, and verified identity changes;
-other tabs keep visible data stale and refresh their active view without
-repeating writes. The server shares identical in-flight reads across tabs,
-keeps different views independent, and prevents reads invalidated by a write
-from replacing newer cache state. Sharing does not serialize unrelated reads.
-The server persists reviewed
-summaries after successful reads and exposes saved entries to authenticated
-clients. The browser restores cached Health, APIs, and Interfaces data as stale
-content and refreshes a view when it is first opened after startup.
-Applications restores a read-only summary, including saved update indicators
-and policy state, while live application details refresh; actions remain
-unavailable until the live data is current. Identity or firmware changes
-invalidate other saved views after a successful Health refresh, and requesting
-the device list prunes cache entries for devices removed from the registry.
-Server settings now offers a confirmed action to clear saved view data without
-removing devices, credentials, or ACAP package files. Cross-tab invalidation is
-implemented. Existing behavior and regression tests should be checked before
-changing each screen; the design target above must not be mistaken for
-functionality that already exists.
+| Owner                                                         | Responsibility                                                                                                                                                   |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Application shell](src/app.ts)                               | Connection lifecycle, discovery, selected device, top-level navigation, device registration/settings, and feature composition                                    |
+| [Device views](src/controllers/device-views.ts)               | One per-device owner of displayed Health/API/interface data, freshness, request generations, saved-cache loading, warnings, and memory-only interface results    |
+| [Applications controller](src/features/applications.ts)       | Per-device application records, support and composite refresh, saved summaries, current-session write guards, installation, updates, licenses, and confirmations |
+| [Applications view](src/features/applications-view.ts)        | Application overview, details, installation, versions, and license presentation and dialog synchronization                                                       |
+| [Server settings controller](src/features/server-settings.ts) | Group drafts, partial saves, folder browsing, catalogue request ordering, and cache clearing                                                                     |
+| [Server settings view](src/features/server-settings-view.ts)  | Settings group list, forms, and child-dialog presentation                                                                                                        |
+| [Interfaces controller](src/features/interfaces.ts)           | Interface selection, result reads, modal focus/visibility, and confirmed device restart                                                                          |
+| [Device-view presentation](src/features/device-views-view.ts) | Health, API documentation buttons, interface summaries, and read-only interface results                                                                          |
+| [WebSocket data layer](src/data/)                             | Typed commands/results and transport lifecycle                                                                                                                   |
+| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, and freshness indicators                                                                                                           |
 
-The device and application button lists use a shared list element, and the
-device and application dialogs use a shared shell. While a dialog is open,
-only its topmost content area scrolls vertically. Cache persistence and
-view-status behavior described above are not yet complete. Health, APIs, and
-the Interfaces list restore allowlisted saved summaries and refresh times after
-startup; individual interface results remain memory-only. Cache read and save
-warnings are visible without turning successful reads into failures. Each view
-retains its status line, refresh errors, and retry behavior. The Applications line
-reflects its support, list, policy, and update checks together. While
-Applications is open, failed policy and update checks retain previously
-displayed values and disable the corresponding changes until those checks
-succeed. Reconnecting refreshes the active view or result. Switching between
-views keeps each device read running, stores its result with that device, and
-displays the saved result when revisiting the view. Closing device details
-cancels its pending reads. Inactive Applications data remains stale after a
-reconnection until explicitly refreshed. Connection-target and identity/firmware
-changes invalidate persisted device views. Device-list requests reconcile cache
-entries with the saved registry. Server settings clears persisted view data
-only after confirmation and leaves open views' in-memory data untouched.
-Cross-tab invalidation keeps other tabs' content visible but stale and refreshes
-their active view without repeating writes. Sharing identical in-flight reads
-across tabs now uses server-side singleflight coordination; a later refresh
-starts a new operation after the current read completes.
+Feature templates render into the existing application root. This preserves
+theme styles, focus targets, and the single-scroll dialog layout without
+introducing another shadow-root boundary. The shell delegates feature lifecycle
+events through typed callbacks; features do not receive the whole application.
+Do not mirror a feature's state back into shell fields or introduce a second
+store of selected data.
 
-Applications support checks, composite refresh status, per-device live data and
-saved summaries, installation, updates, policy, and license workflows are owned
-by `src/features/applications.ts`. `src/features/applications-view.ts` renders
-those workflows into the existing application root, preserving its theme,
-dialogs, focus behavior, and single-scroll layout. The shell delegates
-connection, cache, dismissal, and device-removal lifecycle events to the
-controller.
+The [server](../axis/web/server.py) coordinates device reads and binds them to
+resolved device records. The [cache](../axis/web/cache.py) owns the allowlisted
+schema and owner-restricted atomic file boundary. These remain separate from
+frontend state; cached data is never authority for a device write.
+
+## Verification
+
+Use focused controller tests for response ordering, invalidation, hydration,
+composite status, and retained content after failure. Keep browser regressions
+for cache transitions, reconnects, cross-tab invalidation, write safeguards,
+alphabetical lists, focus, dismissal, and scrolling. Keep Python and TypeScript
+wire contracts aligned when commands change.
+
+The [cache tests](../tests/web/test_cache.py) exercise persistence, size limits,
+and failed writes; the [server tests](../tests/web/test_server.py) exercise
+partial settings, shared-read behavior, and resolved device identity. Follow
+the commands in [CONTRIBUTING.md](../CONTRIBUTING.md) and regenerate the packaged
+bundle through the frontend build rather than editing it manually.

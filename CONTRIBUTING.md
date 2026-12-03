@@ -191,6 +191,13 @@ application services without optional CLI dependencies.
 | Reusable Lit presentation and Web Awesome-based Axis controls | `web/src/components/` |
 | Semantic theme tokens and shared presentation styles | `web/src/resources/` |
 
+For frontend ownership and preserved interaction rules, see
+[Web interface behavior and ownership](web/FRONTEND_DESIGN.md). Feature
+controllers own their state and actions; presentation consumes that state
+and typed actions. Keep shared controls independent of device and settings
+workflows, and use narrow callbacks rather than giving features the entire
+application shell.
+
 Do not put every dataclass in `axis/models/`. Device protocol models remain
 separate from saved device registrations, proposed account changes, and screen
 state. Keep API-specific enums and parsing close to their feature. The current

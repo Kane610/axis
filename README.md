@@ -203,8 +203,11 @@ data; packages exceeding these limits are reported rather than installed.
 Application update checks run when the Applications list is loaded or
 refreshed, not on a timer.
 
-The Applications view keeps its last application list visible when revisited
-and refreshes it silently in the background while remaining interactive.
+The Applications view reuses its last application list when revisited during the
+same session. After a browser or server restart, it shows saved summaries and
+refreshes them when first opened. Select the active Applications button to
+refresh explicitly; reconnecting refreshes the active view. Refreshes keep
+available content visible.
 Writes recheck the reviewed device state before proceeding;
 failed refreshes leave the cached list marked as out of date.
 The Applications view checks the catalog for versions of installed apps.
