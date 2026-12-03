@@ -3,7 +3,7 @@ import type { Device, DiscoveredDevice } from "../data/devices";
 import { deviceName } from "../device-name";
 import { contentStyles } from "../resources/theme";
 import "./axis-button";
-import { buttonListStyles } from "./axis-button-list";
+import { buttonListStyles, sortByName } from "./axis-button-list";
 import "./axis-card";
 
 export type DiscoveryState =
@@ -151,7 +151,7 @@ export class AxisDeviceList extends LitElement {
                   .eventContext=${this}
                   .label=${"Devices"}
                   .items=${[
-                    ...this.devices.map(
+                    ...sortByName(this.devices, deviceName).map(
                       (device) => html`
                         <li>
                           <axis-button
@@ -171,7 +171,10 @@ export class AxisDeviceList extends LitElement {
                         </li>
                       `,
                     ),
-                    ...discovered.map(
+                    ...sortByName(
+                      discovered,
+                      (device) => device.name || device.host,
+                    ).map(
                       (device) => html`
                         <li>
                           <axis-button

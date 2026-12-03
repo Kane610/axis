@@ -56,7 +56,7 @@ import {
 } from "./application-versions";
 import { contentStyles } from "./resources/theme";
 import "./components/axis-button";
-import { buttonListStyles } from "./components/axis-button-list";
+import { buttonListStyles, sortByName } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
 import "./components/axis-dialog";
@@ -3218,16 +3218,8 @@ class AxisApp extends LitElement {
           app.status === "Stopped",
       );
     const applicationItems = this.applications
-      ? this.applications
-          .slice()
-          .sort((a, b) =>
-            (a.nice_name || a.name).localeCompare(
-              b.nice_name || b.name,
-              undefined,
-              { numeric: true },
-            ),
-          )
-          .map((app) => {
+      ? sortByName(this.applications, (app) => app.nice_name || app.name).map(
+          (app) => {
             const update = this.applicationUpdates.find(
               (item) =>
                 item.name === app.name &&
@@ -3282,8 +3274,12 @@ class AxisApp extends LitElement {
                 </axis-button>
               </li>
             `;
-          })
-      : (cachedApplications?.map((app) => {
+          },
+        )
+      : sortByName(
+          cachedApplications ?? [],
+          (app) => app.nice_name || app.name,
+        ).map((app) => {
           const update = cachedUpdates?.find(
             (item) =>
               item.name === app.name &&
@@ -3313,7 +3309,7 @@ class AxisApp extends LitElement {
               </axis-button>
             </li>
           `;
-        }) ?? []);
+        });
     return html`
       <axis-card>
         ${
@@ -4002,12 +3998,10 @@ class AxisApp extends LitElement {
       if (group) group.push(candidate);
       else groups.set(name, [candidate]);
     }
-    const apps = [...groups.entries()].sort(([, a], [, b]) =>
-      (a[0].package.friendly_name || a[0].package.name).localeCompare(
-        b[0].package.friendly_name || b[0].package.name,
-        undefined,
-        { numeric: true },
-      ),
+    const apps = sortByName(
+      [...groups.entries()],
+      ([, candidates]) =>
+        candidates[0].package.friendly_name || candidates[0].package.name,
     );
     return html`
       <axis-dialog
@@ -4579,7 +4573,7 @@ class AxisApp extends LitElement {
         ${
           this.deviceView === "Interfaces" && interfaces?.length
             ? html`<div class="actions">
-                ${interfaces.map(
+                ${sortByName(interfaces, (item) => item.name).map(
                   (item) => html`
                     <axis-button
                       class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
@@ -4621,14 +4615,8 @@ class AxisApp extends LitElement {
             ? html`<axis-button-list
                 .eventContext=${this}
                 .label=${"APIs"}
-                .items=${apis
-                  .slice()
-                  .sort((a, b) =>
-                    (a.name || a.id).localeCompare(b.name || b.id, undefined, {
-                      numeric: true,
-                    }),
-                  )
-                  .map((api) => {
+                .items=${sortByName(apis, (api) => api.name || api.id).map(
+                  (api) => {
                     const url = documentationUrl(api.doc_link);
                     return html`<li>
                       <axis-button
@@ -4649,7 +4637,8 @@ class AxisApp extends LitElement {
                         </span>
                       </axis-button>
                     </li>`;
-                  })}
+                  },
+                )}
               ></axis-button-list>`
             : nothing
         }
@@ -5209,12 +5198,13 @@ class AxisApp extends LitElement {
       <axis-button-list
         .eventContext=${this}
         .label=${"Server settings"}
-        .items=${(
+        .items=${sortByName(
           [
             "Discovery network interfaces",
             "ACAP packages",
             "Saved device-view data",
-          ] as const
+          ] as const,
+          (group) => group,
         ).map(
           (group) => html`
             <li>
@@ -5359,7 +5349,10 @@ class AxisApp extends LitElement {
                                       >
                                     </div>
                                     <div class="folder-list">
-                                      ${this.folderBrowser?.directories.map(
+                                      ${sortByName(
+                                        this.folderBrowser?.directories ?? [],
+                                        (directory) => directory.name,
+                                      ).map(
                                         (directory) => html`
                                           <axis-button
                                             type="button"

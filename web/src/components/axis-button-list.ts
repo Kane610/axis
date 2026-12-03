@@ -1,5 +1,14 @@
 import { css, html, render, type TemplateResult } from "lit";
 
+export function sortByName<T>(
+  items: readonly T[],
+  name: (item: T) => string,
+): T[] {
+  return [...items].sort((a, b) =>
+    name(a).localeCompare(name(b), undefined, { numeric: true }),
+  );
+}
+
 export const buttonListStyles = css`
   .button-list {
     display: grid;

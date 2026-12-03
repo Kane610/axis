@@ -339,10 +339,24 @@ test("restores saved Applications summaries without enabling actions", async ({
           refreshed_at: 1700000000000,
           data: [
             {
+              name: "zulu",
+              nice_name: "Zulu",
+              status: "Stopped",
+              version: "1.0",
+              signature_status: "Signed",
+            },
+            {
               name: "example",
               nice_name: "Example",
               status: "Running",
               version: "1.2.0",
+              signature_status: "Signed",
+            },
+            {
+              name: "alpha",
+              nice_name: "",
+              status: "Stopped",
+              version: "1.0",
               signature_status: "Signed",
             },
           ],
@@ -372,6 +386,9 @@ test("restores saved Applications summaries without enabling actions", async ({
     .getByRole("button", { name: "Applications", exact: true })
     .click();
   const rows = dialog.getByRole("list", { name: "Applications" });
+  await expect(rows.locator(".application-info > span:first-child")).toHaveText(
+    ["alpha", "Example", "Zulu"],
+  );
   const row = rows.getByRole("button", { name: /^Example/ });
   await expect(row).toHaveAccessibleName(/Version 1\.2\.0/);
   await expect(row).toHaveAccessibleName(
@@ -756,6 +773,31 @@ test("discovers automatically and shows distinct discovered tiles in the saved d
     savedOutline,
   );
   await expect(scan).toBeEnabled();
+});
+
+test("device buttons show saved devices first and sort each group with numeric and host fallbacks", async ({
+  page,
+}) => {
+  const { automaticScans } = await openApp(
+    page,
+    [devices[1], devices[0]],
+    undefined,
+    true,
+  );
+  await expect.poll(() => automaticScans.length).toBe(1);
+  await respond(page, automaticScans[0], [
+    { name: "Camera 10", host: "camera-10", macaddress: "00:40:8c:01:02:10" },
+    { name: "", host: "Camera 3", macaddress: "00:40:8c:01:02:03" },
+    { name: "Camera 2", host: "camera-2", macaddress: "00:40:8c:01:02:02" },
+  ]);
+  const list = page.getByRole("list", { name: "Devices", exact: true });
+  await expect(list.locator(".device-name")).toHaveText([
+    "Camera A",
+    "Camera B",
+    "Camera 2",
+    "Camera 3",
+    "Camera 10",
+  ]);
 });
 
 test("saves a discovered device with a custom port and protocol and opens Health", async ({
@@ -1464,6 +1506,11 @@ test("server settings groups cancel drafts and save independently", async ({
     name: "Server settings",
     exact: true,
   });
+  await expect(parent.locator(".server-setting-trigger")).toHaveText([
+    "ACAP packages",
+    "Discovery network interfaces",
+    "Saved device-view data",
+  ]);
   const packages = parent.getByRole("button", {
     name: "ACAP packages",
     exact: true,
@@ -1819,9 +1866,18 @@ test("browse server folders and save the selected path", async ({ page }) => {
   await respond(page, requests[1], {
     path: "/home/user",
     parent: "/home",
-    directories: [{ name: "ACAPs", path: "/home/user/ACAPs" }],
+    directories: [
+      { name: "Zulu", path: "/home/user/Zulu" },
+      { name: "ACAPs", path: "/home/user/ACAPs" },
+      { name: "beta", path: "/home/user/beta" },
+    ],
   });
   const browser = dialog.getByRole("region", { name: "Browse server folders" });
+  await expect(browser.locator(".folder-list axis-button")).toHaveText([
+    "Open ACAPs",
+    "Open beta",
+    "Open Zulu",
+  ]);
   await expect(browser.locator(".folder-list")).toHaveCSS(
     "overflow-y",
     "visible",
@@ -5727,6 +5783,12 @@ test("interface results keep separate status, errors, and cached values", async 
     { name: "Sensor", supported: true },
     { name: "Unsupported", supported: false },
     { name: "applications", supported: true },
+  ]);
+  await expect(dialog.locator("axis-card .actions axis-button")).toHaveText([
+    "applications",
+    "Light",
+    "Sensor",
+    "Unsupported",
   ]);
   const light = dialog.getByRole("button", { name: "Light", exact: true });
   const sensor = dialog.getByRole("button", { name: "Sensor", exact: true });

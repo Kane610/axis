@@ -10,6 +10,17 @@ interaction patterns, without replacing the existing Lit components with a new
 framework or creating a class hierarchy for its own sake. Use the existing
 Applications experience as the reference; preserve workflow-specific behavior.
 
+## Button-list ordering
+
+Sort named button lists alphabetically by their visible name, using natural
+numeric ordering (for example, Camera 2 before Camera 10). Apply the same ordering
+to live and cached applications, APIs, interfaces, server settings, suggested
+applications, and folders. List registered devices first, then discovered devices,
+sorting each group alphabetically. Fall back
+to the displayed ID or host when a name is missing. Sort copies rather than
+mutating the source data. Keep device-view navigation in its established order
+and version choices newest first; action controls retain their workflow order.
+
 ## Views, navigation, and refresh
 
 - Device navigation has a button for each view: Health, Applications, APIs,
