@@ -430,8 +430,10 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
             registry.web_acap_folder(),
         )
     selected = message.get("interfaces")
-    folder = message.get("acap_folder", registry.web_acap_folder())
-    if "interfaces" not in message or (
+    folder = message.get("acap_folder")
+    update_interfaces = "interfaces" in message
+    update_folder = "acap_folder" in message
+    if not (update_interfaces or update_folder) or (
         selected is not None
         and (
             not isinstance(selected, list)
@@ -446,7 +448,7 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
     available.update(registry.web_discovery_interfaces() or [])
     if selected is not None and not set(selected) <= available:
         raise ValueError
-    if folder is not None:
+    if update_folder and folder is not None:
         if (
             not isinstance(folder, str)
             or not folder.strip()
@@ -465,8 +467,15 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
                 msg,
                 kind=ErrorKind.VALIDATION,
             ) from exc
-    registry.update_web_settings(selected, folder)
-    return _server_settings(selected, interfaces, folder)
+    registry.update_web_settings(
+        selected,
+        folder,
+        update_interfaces=update_interfaces,
+        update_acap_folder=update_folder,
+    )
+    return _server_settings(
+        registry.web_discovery_interfaces(), interfaces, registry.web_acap_folder()
+    )
 
 
 async def _configure_saved(registry: DeviceRegistry, message: dict[str, Any]) -> object:

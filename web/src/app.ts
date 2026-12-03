@@ -5225,15 +5225,11 @@ class AxisApp extends LitElement {
     this.serverError = "";
     try {
       this.serverSettings = await this.connection.callWS("server/configure", {
-        interfaces:
-          group === "Discovery network interfaces"
-            ? this.serverAutomatic
-              ? null
-              : this.serverSelection
-            : settings.selected,
-        ...(group === "ACAP packages"
-          ? { acap_folder: this.acapFolder.trim() || null }
-          : {}),
+        ...(group === "Discovery network interfaces"
+          ? {
+              interfaces: this.serverAutomatic ? null : this.serverSelection,
+            }
+          : { acap_folder: this.acapFolder.trim() || null }),
       });
       this.serverPending = false;
       this.closeServerSettingsGroup();

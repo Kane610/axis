@@ -1587,7 +1587,8 @@ test("server settings groups cancel drafts and save independently", async ({
   await folder.getByLabel("Server folder").fill("/new");
   await folder.getByRole("button", { name: "Save settings" }).click();
   await expect.poll(() => requests.length).toBe(3);
-  expect(requests[2]).toMatchObject({ interfaces: null, acap_folder: "/new" });
+  expect(requests[2]).toMatchObject({ acap_folder: "/new" });
+  expect(requests[2]).not.toHaveProperty("interfaces");
   await respond(page, requests[2], null, { message: "Folder unavailable." });
   await expect(folder.getByRole("alert")).toHaveText("Folder unavailable.");
   await expect(folder.getByLabel("Server folder")).toHaveValue("/new");
@@ -1851,9 +1852,9 @@ test("server settings save the ACAP folder and show catalog metadata", async ({
   await expect.poll(() => requests.length).toBe(2);
   expect(requests[1]).toMatchObject({
     type: "server/configure",
-    interfaces: null,
     acap_folder: "/srv/other",
   });
+  expect(requests[1]).not.toHaveProperty("interfaces");
   await respond(page, requests[1], { selected: null, interfaces: [] });
 });
 

@@ -1092,6 +1092,38 @@ async def test_acap_folder_settings_and_catalog(
     await socket.close()
 
 
+async def test_partial_server_settings_preserve_other_tabs(
+    client: TestClient,
+    registry: DeviceRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Save each group without overwriting newer settings from another tab."""
+    monkeypatch.setattr(
+        server,
+        "network_interfaces",
+        lambda: [NetworkInterface("lan", "Ethernet", ("192.0.2.10",), True)],
+    )
+    tab_a = await connect(client)
+    tab_b = await connect(client)
+    assert (await command(tab_a, type="server/settings"))["result"]["selected"] is None
+    await command(tab_b, type="server/configure", interfaces=["lan"])
+    result = await command(tab_a, type="server/configure", acap_folder=str(tmp_path))
+    assert result["result"]["selected"] == ["lan"]
+    assert registry.web_discovery_interfaces() == ["lan"]
+    result = await command(tab_b, type="server/configure", interfaces=None)
+    assert result["result"]["acap_folder"] == str(tmp_path)
+    assert registry.web_acap_folder() == str(tmp_path)
+    for invalid in ({"interfaces": "lan"}, {"acap_folder": 1}, {"acap_folder": ""}):
+        assert (await command(tab_a, type="server/configure", **invalid))["error"][
+            "code"
+        ] == "invalid_request"
+    await command(tab_a, type="server/configure", acap_folder=None)
+    assert registry.web_acap_folder() is None
+    await tab_a.close()
+    await tab_b.close()
+
+
 async def test_catalog_discards_scans_when_folder_changes(
     registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:

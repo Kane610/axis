@@ -48,7 +48,7 @@ type Commands = {
     };
   };
   "server/configure": {
-    args: { interfaces: string[] | null; acap_folder?: string | null };
+    args: { interfaces?: string[] | null; acap_folder?: string | null };
     result: ServerSettings;
   };
   "acap/catalog": { args: Record<string, never>; result: AcapCatalog };
