@@ -651,12 +651,24 @@ test("late support discovery does not replace a refreshed API list", async ({
 });
 
 async function select(page, name, requests, count) {
+  if (await interfaceDetails(page).isVisible())
+    await page.keyboard.press("Escape");
   if (await page.getByRole("dialog").isVisible())
     await page.keyboard.press("Escape");
   await page
     .getByRole("button", { name: `Camera ${name}`, exact: false })
     .click();
   await expect.poll(() => requests.length).toBe(count);
+}
+
+function interfaceDetails(page) {
+  return page.locator("axis-dialog.interface-details dialog");
+}
+
+async function closeInterfaceDetails(page) {
+  await interfaceDetails(page)
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
 }
 
 test("discovers automatically and shows distinct discovered tiles in the saved device list", async ({
@@ -1183,12 +1195,17 @@ test("view and interface reads finish in the background while navigating", async
   const light = dialog.getByRole("button", { name: "Light", exact: true });
   await light.click();
   await expect.poll(() => requests.length).toBe(4);
+  await closeInterfaceDetails(page);
   await healthButton.click();
   await respond(page, requests[3], { enabled: true });
   await interfaces.click();
   await expect(viewStatus(dialog, "Light")).toHaveAttribute("state", "fresh");
   expect(requests).toHaveLength(4);
-  await expect(dialog.locator("pre")).toContainText('"enabled": true');
+  await light.click();
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"enabled": true',
+  );
+  expect(requests).toHaveLength(4);
 });
 
 test("ignores an outstanding read after dismissal", async ({ page }) => {
@@ -1315,7 +1332,7 @@ test("keeps Interfaces in place through repeated connection retries", async ({
     () => ready,
   );
   await select(page, "A", requests, 1);
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
   await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "Light", supported: true }]);
@@ -1323,7 +1340,7 @@ test("keeps Interfaces in place through repeated connection retries", async ({
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], { enabled: true });
 
-  const data = dialog.locator("pre");
+  const data = interfaceDetails(page).locator("pre");
   const interfaceStatus = viewStatus(dialog, "Interfaces");
   const resultStatus = viewStatus(dialog, "Light");
   await expect(interfaceStatus).toHaveAttribute("state", "fresh");
@@ -5056,6 +5073,11 @@ test("keyboard selection and typed API commands work through the component bound
   await respond(page, requests[3], { model: "AXIS test camera" });
   await expect(page.locator("pre")).toContainText("AXIS test camera");
   await page.keyboard.press("Escape");
+  await expect(interfaceDetails(page)).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "basic_device_info", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
   await expect(dialog).not.toBeVisible();
   await expect(camera).toBeFocused();
 });
@@ -5537,7 +5559,7 @@ test("Interfaces status preserves errors and results until a successful retry", 
   await expect(
     dialog.getByText("No interfaces reported by the device."),
   ).toBeVisible();
-  await expect(dialog.locator("pre")).toHaveText("[]");
+  await expect(dialog.locator("pre")).toHaveCount(0);
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 
   await interfaces.click();
@@ -5549,31 +5571,43 @@ test("Interfaces status preserves errors and results until a successful retry", 
   await expect.poll(() => requests.length).toBe(5);
   await expect(status).toHaveAttribute("state", "fresh");
   await respond(page, requests[4], { enabled: true });
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"enabled": true',
+  );
+  await closeInterfaceDetails(page);
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(6);
   await expect(status).toHaveAttribute("state", "fetching");
-  await expect(dialog.locator("pre")).toContainText('"enabled": true');
+  await expect(
+    dialog.getByRole("list", { name: "Interfaces", exact: true }),
+  ).toContainText("Light");
   await respond(page, requests[5], undefined, {
     code: "connection",
     message: "Interfaces refresh failed",
   });
   await expect(status).toHaveAttribute("state", "cached");
   await expect(status).toHaveAttribute("title", title);
-  await expect(dialog.locator("pre")).toContainText('"enabled": true');
+  await expect(
+    dialog.getByRole("list", { name: "Interfaces", exact: true }),
+  ).toContainText("Light");
   await healthButton.click();
   await interfaces.click();
   expect(requests).toHaveLength(6);
   await expect(dialog.getByRole("alert")).toHaveText(
     "Interfaces refresh failed",
   );
-  await expect(dialog.locator("pre")).toContainText('"enabled": true');
+  await expect(
+    dialog.getByRole("list", { name: "Interfaces", exact: true }),
+  ).toContainText("Light");
   await dialog.getByRole("button", { name: "Retry interfaces" }).click();
   await expect.poll(() => requests.length).toBe(7);
   await respond(page, requests[6], [{ name: "Sensor", supported: true }]);
   await expect(status).toHaveAttribute("state", "fresh");
   await expect(dialog.getByRole("button", { name: "Sensor" })).toBeVisible();
   await expect(dialog.getByRole("alert")).toHaveCount(0);
-  await expect(dialog.locator("pre")).toContainText("Sensor");
+  await expect(
+    dialog.getByRole("list", { name: "Interfaces", exact: true }),
+  ).toContainText("Sensor");
 });
 
 test("Interfaces list reconnect keeps data and refreshes the active list", async ({
@@ -5771,6 +5805,7 @@ test("api_discovery opens APIs and shares its data, pending refresh, and errors"
 test("interface results keep separate status, errors, and cached values", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 390, height: 600 });
   const { requests } = await openApp(page);
   await select(page, "A", requests, 1);
   await respond(page, requests[0], health("Camera"));
@@ -5779,21 +5814,63 @@ test("interface results keep separate status, errors, and cached values", async 
   await views.getByRole("button", { name: "Interfaces", exact: true }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [
-    { name: "Light", supported: true },
-    { name: "Sensor", supported: true },
-    { name: "Unsupported", supported: false },
+    {
+      name: "Light",
+      supported: true,
+      api_id: "light-control",
+      api_version: "1.2",
+      initialized: true,
+      items: 2,
+      listed: true,
+      probe_attempted: true,
+      probe_succeeded: true,
+    },
+    {
+      name: "Sensor",
+      supported: true,
+      initialized: false,
+      items: 0,
+      listed: false,
+      probe_attempted: false,
+    },
+    {
+      name: "Unsupported",
+      supported: false,
+      probe_attempted: true,
+      probe_succeeded: false,
+    },
     { name: "applications", supported: true },
   ]);
-  await expect(dialog.locator("axis-card .actions axis-button")).toHaveText([
-    "applications",
-    "Light",
-    "Sensor",
-    "Unsupported",
-  ]);
+  const list = dialog.getByRole("list", { name: "Interfaces", exact: true });
+  await expect(
+    list.locator("axis-button > .application-info > .view-label"),
+  ).toHaveText(["applications", "Light", "Sensor", "Unsupported"]);
   const light = dialog.getByRole("button", { name: "Light", exact: true });
   const sensor = dialog.getByRole("button", { name: "Sensor", exact: true });
   const lightStatus = viewStatus(dialog, "Light");
   const sensorStatus = viewStatus(dialog, "Sensor");
+  await expect(sensor).toHaveAccessibleDescription(
+    /Not initialized.*0 items.*Not advertised.*Not probed/,
+  );
+  await expect(light).toHaveAccessibleDescription(
+    /Supported.*API: light-control.*Version 1\.2.*Initialized.*2 items.*Advertised.*Probe succeeded/,
+  );
+  const lightRow = list.locator('axis-button[data-interface="Light"]');
+  await expect(lightRow).toContainText("API: light-control");
+  await expect(lightRow).toContainText("Version 1.2");
+  await expect(lightRow).toContainText("Initialized");
+  await expect(lightRow).toContainText("2 items");
+  await expect(lightRow).toContainText("Probe succeeded");
+  await expect(
+    dialog.getByRole("button", { name: "Unsupported", exact: true }),
+  ).toBeDisabled();
+  await expect(
+    dialog.getByRole("button", { name: "Unsupported", exact: true }),
+  ).toHaveAccessibleDescription(/Unsupported.*Probe failed/);
+  const rowBounds = await light.boundingBox();
+  expect(rowBounds.x).toBeGreaterThanOrEqual(0);
+  expect(rowBounds.x + rowBounds.width).toBeLessThanOrEqual(390);
+  await expect(dialog.locator("pre")).toHaveCount(0);
   await expect(lightStatus).toHaveAttribute("state", "unavailable");
   await expect(sensorStatus).toHaveAttribute("state", "unavailable");
   await expect(viewStatus(dialog, "Unsupported")).toHaveAttribute(
@@ -5805,6 +5882,17 @@ test("interface results keep separate status, errors, and cached values", async 
   ).toHaveCount(0);
 
   await light.click();
+  const details = interfaceDetails(page);
+  await expect(details).toHaveAccessibleName("Interface: Light");
+  const modalBounds = await details.boundingBox();
+  expect(modalBounds.x).toBeGreaterThanOrEqual(0);
+  expect(modalBounds.x + modalBounds.width).toBeLessThanOrEqual(390);
+  expect(modalBounds.y + modalBounds.height).toBeLessThanOrEqual(600);
+  await expect(
+    details.getByRole("button", { name: "Close", exact: true }),
+  ).toBeFocused();
+  await expect(details.getByRole("status")).toHaveText("Reading interface…");
+  await expect(dialog).toHaveAttribute("data-covered");
   await expect.poll(() => requests.length).toBe(3);
   await expect(lightStatus).toHaveAttribute("state", "fetching");
   await expect(viewStatus(views, "Interfaces")).toHaveAttribute(
@@ -5816,49 +5904,97 @@ test("interface results keep separate status, errors, and cached values", async 
     message: "Light unavailable",
   });
   await expect(lightStatus).toHaveAttribute("state", "unavailable");
-  await expect(dialog.getByRole("alert")).toHaveText("Light unavailable");
+  await expect(details.getByRole("alert")).toHaveText("Light unavailable");
+  await closeInterfaceDetails(page);
+  await expect(light).toBeFocused();
   await sensor.click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], { level: 2 });
   await expect(sensorStatus).toHaveAttribute("state", "fresh");
-  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(details.getByRole("alert")).toHaveCount(0);
+  await closeInterfaceDetails(page);
   await light.click();
   expect(requests).toHaveLength(4);
-  await expect(dialog.getByRole("alert")).toHaveText("Light unavailable");
-  await dialog.getByRole("button", { name: "Retry Light" }).click();
+  await expect(details.getByRole("alert")).toHaveText("Light unavailable");
+  await details.getByRole("button", { name: "Retry Light" }).click();
   await expect.poll(() => requests.length).toBe(5);
-  await expect(dialog.getByRole("alert")).toHaveText("Light unavailable");
+  await expect(details.getByRole("alert")).toHaveText("Light unavailable");
   await respond(page, requests[4], null);
   await expect(lightStatus).toHaveAttribute("state", "fresh");
-  await expect(dialog.locator("pre")).toHaveText("null");
+  await expect(details.locator("pre")).toHaveText("null");
   const title = await lightStatus.getAttribute("title");
   expect(title).toMatch(/^Last refreshed: /);
+  await closeInterfaceDetails(page);
   await lightStatus.hover();
   const line = await lightStatus.boundingBox();
   const box = await light.boundingBox();
   expect(line.y + line.height).toBeLessThanOrEqual(box.y + box.height);
 
   await light.click();
+  expect(requests).toHaveLength(5);
+  await details.getByRole("button", { name: "Refresh interface" }).click();
   await expect.poll(() => requests.length).toBe(6);
-  await expect(dialog.locator("pre")).toHaveText("null");
+  await expect(details.locator("pre")).toHaveText("null");
   await respond(page, requests[5], undefined, {
     code: "connection",
     message: "Light refresh failed",
   });
   await expect(lightStatus).toHaveAttribute("state", "cached");
   await expect(lightStatus).toHaveAttribute("title", title);
-  await expect(dialog.locator("pre")).toHaveText("null");
+  await expect(details.locator("pre")).toHaveText("null");
+  await closeInterfaceDetails(page);
   await sensor.click();
   await expect(sensorStatus).toHaveAttribute("state", "fresh");
+  await closeInterfaceDetails(page);
   await light.click();
   expect(requests).toHaveLength(6);
-  await expect(dialog.getByRole("alert")).toHaveText("Light refresh failed");
-  await dialog.getByRole("button", { name: "Retry Light" }).click();
+  await expect(details.getByRole("alert")).toHaveText("Light refresh failed");
+  await details.getByRole("button", { name: "Retry Light" }).click();
   await expect.poll(() => requests.length).toBe(7);
   await respond(page, requests[6], { enabled: true });
   await expect(lightStatus).toHaveAttribute("state", "fresh");
-  await expect(dialog.locator("pre")).toContainText('"enabled": true');
-  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(details.locator("pre")).toContainText('"enabled": true');
+  await expect(details.getByRole("alert")).toHaveCount(0);
+});
+
+test("closing interface details keeps reads in flight and reconnect refreshes the list", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { requests, sockets, tokens } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [{ name: "Light", supported: true }]);
+  const light = dialog.getByRole("button", { name: "Light", exact: true });
+  await light.click();
+  await expect.poll(() => requests.length).toBe(3);
+  await page.keyboard.press("Escape");
+  await expect(interfaceDetails(page)).not.toBeVisible();
+  await expect(light).toBeFocused();
+  await expect(light).toHaveAttribute("aria-busy", "true");
+  await light.click();
+  expect(requests).toHaveLength(3);
+  await closeInterfaceDetails(page);
+  await respond(page, requests[2], { enabled: true });
+  await expect(interfaceDetails(page)).not.toBeVisible();
+  await expect(light).not.toHaveAttribute("aria-busy");
+  await expect(light).toBeFocused();
+  sockets[0].close({ code: 1001 });
+  await page.clock.fastForward(2100);
+  await expect.poll(() => tokens.length).toBe(2);
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/interfaces", device: "A" });
+  await respond(page, requests[3], [{ name: "Light", supported: true }]);
+  await expect(interfaceDetails(page)).not.toBeVisible();
+  await expect(dialog.locator("pre")).toHaveCount(0);
+  await light.click();
+  expect(requests).toHaveLength(4);
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"enabled": true',
+  );
 });
 
 for (const outcome of ["success", "error"]) {
@@ -5882,6 +6018,7 @@ for (const outcome of ["success", "error"]) {
     const lightStatus = viewStatus(dialog, "Light");
     await light.click();
     await expect.poll(() => requests.length).toBe(3);
+    await closeInterfaceDetails(page);
     await sensor.click();
     await expect.poll(() => requests.length).toBe(4);
     await respond(
@@ -5893,22 +6030,35 @@ for (const outcome of ["success", "error"]) {
         : undefined,
     );
     await respond(page, requests[3], { level: 2 });
+    await closeInterfaceDetails(page);
     await light.click();
     if (outcome === "success") {
       await expect(lightStatus).toHaveAttribute("state", "fresh");
-      await expect(dialog.locator("pre")).toContainText('"old": true');
-      await light.click();
+      await expect(interfaceDetails(page).locator("pre")).toContainText(
+        '"old": true',
+      );
+      await interfaceDetails(page)
+        .getByRole("button", { name: "Refresh interface" })
+        .click();
       await expect.poll(() => requests.length).toBe(5);
       await respond(page, requests[4], { enabled: true });
-      await expect(dialog.locator("pre")).toContainText('"enabled": true');
+      await expect(interfaceDetails(page).locator("pre")).toContainText(
+        '"enabled": true',
+      );
     } else {
       await expect(lightStatus).toHaveAttribute("state", "unavailable");
-      await expect(dialog.getByRole("alert")).toHaveText("Old error");
-      await dialog.getByRole("button", { name: "Retry Light" }).click();
+      await expect(interfaceDetails(page).getByRole("alert")).toHaveText(
+        "Old error",
+      );
+      await interfaceDetails(page)
+        .getByRole("button", { name: "Retry Light" })
+        .click();
       await expect.poll(() => requests.length).toBe(5);
       await respond(page, requests[4], { enabled: true });
       await expect(lightStatus).toHaveAttribute("state", "fresh");
-      await expect(dialog.locator("pre")).toContainText('"enabled": true');
+      await expect(interfaceDetails(page).locator("pre")).toContainText(
+        '"enabled": true',
+      );
     }
   });
 }
@@ -5934,13 +6084,16 @@ test("reconnect refreshes only the selected interface result", async ({
   await light.click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], { enabled: true });
+  await closeInterfaceDetails(page);
   await sensor.click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], { level: 2 });
   sockets[0].close({ code: 1001 });
   await expect(lightStatus).toHaveAttribute("state", "cached");
   await expect(sensorStatus).toHaveAttribute("state", "cached");
-  await expect(dialog.locator("pre")).toContainText('"level": 2');
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"level": 2',
+  );
   await page.clock.fastForward(2100);
   await expect.poll(() => tokens.length).toBe(2);
   await expect.poll(() => requests.length).toBe(5);
@@ -5955,15 +6108,27 @@ test("reconnect refreshes only the selected interface result", async ({
     message: "Sensor refresh failed",
   });
   await expect(sensorStatus).toHaveAttribute("state", "cached");
-  await expect(dialog.locator("pre")).toContainText('"level": 2');
-  await expect(dialog.getByRole("alert")).toHaveText("Sensor refresh failed");
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"level": 2',
+  );
+  await expect(interfaceDetails(page).getByRole("alert")).toHaveText(
+    "Sensor refresh failed",
+  );
+  await closeInterfaceDetails(page);
   await light.click();
   expect(requests).toHaveLength(5);
   await expect(lightStatus).toHaveAttribute("state", "cached");
-  await expect(dialog.locator("pre")).toContainText('"enabled": true');
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"enabled": true',
+  );
+  await closeInterfaceDetails(page);
   await sensor.click();
-  await expect(dialog.getByRole("alert")).toHaveText("Sensor refresh failed");
-  await dialog.getByRole("button", { name: "Retry Sensor" }).click();
+  await expect(interfaceDetails(page).getByRole("alert")).toHaveText(
+    "Sensor refresh failed",
+  );
+  await interfaceDetails(page)
+    .getByRole("button", { name: "Retry Sensor" })
+    .click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], { level: 3 });
   await expect(sensorStatus).toHaveAttribute("state", "fresh");
@@ -5987,6 +6152,7 @@ test("interface list refresh drops results for unavailable interfaces", async ({
   await dialog.getByRole("button", { name: "Light", exact: true }).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], { enabled: true });
+  await closeInterfaceDetails(page);
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], [{ name: "Light", supported: false }]);
@@ -6004,7 +6170,9 @@ test("interface list refresh drops results for unavailable interfaces", async ({
   await dialog.getByRole("button", { name: "Light", exact: true }).click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], { enabled: false });
-  await expect(dialog.locator("pre")).toContainText('"enabled": false');
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"enabled": false',
+  );
 });
 
 test("firmware changes discard cached API and interface errors before reopening", async ({
@@ -6168,7 +6336,7 @@ test("API buttons show every API and open only safe documentation URLs in a new 
   expect(requests).toHaveLength(2);
 });
 
-test("reuses loaded views and interface results until the active button is clicked again", async ({
+test("reuses loaded views and interface results until explicitly refreshed", async ({
   page,
 }) => {
   const { requests } = await openApp(page);
@@ -6201,15 +6369,17 @@ test("reuses loaded views and interface results until the active button is click
     name: "light_control",
     exact: true,
   });
-  const result = dialog.locator("pre");
+  const result = interfaceDetails(page).locator("pre");
   await info.click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], { model: "Cached model" });
+  await closeInterfaceDetails(page);
   await light.click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], null);
   await expect(result).toHaveText("null");
 
+  await closeInterfaceDetails(page);
   await healthView.click();
   await expect(dialog.getByText("Cached health")).toBeVisible();
   await expect(healthStatus).toHaveAttribute("state", "fresh");
@@ -6219,12 +6389,16 @@ test("reuses loaded views and interface results until the active button is click
   ).toContainText("cached-api");
   await interfaces.click();
   await expect(light).toHaveAttribute("aria-pressed", "true");
+  await light.click();
   await expect(result).toHaveText("null");
+  await closeInterfaceDetails(page);
   await info.click();
   await expect(result).toContainText("Cached model");
   expect(requests).toHaveLength(5);
 
-  await info.click();
+  await interfaceDetails(page)
+    .getByRole("button", { name: "Refresh interface" })
+    .click();
   await expect.poll(() => requests.length).toBe(6);
   await expect(info).toHaveAttribute("aria-busy", "true");
   await expect(interfaces).not.toHaveAttribute("aria-busy", "true");
@@ -6235,20 +6409,27 @@ test("reuses loaded views and interface results until the active button is click
   });
   await respond(page, requests[5], { model: "Refreshed model" });
   await expect(result).toContainText("Refreshed model");
+  await closeInterfaceDetails(page);
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(7);
   await expect(interfaces).toHaveAttribute("aria-busy", "true");
-  await expect(result).toContainText("Refreshed model");
+  await expect(
+    dialog.getByRole("list", { name: "Interfaces", exact: true }),
+  ).toContainText("basic_device_info");
   expect(requests[6]).toMatchObject({ type: "device/interfaces" });
   await respond(page, requests[6], []);
-  await expect(result).toHaveText("[]");
+  await expect(
+    dialog.getByText("No interfaces reported by the device."),
+  ).toBeVisible();
   await expect(info).toHaveCount(0);
   await apis.click();
   await expect(
     dialog.getByRole("list", { name: "APIs", exact: true }),
   ).toContainText("cached-api");
   await interfaces.click();
-  await expect(result).toHaveText("[]");
+  await expect(
+    dialog.getByText("No interfaces reported by the device."),
+  ).toBeVisible();
   expect(requests).toHaveLength(7);
 });
 
@@ -6258,7 +6439,7 @@ test("reuses capabilities only after rechecking the device and firmware", async 
   const { requests } = await openApp(page);
   await select(page, "A", requests, 1);
   await respond(page, requests[0], health("Camera"));
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
   const views = dialog.getByRole("navigation", { name: "Device views" });
   const apis = views.getByRole("button", { name: "APIs", exact: true });
   const interfaces = views.getByRole("button", {
@@ -6287,6 +6468,7 @@ test("reuses capabilities only after rechecking the device and firmware", async 
   await expect.poll(() => requests.length).toBe(6);
   expect(requests[5]).toMatchObject({ type: "device/read" });
   await respond(page, requests[5], { model: "fresh data" });
+  await closeInterfaceDetails(page);
   await apis.click();
   await expect(
     dialog.getByRole("list", { name: "APIs", exact: true }),
@@ -6304,7 +6486,9 @@ test("reuses capabilities only after rechecking the device and firmware", async 
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(9);
   await respond(page, requests[8], []);
-  await expect(dialog.locator("pre")).toHaveText("[]");
+  await expect(
+    dialog.getByText("No interfaces reported by the device."),
+  ).toBeVisible();
 });
 
 test("does not reuse capabilities after an unverifiable identity or firmware", async ({

@@ -25,7 +25,8 @@ and version choices newest first; action controls retain their workflow order.
 
 - Device navigation has a button for each view: Health, Applications, APIs,
   and Interfaces. Selecting a view opens it; selecting its active button again
-  explicitly refreshes it. Interface-result buttons follow the same pattern.
+  explicitly refreshes it. Interface dialogs have an explicit refresh control;
+  reopening a dialog reuses its cached result.
 - Show available cached content immediately. The content itself looks the same
   as freshly fetched content; the status line communicates its freshness.
 - Fetch a view when it is first opened. After a browser or local server restart,
@@ -50,6 +51,25 @@ HTTP or HTTPS URLs without embedded credentials in a new tab, without granting
 access to the opener. Keep APIs with missing or unsafe URLs visible as disabled
 buttons labeled "Documentation unavailable". Do not duplicate the list as raw
 JSON or separate documentation links.
+
+### Interfaces
+
+Show all reported interfaces in an alphabetical, full-width button list. Include
+support, advertised API ID/version, initialization, reported item count,
+advertisement, and probe details from the interface inspection snapshot. These
+describe that inspection, not the freshness of a later interface-data read. Keep
+unsupported interfaces visible but disabled. Provide the same details as an
+accessible button description, while keeping the interface name as its label.
+
+Regular interface buttons open a read-only details modal rather than inline JSON.
+Keep the list visible behind it, preserve each interface's read status, and return
+focus to its button when the modal closes. Show cached results during refresh;
+show errors and explicit retry controls inside the modal. Closing a modal does
+not cancel its read or reopen it when that read completes. Reopening cached
+results does not fetch again; Refresh interface performs a fresh read. Reconnect
+refreshes an open interface modal, or the Interfaces list when no modal is open.
+The applications and api_discovery buttons retain their destination-view
+shortcuts.
 
 ### Data status lines
 

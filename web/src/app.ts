@@ -173,6 +173,7 @@ class AxisApp extends LitElement {
     deviceView: { state: true },
     viewData: { state: true },
     selectedInterface: { state: true },
+    interfaceDetailsOpen: { state: true },
     error: { state: true },
     loading: { state: true },
     registration: { state: true },
@@ -641,6 +642,7 @@ class AxisApp extends LitElement {
   >();
   private readonly capabilities = new Map<string, DeviceCapabilities>();
   private selectedInterface: string | null = null;
+  private interfaceDetailsOpen = false;
   private error = "";
   private loading: "view" | "interface" | null = null;
   private registration: DiscoveredDevice | null = null;
@@ -906,6 +908,7 @@ class AxisApp extends LitElement {
       void this.refreshApplications(serial);
     } else if (
       this.deviceView === "Interfaces" &&
+      this.interfaceDetailsOpen &&
       this.selectedInterface !== null
     ) {
       void this.showInterface(serial, this.selectedInterface, true);
@@ -957,6 +960,19 @@ class AxisApp extends LitElement {
       if (!this.shadowRoot?.activeElement)
         this.renderRoot.querySelector("h1")?.focus();
     }
+    this.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.interface-details",
+      )
+      ?.syncOpen(
+        Boolean(
+          this.interfaceDetailsOpen &&
+          this.selectedInterface &&
+          this.deviceView === "Interfaces" &&
+          !this.settings &&
+          !this.applicationsOpen,
+        ),
+      );
     this.renderRoot
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
         "axis-dialog.server-settings-group",
@@ -1039,6 +1055,7 @@ class AxisApp extends LitElement {
     this.selected = "";
     this.viewData = {};
     this.selectedInterface = null;
+    this.interfaceDetailsOpen = false;
     this.loading = null;
     this.applicationLoading = false;
     this.error = "";
@@ -1267,6 +1284,7 @@ class AxisApp extends LitElement {
           if (
             reconnected &&
             this.deviceView === "Interfaces" &&
+            this.interfaceDetailsOpen &&
             this.selectedInterface !== null
           )
             await this.showInterface(
@@ -1282,7 +1300,7 @@ class AxisApp extends LitElement {
                 (this.deviceView === "Health" ||
                   this.deviceView === "APIs" ||
                   (this.deviceView === "Interfaces" &&
-                    this.selectedInterface === null)),
+                    !this.interfaceDetailsOpen)),
             );
         }
       } else if (!this.applicationPending) {
@@ -1671,7 +1689,7 @@ class AxisApp extends LitElement {
   private syncDeviceReadLoading(): void {
     const viewKey = this.deviceViewKey(this.selected, this.deviceView);
     const interfaceKey =
-      this.selectedInterface === null
+      !this.interfaceDetailsOpen || this.selectedInterface === null
         ? ""
         : this.interfaceResultKey(this.selected, this.selectedInterface);
     const key = this.pendingDeviceReads.has(viewKey)
@@ -1725,6 +1743,7 @@ class AxisApp extends LitElement {
     refresh = false,
   ): Promise<void> {
     if (this.applicationPending) return;
+    this.interfaceDetailsOpen = false;
     if (view === "Applications") return this.openApplications(serial, refresh);
     if (this.applicationsOpen) this.closeApplications(false);
     if (this.selected !== serial) {
@@ -1992,8 +2011,11 @@ class AxisApp extends LitElement {
     } else {
       this.viewData = this.deviceViewData(serial);
     }
-    const refresh = forceRefresh || this.selectedInterface === name;
+    const refresh =
+      forceRefresh ||
+      (this.interfaceDetailsOpen && this.selectedInterface === name);
     this.selectedInterface = name;
+    this.interfaceDetailsOpen = true;
     this.deviceView = "Interfaces";
     this.syncDeviceReadLoading();
     const requestKey = this.interfaceResultKey(serial, name);
@@ -2037,6 +2059,63 @@ class AxisApp extends LitElement {
         });
       },
     );
+  }
+
+  private closeInterfaceDetails(): void {
+    const name = this.selectedInterface;
+    this.interfaceDetailsOpen = false;
+    this.syncDeviceReadLoading();
+    void this.updateComplete.then(() =>
+      Array.from(
+        this.renderRoot.querySelectorAll<HTMLElement>(
+          "axis-button[data-interface]",
+        ),
+      )
+        .find((button) => button.dataset.interface === name)
+        ?.focus(),
+    );
+  }
+
+  private renderInterfaceDialog(device: Device, connected: boolean) {
+    const name = this.selectedInterface;
+    const key = name ? this.interfaceResultKey(device.serial, name) : "";
+    const pending = this.pendingDeviceReads.has(key);
+    const error = this.interfaceResultStatuses.get(key)?.error;
+    const results = this.viewData.interfaceResults;
+    return html`
+      <axis-dialog
+        class="interface-details"
+        .eventContext=${this}
+        .dialogClass=${"interface-details-dialog"}
+        .heading=${name ? `Interface: ${name}` : "Interface details"}
+        .autofocusClose=${true}
+        @axis-close=${this.closeInterfaceDetails}
+        @axis-cancel=${this.closeInterfaceDetails}
+        .extraControls=${html`
+          <axis-button
+            .busy=${pending}
+            ?disabled=${!connected || pending || !name}
+            @click=${() => name && this.showInterface(device.serial, name, true)}
+            >Refresh interface</axis-button
+          >
+        `}
+        .content=${html`
+          <p>Read-only device interface data.</p>
+          ${pending && !(name && results?.has(name)) ? html`<p role="status">Reading interface…</p>` : nothing}
+          ${
+            error
+              ? html`<p class="error" role="alert">${error}</p>
+                  <axis-button
+                    ?disabled=${!connected || pending}
+                    @click=${() => name && this.showInterface(device.serial, name, true)}
+                    >Retry ${name}</axis-button
+                  >`
+              : nothing
+          }
+          ${name && results?.has(name) ? html`<pre>${JSON.stringify(results.get(name), null, 2)}</pre>` : nothing}
+        `}
+      ></axis-dialog>
+    `;
   }
 
   private resetApplicationSupport(): void {
@@ -4484,20 +4563,7 @@ class AxisApp extends LitElement {
         ></axis-device-health>
       `;
     }
-    const { apis, interfaces, interfaceResults } = this.viewData;
-    const selectedInterface = this.selectedInterface;
-    const resultError =
-      this.deviceView === "Interfaces" && selectedInterface !== null
-        ? this.interfaceResultStatuses.get(
-            this.interfaceResultKey(device.serial, selectedInterface),
-          )?.error
-        : undefined;
-    const data =
-      this.deviceView === "APIs"
-        ? apis
-        : this.selectedInterface === null
-          ? interfaces
-          : interfaceResults?.get(this.selectedInterface);
+    const { apis, interfaces } = this.viewData;
     return html`
       <axis-card>
         <h3>${this.deviceView}</h3>
@@ -4572,42 +4638,48 @@ class AxisApp extends LitElement {
         }
         ${
           this.deviceView === "Interfaces" && interfaces?.length
-            ? html`<div class="actions">
-                ${sortByName(interfaces, (item) => item.name).map(
-                  (item) => html`
-                    <axis-button
-                      class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
-                      .pressed=${this.selectedInterface === item.name}
-                      .busy=${this.pendingDeviceReads.has(this.interfaceResultKey(device.serial, item.name))}
-                      ?disabled=${!connected || !item.supported || this.restartPending}
-                      @click=${() => this.showInterface(device.serial, item.name)}
-                    >
-                      ${
-                        item.name === "applications" ||
-                        item.name === "api_discovery"
-                          ? item.name
-                          : html`<span class="view-label"
-                              >${item.name}<axis-view-status
-                                aria-hidden="true"
-                                .state=${this.interfaceResultStatus(item.name)}
-                                .refreshedAt=${this.interfaceResultStatuses.get(this.interfaceResultKey(device.serial, item.name))?.refreshedAt ?? null}
-                              ></axis-view-status
-                            ></span>`
-                      }
-                    </axis-button>
-                  `,
+            ? html`<axis-button-list
+                .eventContext=${this}
+                .label=${"Interfaces"}
+                .items=${sortByName(interfaces, (item) => item.name).map(
+                  (item) => {
+                    const details = [
+                      `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
+                      `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
+                      `${item.name === "applications" ? "Opens Applications" : item.name === "api_discovery" ? "Opens APIs" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
+                    ];
+                    return html`<li>
+                      <axis-button
+                        data-interface=${item.name}
+                        aria-label=${item.name}
+                        title=${details.join(". ")}
+                        class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
+                        .pressed=${this.selectedInterface === item.name}
+                        .busy=${this.pendingDeviceReads.has(this.interfaceResultKey(device.serial, item.name))}
+                        ?disabled=${!connected || !item.supported || this.restartPending}
+                        @click=${() => this.showInterface(device.serial, item.name)}
+                      >
+                        <span class="application-info">
+                          <span class="view-label">
+                            ${item.name}
+                            ${
+                              item.name === "applications" ||
+                              item.name === "api_discovery"
+                                ? nothing
+                                : html`<axis-view-status
+                                    aria-hidden="true"
+                                    .state=${this.interfaceResultStatus(item.name)}
+                                    .refreshedAt=${this.interfaceResultStatuses.get(this.interfaceResultKey(device.serial, item.name))?.refreshedAt ?? null}
+                                  ></axis-view-status>`
+                            }
+                          </span>
+                          ${details.map((detail) => html`<span class="application-meta">${detail}</span>`)}
+                        </span>
+                      </axis-button>
+                    </li> `;
+                  },
                 )}
-              </div>`
-            : nothing
-        }
-        ${
-          resultError && selectedInterface !== null
-            ? html`<p class="error" role="alert">${resultError}</p>
-                <axis-button
-                  ?disabled=${!connected || this.loading === "interface" || this.restartPending}
-                  @click=${() => this.showInterface(device.serial, selectedInterface, true)}
-                  >Retry ${selectedInterface}</axis-button
-                >`
+              ></axis-button-list>`
             : nothing
         }
         ${
@@ -4642,7 +4714,6 @@ class AxisApp extends LitElement {
               ></axis-button-list>`
             : nothing
         }
-        ${this.deviceView !== "APIs" && data !== undefined ? html`<pre>${JSON.stringify(data, null, 2)}</pre>` : nothing}
       </axis-card>
     `;
   }
@@ -5627,7 +5698,7 @@ class AxisApp extends LitElement {
         .eventContext=${this}
         .dialogClass=${"device-dialog"}
         .heading=${this.serverSettingsOpen ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
-        .covered=${Boolean(this.serverSettingsGroup || this.installationOpen || this.selectedApplication || this.updateApp || this.licenseOpen)}
+        .covered=${Boolean((this.interfaceDetailsOpen && this.selectedInterface) || this.serverSettingsGroup || this.installationOpen || this.selectedApplication || this.updateApp || this.licenseOpen)}
         .closeDisabled=${this.saving || this.settingsPending || this.serverPending || this.restartPending || this.applicationPending}
         .autofocusClose=${true}
         .contentClass=${"panels"}
@@ -5732,6 +5803,7 @@ class AxisApp extends LitElement {
           ${this.settings ? this.renderSettings() : device && this.applicationsOpen ? this.renderApplications(device, connected) : device ? this.renderSavedView(device, connected) : nothing}
         `}
       ></axis-dialog>
+      ${device ? this.renderInterfaceDialog(device, connected) : nothing}
       <axis-dialog
         class="server-settings-group"
         .eventContext=${this}
