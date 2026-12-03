@@ -184,8 +184,9 @@ application services without optional CLI dependencies.
 | Network discovery without prompts or registration | `axis/application/discovery.py` |
 | CLI arguments, completion, secret input, confirmation, rendering | `axis/cli/` |
 | Local web server, WebSocket API, packaged frontend | `axis/web/` |
-| Web screen navigation and workflow presentation | `web/src/app.ts` |
+| Web connection lifecycle, top-level navigation, and feature composition | `web/src/app.ts` |
 | Per-device view data, read lifecycle, cache hydration, and status | `web/src/controllers/` |
+| Web feature workflows, drafts, actions, and feature-specific presentation | `web/src/features/` |
 | Typed web commands, responses, and WebSocket lifecycle | `web/src/data/` |
 | Reusable Lit presentation and Web Awesome-based Axis controls | `web/src/components/` |
 | Semantic theme tokens and shared presentation styles | `web/src/resources/` |

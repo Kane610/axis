@@ -1,0 +1,77 @@
+import { expect, test, vi } from "vitest";
+import { AxisConnection } from "../src/data/connection";
+import type { AcapCatalog, ServerSettings } from "../src/data/devices";
+import { ServerSettingsController } from "../src/features/server-settings";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => (resolve = done));
+  return { promise, resolve };
+}
+
+function setup() {
+  const connection = new AxisConnection(vi.fn());
+  const request = vi.spyOn(connection, "callWS");
+  const host = {
+    requestUpdate: vi.fn(),
+    updateComplete: Promise.resolve(true),
+    renderRoot: { querySelectorAll: vi.fn() },
+  };
+  const controller = new ServerSettingsController(host, connection, vi.fn());
+  return { controller, request };
+}
+
+const settings: ServerSettings = {
+  selected: null,
+  interfaces: [],
+  acap_folder: null,
+};
+const catalog: AcapCatalog = {
+  folder: "/new",
+  packages: [],
+  errors: [],
+  error: "",
+};
+
+test("an older catalogue response cannot replace a newer scan", async () => {
+  const { controller, request } = setup();
+  request.mockResolvedValueOnce(settings);
+  await controller.open();
+  const old = deferred<AcapCatalog>();
+  request.mockReturnValueOnce(old.promise);
+  const olderRead = controller.loadAcapCatalog();
+  request.mockResolvedValueOnce(catalog);
+  await controller.loadAcapCatalog(true);
+  old.resolve({ ...catalog, folder: "/old", error: "Obsolete error" });
+  await olderRead;
+  expect(controller.state.catalog).toEqual(catalog);
+  expect(controller.state.catalogError).toBe("");
+});
+
+test("closed settings cannot accept an old catalogue after reopening", async () => {
+  const { controller, request } = setup();
+  request.mockResolvedValueOnce(settings);
+  await controller.open();
+  const old = deferred<AcapCatalog>();
+  request.mockReturnValueOnce(old.promise);
+  const olderRead = controller.loadAcapCatalog();
+  controller.close();
+  request.mockResolvedValueOnce(settings);
+  await controller.open();
+  old.resolve(catalog);
+  await olderRead;
+  expect(controller.state.open).toBe(true);
+  expect(controller.state.catalog).toBeNull();
+});
+
+test("a failed catalogue read reports its error without discarding existing data", async () => {
+  const { controller, request } = setup();
+  request.mockResolvedValueOnce(settings);
+  await controller.open();
+  request.mockResolvedValueOnce(catalog);
+  await controller.loadAcapCatalog();
+  request.mockRejectedValueOnce(new Error("Cannot scan folder"));
+  await controller.loadAcapCatalog(true);
+  expect(controller.state.catalog).toEqual(catalog);
+  expect(controller.state.catalogError).toBe("Cannot scan folder");
+});
