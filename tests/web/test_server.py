@@ -2478,7 +2478,13 @@ async def test_device_cache_and_interface_read_validate_inputs(
     """Reject missing device identifiers and interface names at the operation boundary."""
     cache = DeviceViewCache(registry.path)
     with pytest.raises(ValueError, match=r"^$"):
-        await server._read_device_cache(registry, cache, "")
+        await server._execute(
+            MagicMock(),
+            registry,
+            {"type": "device/cache", "device": ""},
+            {},
+            cache=cache,
+        )
     with pytest.raises(ValueError, match=r"^$"):
         await server._saved_operation(registry, "device/read", {"device": "SERIAL"})
 

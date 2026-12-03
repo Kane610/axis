@@ -565,20 +565,29 @@ def test_cache_write_requires_supported_platform_and_private_lock(
         cache.write_view("SERIAL", "health", _health(), 1000)
 
 
+@pytest.mark.parametrize("failure", ["replace", "serialize"])
 def test_cache_write_failure_is_reported_and_device_removal_is_idempotent(
-    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch
+    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    """Surface an atomic-replace failure and allow removal of absent entries."""
+    """Keep prior data after serialization or replacement fails."""
     cache.remove_device("SERIAL")
     cache.write_view("SERIAL", "health", _health(), 1000)
     cache.remove_device("MISSING")
-    monkeypatch.setattr(
-        cache_module.os,
-        "replace",
-        lambda *_args: (_ for _ in ()).throw(OSError("disk full")),
-    )
+    if failure == "replace":
+        monkeypatch.setattr(
+            cache_module.os,
+            "replace",
+            lambda *_args: (_ for _ in ()).throw(OSError("disk full")),
+        )
+    else:
+        monkeypatch.setattr(
+            cache_module.json,
+            "dumps",
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(TypeError("invalid")),
+        )
     with pytest.raises(StorageError, match="Cannot save"):
         cache.write_view("SERIAL", "health", _health(), 2000)
+    assert cache.read()["devices"]["SERIAL"]["health"]["refreshed_at"] == 1000
 
 
 def test_cache_rejects_invalid_device_and_refresh_arguments(

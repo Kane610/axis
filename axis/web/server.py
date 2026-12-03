@@ -320,16 +320,9 @@ def _initial_scan_for_request(
 
 
 async def _read_device_cache(
-    registry: DeviceRegistry,
     cache: DeviceViewCache,
-    identifier: object,
-    *,
-    record: DeviceRecord | None = None,
+    record: DeviceRecord,
 ) -> _WebResult | dict[str, object]:
-    if not isinstance(identifier, str) or not identifier:
-        raise ValueError
-    if record is None:
-        record = registry.resolve(identifier)
     try:
         views = (await asyncio.to_thread(cache.read))["devices"].get(record.serial, {})
     except StorageError as err:
@@ -645,9 +638,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         record = registry.resolve(identifier)
 
         async def read_cache() -> object:
-            return await _read_device_cache(
-                registry, view_cache, identifier, record=record
-            )
+            return await _read_device_cache(view_cache, record)
 
         return await read_coordinator.run(
             record.serial, command, (), read_cache, clear_sensitive=True
