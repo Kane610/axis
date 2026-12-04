@@ -69,11 +69,13 @@ Do not duplicate the list as raw JSON or separate documentation links.
 
 ### Interfaces
 
-Show all reported interfaces in an alphabetical, full-width button list. Include
+Show supported interfaces in an alphabetical, full-width button list. Keep
+unsupported interfaces disabled in a collapsed section at the bottom, also
+sorted alphabetically. Supported interfaces remain visible even if found only by
+probing or prior initialization rather than advertised. Include
 support, advertised API ID/version, initialization, reported item count,
 advertisement, and probe details from the interface inspection snapshot. These
-describe that inspection, not the freshness of a later interface-data read. Keep
-unsupported interfaces visible but disabled. Provide the same details as an
+describe that inspection, not the freshness of a later interface-data read. Provide the same details as an
 accessible button description, while keeping the interface name as its label.
 
 Regular interface buttons open a read-only details modal rather than inline JSON.
@@ -86,6 +88,13 @@ refreshes an open interface modal, or the Interfaces list when no modal is open.
 Temperature control displays sensors, heaters, and fans in grouped lists, with
 reported readings and actuator status; unexpected response shapes remain visible
 as JSON.
+I/O port management, legacy port.cgi, light control, and PIR sensor configuration
+show their reported read-only fields in lists. Legacy port.cgi shows configured
+trigger and active conditions, not live port state. Unexpected response shapes
+remain visible as JSON.
+Users lists device accounts and their reported access-group memberships. User
+groups shows the current account and its reported memberships, not all groups
+on the device. Both are read-only and retain unexpected responses as JSON.
 Event instances lists readable topic names as buttons, with the ONVIF path below
 the Axis name when both are present and a friendly name when supplied. Search
 filters names and topics. Selecting one opens its definition in a separate

@@ -1,5 +1,5 @@
 import { css, html, nothing } from "lit";
-import type { Device } from "../data/devices";
+import type { Device, DeviceInterface } from "../data/devices";
 import { deviceName } from "../device-name";
 import { sortByName } from "../components/axis-button-list";
 import {
@@ -8,6 +8,7 @@ import {
   type StatusView,
 } from "../controllers/device-views";
 import { interfaceView, type InterfacesController } from "./interfaces";
+import { renderInterfaceItems } from "./interface-item-views";
 
 export const deviceViewsStyles = css`
   .event-search {
@@ -40,25 +41,28 @@ export const deviceViewsStyles = css`
   .event-items dl {
     margin-block: var(--axis-space-1) 0;
   }
-  .temperature-list {
+  .interface-item-list {
     display: grid;
     gap: var(--axis-space-2);
     list-style: none;
     margin: 0 0 var(--axis-space-4);
     padding: 0;
   }
-  .temperature-list li {
+  .interface-item-list li {
     padding: var(--axis-space-3);
     border: var(--axis-border-width) solid var(--axis-color-border);
     border-radius: var(--axis-radius-control);
     background: var(--axis-color-surface-muted);
     overflow-wrap: anywhere;
   }
-  .temperature-list h4 {
+  .interface-item-list h4 {
     margin: 0;
   }
-  .temperature-list dl {
+  .interface-item-list dl {
     margin-block: var(--axis-space-2) 0;
+  }
+  .unsupported-interfaces {
+    margin-block-start: var(--axis-space-3);
   }
 `;
 
@@ -333,7 +337,7 @@ function renderTemperatureControl(value: unknown) {
     return html`
       <section>
         <h3>${label}</h3>
-        <ul class="temperature-list" role="list" aria-label=${label}>
+        <ul class="interface-item-list" role="list" aria-label=${label}>
           ${items.map(([id, item]) => {
             const fields = item as Record<string, unknown>;
             return html`<li>
@@ -463,8 +467,9 @@ export class DeviceViewsView {
                       this.interfaces.state.eventSearch,
                       (value) => this.interfaces.update({ eventSearch: value }),
                     )
-                  : html`<pre>
-${JSON.stringify(results.get(name), null, 2)}</pre>`
+                  : (renderInterfaceItems(name, results.get(name)) ??
+                    html`<pre>
+${JSON.stringify(results.get(name), null, 2)}</pre>`)
               : nothing
           }
         `}
@@ -514,6 +519,49 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`
       `;
     }
     const { apis, interfaces } = this.views.data(device.serial);
+    const sortedInterfaces = sortByName(interfaces ?? [], (item) => item.name);
+    const supportedInterfaces = sortedInterfaces.filter(
+      (item) => item.supported,
+    );
+    const unsupportedInterfaces = sortedInterfaces.filter(
+      (item) => !item.supported,
+    );
+    const renderInterface = (item: DeviceInterface) => {
+      const destination = interfaceView(item.name);
+      const details = [
+        `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
+        `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
+        `${destination ? `Opens ${deviceViewLabel(destination)}` : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
+      ];
+      return html`<li>
+        <axis-button
+          data-interface=${item.name}
+          aria-label=${item.name}
+          title=${details.join(". ")}
+          class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
+          .pressed=${this.interfaces.state.selected === item.name}
+          .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}
+          ?disabled=${!connected || !item.supported || this.interfaces.state.restartPending}
+          @click=${() => this.interfaces.show(device.serial, item.name)}
+        >
+          <span class="application-info">
+            <span class="view-label">
+              ${item.name}
+              ${
+                destination
+                  ? nothing
+                  : html`<axis-view-status
+                      aria-hidden="true"
+                      .state=${this.views.resultStatus(device.serial, item.name)}
+                      .refreshedAt=${this.views.resultRefresh(device.serial, item.name)?.refreshedAt ?? null}
+                    ></axis-view-status>`
+              }
+            </span>
+            ${details.map((detail) => html`<span class="application-meta">${detail}</span>`)}
+          </span>
+        </axis-button>
+      </li>`;
+    };
     return html`
       <axis-card>
         <h3>${this.host.view()}</h3>
@@ -589,49 +637,26 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`
             : nothing
         }
         ${
-          this.host.view() === "Interfaces" && interfaces?.length
+          this.host.view() === "Interfaces" && supportedInterfaces.length
             ? html`<axis-button-list
                 .eventContext=${this.host.eventContext}
                 .label=${"Interfaces"}
-                .items=${sortByName(interfaces, (item) => item.name).map(
-                  (item) => {
-                    const destination = interfaceView(item.name);
-                    const details = [
-                      `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
-                      `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
-                      `${destination ? `Opens ${deviceViewLabel(destination)}` : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
-                    ];
-                    return html`<li>
-                      <axis-button
-                        data-interface=${item.name}
-                        aria-label=${item.name}
-                        title=${details.join(". ")}
-                        class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
-                        .pressed=${this.interfaces.state.selected === item.name}
-                        .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}
-                        ?disabled=${!connected || !item.supported || this.interfaces.state.restartPending}
-                        @click=${() => this.interfaces.show(device.serial, item.name)}
-                      >
-                        <span class="application-info">
-                          <span class="view-label">
-                            ${item.name}
-                            ${
-                              destination
-                                ? nothing
-                                : html`<axis-view-status
-                                    aria-hidden="true"
-                                    .state=${this.views.resultStatus(device.serial, item.name)}
-                                    .refreshedAt=${this.views.resultRefresh(device.serial, item.name)?.refreshedAt ?? null}
-                                  ></axis-view-status>`
-                            }
-                          </span>
-                          ${details.map((detail) => html`<span class="application-meta">${detail}</span>`)}
-                        </span>
-                      </axis-button>
-                    </li> `;
-                  },
-                )}
+                .items=${supportedInterfaces.map(renderInterface)}
               ></axis-button-list>`
+            : nothing
+        }
+        ${
+          this.host.view() === "Interfaces" && unsupportedInterfaces.length
+            ? html`<details class="unsupported-interfaces">
+                <summary>
+                  Unsupported interfaces (${unsupportedInterfaces.length})
+                </summary>
+                <axis-button-list
+                  .eventContext=${this.host.eventContext}
+                  .label=${"Unsupported interfaces"}
+                  .items=${unsupportedInterfaces.map(renderInterface)}
+                ></axis-button-list>
+              </details>`
             : nothing
         }
         ${
