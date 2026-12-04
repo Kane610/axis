@@ -6621,6 +6621,84 @@ test("implemented APIs open their dedicated views instead of documentation", asy
   await expect(interfaceDetails(page)).not.toBeVisible();
 });
 
+test("temperature control shows grouped readings and retains them on refresh failure", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "temperature_control", supported: true },
+  ]);
+  await dialog.getByRole("button", { name: "temperature_control" }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    "Sensor.S0": { id: "Sensor.S0", name: "Main", celsius: 0, fahrenheit: 32 },
+    "Sensor.S1": {
+      id: "Sensor.S1",
+      name: null,
+      celsius: null,
+      fahrenheit: null,
+    },
+    "Heater.H0": {
+      id: "Heater.H0",
+      status: "running",
+      status_raw: "Running[85%]",
+      intensity: 85,
+      time_until_stop: 95,
+    },
+    "Fan.F0": {
+      id: "Fan.F0",
+      status: "stopped",
+      status_raw: "Stopped",
+      intensity: null,
+      time_until_stop: 0,
+    },
+  });
+  const details = interfaceDetails(page);
+  const sensors = details.getByRole("list", { name: "Sensors" });
+  await expect(sensors).toContainText("Main");
+  await expect(sensors).toContainText("0 °C");
+  await expect(sensors).toContainText("32 °F");
+  await expect(sensors).toContainText("Sensor.S1");
+  await expect(sensors).toContainText("Not reported");
+  await expect(details.getByRole("list", { name: "Heaters" })).toContainText(
+    "Running[85%]",
+  );
+  await expect(details.getByRole("list", { name: "Heaters" })).toContainText(
+    "95 seconds",
+  );
+  await expect(details.getByRole("list", { name: "Fans" })).toContainText(
+    "0 seconds",
+  );
+  await expect(details.locator("pre")).toHaveCount(0);
+
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], undefined, {
+    code: "connection",
+    message: "Temperature unavailable",
+  });
+  await expect(details.getByRole("alert")).toHaveText(
+    "Temperature unavailable",
+  );
+  await expect(sensors).toContainText("Main");
+
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], {});
+  await expect(
+    details.getByText("No temperature devices reported."),
+  ).toBeVisible();
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], { "Sensor.S0": { unexpected: 1 } });
+  await expect(details.locator("pre")).toContainText('"unexpected"');
+});
+
 test("older API records use supported interface IDs without guessing destinations", async ({
   page,
 }) => {

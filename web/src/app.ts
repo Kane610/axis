@@ -28,7 +28,10 @@ import {
   renderServerSettingsDialog,
 } from "./features/server-settings-view";
 import { InterfacesController } from "./features/interfaces";
-import { DeviceViewsView } from "./features/device-views-view";
+import {
+  DeviceViewsView,
+  deviceViewsStyles,
+} from "./features/device-views-view";
 import { deviceName } from "./device-name";
 import { contentStyles } from "./resources/theme";
 import "./components/axis-button";
@@ -128,6 +131,7 @@ class AxisApp extends LitElement {
     contentStyles,
     buttonListStyles,
     applicationsStyles,
+    deviceViewsStyles,
     css`
       main {
         max-inline-size: var(--axis-content-width);

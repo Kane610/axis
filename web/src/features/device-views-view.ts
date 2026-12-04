@@ -1,4 +1,4 @@
-import { html, nothing } from "lit";
+import { css, html, nothing } from "lit";
 import type { Device } from "../data/devices";
 import { deviceName } from "../device-name";
 import { sortByName } from "../components/axis-button-list";
@@ -8,6 +8,135 @@ import {
   type StatusView,
 } from "../controllers/device-views";
 import { interfaceView, type InterfacesController } from "./interfaces";
+
+export const deviceViewsStyles = css`
+  .temperature-list {
+    display: grid;
+    gap: var(--axis-space-2);
+    list-style: none;
+    margin: 0 0 var(--axis-space-4);
+    padding: 0;
+  }
+  .temperature-list li {
+    padding: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-control);
+    background: var(--axis-color-surface-muted);
+    overflow-wrap: anywhere;
+  }
+  .temperature-list h4 {
+    margin: 0;
+  }
+  .temperature-list dl {
+    margin-block: var(--axis-space-2) 0;
+  }
+`;
+
+function renderTemperatureControl(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return html`<pre>${JSON.stringify(value, null, 2)}</pre>`;
+  }
+  const entries: [string, unknown][] = Object.entries(value);
+  if (
+    entries.some(([id, item]) => {
+      const sensor = id.startsWith("Sensor.");
+      if (
+        (!sensor && !/^(Heater|Fan)\./.test(id)) ||
+        !item ||
+        typeof item !== "object" ||
+        Array.isArray(item)
+      )
+        return true;
+      const types: Record<string, string> = sensor
+        ? {
+            id: "string",
+            name: "string",
+            celsius: "number",
+            fahrenheit: "number",
+          }
+        : {
+            id: "string",
+            status: "string",
+            status_raw: "string",
+            intensity: "number",
+            time_until_stop: "number",
+          };
+      return Object.entries(item).some(
+        ([key, field]) =>
+          !Object.hasOwn(types, key) ||
+          (field !== null && typeof field !== types[key]),
+      );
+    })
+  ) {
+    return html`<pre>${JSON.stringify(value, null, 2)}</pre>`;
+  }
+  if (!entries.length) return html`<p>No temperature devices reported.</p>`;
+
+  const groups = [
+    ["Sensor", "Sensors"],
+    ["Heater", "Heaters"],
+    ["Fan", "Fans"],
+  ] as const;
+  const text = (value: unknown) =>
+    typeof value === "string" && value ? value : "Not reported";
+  const number = (value: unknown, unit: string) =>
+    typeof value === "number" && Number.isFinite(value)
+      ? `${value} ${unit}`
+      : "Not reported";
+
+  return html`${groups.map(([prefix, label]) => {
+    const items = sortByName(
+      entries.filter(([id]) => id.startsWith(`${prefix}.`)),
+      ([id, item]) => {
+        if (
+          prefix === "Sensor" &&
+          item &&
+          typeof item === "object" &&
+          "name" in item &&
+          typeof item.name === "string" &&
+          item.name
+        )
+          return item.name;
+        return id;
+      },
+    );
+    if (!items.length) return nothing;
+    return html`
+      <section>
+        <h3>${label}</h3>
+        <ul class="temperature-list" role="list" aria-label=${label}>
+          ${items.map(([id, item]) => {
+            const fields = item as Record<string, unknown>;
+            return html`<li>
+              <h4>
+                ${prefix === "Sensor" && fields.name ? text(fields.name) : id}
+              </h4>
+              <dl>
+                ${
+                  prefix === "Sensor"
+                    ? html`
+                        <dt>ID</dt>
+                        <dd>${id}</dd>
+                        <dt>Celsius</dt>
+                        <dd>${number(fields.celsius, "°C")}</dd>
+                        <dt>Fahrenheit</dt>
+                        <dd>${number(fields.fahrenheit, "°F")}</dd>
+                      `
+                    : html`
+                        <dt>Status</dt>
+                        <dd>${text(fields.status_raw || fields.status)}</dd>
+                        <dt>Time until stop after manual activation</dt>
+                        <dd>${number(fields.time_until_stop, "seconds")}</dd>
+                      `
+                }
+              </dl>
+            </li>`;
+          })}
+        </ul>
+      </section>
+    `;
+  })}`;
+}
 
 function documentationUrl(value: string): URL | null {
   try {
@@ -77,7 +206,13 @@ export class DeviceViewsView {
                   >`
               : nothing
           }
-          ${name && results?.has(name) ? html`<pre>${JSON.stringify(results.get(name), null, 2)}</pre>` : nothing}
+          ${
+            name && results?.has(name)
+              ? name === "temperature_control"
+                ? renderTemperatureControl(results.get(name))
+                : html`<pre>${JSON.stringify(results.get(name), null, 2)}</pre>`
+              : nothing
+          }
         `}
       ></axis-dialog>
     `;
