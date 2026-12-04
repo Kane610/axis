@@ -32,6 +32,7 @@ from axis.interfaces.vapix import (
     InterfaceState,
     UploadDigestError,
 )
+from axis.models.api_discovery import ApiId
 from axis.models.applications.application import (
     ApplicationControlError,
     ApplicationStatus,
@@ -181,7 +182,7 @@ async def test_read_architecture_reports_missing_or_wrong_device(
 
 
 @pytest.mark.parametrize("legacy", [False, True])
-async def test_read_architecture_through_real_handlers(
+async def test_read_identity_through_real_handlers(
     record: DeviceRecord, aiohttp_mock_server, legacy: bool
 ) -> None:
     """Read the real VAPIX models, including legacy param.cgi fallback."""
@@ -205,6 +206,7 @@ async def test_read_architecture_through_real_handlers(
     )
     properties["SerialNumber"] = record.serial
     properties["Architecture"] = "armv7hf"
+    properties["Brand"] = f"AXIS {record.config.password}"
 
     async def basic(request: web.Request) -> web.Response:
         if legacy:
@@ -221,7 +223,7 @@ async def test_read_architecture_through_real_handlers(
                 "root.Properties.API.HTTP.Version=3\n"
                 "root.Properties.Firmware.BuildDate=date\n"
                 "root.Properties.Firmware.BuildNumber=1\n"
-                "root.Properties.Firmware.Version=1\n"
+                "root.Properties.Firmware.Version=1.0.0\n"
                 "root.Properties.System.SerialNumber=SERIAL\n"
                 "root.Properties.System.Architecture=crisv32\n"
             )
@@ -235,6 +237,27 @@ async def test_read_architecture_through_real_handlers(
     record.config.auth_scheme = "basic"
     assert await operations.read_architecture(record) == (
         "crisv32" if legacy else "armv7hf"
+    )
+    snapshot = await operations.read_health(record)
+    assert snapshot.device_information == (
+        None
+        if legacy
+        else {
+            "architecture": "armv7hf",
+            "brand": "AXIS [redacted]",
+            "build_date": "",
+            "firmware_version": "",
+            "hardware_id": "",
+            "product_full_name": "",
+            "product_number": "",
+            "product_short_name": "",
+            "product_type": "",
+            "product_variant": "",
+            "serial_number": record.serial,
+            "soc": "",
+            "soc_serial_number": "",
+            "web_url": "",
+        }
     )
 
 
@@ -552,6 +575,41 @@ async def test_list_apis(record: DeviceRecord, device: MagicMock) -> None:
     assert await operations.list_apis(record) == [
         {"status": "viewer", "data": {"version": "1.1"}}
     ]
+
+
+@pytest.mark.parametrize(
+    "operation", [operations.list_apis, operations.application_support]
+)
+async def test_api_routes_use_existing_handlers_without_probing(
+    record: DeviceRecord, device: MagicMock, operation
+) -> None:
+    """Include actual handler bindings in both discovery paths without extra reads."""
+    device.vapix.interfaces.return_value = {
+        "basic_device_info": MagicMock(api_id=ApiId.BASIC_DEVICE_INFO),
+        "applications": MagicMock(api_id=ApiId.APPLICATION),
+        "mqtt": MagicMock(api_id=ApiId.MQTT_CLIENT),
+        "port_cgi": MagicMock(api_id=None),
+    }
+    apis = [
+        {"id": "basic-device-info", "name": "Basic Device Information"},
+        {"id": "application", "name": "Application"},
+        {"id": "mqtt-client", "name": "MQTT Client"},
+        {"id": "custom-api", "name": "Custom API"},
+    ]
+    device.vapix.api_discovery.values.return_value = apis
+    result = await operation(record)
+    if operation is operations.application_support:
+        result = result["apis"]
+    assert result == [
+        apis[0] | {"interface_name": "basic_device_info"},
+        apis[1] | {"interface_name": "applications"},
+        apis[2] | {"interface_name": "mqtt"},
+        apis[3],
+    ]
+    device.vapix.inspect_interfaces.assert_not_awaited()
+    device.vapix.initialize.assert_not_awaited()
+    for handler in device.vapix.interfaces.return_value.values():
+        handler.update.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -2247,6 +2305,36 @@ def test_public_normalization_without_connection_password() -> None:
         "url": "http://[redacted]@camera/path",
         "header": "Basic [redacted]",
         "enabled": True,
+    }
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Basic Device Information", "Basic Device Info", "Basic configuration"],
+)
+async def test_api_names_are_not_basic_credentials(
+    record: DeviceRecord, device: MagicMock, name: str
+) -> None:
+    """Keep ordinary API names intact through the same normalization as credentials."""
+    device.vapix.api_discovery.values.return_value = [{"name": name}]
+    assert await operations.list_apis(record) == [{"name": name}]
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    ["user:pass", "root:password", ":password", "user:", "us\u00e9r:p\u00e4ssword"],
+)
+@pytest.mark.parametrize("padded", [False, True])
+def test_basic_credentials_remain_redacted(credentials: str, padded: bool) -> None:
+    """Recognize real Basic credentials, including unpadded and Unicode values."""
+    token = b64encode(credentials.encode()).decode()
+    if not padded:
+        token = token.rstrip("=")
+    assert operations.normalize_payload(
+        {"message": f"Credentials: bAsIc {token}", f"Basic {token}": "value"}
+    ) == {
+        "message": "Credentials: bAsIc [redacted]",
+        "Basic [redacted]": "value",
     }
 
 

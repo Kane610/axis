@@ -6,6 +6,7 @@ finished; an event listener keeps its connection until stopped or disconnected.
 """
 
 import asyncio
+from base64 import b64decode
 from collections.abc import AsyncGenerator, Callable, Mapping
 from contextlib import asynccontextmanager, suppress
 from dataclasses import fields, is_dataclass, replace
@@ -162,11 +163,23 @@ def _serialize(value: object, password: str = "") -> object:
     raise OperationError(msg, kind=ErrorKind.RESPONSE)
 
 
+def _redact_auth(match: re.Match[str]) -> str:
+    if match[1].casefold() == "basic":
+        token = match[2]
+        try:
+            credentials = b64decode(token + "=" * (-len(token) % 4), validate=True)
+        except ValueError:
+            return match[0]
+        if b":" not in credentials:
+            return match[0]
+    return f"{match[1]} [redacted]"
+
+
 def _redact_text(value: str, password: str) -> str:
     value = re.sub(r"(://)[^/\s]+@", r"\1[redacted]@", value)
     value = re.sub(
-        r"(?i)\b(Basic|Bearer)\s+[A-Za-z0-9+/._~-]+={0,2}",
-        r"\1 [redacted]",
+        r"(?i)\b(Basic|Bearer)\s+([A-Za-z0-9+/._~-]+={0,2})",
+        _redact_auth,
         value,
     )
     if password:
@@ -181,6 +194,8 @@ def normalize_payload(value: object, password: str = "") -> object:
     Supply the connection password to redact its raw and URL-encoded forms in
     arbitrary strings and keys. Credential field matching is case-insensitive;
     URL user-info and HTTP Basic/Bearer credentials are redacted independently.
+    Basic credentials must decode to a username/password pair, so ordinary API
+    names such as Basic Device Information are preserved.
     Unsupported or malformed data raises a safe OperationError.
     """
     try:
@@ -236,12 +251,22 @@ def _text(value: object, password: str) -> str:
 
 
 async def read_health(record: DeviceRecord) -> HealthSnapshot:
-    """Read serial, model, product, and firmware, recording the target and read time."""
+    """Read identity and all Basic Device Info fields, with the target and read time."""
     target = record.summary()
     async with _device(record.config) as device:
         await _identity(device)
         password = device.config.password
+        information = next(iter(device.vapix.basic_device_info.values()), None)
         return HealthSnapshot(
+            device_information=(
+                {
+                    item.name: _text(getattr(information, item.name), password)
+                    for item in fields(information)
+                    if item.name != "id"
+                }
+                if information is not None
+                else None
+            ),
             firmware_version=_text(device.vapix.firmware_version, password),
             model=_text(device.vapix.product_number, password),
             observed_at=datetime.now(UTC),
@@ -279,30 +304,36 @@ async def health(record: DeviceRecord) -> dict[str, object]:
     }
 
 
+def _api_rows(device: AxisDevice) -> list[dict[str, object]]:
+    interfaces = {
+        str(handler.api_id): name
+        for name, handler in device.vapix.interfaces().items()
+        if handler.api_id is not None
+    }
+    rows = []
+    for api in device.vapix.api_discovery.values():
+        row = _row(api, device.config.password)
+        api_id = row.get("id")
+        if isinstance(api_id, str) and api_id in interfaces:
+            row["interface_name"] = interfaces[api_id]
+        rows.append(row)
+    return rows
+
+
 async def list_apis(record: DeviceRecord) -> list[dict[str, object]]:
-    """Ask the device which APIs and versions it advertises."""
+    """List advertised APIs and their implemented interface names, without probing."""
     async with _device(record.config) as device:
         if not await device.vapix.api_discovery.update():
             msg = "API discovery is unavailable."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
-        return [
-            _row(api, device.config.password)
-            for api in device.vapix.api_discovery.values()
-        ]
+        return _api_rows(device)
 
 
 async def application_support(record: DeviceRecord) -> dict[str, object]:
     """Discover the application API, falling back to legacy device properties."""
     async with _device(record.config) as device:
         discovered = await device.vapix.api_discovery.update()
-        apis = (
-            [
-                _row(api, device.config.password)
-                for api in device.vapix.api_discovery.values()
-            ]
-            if discovered
-            else None
-        )
+        apis = _api_rows(device) if discovered else None
         if (
             not device.vapix.applications.listed_in_api_discovery
             and not await device.vapix.params.property_handler.update()

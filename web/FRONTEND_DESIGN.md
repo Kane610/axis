@@ -22,7 +22,7 @@ and version choices newest first; action controls retain their workflow order.
 
 ## Views, navigation, and refresh
 
-- Device navigation has a button for each view: Health, Applications, APIs,
+- Device navigation has a button for each view: Device information, Applications, APIs,
   and Interfaces. Selecting a view opens it; selecting its active button again
   explicitly refreshes it. Interface dialogs have an explicit refresh control;
   reopening a dialog reuses its cached result.
@@ -45,11 +45,27 @@ and version choices newest first; action controls retain their workflow order.
 
 Sort APIs alphabetically by name, falling back to ID when the name is missing.
 Show every advertised API in the shared button list, with its name, ID, version,
-status, and usable documentation URL on the button. Documentation buttons open
+status, and destination. Prefer the implemented interface named by the server's
+optional `interface_name` field, derived from the library's existing API IDs
+without probing or initializing handlers. Application-support discovery returns
+the same bindings. Do not duplicate the library's API-to-interface map in the
+frontend. Older API records can also use a supported interface snapshot matched
+by API ID.
+
+Implemented APIs reuse the interface controller: Basic Device Information opens
+Device information, Application opens Applications, and API Discovery opens APIs.
+Other implemented APIs open the shared read-only result modal above the API list.
+Keep the API view selected, restore focus to the API button when the modal closes,
+and share the interface's data, pending read, refresh time, and errors. Reconnect
+refreshes the open result rather than the API list. Show the same result status
+line and busy outline as the interface entry. Shortcuts to dedicated views have
+no independent result status.
+
+Only APIs without an implemented destination use documentation links. These open
 HTTP or HTTPS URLs without embedded credentials in a new tab, without granting
-access to the opener. Keep APIs with missing or unsafe URLs visible as disabled
-buttons labeled "Documentation unavailable". Do not duplicate the list as raw
-JSON or separate documentation links.
+access to the opener. If neither an implementation nor a usable URL is available,
+keep the API visible as a disabled button labeled "Documentation unavailable".
+Do not duplicate the list as raw JSON or separate documentation links.
 
 ### Interfaces
 
@@ -67,15 +83,20 @@ show errors and explicit retry controls inside the modal. Closing a modal does
 not cancel its read or reopen it when that read completes. Reopening cached
 results does not fetch again; Refresh interface performs a fresh read. Reconnect
 refreshes an open interface modal, or the Interfaces list when no modal is open.
-The applications and api_discovery buttons retain their destination-view
-shortcuts.
+The basic_device_info, applications, and api_discovery buttons open Device
+information, Applications, and APIs respectively. Device information shows
+all Basic Device Info properties alongside identity, firmware, and read time,
+not operational health checks. Show empty properties as "Not reported", and
+display the web URL as text rather than an unreviewed navigation link. Preserve the
+existing `Health` internal view key, `device/health` command, persisted `health`
+section, and Python APIs, including the older-device identity fallback.
 
 ### Data status lines
 
 Show a line beneath each device-view and individual interface-result button's
 label, inside the button. The Interfaces line describes the interface list;
-each interface line describes its own result. The applications and api_discovery
-shortcuts open the Applications and APIs views rather than interface results,
+each interface line describes its own result. The basic_device_info,
+applications, and api_discovery shortcuts open their destination views rather than interface results,
 so they have no separate result lines. Both entry points reuse their destination
 view's data, refresh status, and errors without a separate interface read.
 Dialogs use their parent view's status rather than adding a line per dialog.
@@ -113,7 +134,7 @@ restart and is separate from the saved-device registry.
 
 Persist reviewed fields needed for:
 
-- Health identity and read time.
+- Device identity and read time.
 - API names, versions, status, and reviewed documentation links.
 - Interface names and support information.
 - Application overview names, status, versions, signatures, and displayed
@@ -151,7 +172,14 @@ registry, with an owner-only mode. Its top-level shape is:
 The persisted view sections are:
 
 - `health`: serial, product, model, firmware version, and device read time.
-- `apis`: ID, name, version, status, and a reviewed HTTP(S) documentation link.
+  The optional `device_information` record contains the 14 Basic Device Info
+  properties: architecture, brand, build date, firmware version, hardware ID,
+  product full name, number, short name, type and variant, serial number, SoC,
+  SoC serial number, and web URL (text only). It is null for older-device
+  fallback results. Older cache entries without this record remain readable.
+- `apis`: ID, name, version, status, a reviewed HTTP(S) documentation link, and
+  optional `interface_name` identifying the existing library handler. Older
+  entries without this binding remain readable.
 - `interfaces`: name, support, API identity/version, initialization/listing
   state, item count, and probe state.
 - `applications`: package name, display name, status, version, and signature
@@ -260,7 +288,7 @@ After restart, while that refresh is pending or has failed, leave cached
 information visible but disable those actions and offer retry. Installation
 also requires current support and package checks. Device restart and settings
 retain their existing confirmation and connection-test rules; their
-availability is not tied to cached Health data.
+availability is not tied to cached device information.
 
 Show refresh errors within the affected view without replacing cached content
 or opening another dialog. Keep the error until a successful retry. If there is
@@ -272,14 +300,14 @@ Preserve current confirmation, pending-operation, and verification safeguards.
 
 The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
 [the device list](src/components/axis-device-list.ts), and
-[the health view](src/components/axis-device-health.ts). The
+[the device-information view](src/components/axis-device-health.ts). The
 [browser tests](tests/app.spec.js) provide regression examples.
 
 | Screen or workflow               | Purpose and important behavior                                                                                                                                             |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks. |
 | Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                           |
-| Health                           | Show identity, product, model, firmware, and read time; warn on a serial mismatch.                                                                                         |
+| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch.                                                                                         |
 | APIs                             | Show API data and safe documentation links.                                                                                                                                |
 | Interfaces                       | Browse interface results and confirm device restart; a restart request is not proof of completion. The applications interface opens Applications.                          |
 | Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                          |
@@ -304,18 +332,18 @@ Use composition rather than a shared workflow base class or a generic screen
 registry. Each feature owns its state and actions; shared controls know only
 about presentation and interaction.
 
-| Owner                                                         | Responsibility                                                                                                                                                   |
-| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Application shell](src/app.ts)                               | Connection lifecycle, discovery, selected device, top-level navigation, device registration/settings, and feature composition                                    |
-| [Device views](src/controllers/device-views.ts)               | One per-device owner of displayed Health/API/interface data, freshness, request generations, saved-cache loading, warnings, and memory-only interface results    |
-| [Applications controller](src/features/applications.ts)       | Per-device application records, support and composite refresh, saved summaries, current-session write guards, installation, updates, licenses, and confirmations |
-| [Applications view](src/features/applications-view.ts)        | Application overview, details, installation, versions, and license presentation and dialog synchronization                                                       |
-| [Server settings controller](src/features/server-settings.ts) | Group drafts, partial saves, folder browsing, catalogue request ordering, and cache clearing                                                                     |
-| [Server settings view](src/features/server-settings-view.ts)  | Settings group list, forms, and child-dialog presentation                                                                                                        |
-| [Interfaces controller](src/features/interfaces.ts)           | Interface selection, result reads, modal focus/visibility, and confirmed device restart                                                                          |
-| [Device-view presentation](src/features/device-views-view.ts) | Health, API documentation buttons, interface summaries, and read-only interface results                                                                          |
-| [WebSocket data layer](src/data/)                             | Typed commands/results and transport lifecycle                                                                                                                   |
-| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, and freshness indicators                                                                                                           |
+| Owner                                                         | Responsibility                                                                                                                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Application shell](src/app.ts)                               | Connection lifecycle, discovery, selected device, top-level navigation, device registration/settings, and feature composition                                             |
+| [Device views](src/controllers/device-views.ts)               | One per-device owner of displayed device information/API/interface data, freshness, request generations, saved-cache loading, warnings, and memory-only interface results |
+| [Applications controller](src/features/applications.ts)       | Per-device application records, support and composite refresh, saved summaries, current-session write guards, installation, updates, licenses, and confirmations          |
+| [Applications view](src/features/applications-view.ts)        | Application overview, details, installation, versions, and license presentation and dialog synchronization                                                                |
+| [Server settings controller](src/features/server-settings.ts) | Group drafts, partial saves, folder browsing, catalogue request ordering, and cache clearing                                                                              |
+| [Server settings view](src/features/server-settings-view.ts)  | Settings group list, forms, and child-dialog presentation                                                                                                                 |
+| [Interfaces controller](src/features/interfaces.ts)           | Interface selection, result reads, modal focus/visibility, and confirmed device restart                                                                                   |
+| [Device-view presentation](src/features/device-views-view.ts) | Device information, API documentation buttons, interface summaries, and read-only interface results                                                                       |
+| [WebSocket data layer](src/data/)                             | Typed commands/results and transport lifecycle                                                                                                                            |
+| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, and freshness indicators                                                                                                                    |
 
 Feature templates render into the existing application root. This preserves
 theme styles, focus targets, and the single-scroll dialog layout without

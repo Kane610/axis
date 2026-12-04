@@ -41,6 +41,7 @@ import "./components/axis-view-status";
 import type { ViewStatus } from "./components/axis-view-status";
 import {
   DeviceViews,
+  deviceViewLabel,
   type DeviceView,
   type ReadKey,
   type StatusView,
@@ -446,9 +447,9 @@ class AxisApp extends LitElement {
     this.connection,
     this.deviceViews,
     {
-      select: (serial) => {
+      select: (serial, view) => {
         this.selected = serial;
-        this.deviceView = "Interfaces";
+        this.deviceView = view;
       },
       view: () => this.deviceView,
       exists: (serial) =>
@@ -571,7 +572,6 @@ class AxisApp extends LitElement {
     if (this.applications.applicationsOpen) {
       this.applications.refreshActive(serial);
     } else if (
-      this.deviceView === "Interfaces" &&
       this.interfaces.state.detailsOpen &&
       this.interfaces.state.selected !== null
     ) {
@@ -721,7 +721,6 @@ class AxisApp extends LitElement {
         ) {
           if (
             reconnected &&
-            this.deviceView === "Interfaces" &&
             this.interfaces.state.detailsOpen &&
             this.interfaces.state.selected !== null
           )
@@ -1631,7 +1630,7 @@ class AxisApp extends LitElement {
                         void this.showDeviceView(device.serial, view, refresh);
                       }}
                       >${html`<span class="view-label"
-                        >${view}<axis-view-status
+                        >${deviceViewLabel(view)}<axis-view-status
                           aria-hidden="true"
                           .state=${view === "Applications" ? this.applications.applicationStatus(device.serial) : this.viewStatus(view, device.serial)}
                           .refreshedAt=${view === "Applications" ? (this.applications.refresh(device.serial)?.refreshedAt ?? null) : (this.deviceViews.refresh(device.serial, view)?.refreshedAt ?? null)}

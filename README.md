@@ -83,7 +83,7 @@ remain future work.
 The planned web interface behavior and shared interaction patterns are
 documented in [the frontend design](web/FRONTEND_DESIGN.md).
 
-The local web interface discovers and saves devices, reads device health, and
+The local web interface discovers and saves devices, reads device information, and
 browses device APIs and interfaces. Run it with Python 3.14 or newer. After
 release, install it with:
 
@@ -289,14 +289,27 @@ or red on failure without changing its label or moving the form. A successful
 test is required to register a device or save changed connection settings.
 Editing a connection field clears the result; changing only the alias does not
 require a test.
-The saved-device modal opens on **Health**. Use **Applications**, **APIs**, or
+The saved-device modal opens on **Device information**, showing identity,
+model, firmware, and read time rather than operational health checks. It also
+shows all Basic Device Info properties, including architecture, brand, build
+date, hardware ID, product details, SoC identifiers, and web URL. Empty
+properties are shown as **Not reported**; older devices retain their
+parameter-based identity summary when Basic Device Info is unavailable.
+Use **Applications**, **APIs**, or
 **Interfaces** below the device name to switch views; individual interface
-buttons are inside **Interfaces**. The APIs view links to documentation when
-the device provides an HTTP or HTTPS documentation URL; the link displays its
-destination host. While the modal is open, switching back to
+buttons are inside **Interfaces**. The `basic_device_info` interface opens
+**Device information**, sharing its data and refresh state rather than reading a
+separate interface result. In **APIs**, an implemented API opens its existing
+tab or read-only interface modal. Basic Device Information opens **Device
+information**, Application opens **Applications**, and other implemented APIs
+share the same results, errors, and refresh state as their interface buttons.
+The API list stays behind a result modal, and closing it returns focus to the
+API button. APIs without an implementation link to the device-provided HTTP or
+HTTPS documentation URL in a new tab; those without a usable link remain visible
+but disabled. While the modal is open, switching back to
 a view or interface reuses its last successful result. Select the active button
 again to refresh it. API and interface inspection results are also kept in
-browser memory when the modal is closed, and reused after a fresh health read
+browser memory when the modal is closed, and reused after a fresh identity read
 confirms the saved serial and unchanged AXIS OS version. Application support
 is checked using API Discovery, with legacy device properties as a fallback;
 installed apps load only when Applications is opened, and installation
@@ -329,7 +342,7 @@ to register devices at manual addresses or with other connection settings.
 
 Live reads can take up to 60 seconds. If a device cannot be reached, check its
 saved address and port and network access from the computer running the server,
-then select **Health** again to retry or refresh the health view.
+then select **Device information** again to retry or refresh that view.
 
 The frontend follows Home Assistant's TypeScript/Lit web-component approach,
 using its Web Awesome fork for Axis controls, semantic CSS tokens, and automatic

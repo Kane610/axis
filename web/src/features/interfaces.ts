@@ -2,9 +2,16 @@ import type { AxisConnection } from "../data/connection";
 import { readInterface, restartDevice, type Device } from "../data/devices";
 import type {
   DeviceViews,
+  DeviceView,
   ReadKey,
   StatusView,
 } from "../controllers/device-views";
+
+export function interfaceView(name: string): DeviceView | null {
+  if (name === "applications") return "Applications";
+  if (name === "api_discovery") return "APIs";
+  return name === "basic_device_info" ? "Health" : null;
+}
 
 type InterfacesState = {
   selected: string | null;
@@ -16,7 +23,7 @@ type InterfacesState = {
 };
 
 type InterfacesHost = {
-  select(serial: string): void;
+  select(serial: string, view: "APIs" | "Interfaces"): void;
   view(): StatusView;
   exists(serial: string): boolean;
   requestUpdate(): void;
@@ -80,7 +87,7 @@ export class InterfacesController {
           visible &&
           this.state.detailsOpen &&
           this.state.selected &&
-          this.host.view() === "Interfaces",
+          (this.host.view() === "Interfaces" || this.host.view() === "APIs"),
         ),
       );
   }
@@ -90,11 +97,12 @@ export class InterfacesController {
     name: string,
     forceRefresh = false,
   ): Promise<void> => {
-    if (name === "applications" || name === "api_discovery") {
+    const view = interfaceView(name);
+    if (view) {
       const opening =
-        name === "applications"
+        view === "Applications"
           ? this.host.openApplications(serial)
-          : this.host.showView(serial, "APIs", forceRefresh);
+          : this.host.showView(serial, view, forceRefresh);
       void this.host
         .updateComplete()
         .then(() =>
@@ -107,7 +115,10 @@ export class InterfacesController {
     }
     const refresh =
       forceRefresh || (this.state.detailsOpen && this.state.selected === name);
-    this.host.select(serial);
+    this.host.select(
+      serial,
+      this.host.view() === "APIs" ? "APIs" : "Interfaces",
+    );
     this.update({ selected: name, detailsOpen: true });
     const key = this.readKey(name);
     if (!refresh && this.views.pending(serial, key)) return;

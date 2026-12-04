@@ -123,7 +123,25 @@ export type Device = {
   web_proto: string;
 };
 
+export type BasicDeviceInformation = {
+  architecture: string;
+  brand: string;
+  build_date: string;
+  firmware_version: string;
+  hardware_id: string;
+  product_full_name: string;
+  product_number: string;
+  product_short_name: string;
+  product_type: string;
+  product_variant: string;
+  serial_number: string;
+  soc: string;
+  soc_serial_number: string;
+  web_url: string;
+};
+
 export type Health = {
+  device_information?: BasicDeviceInformation | null;
   firmware_version: string;
   model: string;
   observed_at: string;
@@ -163,6 +181,7 @@ export type CacheWarning = (message: string) => void;
 export type DeviceApi = {
   doc_link: string;
   id: string;
+  interface_name?: string;
   name: string;
   status: string;
   version: string;

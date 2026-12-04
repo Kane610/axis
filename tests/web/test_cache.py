@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import fields
 import json
 import os
 import stat
@@ -10,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from axis.application.errors import StorageError
+from axis.models.basic_device_info import DeviceInformation
 import axis.web.cache as cache_module
 from axis.web.cache import SCHEMA_VERSION, DeviceViewCache
 
@@ -37,6 +39,70 @@ def test_cache_retains_reported_health_identity(cache: DeviceViewCache) -> None:
     """Keep a mismatching reported serial so the UI can show its warning."""
     cache.write_view("SERIAL", "health", _health("OTHER"), 1000)
     assert cache.read()["devices"]["SERIAL"]["health"]["data"]["serial"] == "OTHER"
+
+
+def test_cache_retains_api_interface_bindings(cache: DeviceViewCache) -> None:
+    """Keep local API destinations without persisting unrelated interface data."""
+    api = {
+        "id": "mqtt-client",
+        "name": "MQTT Client",
+        "version": "1.0",
+        "status": "official",
+        "doc_link": "",
+        "interface_name": "mqtt",
+    }
+    cache.write_view("SERIAL", "apis", [api | {"raw_response": "discard"}], 1000)
+    assert cache.read()["devices"]["SERIAL"]["apis"]["data"] == [api]
+    with pytest.raises(StorageError, match="invalid text"):
+        cache.write_view(
+            "SERIAL", "apis", [api | {"interface_name": {"invalid": True}}], 2000
+        )
+    assert cache.read()["devices"]["SERIAL"]["apis"]["data"] == [api]
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_cache_retains_all_basic_device_information(
+    cache: DeviceViewCache, legacy: bool
+) -> None:
+    """Persist every reviewed identity field, excluding unrelated nested data."""
+    information = (
+        None
+        if legacy
+        else {
+            item.name: item.name
+            for item in fields(DeviceInformation)
+            if item.name != "id"
+        }
+    )
+    expected = _health() | {"device_information": information}
+    cache.write_view(
+        "SERIAL",
+        "health",
+        expected
+        | {
+            "device_information": (
+                information | {"password": "discard"}
+                if information is not None
+                else None
+            )
+        },
+        1000,
+    )
+    assert cache.read()["devices"]["SERIAL"]["health"]["data"] == expected
+    assert "discard" not in cache.path.read_text()
+
+
+@pytest.mark.parametrize("information", ["invalid", {}, {"architecture": None}])
+def test_cache_rejects_malformed_basic_device_information(
+    cache: DeviceViewCache, information: object
+) -> None:
+    """Malformed identity details cannot replace a readable prior snapshot."""
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    with pytest.raises(StorageError, match="unsupported record"):
+        cache.write_view(
+            "SERIAL", "health", _health() | {"device_information": information}, 2000
+        )
+    assert cache.read()["devices"]["SERIAL"]["health"]["data"] == _health()
 
 
 @pytest.mark.parametrize(

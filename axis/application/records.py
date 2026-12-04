@@ -84,6 +84,7 @@ class HealthSnapshot:
     product: str
     serial: str
     target: DeviceSummary
+    device_information: dict[str, str] | None = None
 
 
 @dataclass

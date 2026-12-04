@@ -277,6 +277,11 @@ Handle feature availability and failures. Use exception types for library errors
 and `OperationError.kind`/`outcome_unknown` for application recovery decisions,
 rather than matching human-readable error messages.
 
+`list_apis` preserves advertised API fields and adds an optional `interface_name`
+when the library has a handler for that API ID. It discovers this binding locally,
+without initializing or probing that handler. Consumers must allow optional
+fields; APIs without a corresponding handler omit the binding.
+
 #### Retained compatibility imports: keep working, but do not build on them
 
 | Existing path | Preferred path for new code |
