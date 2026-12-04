@@ -1,0 +1,602 @@
+"""Verify the reviewed device-view cache schema and private file handling."""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+from typing import TYPE_CHECKING
+
+import pytest
+
+from axis.application.errors import StorageError
+import axis.web.cache as cache_module
+from axis.web.cache import SCHEMA_VERSION, DeviceViewCache
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+@pytest.fixture
+def cache(tmp_path: Path) -> DeviceViewCache:
+    """Use a separate cache next to a hypothetical registry."""
+    return DeviceViewCache(tmp_path / "devices.toml")
+
+
+def _health(serial: str = "SERIAL") -> dict[str, str]:
+    return {
+        "serial": serial,
+        "product": "Camera",
+        "model": "Model",
+        "firmware_version": "1.0",
+        "observed_at": "2026-01-01T00:00:00Z",
+    }
+
+
+def test_cache_retains_reported_health_identity(cache: DeviceViewCache) -> None:
+    """Keep a mismatching reported serial so the UI can show its warning."""
+    cache.write_view("SERIAL", "health", _health("OTHER"), 1000)
+    assert cache.read()["devices"]["SERIAL"]["health"]["data"]["serial"] == "OTHER"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("serial", "OTHER"),
+        ("product", "Other camera"),
+        ("model", "Other model"),
+        ("firmware_version", "2.0"),
+    ],
+)
+def test_health_identity_or_firmware_change_invalidates_other_views(
+    cache: DeviceViewCache, field: str, value: str
+) -> None:
+    """Keep the new health result while dropping summaries from another identity."""
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    cache.write_view("SERIAL", "apis", [], 1000)
+    cache.write_view("SERIAL", "interfaces", [], 1000)
+    updated = _health()
+    updated[field] = value
+
+    cache.write_view("SERIAL", "health", updated, 2000)
+
+    device_views = cache.read()["devices"]["SERIAL"]
+    assert set(device_views) == {"health"}
+    assert device_views["health"]["data"] == updated
+
+
+def _write_snapshot(cache: DeviceViewCache, snapshot: object) -> bytes:
+    contents = json.dumps(snapshot).encode()
+    cache.path.write_bytes(contents)
+    cache.path.chmod(0o600)
+    return contents
+
+
+def test_missing_cache_is_empty_and_writes_private_allowlisted_views(
+    cache: DeviceViewCache,
+) -> None:
+    """Create the owner-only file and exclude fields not approved for persistence."""
+    assert cache.read() == {"schema_version": SCHEMA_VERSION, "devices": {}}
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    cache.write_view(
+        "SERIAL",
+        "apis",
+        [
+            {
+                "id": "api",
+                "name": "API",
+                "version": "1",
+                "status": "active",
+                "doc_link": "https://docs.example/api",
+                "password": "discard",
+            },
+            {
+                "id": "empty-doc",
+                "name": "No docs",
+                "version": "",
+                "status": "",
+                "doc_link": "",
+            },
+        ],
+        2000,
+    )
+    cache.write_view(
+        "SERIAL",
+        "applications",
+        [
+            {
+                "name": "app",
+                "nice_name": "App",
+                "status": "Running",
+                "version": "1",
+                "signature_status": None,
+            }
+        ],
+        2000,
+    )
+    saved = cache.read()
+    assert saved["devices"]["SERIAL"]["health"] == {
+        "refreshed_at": 1000,
+        "data": _health(),
+    }
+    assert saved["devices"]["SERIAL"]["apis"]["data"][0] == {
+        "id": "api",
+        "name": "API",
+        "version": "1",
+        "status": "active",
+        "doc_link": "https://docs.example/api",
+    }
+    assert saved["devices"]["SERIAL"]["apis"]["data"][1]["doc_link"] == ""
+    assert (
+        saved["devices"]["SERIAL"]["applications"]["data"][0]["signature_status"]
+        is None
+    )
+    assert stat.S_IMODE(cache.path.stat().st_mode) == 0o600
+
+
+def test_cache_size_boundary_preserves_previous_snapshot(
+    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Measure serialized bytes, preserving prior data after an oversized update."""
+    data = [{"id": "a", "name": "é", "version": "", "status": "", "doc_link": ""}]
+    cache.write_view("SERIAL", "apis", data, 1)
+    original = cache.path.read_bytes()
+    monkeypatch.setattr(cache_module, "MAX_CACHE_SIZE", len(original))
+    cache.write_view("SERIAL", "apis", data, 1)
+    assert cache.path.read_bytes() == original
+    with pytest.raises(StorageError, match="exceeds the supported size"):
+        cache.write_view("SERIAL", "apis", [data[0] | {"name": "éé"}], 1)
+    assert cache.path.read_bytes() == original
+    assert cache.read()["devices"]["SERIAL"]["apis"]["data"] == data
+    cache.write_view("SERIAL", "apis", [data[0] | {"name": "a"}], 1)
+    assert cache.read()["devices"]["SERIAL"]["apis"]["data"][0]["name"] == "a"
+
+
+def test_cache_rejects_real_oversized_snapshot(cache: DeviceViewCache) -> None:
+    """Reject an otherwise valid large API list instead of writing unreadable data."""
+    cache.write_view("SERIAL", "apis", [], 1)
+    original = cache.path.read_bytes()
+    entry = {"id": "a", "name": "x" * 2048, "version": "", "status": "", "doc_link": ""}
+    with pytest.raises(StorageError, match="exceeds the supported size"):
+        cache.write_view("SERIAL", "apis", [entry] * 5000, 1)
+    assert cache.path.read_bytes() == original
+    assert cache.read()["devices"]["SERIAL"]["apis"]["data"] == []
+
+
+def test_cache_sanitizes_supported_view_sections(cache: DeviceViewCache) -> None:
+    """Allow only the documented fields and primitive values for each view."""
+    cache.write_view(
+        "SERIAL",
+        "interfaces",
+        [
+            {
+                "name": "Light",
+                "supported": True,
+                "api_id": "light",
+                "api_version": "1",
+                "initialized": True,
+                "items": 2,
+                "listed": True,
+                "probe_attempted": True,
+                "probe_succeeded": True,
+                "raw_response": {"secret": "excluded"},
+            }
+        ],
+        1000,
+    )
+    cache.write_view(
+        "SERIAL",
+        "applications",
+        [
+            {
+                "name": "app",
+                "nice_name": "App",
+                "status": "Running",
+                "version": "1",
+                "signature_status": "signed",
+                "resources": ["excluded"],
+            }
+        ],
+        1000,
+    )
+    cache.write_view("SERIAL", "policy", False, 1000)
+    cache.write_view(
+        "SERIAL",
+        "updates",
+        [
+            {
+                "name": "app",
+                "version": "1",
+                "status": "Running",
+                "candidate_versions": ["2"],
+                "filename": "excluded.eap",
+            }
+        ],
+        1000,
+    )
+    assert set(cache.read()["devices"]["SERIAL"]) == {
+        "interfaces",
+        "applications",
+        "policy",
+        "updates",
+    }
+    assert cache.read()["devices"]["SERIAL"]["updates"]["data"][0] == {
+        "name": "app",
+        "version": "1",
+        "status": "Running",
+        "candidate_versions": ["2"],
+    }
+
+
+@pytest.mark.parametrize(
+    ("view", "data"),
+    [
+        ("health", _health() | {"product": None}),
+        (
+            "apis",
+            [
+                {
+                    "id": "a",
+                    "name": "A",
+                    "version": "1",
+                    "status": "",
+                    "doc_link": "javascript:alert(1)",
+                }
+            ],
+        ),
+        ("interfaces", [{"name": "A"}]),
+        ("applications", [{"name": "A"}]),
+        ("policy", 1),
+        ("updates", [{"name": "A"}]),
+        ("interface-results", [{"arbitrary": "response"}]),
+    ],
+)
+def test_invalid_or_unreviewed_data_is_not_saved(
+    cache: DeviceViewCache, view: str, data: object
+) -> None:
+    """Reject malformed records, unsafe links, and non-allowlisted views."""
+    with pytest.raises(StorageError):
+        cache.write_view("SERIAL", view, data, 1000)
+    assert not cache.path.exists()
+
+
+@pytest.mark.parametrize("version", [0, 2])
+def test_unsupported_schema_is_not_overwritten(
+    cache: DeviceViewCache, version: int
+) -> None:
+    """Leave a newer or older format untouched rather than replacing it."""
+    cache.path.write_text(
+        json.dumps({"schema_version": version, "devices": {}}), encoding="utf-8"
+    )
+    cache.path.chmod(0o600)
+    original = cache.path.read_bytes()
+    with pytest.raises(StorageError, match="unsupported format version"):
+        cache.read()
+    with pytest.raises(StorageError, match="unsupported format version"):
+        cache.write_view("SERIAL", "health", _health(), 1000)
+    assert cache.path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    "contents",
+    [
+        b"{",
+        b'{"schema_version":1,"devices":{"SERIAL":{"health":{"refreshed_at":-1,"data":{}}}}}',
+        b'{"schema_version":1,"devices":{"SERIAL":{"unknown":{}}}}',
+    ],
+)
+def test_corrupt_cache_is_not_silently_replaced(
+    cache: DeviceViewCache, contents: bytes
+) -> None:
+    """Reject malformed JSON and entries rather than treating them as empty."""
+    cache.path.write_bytes(contents)
+    cache.path.chmod(0o600)
+    with pytest.raises(StorageError):
+        cache.read()
+    with pytest.raises(StorageError):
+        cache.write_view("SERIAL", "health", _health(), 1000)
+    assert cache.path.read_bytes() == contents
+
+
+def test_cache_requires_owner_only_regular_files(cache: DeviceViewCache) -> None:
+    """Reject permissive modes and symlinks before reading cache data."""
+    cache.path.write_text(
+        json.dumps({"schema_version": SCHEMA_VERSION, "devices": {}}),
+        encoding="utf-8",
+    )
+    cache.path.chmod(0o644)
+    with pytest.raises(StorageError, match="owner-only"):
+        cache.read()
+    cache.path.unlink()
+    target = cache.path.with_suffix(".target")
+    target.write_text(
+        json.dumps({"schema_version": SCHEMA_VERSION, "devices": {}}),
+        encoding="utf-8",
+    )
+    cache.path.symlink_to(target)
+    with pytest.raises(StorageError):
+        cache.read()
+
+
+def test_remove_device_and_clear_preserve_registry(cache: DeviceViewCache) -> None:
+    """Remove selected cached records without touching the configured registry."""
+    registry = cache.path.with_name("devices.toml")
+    registry.write_text("[devices]\n", encoding="utf-8")
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    cache.write_view("OTHER", "health", _health("OTHER"), 1000)
+    cache.remove_device("SERIAL")
+    assert "SERIAL" not in cache.read()["devices"]
+    assert "OTHER" in cache.read()["devices"]
+    cache.clear()
+    assert cache.read()["devices"] == {}
+    assert registry.read_text(encoding="utf-8") == "[devices]\n"
+
+
+def test_retain_devices_removes_unregistered_cache_entries(
+    cache: DeviceViewCache,
+) -> None:
+    """Keep cache data only for devices still present in the registry."""
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    cache.write_view("OTHER", "health", _health("OTHER"), 1000)
+
+    cache.retain_devices({"OTHER"})
+
+    assert set(cache.read()["devices"]) == {"OTHER"}
+
+
+def test_retain_devices_rejects_invalid_identities(cache: DeviceViewCache) -> None:
+    """Do not accept empty serials when pruning cached device records."""
+    with pytest.raises(StorageError, match="Invalid device view cache identities"):
+        cache.retain_devices({""})
+
+
+def test_cache_rejects_nonfinite_refresh_timestamps(cache: DeviceViewCache) -> None:
+    """Never serialize invalid time values into the persistent cache."""
+    with pytest.raises(StorageError):
+        cache.write_view("SERIAL", "health", _health(), float("nan"))
+
+
+def test_cache_file_size_limit_is_enforced(cache: DeviceViewCache) -> None:
+    """Refuse an oversized cache before parsing or rewriting it."""
+    cache.path.write_bytes(b" " * (8 * 1024 * 1024 + 1))
+    cache.path.chmod(0o600)
+    with pytest.raises(StorageError, match="exceeds the supported size"):
+        cache.read()
+
+
+def test_cache_read_reports_file_descriptor_errors(
+    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report low-level cache read failures without treating them as empty data."""
+    cache.write_view("SERIAL", "health", _health(), 1000)
+
+    def fail_open(_descriptor: int, _mode: str):
+        os.close(_descriptor)
+        message = "read failed"
+        raise OSError(message)
+
+    monkeypatch.setattr(cache_module.os, "fdopen", fail_open)
+    with pytest.raises(StorageError, match="Cannot read device view cache"):
+        cache.read()
+
+
+def test_cache_sanitizer_rejects_an_unknown_internal_view() -> None:
+    """Keep the internal sanitizer defensive even when called outside its API."""
+    with pytest.raises(StorageError, match="Unsupported device view cache section"):
+        cache_module._sanitize_view("unknown", None, "SERIAL")
+
+
+@pytest.mark.parametrize(
+    ("view", "data"),
+    [
+        ("health", _health() | {"product": None}),
+        ("apis", None),
+        (
+            "apis",
+            [
+                {
+                    "id": "a",
+                    "name": "A",
+                    "version": "1",
+                    "status": "",
+                    "doc_link": "https://user:pass@example.com/docs",
+                }
+            ],
+        ),
+        (
+            "apis",
+            [
+                {
+                    "id": "a",
+                    "name": "A",
+                    "version": "1",
+                    "status": "",
+                    "doc_link": "https://[",
+                }
+            ],
+        ),
+        (
+            "interfaces",
+            [
+                {
+                    "name": "Light",
+                    "supported": 1,
+                    "api_id": "",
+                    "api_version": "",
+                    "initialized": True,
+                    "items": 0,
+                    "listed": True,
+                    "probe_attempted": True,
+                    "probe_succeeded": True,
+                }
+            ],
+        ),
+        (
+            "interfaces",
+            [
+                {
+                    "name": "Light",
+                    "supported": True,
+                    "api_id": "",
+                    "api_version": "",
+                    "initialized": True,
+                    "items": -1,
+                    "listed": True,
+                    "probe_attempted": True,
+                    "probe_succeeded": True,
+                }
+            ],
+        ),
+        (
+            "applications",
+            [
+                {
+                    "name": "app",
+                    "nice_name": "App",
+                    "status": "Running",
+                    "version": "1",
+                    "signature_status": 1,
+                }
+            ],
+        ),
+        (
+            "updates",
+            [
+                {
+                    "name": "app",
+                    "version": "1",
+                    "status": "Running",
+                    "candidate_versions": "2",
+                }
+            ],
+        ),
+    ],
+)
+def test_cache_rejects_invalid_allowlisted_values(
+    cache: DeviceViewCache, view: str, data: object
+) -> None:
+    """Validate field values as well as the cache section and record shape."""
+    with pytest.raises(StorageError):
+        cache.write_view("SERIAL", view, data, 1000)
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [
+        [],
+        {"schema_version": True, "devices": {}},
+        {"schema_version": 1, "devices": []},
+        {"schema_version": 1, "devices": {"SERIAL": None}},
+        {"schema_version": 1, "devices": {"SERIAL": {"health": {}}}},
+        {
+            "schema_version": 1,
+            "devices": {
+                "SERIAL": {
+                    "health": {
+                        "refreshed_at": True,
+                        "data": _health(),
+                    }
+                }
+            },
+        },
+        {
+            "schema_version": 1,
+            "devices": {
+                "SERIAL": {
+                    "health": {
+                        "refreshed_at": 1000,
+                        "data": _health() | {"target": "not allowlisted"},
+                    }
+                }
+            },
+        },
+    ],
+)
+def test_cache_rejects_invalid_persisted_shapes(
+    cache: DeviceViewCache, snapshot: object
+) -> None:
+    """Report malformed cache structures instead of repairing or replacing them."""
+    contents = _write_snapshot(cache, snapshot)
+    with pytest.raises(StorageError):
+        cache.read()
+    assert cache.path.read_bytes() == contents
+
+
+def test_cache_file_rejects_untrusted_owner_and_hard_links(
+    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Require the current user to own a single-link regular file."""
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    monkeypatch.setattr(cache_module.os, "getuid", lambda: -1)
+    with pytest.raises(StorageError, match="owner-only"):
+        cache.read()
+    monkeypatch.undo()
+    linked = cache.path.with_suffix(".link")
+    linked.hardlink_to(cache.path)
+    with pytest.raises(StorageError, match="owner-only"):
+        cache.read()
+
+
+def test_cache_clear_reports_invalid_paths_and_missing_cache_is_a_noop(
+    cache: DeviceViewCache,
+) -> None:
+    """Clear handles absent data normally and refuses to follow a symlink."""
+    cache.clear()
+    target = cache.path.with_suffix(".target")
+    target.write_text("not the cache", encoding="utf-8")
+    cache.path.symlink_to(target)
+    with pytest.raises(StorageError):
+        cache.clear()
+    assert target.read_text(encoding="utf-8") == "not the cache"
+
+
+def test_cache_write_requires_supported_platform_and_private_lock(
+    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Fail explicitly when advisory locking is unavailable or unsafe."""
+    monkeypatch.setattr(cache_module, "fcntl", None)
+    with pytest.raises(StorageError, match="POSIX advisory locking"):
+        cache.write_view("SERIAL", "health", _health(), 1000)
+    monkeypatch.undo()
+    lock = cache.path.with_name(cache.path.name + ".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.symlink_to(cache.path.with_suffix(".target"))
+    with pytest.raises(StorageError, match="Cannot lock"):
+        cache.write_view("SERIAL", "health", _health(), 1000)
+
+
+@pytest.mark.parametrize("failure", ["replace", "serialize"])
+def test_cache_write_failure_is_reported_and_device_removal_is_idempotent(
+    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """Keep prior data after serialization or replacement fails."""
+    cache.remove_device("SERIAL")
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    cache.remove_device("MISSING")
+    if failure == "replace":
+        monkeypatch.setattr(
+            cache_module.os,
+            "replace",
+            lambda *_args: (_ for _ in ()).throw(OSError("disk full")),
+        )
+    else:
+        monkeypatch.setattr(
+            cache_module.json,
+            "dumps",
+            lambda *_args, **_kwargs: (_ for _ in ()).throw(TypeError("invalid")),
+        )
+    with pytest.raises(StorageError, match="Cannot save"):
+        cache.write_view("SERIAL", "health", _health(), 2000)
+    assert cache.read()["devices"]["SERIAL"]["health"]["refreshed_at"] == 1000
+
+
+def test_cache_rejects_invalid_device_and_refresh_arguments(
+    cache: DeviceViewCache,
+) -> None:
+    """Reject invalid device identities and timestamps at the write boundary."""
+    with pytest.raises(StorageError, match="Invalid device view cache update"):
+        cache.write_view("", "health", _health(""), 1000)
+    with pytest.raises(StorageError, match="Invalid device view cache update"):
+        cache.write_view("SERIAL", "health", _health(), True)
+    with pytest.raises(StorageError, match="Invalid device view cache identity"):
+        cache.remove_device("")

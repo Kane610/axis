@@ -229,19 +229,34 @@ class DeviceRegistry:
         return folder
 
     def update_web_settings(
-        self, selected: list[str] | None, acap_folder: str | None
+        self,
+        selected: list[str] | None,
+        acap_folder: str | None,
+        *,
+        update_interfaces: bool = True,
+        update_acap_folder: bool = True,
     ) -> None:
-        """Atomically persist discovery and ACAP settings."""
-        if selected is not None and (
-            not selected
-            or any(not isinstance(name, str) or not name.strip() for name in selected)
-            or len(set(selected)) != len(selected)
+        """Atomically persist supplied discovery and ACAP settings."""
+        if (
+            update_interfaces
+            and selected is not None
+            and (
+                not selected
+                or any(
+                    not isinstance(name, str) or not name.strip() for name in selected
+                )
+                or len(set(selected)) != len(selected)
+            )
         ):
             _fail("Web discovery interfaces must be a non-empty list of unique names.")
-        if acap_folder is not None and (
-            not isinstance(acap_folder, str)
-            or not acap_folder.strip()
-            or not Path(acap_folder).is_absolute()
+        if (
+            update_acap_folder
+            and acap_folder is not None
+            and (
+                not isinstance(acap_folder, str)
+                or not acap_folder.strip()
+                or not Path(acap_folder).is_absolute()
+            )
         ):
             _fail("The ACAP folder must be an absolute path.")
         with self._locked():
@@ -249,14 +264,16 @@ class DeviceRegistry:
             section = data.setdefault("web", {})
             if not isinstance(section, dict):
                 _fail("The web settings section must be a TOML table.")
-            if selected is None:
-                section.pop("discovery_interfaces", None)
-            else:
-                section["discovery_interfaces"] = selected
-            if acap_folder is None:
-                section.pop("acap_folder", None)
-            else:
-                section["acap_folder"] = acap_folder
+            if update_interfaces:
+                if selected is None:
+                    section.pop("discovery_interfaces", None)
+                else:
+                    section["discovery_interfaces"] = selected
+            if update_acap_folder:
+                if acap_folder is None:
+                    section.pop("acap_folder", None)
+                else:
+                    section["acap_folder"] = acap_folder
             self._write(data)
 
     def web_access_token(self) -> str:

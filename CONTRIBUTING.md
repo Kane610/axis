@@ -184,10 +184,19 @@ application services without optional CLI dependencies.
 | Network discovery without prompts or registration | `axis/application/discovery.py` |
 | CLI arguments, completion, secret input, confirmation, rendering | `axis/cli/` |
 | Local web server, WebSocket API, packaged frontend | `axis/web/` |
-| Web screen navigation and loading state | `web/src/app.ts` |
+| Web connection lifecycle, top-level navigation, and feature composition | `web/src/app.ts` |
+| Per-device view data, read lifecycle, cache hydration, and status | `web/src/controllers/` |
+| Web feature workflows, drafts, actions, and feature-specific presentation | `web/src/features/` |
 | Typed web commands, responses, and WebSocket lifecycle | `web/src/data/` |
 | Reusable Lit presentation and Web Awesome-based Axis controls | `web/src/components/` |
 | Semantic theme tokens and shared presentation styles | `web/src/resources/` |
+
+For frontend ownership and preserved interaction rules, see
+[Web interface behavior and ownership](web/FRONTEND_DESIGN.md). Feature
+controllers own their state and actions; presentation consumes that state
+and typed actions. Keep shared controls independent of device and settings
+workflows, and use narrow callbacks rather than giving features the entire
+application shell.
 
 Do not put every dataclass in `axis/models/`. Device protocol models remain
 separate from saved device registrations, proposed account changes, and screen

@@ -1,62 +1,52 @@
 import { LitElement, css, html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
-import {
-  ApplicationWriteError,
-  AxisConnection,
-  type ConnectionStatus,
-} from "./data/connection";
+import { AxisConnection, type ConnectionStatus } from "./data/connection";
 import {
   configureDevice,
-  controlApplication,
   discoverDevices,
-  fetchArchitecture,
   fetchApis,
-  fetchApplications,
-  fetchAcapInstallCandidates,
-  fetchAcapUpdates,
-  fetchApplicationPolicy,
-  fetchApplicationSdks,
-  fetchApplicationSupport,
+  fetchDeviceCache,
   fetchDevices,
   fetchDeviceSettings,
   fetchHealth,
   fetchInterfaces,
-  installApplication,
-  installCatalogApplication,
-  readInterface,
-  removeApplicationLicense,
-  restartDevice,
   saveDevice,
-  setApplicationPolicy,
-  uploadApplicationLicense,
-  updateApplication,
-  type AcapCandidate,
-  type AcapCatalog,
-  type AcapUpdate,
+  type CachedDeviceViews,
   type Device,
-  type Application,
-  type ApplicationAction,
-  type DeviceApi,
   type DeviceConnection,
-  type DeviceInterface,
   type DeviceSettings,
   type DiscoveredDevice,
-  type Health,
-  type ServerSettings,
 } from "./data/devices";
-import { deviceName } from "./device-name";
+import { ServerSettingsController } from "./features/server-settings";
+import { ApplicationsController } from "./features/applications";
 import {
-  compareApplicationVersions,
-  isApplicationVersion,
-} from "./application-versions";
+  ApplicationsView,
+  applicationsStyles,
+} from "./features/applications-view";
+import {
+  renderServerSettings,
+  renderServerSettingsDialog,
+} from "./features/server-settings-view";
+import { InterfacesController } from "./features/interfaces";
+import { DeviceViewsView } from "./features/device-views-view";
+import { deviceName } from "./device-name";
 import { contentStyles } from "./resources/theme";
 import "./components/axis-button";
+import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
+import "./components/axis-dialog";
 import { macKey, type DiscoveryState } from "./components/axis-device-list";
+import "./components/axis-view-status";
+import type { ViewStatus } from "./components/axis-view-status";
+import {
+  DeviceViews,
+  type DeviceView,
+  type ReadKey,
+  type StatusView,
+} from "./controllers/device-views";
 
 const DEVICE_VIEWS = ["Health", "Applications", "APIs", "Interfaces"] as const;
-type DeviceView = (typeof DEVICE_VIEWS)[number];
 
 const CONNECTION_LABELS = {
   connecting: "Connecting to Axis…",
@@ -91,34 +81,27 @@ function connectionDraft(
   };
 }
 
-function documentationUrl(value: string): URL | null {
-  try {
-    const url = new URL(value);
-    if (
-      (url.protocol === "https:" || url.protocol === "http:") &&
-      !url.username &&
-      !url.password
-    )
-      return url;
-  } catch {
-    return null;
-  }
-  return null;
-}
-
-type DeviceViewData = {
-  health?: Health;
-  apis?: DeviceApi[];
-  interfaces?: DeviceInterface[];
-  interfaceResults?: ReadonlyMap<string, unknown>;
-};
-
 type DeviceCapabilities = {
   firmware: string;
-  apis?: DeviceApi[];
-  applicationSupported?: boolean;
-  interfaces?: DeviceInterface[];
 };
+
+type CacheCoordinationMessage =
+  | { type: "cache-cleared" }
+  | { type: "device-changed"; serial: string }
+  | { type: "device-removed"; serial: string };
+
+function isCacheCoordinationMessage(
+  value: unknown,
+): value is CacheCoordinationMessage {
+  if (!value || typeof value !== "object" || !("type" in value)) return false;
+  if (value.type === "cache-cleared") return true;
+  return (
+    (value.type === "device-changed" || value.type === "device-removed") &&
+    "serial" in value &&
+    typeof value.serial === "string" &&
+    value.serial.length > 0
+  );
+}
 
 class AxisApp extends LitElement {
   static properties = {
@@ -127,8 +110,6 @@ class AxisApp extends LitElement {
     discovery: { state: true },
     selected: { state: true },
     deviceView: { state: true },
-    viewData: { state: true },
-    selectedInterface: { state: true },
     error: { state: true },
     loading: { state: true },
     registration: { state: true },
@@ -139,69 +120,13 @@ class AxisApp extends LitElement {
     settingsError: { state: true },
     connectionEdited: { state: true },
     connectionTest: { state: true },
-    serverSettingsOpen: { state: true },
-    serverSettings: { state: true },
-    serverPending: { state: true },
-    serverError: { state: true },
-    serverAutomatic: { state: true },
-    serverSelection: { state: true },
-    acapFolder: { state: true },
-    folderBrowserOpen: { state: true },
-    folderBrowser: { state: true },
-    folderBrowserPending: { state: true },
-    folderBrowserError: { state: true },
-    acapCatalog: { state: true },
-    acapCatalogError: { state: true },
     discoveryWarning: { state: true },
-    restartConfirming: { state: true },
-    restartPending: { state: true },
-    restartMessage: { state: true },
-    restartFailed: { state: true },
-    applicationsOpen: { state: true },
-    applicationSupported: { state: true },
-    applicationSupportError: { state: true },
-    applications: { state: true },
-    applicationsStale: { state: true },
-    selectedApplication: { state: true },
-    applicationLoading: { state: true },
-    applicationPending: { state: true },
-    applicationConfirmation: { state: true },
-    applicationUpdates: { state: true },
-    applicationUpdatesError: { state: true },
-    updateApp: { state: true },
-    expandedUpdates: { state: true },
-    updateConfirmation: { state: true },
-    updateRecovery: { state: true },
-    installationOpen: { state: true },
-    installationFile: { state: true },
-    installationError: { state: true },
-    installationDragging: { state: true },
-    installCandidates: { state: true },
-    installCandidatesLoading: { state: true },
-    installCandidatesError: { state: true },
-    installAppsExpanded: { state: true },
-    installExpandedApp: { state: true },
-    installCandidatesExpanded: { state: true },
-    installCandidate: { state: true },
-    installDetail: { state: true },
-    applicationMessage: { state: true },
-    applicationResult: { state: true },
-    applicationFailed: { state: true },
-    applicationArchitecture: { state: true },
-    applicationSdks: { state: true },
-    applicationPolicy: { state: true },
-    policyConfirmation: { state: true },
-    applicationPolicyError: { state: true },
-    licenseSelection: { state: true },
-    licenseOpen: { state: true },
-    licenseAppName: { state: true },
-    licenseFile: { state: true },
-    licenseError: { state: true },
-    licenseDragging: { state: true },
   };
 
   static styles = [
     contentStyles,
+    buttonListStyles,
+    applicationsStyles,
     css`
       main {
         max-inline-size: var(--axis-content-width);
@@ -290,48 +215,12 @@ class AxisApp extends LitElement {
       dialog.installation-dialog,
       dialog.application-dialog,
       dialog.update-dialog,
-      dialog.package-dialog,
+      dialog.axis-dialog:not(.device-dialog),
       dialog.license-dialog {
         inline-size: min(36rem, calc(100% - var(--axis-space-4)));
         inset: 0;
         margin: auto;
         max-block-size: calc(100dvh - var(--axis-space-4));
-      }
-      .license-dialog select {
-        box-sizing: border-box;
-        inline-size: 100%;
-        min-inline-size: 0;
-        max-inline-size: 100%;
-      }
-      .installation-drop {
-        display: grid;
-        justify-items: center;
-        gap: var(--axis-space-3);
-        padding: var(--axis-space-4);
-        border: 2px dashed var(--axis-color-border);
-        border-radius: var(--axis-radius-card);
-        background: var(--axis-color-surface);
-        text-align: center;
-      }
-      .installation-drop[data-dragging] {
-        border-color: var(--axis-color-primary);
-        background: var(--axis-color-surface-muted);
-      }
-      .installation-drop p {
-        margin: 0;
-        overflow-wrap: anywhere;
-      }
-      .installation-selection {
-        box-sizing: border-box;
-        inline-size: 100%;
-        padding: var(--axis-space-3);
-        border: var(--axis-border-width) solid var(--axis-color-border);
-        border-radius: var(--axis-radius-control);
-        background: var(--axis-color-surface-muted);
-        text-align: start;
-      }
-      .installation-selection p + p {
-        margin-block-start: var(--axis-space-2);
       }
       .folder-browser {
         margin-block: var(--axis-space-3);
@@ -345,8 +234,6 @@ class AxisApp extends LitElement {
       .folder-list {
         display: grid;
         justify-items: start;
-        max-block-size: 15rem;
-        overflow: auto;
         gap: var(--axis-space-1);
       }
       .dialog-header {
@@ -386,106 +273,6 @@ class AxisApp extends LitElement {
         font-size: 0.875rem;
         font-weight: 400;
       }
-      .application-list {
-        display: grid;
-        gap: var(--axis-space-2);
-        list-style: none;
-        margin-block: var(--axis-space-2) 0;
-        padding: 0;
-      }
-      .application-list li {
-        min-inline-size: 0;
-      }
-      .application-list axis-button {
-        display: block;
-        inline-size: 100%;
-      }
-      .application-list axis-button::part(base) {
-        justify-content: flex-start;
-        text-align: start;
-      }
-      .application-info {
-        display: grid;
-        gap: var(--axis-space-1);
-        min-inline-size: 0;
-      }
-      .install-versions {
-        margin-block-start: var(--axis-space-2);
-        margin-inline-start: var(--axis-space-3);
-        padding-inline-start: var(--axis-space-3);
-        border-inline-start: 2px solid var(--axis-color-primary);
-      }
-      .application-meta {
-        font-size: 0.875rem;
-        font-weight: 400;
-        opacity: 0.9;
-      }
-      .application-update {
-        color: var(--axis-color-success);
-      }
-      .application-heading {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: var(--axis-space-3);
-      }
-      .application-heading h4 {
-        margin: 0;
-        overflow-wrap: anywhere;
-      }
-      .policy-toggle {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--axis-space-2);
-      }
-      .policy-toggle input {
-        appearance: none;
-        box-sizing: border-box;
-        inline-size: 2.75rem;
-        block-size: 1.5rem;
-        border: 1px solid var(--axis-color-border);
-        border-radius: 1rem;
-        background: var(--axis-color-surface-muted);
-        cursor: pointer;
-      }
-      .policy-toggle input::before {
-        content: "";
-        display: block;
-        inline-size: 1rem;
-        block-size: 1rem;
-        margin: 0.1875rem;
-        border-radius: 50%;
-        background: var(--axis-color-text);
-      }
-      .policy-toggle input:checked {
-        background: var(--axis-color-primary);
-      }
-      .policy-toggle input:checked::before {
-        transform: translateX(1.25rem);
-        background: var(--axis-color-on-primary);
-      }
-      .policy-toggle input:focus-visible {
-        outline: var(--axis-focus-ring);
-        outline-offset: 2px;
-      }
-      .policy-toggle input:disabled {
-        cursor: not-allowed;
-        opacity: 0.6;
-      }
-      .application-status {
-        font-weight: var(--axis-font-weight-medium);
-        color: var(--axis-color-warning);
-      }
-      .application-status[data-status="Running"] {
-        color: var(--axis-color-success);
-      }
-      .update-warning {
-        color: var(--axis-color-warning);
-      }
-      .application-dialog dl {
-        margin-block: var(--axis-space-2);
-      }
       .device-views axis-button::part(base) {
         border-color: transparent;
         background: transparent;
@@ -494,6 +281,15 @@ class AxisApp extends LitElement {
         border-color: var(--axis-color-border);
         background: var(--axis-color-surface-muted);
         color: var(--axis-color-primary);
+      }
+      .view-label {
+        position: relative;
+        display: inline-block;
+      }
+      .view-label axis-view-status {
+        position: absolute;
+        inset-block-start: 100%;
+        inset-inline: 0;
       }
       .settings-form input::placeholder {
         color: color-mix(
@@ -515,8 +311,14 @@ class AxisApp extends LitElement {
         overscroll-behavior: contain;
         padding: var(--axis-space-4);
       }
+      dialog[data-covered] > .dialog-content {
+        overflow: hidden;
+      }
       .error {
         color: var(--axis-color-danger);
+      }
+      .cache-warning {
+        color: var(--axis-color-warning);
       }
       fieldset {
         display: grid;
@@ -565,10 +367,12 @@ class AxisApp extends LitElement {
   private devices: Device[] = [];
   private discovery: DiscoveryState | null = null;
   private selected = "";
-  private deviceView: DeviceView = "Health";
-  private viewData: DeviceViewData = {};
+  private deviceView: StatusView = "Health";
+  private readonly deviceViews = new DeviceViews(() => {
+    this.syncDeviceReadLoading();
+    this.requestUpdate();
+  });
   private readonly capabilities = new Map<string, DeviceCapabilities>();
-  private selectedInterface: string | null = null;
   private error = "";
   private loading: "view" | "interface" | null = null;
   private registration: DiscoveredDevice | null = null;
@@ -584,125 +388,113 @@ class AxisApp extends LitElement {
     failed?: boolean;
     draft?: DeviceConnection;
   } | null = null;
-  private serverSettingsOpen = false;
-  private serverSettings: ServerSettings | null = null;
-  private serverPending = false;
-  private serverError = "";
-  private serverAutomatic = true;
-  private serverSelection: string[] = [];
-  private acapFolder = "";
-  private folderBrowserOpen = false;
-  private folderBrowser: {
-    path: string;
-    parent: string | null;
-    directories: { name: string; path: string }[];
-  } | null = null;
-  private folderBrowserPending = false;
-  private folderBrowserError = "";
-  private folderBrowserRequest = 0;
-  private acapCatalog: AcapCatalog | null = null;
-  private acapCatalogError = "";
   private discoveryWarning = "";
-  private restartConfirming = false;
-  private restartPending = false;
-  private restartMessage = "";
-  private restartFailed = false;
-  private applicationsOpen = false;
-  private applicationSupported: boolean | null = null;
-  private applicationSupportError = "";
-  private applicationSupportRequest = 0;
-  private applicationSupportPending: {
-    serial: string;
-    promise: Promise<void>;
-  } | null = null;
-  private applications: Application[] | null = null;
-  private readonly applicationViews = new Map<
-    string,
-    {
-      applications: Application[];
-      updates: AcapUpdate[];
-      policy: boolean | null;
-    }
-  >();
-  private applicationsStale = false;
-  private selectedApplication: Application | null = null;
-  private applicationLoading = false;
-  private applicationPending = false;
-  private applicationConfirmation: {
-    app: Application;
-    action: ApplicationAction;
-  } | null = null;
-  private applicationUpdates: AcapUpdate[] = [];
-  private applicationUpdatesError = "";
-  private updateApp: Application | null = null;
-  private expandedUpdates = false;
-  private updateConfirmation: {
-    app: Application;
-    candidate: AcapCandidate;
-  } | null = null;
-  private updateRecovery: {
-    app: Application;
-    candidate: AcapCandidate;
-    message: string;
-    eligible: boolean;
-    status: "checking" | "installed" | "missing" | "changed" | "unavailable";
-    confirming: boolean;
-    refreshError: string;
-  } | null = null;
-  private updatesRequest = 0;
-  private updatesTimer: ReturnType<typeof setTimeout> | undefined;
-  private installationOpen = false;
-  private installationFile: File | null = null;
-  private installationError = "";
-  private installationDragging = false;
-  private installCandidates: AcapCandidate[] | null = null;
-  private installCandidatesLoading = false;
-  private installCandidatesError = "";
-  private installAppsExpanded = false;
-  private installExpandedApp = "";
-  private installCandidatesExpanded = false;
-  private installCandidate: AcapCandidate | null = null;
-  private installDetail: AcapCandidate | null = null;
-  private installCandidatesRequest = 0;
-  private applicationMessage = "";
-  private applicationResult: Application | null = null;
-  private applicationFailed = false;
-  private applicationArchitecture = "";
-  private applicationSdks = "";
-  private applicationPolicy: boolean | null = null;
-  private policyConfirmation: boolean | null = null;
-  private applicationPolicyError = "";
-  private licenseSelection: Application | null = null;
-  private licenseOpen = false;
-  private licenseAppName = "";
-  private licenseFile: File | null = null;
-  private licenseError = "";
-  private licenseDragging = false;
-  private architectureRequest = 0;
-  private applicationInfoRequest = 0;
-  private applicationPolicyRequest = 0;
-  private operation = 0;
   private refreshId = 0;
   private backdropPressed = false;
   private readonly portDrafts = new WeakMap<
     HTMLSelectElement,
     { protocol: string; ports: Map<string, string> }
   >();
+  private cacheChannel: BroadcastChannel | null = null;
   private readonly connection = new AxisConnection((status) =>
     this.connectionChanged(status),
   );
 
+  private readonly serverSettings = new ServerSettingsController(
+    this,
+    this.connection,
+    () => this.broadcastCacheMessage({ type: "cache-cleared" }),
+  );
+
+  private readonly applications: ApplicationsController =
+    new ApplicationsController({
+      connection: this.connection,
+      deviceViews: this.deviceViews,
+      capabilities: this.capabilities,
+      root: () => this.renderRoot,
+      selected: () => this.selected,
+      selectedInterface: () => this.interfaces.state.selected,
+      setSelectedInterface: (value) => {
+        this.interfaces.update({ selected: value });
+      },
+      deviceView: () => this.deviceView,
+      viewLoading: () => this.loading,
+      connectionStatus: () => this.status,
+      requestUpdate: () => this.requestUpdate(),
+      updateComplete: () => this.updateComplete,
+      clearError: () => {
+        this.error = "";
+      },
+      setLoading: (value) => {
+        this.loading = value;
+      },
+      clearRestartConfirmation: () => {
+        this.interfaces.update({ restartConfirming: false });
+      },
+      broadcastCacheMessage: (message) => this.broadcastCacheMessage(message),
+      loadDeviceCache: (serial) => this.loadDeviceCache(serial),
+      showDeviceView: (serial, view, refresh) =>
+        this.showDeviceView(serial, view, refresh),
+    });
+  private readonly applicationsView = new ApplicationsView(this.applications, {
+    root: () => this.renderRoot,
+    eventContext: this,
+    updateComplete: () => this.updateComplete,
+  });
+
+  private readonly interfaces: InterfacesController = new InterfacesController(
+    this.connection,
+    this.deviceViews,
+    {
+      select: (serial) => {
+        this.selected = serial;
+        this.deviceView = "Interfaces";
+      },
+      view: () => this.deviceView,
+      exists: (serial) =>
+        this.devices.some((device) => device.serial === serial),
+      requestUpdate: () => this.requestUpdate(),
+      updateComplete: () => this.updateComplete,
+      root: () => this.renderRoot,
+      clearError: () => {
+        this.error = "";
+      },
+      clearLoading: () => {
+        this.loading = null;
+      },
+      syncLoading: () => this.syncDeviceReadLoading(),
+      openApplications: (serial) => this.applications.openApplications(serial),
+      showView: (serial, view, refresh) =>
+        this.showDeviceView(serial, view, refresh),
+      invalidate: (serial) => this.applications.invalidateDeviceViews(serial),
+    },
+  );
+  private readonly deviceViewsView = new DeviceViewsView(
+    this.deviceViews,
+    this.interfaces,
+    {
+      view: () => this.deviceView,
+      loading: () => this.loading,
+      showView: (serial, view, refresh) =>
+        this.showDeviceView(serial, view, refresh),
+      eventContext: this,
+    },
+  );
   connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("hashchange", this.openAccessLink);
     window.addEventListener("resize", this.alignDeviceDialog);
     window.addEventListener("dragover", this.preventInstallationDrop);
     window.addEventListener("drop", this.preventInstallationDrop);
+    if (typeof BroadcastChannel !== "undefined") {
+      this.cacheChannel = new BroadcastChannel("axis-device-view-cache");
+      this.cacheChannel.addEventListener("message", this.receiveCacheMessage);
+    }
     this.openAccessLink();
   }
 
   private preventInstallationDrop = (event: DragEvent): void => {
-    if (this.installationOpen || this.licenseOpen) event.preventDefault();
+    if (this.applications.preventsFileDrop()) event.preventDefault();
   };
 
   private openAccessLink = (): void => {
@@ -726,8 +518,75 @@ class AxisApp extends LitElement {
     window.removeEventListener("resize", this.alignDeviceDialog);
     window.removeEventListener("dragover", this.preventInstallationDrop);
     window.removeEventListener("drop", this.preventInstallationDrop);
+    this.cacheChannel?.removeEventListener("message", this.receiveCacheMessage);
+    this.cacheChannel?.close();
+    this.cacheChannel = null;
     this.connection.disconnect();
     super.disconnectedCallback();
+  }
+
+  private readonly receiveCacheMessage = (
+    event: MessageEvent<unknown>,
+  ): void => {
+    const message = event.data;
+    if (!isCacheCoordinationMessage(message)) return;
+    if (message.type === "cache-cleared") {
+      for (const device of this.devices) {
+        this.deviceViews.invalidateCache(device.serial);
+        this.markDeviceViewsStale(device.serial);
+      }
+      if (this.selected) this.refreshActiveDeviceView(this.selected);
+      return;
+    }
+    if (message.type === "device-removed") {
+      this.forgetRemovedDevice(message.serial);
+      return;
+    }
+    if (!this.devices.some((device) => device.serial === message.serial))
+      return;
+    this.deviceViews.invalidateCache(message.serial);
+    this.markDeviceViewsStale(message.serial);
+    this.refreshActiveDeviceView(message.serial);
+  };
+
+  private broadcastCacheMessage(message: CacheCoordinationMessage): void {
+    this.cacheChannel?.postMessage(message);
+  }
+
+  private markDeviceViewsStale(serial: string): void {
+    this.deviceViews.markStale(serial);
+    this.applications.markStale(serial);
+    this.requestUpdate();
+  }
+
+  private refreshActiveDeviceView(serial: string): void {
+    if (
+      this.selected !== serial ||
+      this.status !== "connected" ||
+      this.serverSettings.state.open ||
+      this.registration ||
+      this.applications.applicationPending
+    )
+      return;
+    if (this.applications.applicationsOpen) {
+      this.applications.refreshActive(serial);
+    } else if (
+      this.deviceView === "Interfaces" &&
+      this.interfaces.state.detailsOpen &&
+      this.interfaces.state.selected !== null
+    ) {
+      void this.interfaces.show(serial, this.interfaces.state.selected, true);
+    } else {
+      void this.showDeviceView(serial, this.deviceView, true);
+    }
+  }
+
+  private forgetRemovedDevice(serial: string): void {
+    this.devices = this.devices.filter((device) => device.serial !== serial);
+    if (this.selected === serial) this.dismissDevice();
+    this.applications.forget(serial);
+    this.deviceViews.remove(serial);
+    this.requestUpdate();
   }
 
   private alignDeviceDialog = (): void => {
@@ -743,9 +602,10 @@ class AxisApp extends LitElement {
     const dialog = this.renderRoot.querySelector("dialog");
     if (!dialog) return;
     const hasView =
-      this.serverSettingsOpen ||
+      this.serverSettings.state.open ||
       this.registration !== null ||
       this.selected !== "";
+    this.toggleAttribute("modal-open", hasView);
     if (hasView) {
       this.alignDeviceDialog();
       if (!dialog.open) dialog.showModal();
@@ -754,46 +614,11 @@ class AxisApp extends LitElement {
       if (!this.shadowRoot?.activeElement)
         this.renderRoot.querySelector("h1")?.focus();
     }
-    const installation = this.renderRoot.querySelector<HTMLDialogElement>(
-      ".installation-dialog",
+    this.interfaces.syncDialog(
+      !this.settings && !this.applications.applicationsOpen,
     );
-    if (installation) {
-      if (this.installationOpen && !installation.open) installation.showModal();
-      else if (!this.installationOpen && installation.open)
-        installation.close();
-    }
-    const packageDetail =
-      this.renderRoot.querySelector<HTMLDialogElement>(".package-dialog");
-    if (packageDetail) {
-      if (this.installDetail && this.installationOpen && !packageDetail.open)
-        packageDetail.showModal();
-      else if (
-        (!this.installDetail || !this.installationOpen) &&
-        packageDetail.open
-      )
-        packageDetail.close();
-    }
-    const application = this.renderRoot.querySelector<HTMLDialogElement>(
-      ".application-dialog",
-    );
-    if (application) {
-      if (this.selectedApplication && !application.open)
-        application.showModal();
-      else if (!this.selectedApplication && application.open)
-        application.close();
-    }
-    const update =
-      this.renderRoot.querySelector<HTMLDialogElement>(".update-dialog");
-    if (update) {
-      if (this.updateApp && !update.open) update.showModal();
-      else if (!this.updateApp && update.open) update.close();
-    }
-    const license =
-      this.renderRoot.querySelector<HTMLDialogElement>(".license-dialog");
-    if (license) {
-      if (this.licenseOpen && !license.open) license.showModal();
-      else if (!this.licenseOpen && license.open) license.close();
-    }
+    this.serverSettings.syncDialog();
+    this.applicationsView.syncDialogs();
   }
 
   private dismissDevice(event?: Event): void {
@@ -801,49 +626,25 @@ class AxisApp extends LitElement {
     if (
       this.saving ||
       this.settingsPending ||
-      this.serverPending ||
-      this.restartPending ||
-      this.applicationPending
+      this.serverSettings.state.pending ||
+      this.interfaces.state.restartPending ||
+      this.applications.applicationPending
     )
       return;
-    const serverWasOpen = this.serverSettingsOpen;
-    ++this.operation;
+    const serverWasOpen = this.serverSettings.state.open;
+    const serial = this.selected;
+    if (serial) {
+      this.deviceViews.dismiss(serial, this.capabilities.has(serial));
+    }
+    this.applications.dismiss();
     this.registration = null;
-    this.serverSettingsOpen = false;
+    this.serverSettings.close();
     this.settings = null;
     this.connectionTest = null;
     this.selected = "";
-    this.viewData = {};
-    this.selectedInterface = null;
+    this.interfaces.reset();
     this.loading = null;
-    this.applicationLoading = false;
     this.error = "";
-    this.restartConfirming = false;
-    this.restartMessage = "";
-    this.applicationsOpen = false;
-    this.resetApplicationSupport();
-    this.applications = null;
-    this.applicationsStale = false;
-    this.selectedApplication = null;
-    this.clearApplicationUpdates();
-    ++this.architectureRequest;
-    ++this.applicationInfoRequest;
-    ++this.applicationPolicyRequest;
-    this.applicationArchitecture = "";
-    this.applicationSdks = "";
-    this.applicationPolicy = null;
-    this.licenseSelection = null;
-    this.licenseOpen = false;
-    this.licenseAppName = "";
-    this.licenseFile = null;
-    this.licenseError = "";
-    this.licenseDragging = false;
-    this.applicationConfirmation = null;
-    this.installationOpen = false;
-    this.installationFile = null;
-    this.installationError = "";
-    this.installationDragging = false;
-    this.applicationMessage = "";
     if (serverWasOpen)
       void this.updateComplete.then(() =>
         this.renderRoot
@@ -854,108 +655,95 @@ class AxisApp extends LitElement {
 
   private connectionChanged(status: ConnectionStatus): void {
     if (this.status === status && status === "reconnecting") return;
+    const reconnected =
+      this.status === "reconnecting" && status === "connected";
     this.status = status;
     this.error =
       status === "denied"
         ? "Open the private URL printed by the running server."
         : "";
     if (status === "connected") {
-      void this.refreshDevices();
+      void this.refreshDevices(reconnected);
       void this.scanLocalNetwork();
-      if (this.applicationsOpen && this.selected) {
-        const serial = this.selected;
-        void this.ensureApplicationSupport(serial).then(() => {
-          if (
-            !this.applicationsOpen ||
-            this.selected !== serial ||
-            this.applicationSupported !== true ||
-            this.applicationPending
-          )
-            return;
-          void this.loadApplicationInfo(serial);
-          if (this.updateRecovery) void this.refreshUpdateRecovery(serial);
-          else void this.loadApplications(serial);
-          if (this.installationOpen) {
-            void this.loadArchitecture(serial);
-            void this.loadApplicationSdks(serial);
-            void this.loadInstallCandidates(serial);
-          }
-        });
-      }
+      this.applications.reconnect();
       return;
     }
-    ++this.operation;
+    this.applications.disconnect(status);
     ++this.refreshId;
+    this.deviceViews.markStale();
     this.capabilities.clear();
-    this.applicationViews.clear();
-    this.applicationsStale = this.applications !== null;
-    this.resetApplicationSupport();
     if (this.discovery)
       this.discovery = {
         status: "interrupted",
         devices: this.discovery.devices,
       };
     this.registration = null;
-    this.serverSettingsOpen = false;
-    this.serverPending = false;
+    this.serverSettings.close();
     this.settings = null;
     this.connectionTest = null;
     this.settingsPending = false;
     this.saving = false;
     this.saveError = "";
     if (status !== "reconnecting") {
-      this.viewData = {};
-      this.selectedInterface = null;
+      this.deviceViews.clear();
+      this.interfaces.update({ selected: null });
     }
     this.loading = null;
-    this.applicationLoading = false;
-    this.applicationConfirmation = null;
-    this.policyConfirmation = null;
-    ++this.architectureRequest;
-    ++this.applicationInfoRequest;
-    ++this.applicationPolicyRequest;
-    if (this.updateRecovery) {
-      this.applicationsStale = true;
-      this.updateRecovery = {
-        ...this.updateRecovery,
-        status: "unavailable",
-        confirming: false,
-      };
-    } else if (!this.applicationPending || !this.updateConfirmation)
-      this.clearApplicationUpdates();
-    ++this.installCandidatesRequest;
-    this.installDetail = null;
-    this.installCandidatesLoading = false;
-    this.installCandidate = null;
-    if (this.installationOpen)
-      this.installCandidatesError =
-        "Connection lost. Reconnect to check catalog packages.";
   }
 
-  private async refreshDevices(): Promise<void> {
+  private async refreshDevices(reconnected = false): Promise<void> {
     const refreshId = ++this.refreshId;
     try {
       const devices = await fetchDevices(this.connection);
       if (this.refreshId !== refreshId) return;
+      for (const removed of this.devices.filter(
+        (device) =>
+          !devices.some((current) => current.serial === device.serial),
+      ))
+        this.broadcastCacheMessage({
+          type: "device-removed",
+          serial: removed.serial,
+        });
       this.devices = devices;
       for (const serial of this.capabilities.keys())
         if (!devices.some((device) => device.serial === serial))
           this.capabilities.delete(serial);
-      for (const serial of this.applicationViews.keys())
-        if (!devices.some((device) => device.serial === serial))
-          this.applicationViews.delete(serial);
+      this.deviceViews.retain(new Set(devices.map((device) => device.serial)));
+      this.applications.prune(new Set(devices.map((device) => device.serial)));
       this.error = "";
       if (
         this.selected &&
         this.devices.some((device) => device.serial === this.selected)
       ) {
-        if (!this.applicationPending && !this.applicationsOpen)
-          await this.showDeviceView(this.selected, this.deviceView);
-      } else if (!this.applicationPending) {
-        ++this.operation;
+        if (
+          !this.applications.applicationPending &&
+          !this.applications.applicationsOpen
+        ) {
+          if (
+            reconnected &&
+            this.deviceView === "Interfaces" &&
+            this.interfaces.state.detailsOpen &&
+            this.interfaces.state.selected !== null
+          )
+            await this.interfaces.show(
+              this.selected,
+              this.interfaces.state.selected,
+              true,
+            );
+          else
+            await this.showDeviceView(
+              this.selected,
+              this.deviceView,
+              reconnected &&
+                (this.deviceView === "Health" ||
+                  this.deviceView === "APIs" ||
+                  (this.deviceView === "Interfaces" &&
+                    !this.interfaces.state.detailsOpen)),
+            );
+        }
+      } else if (!this.applications.applicationPending) {
         this.selected = "";
-        this.viewData = {};
-        this.selectedInterface = null;
+        this.interfaces.update({ selected: null });
         this.loading = null;
       }
     } catch (error) {
@@ -1018,7 +806,6 @@ class AxisApp extends LitElement {
     this.registration = device;
     this.saveError = "";
     this.selected = "";
-    ++this.operation;
   }
 
   private registrationBlock(target: DiscoveredDevice): string {
@@ -1101,34 +888,110 @@ class AxisApp extends LitElement {
     );
   }
 
+  private deviceViewKey(view: StatusView): ReadKey {
+    return `view:${view}`;
+  }
+
+  private loadDeviceCache(serial: string): Promise<void> {
+    return this.deviceViews.loadCache(
+      serial,
+      (warning) => fetchDeviceCache(this.connection, serial, warning),
+      (views) => this.hydrateDeviceViews(serial, views),
+      () => this.devices.some((device) => device.serial === serial),
+    );
+  }
+
+  private hydrateDeviceViews(serial: string, cached: CachedDeviceViews): void {
+    const device = this.devices.find((item) => item.serial === serial);
+    if (!device) return;
+    const firmwareMatches = this.deviceViews.hydrate(device, cached);
+    this.applications.hydrate(serial, cached, firmwareMatches);
+  }
+
+  private syncDeviceReadLoading(): void {
+    const viewKey = this.deviceViewKey(this.deviceView);
+    const interfaceKey =
+      !this.interfaces.state.detailsOpen ||
+      this.interfaces.state.selected === null
+        ? null
+        : this.interfaces.readKey(this.interfaces.state.selected);
+    const key = this.deviceViews.pending(this.selected, viewKey)
+      ? viewKey
+      : interfaceKey && this.deviceViews.pending(this.selected, interfaceKey)
+        ? interfaceKey
+        : null;
+    this.loading = key === null ? null : key === viewKey ? "view" : "interface";
+  }
+
+  private async browseDeviceRead<T>(
+    serial: string,
+    key: ReadKey,
+    load: () => Promise<T>,
+    apply: (result: T) => void,
+  ): Promise<void> {
+    this.error = "";
+    return this.deviceViews.read(serial, key, load, apply, () =>
+      this.devices.some((device) => device.serial === serial),
+    );
+  }
+
   private async showDeviceView(
     serial: string,
     view: DeviceView,
     refresh = false,
   ): Promise<void> {
-    if (this.applicationPending) return;
-    if (view === "Applications") return this.openApplications(serial, refresh);
-    if (this.applicationsOpen) this.closeApplications(false);
+    if (this.applications.applicationPending) return;
+    this.interfaces.hide();
+    if (view === "Applications")
+      return this.applications.openApplications(serial, refresh);
+    if (this.applications.applicationsOpen)
+      this.applications.closeApplications(false);
+    if (this.selected !== serial) {
+      this.selected = serial;
+      this.interfaces.update({ selected: null });
+    }
     if (this.deviceView !== view) {
       const content = this.renderRoot.querySelector(".dialog-content");
       if (content) content.scrollTop = 0;
     }
     this.selected = serial;
     this.deviceView = view;
-    if (
-      !refresh &&
-      ((view === "Health" && this.viewData.health) ||
-        (view === "APIs" && this.viewData.apis) ||
-        (view === "Interfaces" && this.viewData.interfaces))
-    ) {
+    void this.loadDeviceCache(serial);
+    const requestKey = this.deviceViewKey(view);
+    this.syncDeviceReadLoading();
+    if (!refresh && this.deviceViews.pending(serial, requestKey)) {
+      this.syncDeviceReadLoading();
+      return;
+    }
+    const status = this.deviceViews.refresh(serial, view);
+    const data = this.deviceViews.data(serial);
+    const hasViewData =
+      view === "Health"
+        ? Boolean(data.health)
+        : view === "APIs"
+          ? Boolean(data.apis)
+          : Boolean(data.interfaces);
+    if (!refresh && status?.error) {
+      status.persisted = false;
       this.useCachedView();
       return;
     }
+    if (!refresh && hasViewData && !status?.persisted) {
+      this.useCachedView();
+      return;
+    }
+    if (!refresh && hasViewData && status?.persisted) status.persisted = false;
     if (view === "Health") {
-      return this.browse(
-        () => fetchHealth(this.connection, serial),
+      return this.browseDeviceRead(
+        serial,
+        requestKey,
+        () =>
+          this.deviceViews.readCached(serial, "Health", (onWarning) =>
+            fetchHealth(this.connection, serial, onWarning),
+          ),
         (health) => {
-          const previous = this.viewData.health;
+          const current = this.deviceViews.data(serial);
+          const previous = current.health;
           const firmware = health.firmware_version.trim();
           const valid =
             health.serial === serial &&
@@ -1137,2351 +1000,108 @@ class AxisApp extends LitElement {
               firmware.toLowerCase(),
             );
           let cached = this.capabilities.get(serial);
-          if (
+          const invalidated =
             !valid ||
-            (cached && cached.firmware !== health.firmware_version)
-          ) {
-            this.capabilities.delete(serial);
-            this.applicationViews.delete(serial);
-            cached = undefined;
-            this.resetApplicationSupport();
-          }
-          if (
-            !valid ||
+            (cached && cached.firmware !== health.firmware_version) ||
             (previous &&
               (previous.serial !== health.serial ||
-                previous.firmware_version !== health.firmware_version))
-          ) {
-            this.viewData = {};
-            this.resetApplicationSupport();
+                previous.product !== health.product ||
+                previous.model !== health.model ||
+                previous.firmware_version !== health.firmware_version));
+          if (invalidated) {
+            if (
+              valid &&
+              previous &&
+              (previous.serial !== health.serial ||
+                previous.product !== health.product ||
+                previous.model !== health.model ||
+                previous.firmware_version !== health.firmware_version)
+            )
+              this.broadcastCacheMessage({
+                type: "device-changed",
+                serial,
+              });
+            this.applications.invalidateDeviceReadData(serial, requestKey);
+            this.capabilities.delete(serial);
+            this.applications.forget(serial);
+            cached = undefined;
+            if (this.selected === serial)
+              this.interfaces.update({ selected: null });
           }
           if (valid && !cached) {
             cached = { firmware: health.firmware_version };
             this.capabilities.set(serial, cached);
           }
-          if (cached?.applicationSupported !== undefined)
-            this.applicationSupported = cached.applicationSupported;
-          else if (cached && this.applicationSupported !== null)
-            cached.applicationSupported = this.applicationSupported;
-          this.viewData = {
-            ...this.viewData,
+          if (
+            valid &&
+            !invalidated &&
+            cached?.firmware === health.firmware_version
+          )
+            this.deviceViews.restoreCapabilities(serial);
+          this.deviceViews.setData(serial, {
+            ...this.deviceViews.data(serial),
             health,
-            ...(!this.viewData.apis && cached?.apis
-              ? { apis: cached.apis }
-              : {}),
-            ...(!this.viewData.interfaces && cached?.interfaces
-              ? { interfaces: cached.interfaces }
-              : {}),
-          };
-          if (this.applicationSupported === null)
-            void this.ensureApplicationSupport(serial);
+          });
+          if (
+            this.selected === serial &&
+            this.applications.applicationSupported === null
+          )
+            void this.applications.ensureApplicationSupport(serial);
         },
       );
     }
     if (view === "APIs")
-      return this.browse(
-        () => fetchApis(this.connection, serial),
+      return this.browseDeviceRead(
+        serial,
+        requestKey,
+        () =>
+          this.deviceViews.readCached(serial, "APIs", (onWarning) =>
+            fetchApis(this.connection, serial, onWarning),
+          ),
         (apis) => {
-          this.viewData = { ...this.viewData, apis };
-          const cached = this.capabilities.get(serial);
-          if (
-            cached &&
-            this.viewData.health?.serial === serial &&
-            this.viewData.health.firmware_version === cached.firmware
-          )
-            cached.apis = apis;
-          else if (cached) delete cached.apis;
+          this.deviceViews.setData(serial, {
+            ...this.deviceViews.data(serial),
+            apis,
+          });
         },
       );
-    return this.browse(
-      () => fetchInterfaces(this.connection, serial),
-      (interfaces) => {
-        this.viewData = { ...this.viewData, interfaces };
-        const cached = this.capabilities.get(serial);
-        if (
-          cached &&
-          this.viewData.health?.serial === serial &&
-          this.viewData.health.firmware_version === cached.firmware
-        )
-          cached.interfaces = interfaces;
-        else if (cached) delete cached.interfaces;
-        if (refresh) this.selectedInterface = null;
-      },
-    );
-  }
-
-  private async showInterface(serial: string, name: string): Promise<void> {
-    if (name === "applications") {
-      const opening = this.openApplications(serial);
-      void this.updateComplete.then(() =>
-        this.renderRoot
-          .querySelector<HTMLElement>(".device-views axis-button.active")
-          ?.focus(),
-      );
-      return opening;
-    }
-    const refresh = this.selectedInterface === name;
-    this.selectedInterface = name;
-    if (!refresh && this.viewData.interfaceResults?.has(name)) {
-      this.useCachedView();
-      return;
-    }
-    return this.browse(
-      () => readInterface(this.connection, serial, name),
-      (result) => {
-        const interfaceResults = new Map(this.viewData.interfaceResults);
-        interfaceResults.set(name, result);
-        this.viewData = { ...this.viewData, interfaceResults };
-      },
-      "interface",
-    );
-  }
-
-  private resetApplicationSupport(): void {
-    ++this.applicationSupportRequest;
-    this.applicationSupportPending = null;
-    this.applicationSupported = null;
-    this.applicationSupportError = "";
-  }
-
-  private async ensureApplicationSupport(serial: string): Promise<void> {
-    if (this.applicationSupported !== null) return;
-    if (this.applicationSupportPending?.serial === serial)
-      return this.applicationSupportPending.promise;
-    const request = ++this.applicationSupportRequest;
-    this.applicationSupportError = "";
-    const promise = fetchApplicationSupport(this.connection, serial)
-      .then(
-        ({ apis, supported }) => {
-          if (
-            request !== this.applicationSupportRequest ||
-            this.selected !== serial
-          )
-            return;
-          this.applicationSupported = supported;
-          const useApis = apis !== null && !this.viewData.apis;
-          if (apis && useApis) this.viewData = { ...this.viewData, apis };
-          const cached = this.capabilities.get(serial);
-          if (
-            cached &&
-            this.viewData.health?.serial === serial &&
-            this.viewData.health.firmware_version === cached.firmware
-          ) {
-            cached.applicationSupported = supported;
-            if (apis && useApis && !cached.apis) cached.apis = apis;
-          }
-        },
-        (error: Error) => {
-          if (
-            request === this.applicationSupportRequest &&
-            this.selected === serial
-          )
-            this.applicationSupportError = error.message;
-        },
-      )
-      .finally(() => {
-        if (request === this.applicationSupportRequest) {
-          this.applicationSupportPending = null;
-          this.requestUpdate();
-        }
-      });
-    this.applicationSupportPending = { serial, promise };
-    return promise;
-  }
-
-  private async openApplications(
-    serial: string,
-    refresh = false,
-  ): Promise<void> {
-    if (this.applicationPending) return;
-    const operation = ++this.operation;
-    this.loading = null;
-    this.applicationsOpen = true;
-    this.restartConfirming = false;
-    const cached = this.applicationViews.get(serial);
-    this.applications = cached?.applications ?? null;
-    this.applicationUpdates = cached?.updates ?? [];
-    this.applicationPolicy = cached?.policy ?? null;
-    this.applicationsStale = false;
-    this.selectedApplication = null;
-    this.error = "";
-    this.applicationMessage = "";
-    this.applicationConfirmation = null;
-    this.policyConfirmation = null;
-    this.installationOpen = false;
-    this.installationFile = null;
-    this.installationError = "";
-    if (refresh && this.applicationSupported !== true)
-      this.resetApplicationSupport();
-    await this.ensureApplicationSupport(serial);
-    if (
-      this.operation !== operation ||
-      !this.applicationsOpen ||
-      this.selected !== serial
-    )
-      return;
-    if (this.applicationSupported !== true) return;
-    void this.loadApplicationInfo(serial);
-    await this.loadApplications(serial);
-  }
-
-  private invalidateDeviceViews(serial: string): void {
-    this.applicationResult = null;
-    this.applicationViews.delete(serial);
-    this.capabilities.delete(serial);
-    this.viewData = {};
-  }
-
-  private async loadApplications(
-    serial: string,
-  ): Promise<Application[] | null> {
-    const operation = ++this.operation;
-    const afterWrite = this.applicationPending;
-    this.applicationLoading = true;
-    try {
-      const applications = await fetchApplications(this.connection, serial);
-      if (
-        this.operation === operation &&
-        this.applicationsOpen &&
-        (!this.applicationPending || afterWrite)
-      ) {
-        this.applications = applications;
-        this.applicationViews.set(serial, {
-          applications,
-          updates: this.applicationUpdates,
-          policy: this.applicationPolicy,
-        });
-        this.applicationsStale = false;
-        if (this.selectedApplication)
-          this.selectedApplication =
-            applications.find(
-              (app) => app.name === this.selectedApplication?.name,
-            ) ?? null;
-        void this.loadAcapUpdates(serial);
-        return applications;
-      }
-    } catch (error) {
-      if (
-        this.operation === operation &&
-        this.applicationsOpen &&
-        (!this.applicationPending || afterWrite)
-      ) {
-        this.applicationsStale = this.applications !== null;
-        this.applicationFailed = true;
-        this.selectedApplication = null;
-        this.applicationMessage = this.applicationMessage
-          ? `${this.applicationMessage} Refresh failed: ${(error as Error).message}`
-          : (error as Error).message;
-      }
-    } finally {
-      if (this.operation === operation) this.applicationLoading = false;
-    }
-    return null;
-  }
-
-  private async verifyApplicationWrite(
-    device: Device,
-    action: "Installed" | "Updated",
-    candidate: AcapCandidate | null,
-    before: Application[] = [],
-  ): Promise<void> {
-    this.applicationFailed = false;
-    this.applicationMessage =
-      "Upload accepted; outcome not yet verified. Checking device applications…";
-    this.invalidateDeviceViews(device.serial);
-    const applications = await this.loadApplications(device.serial);
-    if (!applications) return;
-    const app = candidate
-      ? applications.find((item) => item.name === candidate.package.name)
-      : null;
-    if (candidate) {
-      if (!app || app.version !== candidate.package.version) {
-        this.applicationFailed = true;
-        this.applicationMessage = `Upload accepted, but the requested version could not be verified. ${app ? `The device reports ${app.nice_name || app.name} ${app.version || "unknown version"} — ${app.status || "Unknown"}.` : "The device does not report this application installed."} Refresh and review device state before trying again.`;
-        return;
-      }
-      this.applicationResult = app;
-      this.applicationMessage = `${action} ${app.nice_name || app.name} ${app.version} — ${app.status || "Unknown"}.`;
-    } else {
-      const changed = applications.filter(
-        (item) =>
-          !before.some(
-            (old) => old.name === item.name && old.version === item.version,
-          ),
-      );
-      this.applicationResult = changed.length === 1 ? changed[0] : null;
-      this.applicationMessage = changed.length
-        ? `Upload accepted. Device now reports: ${changed.map((item) => `${item.nice_name || item.name} ${item.version || "unknown version"} — ${item.status || "Unknown"}`).join("; ")}.`
-        : "Upload accepted. Application list refreshed; verify the uploaded package's version and status below.";
-    }
-  }
-
-  private clearApplicationUpdates(): void {
-    ++this.updatesRequest;
-    clearTimeout(this.updatesTimer);
-    this.applicationUpdates = [];
-    this.applicationUpdatesError = "";
-    this.updateApp = null;
-    this.expandedUpdates = false;
-    this.updateConfirmation = null;
-    this.updateRecovery = null;
-  }
-
-  private async loadAcapUpdates(serial: string): Promise<void> {
-    clearTimeout(this.updatesTimer);
-    const request = ++this.updatesRequest;
-    try {
-      const catalog = await this.connection.callWS("acap/catalog", {});
-      if (catalog.error) throw new Error(catalog.error);
-      const updates =
-        catalog.folder && catalog.packages.length
-          ? await fetchAcapUpdates(this.connection, serial)
-          : [];
-      if (
-        request === this.updatesRequest &&
-        this.applicationsOpen &&
-        this.selected === serial
-      ) {
-        const ordered = updates.map((update) => ({
-          ...update,
-          candidates: [...update.candidates].sort((a, b) =>
-            compareApplicationVersions(a.package.version, b.package.version),
-          ),
-        }));
-        this.applicationUpdates = ordered;
-        const cached = this.applicationViews.get(serial);
-        if (cached) cached.updates = ordered;
-        this.applicationUpdatesError = "";
-      }
-    } catch (error) {
-      if (request === this.updatesRequest && this.applicationsOpen) {
-        this.applicationUpdates = [];
-        const cached = this.applicationViews.get(serial);
-        if (cached) cached.updates = [];
-        this.applicationUpdatesError = (error as Error).message;
-      }
-    } finally {
-      if (
-        request === this.updatesRequest &&
-        this.applicationsOpen &&
-        this.selected === serial
-      )
-        this.updatesTimer = setTimeout(
-          () => void this.loadAcapUpdates(serial),
-          60_000,
-        );
-    }
-  }
-
-  private async loadArchitecture(serial: string): Promise<void> {
-    const request = ++this.architectureRequest;
-    this.applicationArchitecture = "Loading…";
-    try {
-      const architecture = await fetchArchitecture(this.connection, serial);
-      if (request === this.architectureRequest && this.applicationsOpen)
-        this.applicationArchitecture = architecture;
-    } catch (error) {
-      if (request === this.architectureRequest && this.applicationsOpen)
-        this.applicationArchitecture = `Unavailable: ${(error as Error).message}`;
-    }
-  }
-
-  private async loadApplicationInfo(serial: string): Promise<void> {
-    const policyRequest = ++this.applicationPolicyRequest;
-    if (this.applicationPolicy === null)
-      this.applicationPolicyError = "Loading…";
-    try {
-      const policy = await fetchApplicationPolicy(this.connection, serial);
-      if (
-        policyRequest === this.applicationPolicyRequest &&
-        this.applicationsOpen &&
-        this.selected === serial
-      ) {
-        if (policy !== this.applicationPolicy) this.policyConfirmation = null;
-        this.applicationPolicy = policy;
-        const cached = this.applicationViews.get(serial);
-        if (cached) cached.policy = policy;
-        this.applicationPolicyError = "";
-      }
-    } catch (error) {
-      if (
-        policyRequest === this.applicationPolicyRequest &&
-        this.applicationsOpen &&
-        this.selected === serial
-      ) {
-        this.applicationPolicy = null;
-        this.policyConfirmation = null;
-        const cached = this.applicationViews.get(serial);
-        if (cached) cached.policy = null;
-        this.applicationPolicyError = `Unavailable: ${(error as Error).message}`;
-      }
-    }
-  }
-
-  private async loadApplicationSdks(serial: string): Promise<void> {
-    const request = ++this.applicationInfoRequest;
-    this.applicationSdks = "Loading…";
-    try {
-      const sdks = await fetchApplicationSdks(this.connection, serial);
-      if (request === this.applicationInfoRequest && this.installationOpen)
-        this.applicationSdks = sdks.length ? sdks.join(", ") : "None reported";
-    } catch (error) {
-      if (request === this.applicationInfoRequest && this.installationOpen)
-        this.applicationSdks = `Unavailable: ${(error as Error).message}`;
-    }
-  }
-
-  private async applyPolicy(device: Device): Promise<void> {
-    const previous = this.policyConfirmation;
-    if (
-      previous === null ||
-      this.applicationPolicy !== previous ||
-      this.applicationsStale ||
-      this.applicationSupported !== true ||
-      this.applicationPending ||
-      this.status !== "connected"
-    )
-      return;
-    ++this.applicationPolicyRequest;
-    this.applicationPending = true;
-    this.policyConfirmation = null;
-    try {
-      await setApplicationPolicy(
-        this.connection,
-        device.serial,
-        previous,
-        !previous,
-      );
-      this.applicationPolicy = !previous;
-      this.applicationPolicyError = "";
-    } catch (error) {
-      this.applicationPolicy = null;
-      this.applicationPolicyError = (error as Error).message;
-    } finally {
-      this.applicationPending = false;
-    }
-  }
-
-  private async applyLicense(device: Device): Promise<void> {
-    const selection = this.licenseSelection;
-    if (
-      !selection ||
-      this.licenseAppName !== selection.name ||
-      !this.applications?.includes(selection) ||
-      this.applicationPending ||
-      this.status !== "connected"
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationMessage = "";
-    this.licenseError = "";
-    try {
-      await removeApplicationLicense(this.connection, device.serial, selection);
-      this.licenseSelection = null;
-      this.licenseOpen = false;
-      this.licenseAppName = "";
-      this.licenseFile = null;
-      this.applicationFailed = false;
-      this.applicationMessage = "License change accepted.";
-      this.invalidateDeviceViews(device.serial);
-      await this.loadApplications(device.serial);
-    } catch (error) {
-      this.licenseSelection = null;
-      this.licenseAppName = "";
-      this.licenseFile = null;
-      this.licenseError = (error as Error).message;
-      this.applicationFailed = true;
-      this.applicationMessage = (error as Error).message;
-      this.applications = null;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-      if (!this.licenseOpen)
-        void this.updateComplete.then(() =>
-          this.renderRoot
-            .querySelector<HTMLElement>(".license-trigger")
-            ?.focus(),
-        );
-    }
-  }
-
-  private closeLicense(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    if (this.applicationPending) return;
-    this.licenseOpen = false;
-    this.licenseSelection = null;
-    this.licenseAppName = "";
-    this.licenseFile = null;
-    this.licenseError = "";
-    this.licenseDragging = false;
-    void this.updateComplete.then(() =>
-      this.renderRoot.querySelector<HTMLElement>(".license-trigger")?.focus(),
-    );
-  }
-
-  private selectLicenseFile(files: FileList | null): void {
-    if (!files || files.length === 0 || this.applicationPending) return;
-    this.licenseFile = null;
-    this.licenseError = "";
-    if (files.length !== 1) {
-      this.licenseError = "Choose one license file.";
-      return;
-    }
-    const file = files[0];
-    if (!file.size || file.size > 1024 * 1024) {
-      this.licenseError = "Choose a non-empty license file up to 1 MiB.";
-      return;
-    }
-    this.licenseFile = file;
-  }
-
-  private async uploadLicense(device: Device): Promise<void> {
-    const file = this.licenseFile;
-    const app = this.applications?.find(
-      (item) => item.name === this.licenseAppName,
-    );
-    if (
-      !file ||
-      !app ||
-      this.licenseSelection ||
-      this.applicationPending ||
-      this.status !== "connected"
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationMessage = "";
-    this.licenseError = "";
-    try {
-      await uploadApplicationLicense(this.connection, device.serial, app, file);
-      this.licenseOpen = false;
-      this.licenseFile = null;
-      this.licenseAppName = "";
-      this.applicationFailed = false;
-      this.applicationMessage = "License change accepted.";
-      this.invalidateDeviceViews(device.serial);
-      await this.loadApplications(device.serial);
-    } catch (error) {
-      this.licenseFile = null;
-      this.licenseAppName = "";
-      this.licenseError = (error as Error).message;
-      this.applicationFailed = true;
-      this.applicationMessage = (error as Error).message;
-      this.applications = null;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-      if (!this.licenseOpen)
-        void this.updateComplete.then(() =>
-          this.renderRoot
-            .querySelector<HTMLElement>(".license-trigger")
-            ?.focus(),
-        );
-    }
-  }
-
-  private closeApplications(restore = true): void {
-    if (this.applicationPending) return;
-    ++this.operation;
-    this.applicationsOpen = false;
-    this.clearApplicationUpdates();
-    ++this.architectureRequest;
-    ++this.applicationInfoRequest;
-    ++this.applicationPolicyRequest;
-    this.applicationArchitecture = "";
-    this.applicationSdks = "";
-    this.applicationPolicy = null;
-    this.licenseSelection = null;
-    this.licenseOpen = false;
-    this.licenseAppName = "";
-    this.licenseFile = null;
-    this.licenseError = "";
-    this.licenseDragging = false;
-    this.applicationLoading = false;
-    this.selectedApplication = null;
-    this.applicationConfirmation = null;
-    this.installationOpen = false;
-    this.installationFile = null;
-    this.installationError = "";
-    this.installationDragging = false;
-    this.applicationMessage = "";
-    if (restore) {
-      void this.updateComplete.then(() =>
-        (
-          this.renderRoot.querySelector<HTMLElement>(".application-trigger") ??
-          this.renderRoot.querySelector<HTMLElement>(
-            ".device-views axis-button.active",
-          )
-        )?.focus(),
-      );
-      if (this.selected && this.status === "connected")
-        void this.showDeviceView(this.selected, this.deviceView);
-    }
-  }
-
-  private async applyApplicationAction(
-    device: Device,
-    selection = this.applicationConfirmation,
-  ): Promise<void> {
-    if (
-      !selection ||
-      !this.applications?.includes(selection.app) ||
-      this.applicationsStale ||
-      this.applicationSupported !== true ||
-      this.status !== "connected" ||
-      this.selected !== device.serial ||
-      this.applicationPending
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationFailed = false;
-    this.applicationMessage = `${{ start: "Starting", stop: "Stopping", restart: "Restarting", remove: "Uninstalling" }[selection.action]} ${selection.app.nice_name || selection.app.name}…`;
-    try {
-      await controlApplication(
-        this.connection,
-        device.serial,
-        selection.app,
-        selection.action,
-      );
-      this.applicationConfirmation = null;
-      this.applicationFailed = false;
-      this.applicationMessage =
-        "Application action accepted; outcome not yet verified. Checking device applications…";
-      this.invalidateDeviceViews(device.serial);
-      const applications = await this.loadApplications(device.serial);
-      if (applications) {
-        const app = applications.find(
-          (item) => item.name === selection.app.name,
-        );
-        const expected = selection.action === "stop" ? "Stopped" : "Running";
-        const verified =
-          selection.action === "remove"
-            ? !app
-            : app?.status === expected &&
-              app.version === selection.app.version &&
-              app.vendor === selection.app.vendor;
-        this.applicationFailed = !verified;
-        this.applicationMessage =
-          selection.action === "remove" && verified
-            ? `Uninstalled ${selection.app.nice_name || selection.app.name}.`
-            : `${verified ? "Device reports" : "Action accepted, but the expected state was not observed:"} ${app ? `${app.nice_name || app.name} ${app.version || "unknown version"} — ${app.status || "Unknown"}.` : "The application is not reported installed."}`;
-      }
-    } catch (error) {
-      this.applicationConfirmation = null;
-      this.applicationFailed = true;
-      this.applicationMessage = (error as Error).message;
-      this.applicationsStale = true;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-    }
-  }
-
-  private async applyApplicationUpdate(device: Device): Promise<void> {
-    const selection = this.updateConfirmation;
-    if (
-      !selection ||
-      !this.applications?.includes(selection.app) ||
-      this.applicationPending ||
-      this.status !== "connected"
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationMessage = "";
-    try {
-      await updateApplication(
-        this.connection,
-        device.serial,
-        selection.app,
-        selection.candidate,
-      );
-      this.updateConfirmation = null;
-      this.updateApp = null;
-      await this.verifyApplicationWrite(device, "Updated", selection.candidate);
-    } catch (error) {
-      this.updateConfirmation = null;
-      this.applicationsStale = true;
-      this.updateRecovery = {
-        ...selection,
-        message: (error as Error).message,
-        eligible:
-          error instanceof ApplicationWriteError && error.deviceCode === 27,
-        status: this.status === "connected" ? "checking" : "unavailable",
-        confirming: false,
-        refreshError: "",
-      };
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-    }
-    if (this.updateRecovery) await this.refreshUpdateRecovery(device.serial);
-  }
-
-  private async refreshUpdateRecovery(serial: string): Promise<void> {
-    if (!this.updateRecovery || this.status !== "connected") return;
-    this.applicationsStale = true;
-    const recovery = (this.updateRecovery = {
-      ...this.updateRecovery,
-      status: "checking",
-      confirming: false,
-      refreshError: "",
-    });
-    const operation = ++this.operation;
-    this.applicationLoading = true;
-    try {
-      const applications = await fetchApplications(this.connection, serial);
-      if (this.operation !== operation || this.updateRecovery !== recovery)
-        return;
-      const app = applications.find((item) => item.name === recovery.app.name);
-      this.applications = applications;
-      this.applicationsStale = false;
-      this.updateRecovery = {
-        ...recovery,
-        status: !app
-          ? "missing"
-          : app.version === recovery.app.version &&
-              app.status === recovery.app.status &&
-              app.vendor === recovery.app.vendor
-            ? "installed"
-            : "changed",
-      };
-    } catch (error) {
-      if (this.operation === operation && this.updateRecovery === recovery)
-        this.updateRecovery = {
-          ...recovery,
-          status: "unavailable",
-          refreshError: (error as Error).message,
-        };
-    } finally {
-      if (this.operation === operation) this.applicationLoading = false;
-    }
-  }
-
-  private async applyApplicationReplacement(device: Device): Promise<void> {
-    const recovery = this.updateRecovery;
-    if (
-      !recovery ||
-      !recovery.confirming ||
-      !recovery.eligible ||
-      !recovery.candidate.replacement ||
-      !["installed", "missing"].includes(recovery.status) ||
-      this.applicationPending ||
-      this.status !== "connected" ||
-      this.applicationsStale
-    )
-      return;
-    this.applicationPending = true;
-    try {
-      await this.connection.replaceApplication(
-        device.serial,
-        recovery.app,
-        recovery.candidate,
-        recovery.status === "installed",
-      );
-      this.updateRecovery = null;
-      this.updateApp = null;
-      await this.verifyApplicationWrite(
-        device,
-        "Installed",
-        recovery.candidate,
-      );
-    } catch (error) {
-      this.updateRecovery = {
-        ...recovery,
-        message: (error as Error).message,
-        status: this.status === "connected" ? "checking" : "unavailable",
-        confirming: false,
-        refreshError: "",
-      };
-      this.applicationsStale = true;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-    }
-    if (this.updateRecovery) await this.refreshUpdateRecovery(device.serial);
-  }
-
-  private closeUpdateDialog(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    if (this.applicationPending) return;
-    if (event?.type === "cancel" && this.updateConfirmation) {
-      this.backToUpdateVersions();
-      return;
-    }
-    if (
-      this.updateRecovery &&
-      !this.applicationsStale &&
-      !this.applications?.some(
-        (app) => app.name === this.updateRecovery?.app.name,
-      )
-    )
-      this.selectedApplication = null;
-    else if (this.updateRecovery && !this.applicationsStale)
-      this.selectedApplication =
-        this.applications?.find(
-          (app) => app.name === this.updateRecovery?.app.name,
-        ) ?? null;
-    this.updateRecovery = null;
-    this.updateApp = null;
-    this.updateConfirmation = null;
-    this.expandedUpdates = false;
-  }
-
-  private backToUpdateVersions(): void {
-    const filename = this.updateConfirmation?.candidate.package.filename;
-    this.updateConfirmation = null;
-    void this.updateComplete.then(() =>
-      Array.from(
-        this.renderRoot.querySelectorAll<HTMLElement>(
-          ".update-dialog axis-button[data-package-file]",
+    return this.browseDeviceRead(
+      serial,
+      requestKey,
+      () =>
+        this.deviceViews.readCached(serial, "Interfaces", (onWarning) =>
+          fetchInterfaces(this.connection, serial, onWarning),
         ),
-      )
-        .find((row) => row.getAttribute("data-package-file") === filename)
-        ?.focus(),
-    );
-  }
-
-  private async loadInstallCandidates(serial: string): Promise<void> {
-    this.installDetail = null;
-    const request = ++this.installCandidatesRequest;
-    this.installCandidatesLoading = true;
-    this.installCandidates = null;
-    this.installCandidatesError = "";
-    this.installCandidate = null;
-    try {
-      const catalog = await this.connection.callWS("acap/catalog", {});
-      if (catalog.error) throw new Error(catalog.error);
-      const candidates =
-        catalog.folder && catalog.packages.length
-          ? await fetchAcapInstallCandidates(this.connection, serial)
-          : [];
-      if (
-        request === this.installCandidatesRequest &&
-        this.installationOpen &&
-        this.selected === serial
-      ) {
-        this.installCandidates = [...candidates].sort((a, b) =>
-          compareApplicationVersions(a.package.version, b.package.version),
+      (interfaces) => {
+        const supported = new Set(
+          interfaces
+            .filter((item) => item.supported && item.name !== "applications")
+            .map((item) => item.name),
         );
-        if (catalog.errors.length)
-          this.installCandidatesError =
-            "Some packages could not be inspected. Check Server settings.";
-      }
-    } catch (error) {
-      if (request === this.installCandidatesRequest && this.installationOpen)
-        this.installCandidatesError = (error as Error).message;
-    } finally {
-      if (request === this.installCandidatesRequest)
-        this.installCandidatesLoading = false;
-    }
-  }
-
-  private openInstallation(serial: string): void {
-    this.applicationMessage = "";
-    this.installationError = "";
-    this.installationOpen = true;
-    this.installAppsExpanded = false;
-    this.installExpandedApp = "";
-    this.installCandidatesExpanded = false;
-    void this.loadArchitecture(serial);
-    void this.loadApplicationSdks(serial);
-    void this.loadInstallCandidates(serial);
-  }
-
-  private closeInstallation(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    if (this.applicationPending) return;
-    this.installDetail = null;
-    ++this.architectureRequest;
-    ++this.applicationInfoRequest;
-    this.installationOpen = false;
-    this.installationFile = null;
-    ++this.installCandidatesRequest;
-    this.installCandidates = null;
-    this.installCandidatesLoading = false;
-    this.installCandidatesError = "";
-    this.installCandidate = null;
-    this.installationError = "";
-    this.installationDragging = false;
-    void this.updateComplete.then(() =>
-      this.renderRoot
-        .querySelector<HTMLElement>(".installation-trigger")
-        ?.focus(),
-    );
-  }
-
-  private selectInstallationFile(files: FileList | null): void {
-    if (!files || files.length === 0 || this.applicationPending) return;
-    this.installationFile = null;
-    this.installCandidate = null;
-    this.installationError = "";
-    if (files.length !== 1) {
-      this.installationError = "Choose one application package.";
-      return;
-    }
-    const file = files[0];
-    if (
-      !file.name.toLowerCase().endsWith(".eap") ||
-      file.size === 0 ||
-      file.size > 1024 * 1024 * 1024
-    ) {
-      this.installationError =
-        "Choose a non-empty .eap file up to 1024 MB (1 GiB).";
-      return;
-    }
-    this.installationFile = file;
-  }
-
-  private async applyInstallation(device: Device): Promise<void> {
-    const file = this.installationFile;
-    const candidate = this.installCandidate;
-    const before = this.applications ?? [];
-    if (
-      (!file && !candidate) ||
-      this.applicationPending ||
-      this.status !== "connected"
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationMessage = "";
-    this.installationError = "";
-    try {
-      if (candidate)
-        await installCatalogApplication(
-          this.connection,
-          device.serial,
-          candidate,
+        const interfaceResults = new Map(
+          this.deviceViews.data(serial).interfaceResults,
         );
-      else if (file)
-        await installApplication(this.connection, device.serial, file);
-      this.installationOpen = false;
-      this.installationFile = null;
-      this.installCandidate = null;
-      ++this.installCandidatesRequest;
-      await this.verifyApplicationWrite(device, "Installed", candidate, before);
-    } catch (error) {
-      this.installationFile = null;
-      this.installCandidate = null;
-      this.applicationFailed = true;
-      this.applicationMessage = (error as Error).message;
-      this.installationError = (error as Error).message;
-      this.applications = null;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-      if (!this.installationOpen)
-        void this.updateComplete.then(() =>
-          this.renderRoot
-            .querySelector<HTMLElement>(".installation-trigger")
-            ?.focus(),
-        );
-    }
-  }
-
-  private applicationUrl(device: Device, app: Application): string | null {
-    const path = app.configuration_page;
-    if (!path || path.includes("\\") || !/^\/?local\//.test(path)) return null;
-    try {
-      const port = device.port ? `:${device.port}` : "";
-      const origin = new URL(`${device.web_proto}://${device.host}${port}`);
-      if (
-        (origin.protocol !== "http:" && origin.protocol !== "https:") ||
-        origin.username ||
-        origin.password
-      )
-        return null;
-      const url = new URL(path.startsWith("/") ? path : `/${path}`, origin);
-      return url.origin === origin.origin && url.pathname.startsWith("/local/")
-        ? url.href
-        : null;
-    } catch {
-      return null;
-    }
-  }
-
-  private renderApplications(device: Device, connected: boolean) {
-    if (this.applicationSupported !== true)
-      return html`<axis-card>
-        <h3>Installed applications</h3>
-        ${
-          this.applicationSupportError
-            ? html`<p role="alert">${this.applicationSupportError}</p>`
-            : this.applicationSupported === false
-              ? html`<p>Applications are not supported by this device.</p>`
-              : html`<p role="status">Checking application support…</p>`
-        }
-        ${
-          this.applicationSupportError || this.applicationSupported === false
-            ? html`<axis-button
-                ?disabled=${!connected || this.applicationSupportPending !== null}
-                @click=${() => this.openApplications(device.serial, true)}
-                >Retry support check</axis-button
-              >`
-            : nothing
-        }
-      </axis-card>`;
-    const controlsDisabled =
-      !connected ||
-      this.applicationsStale ||
-      (this.applicationLoading && this.applications === null) ||
-      this.applicationPending ||
-      this.policyConfirmation !== null ||
-      this.applicationConfirmation !== null ||
-      this.updateApp !== null ||
-      this.updateConfirmation !== null ||
-      this.licenseSelection !== null ||
-      this.installationOpen ||
-      this.licenseOpen ||
-      this.applicationSupported !== true;
-    const result = this.applicationResult;
-    const stopped =
-      result &&
-      this.applications?.find(
-        (app) =>
-          app.name === result.name &&
-          app.version === result.version &&
-          app.vendor === result.vendor &&
-          app.status === "Stopped",
-      );
-    return html`
-      <axis-card>
-        <div class="application-heading">
-          <h3>Installed applications</h3>
-          <div class="actions">
-            <axis-button
-              class="installation-trigger"
-              variant="brand"
-              ?disabled=${controlsDisabled}
-              @click=${() => this.openInstallation(device.serial)}
-              >Install application</axis-button
-            >
-            <axis-button
-              class="license-trigger"
-              ?disabled=${controlsDisabled || !this.applications?.length}
-              @click=${() => {
-                this.applicationMessage = "";
-                this.licenseError = "";
-                this.licenseOpen = true;
-              }}
-              >Manage licenses</axis-button
-            >
-          </div>
-        </div>
-        <div>
-          <label class="policy-toggle">
-            <input
-              type="checkbox"
-              role="switch"
-              .checked=${this.applicationPolicy === true}
-              ?disabled=${controlsDisabled || this.applicationPolicy === null}
-              @change=${(event: Event) => {
-                const input = event.currentTarget as HTMLInputElement;
-                input.checked = this.applicationPolicy === true;
-                this.policyConfirmation = this.applicationPolicy;
-              }}
-            />
-            Allow unsigned applications (AllowUnsigned)
-          </label>
-          ${
-            this.policyConfirmation !== null
-              ? html`
-                  <p>
-                    ${this.policyConfirmation ? "Disallow unsigned applications on this device?" : "Allow unsigned applications on this device? This weakens application security."}
-                  </p>
-                  <div class="actions">
-                    <axis-button
-                      variant=${this.policyConfirmation ? "brand" : "danger"}
-                      ?disabled=${!connected || this.applicationsStale || this.applicationPending || this.applicationPolicy === null}
-                      @click=${() => this.applyPolicy(device)}
-                      >Confirm policy change</axis-button
-                    >
-                    <axis-button
-                      @click=${() => (this.policyConfirmation = null)}
-                      >Cancel policy change</axis-button
-                    >
-                  </div>
-                `
-              : nothing
-          }
-          ${
-            this.applicationPolicy === null
-              ? html`<p role="status">Policy: ${this.applicationPolicyError}</p>
-                  <axis-button
-                    ?disabled=${!connected || this.applicationPending || this.installationOpen || this.licenseOpen}
-                    @click=${() => this.loadApplicationInfo(device.serial)}
-                    >Refresh application information</axis-button
-                  >`
-              : nothing
-          }
-        </div>
-        ${
-          this.applicationMessage
-            ? html`<p role=${this.applicationFailed ? "alert" : "status"}>
-                  ${this.applicationMessage}
-                </p>
-                ${
-                  !this.applicationFailed && stopped
-                    ? html`<axis-button
-                        .busy=${this.applicationPending}
-                        ?disabled=${controlsDisabled}
-                        @click=${() => {
-                          this.selectedApplication = stopped;
-                          void this.applyApplicationAction(device, {
-                            app: stopped,
-                            action: "start",
-                          });
-                        }}
-                        >Start ${stopped.nice_name || stopped.name}</axis-button
-                      >`
-                    : nothing
-                }`
-            : nothing
-        }
-        ${
-          this.applicationsStale ||
-          (this.applicationFailed && this.applications !== null)
-            ? html`${this.applicationsStale ? html`<p role="status">Application list may be out of date.</p>` : nothing}
-                <axis-button
-                  ?disabled=${!connected || this.applicationLoading || this.applicationPending || this.updateApp !== null}
-                  @click=${() => this.loadApplications(device.serial)}
-                  >Refresh applications</axis-button
-                >`
-            : nothing
-        }
-        ${this.applications?.length === 0 ? html`<p>No applications installed.</p>` : nothing}
-        ${this.applicationUpdatesError ? html`<p role="alert">Update check failed: ${this.applicationUpdatesError}</p>` : nothing}
-        <ul class="application-list" aria-label="Applications">
-          ${this.applications
-            ?.slice()
-            .sort((a, b) =>
-              (a.nice_name || a.name).localeCompare(
-                b.nice_name || b.name,
-                undefined,
-                { numeric: true },
-              ),
-            )
-            .map((app) => {
-              const update = this.applicationUpdates.find(
-                (item) =>
-                  item.name === app.name &&
-                  item.version === app.version &&
-                  item.status === app.status,
-              );
-              const upgrade = update?.candidates.find(
-                (candidate) =>
-                  !candidate.downgrade && candidate.warnings.length === 0,
-              );
-              const incomplete = upgrade?.findings.some(
-                (finding) => finding.kind === "not_checked",
-              );
-              return html`
-                <li>
-                  <axis-button
-                    ?disabled=${controlsDisabled}
-                    @click=${() => {
-                      this.applicationMessage = "";
-                      this.selectedApplication = app;
-                    }}
-                  >
-                    <span class="application-info">
-                      <span>${app.nice_name || app.name}</span>
-                      <span class="application-meta">
-                        ${app.status || "Unknown"} — Version
-                        ${app.version || "Unknown"} — Signature:
-                        ${app.signature_status || "Unknown"}
-                      </span>
-                      ${upgrade ? html`<span class="application-meta ${incomplete ? "update-warning" : "application-update"}">${incomplete ? "Update candidate" : "Update available"}: ${upgrade.package.version}${incomplete ? " — verification incomplete" : ""}</span>` : nothing}
-                    </span>
-                  </axis-button>
-                </li>
-              `;
-            })}
-        </ul>
-      </axis-card>
-    `;
-  }
-
-  private closeApplicationDialog(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    if (this.applicationPending) return;
-    this.selectedApplication = null;
-    this.applicationConfirmation = null;
-  }
-
-  private renderApplicationDialog(device: Device, connected: boolean) {
-    const app = this.selectedApplication;
-    const confirmation = this.applicationConfirmation;
-    const update = this.applicationUpdates.find(
-      (item) =>
-        item.name === app?.name &&
-        item.version === app.version &&
-        item.status === app.status,
+        for (const name of interfaceResults.keys())
+          if (!supported.has(name)) interfaceResults.delete(name);
+        this.deviceViews.retainResults(serial, supported);
+        this.deviceViews.setData(serial, {
+          ...this.deviceViews.data(serial),
+          interfaces,
+          interfaceResults,
+        });
+        if (
+          refresh &&
+          this.selected === serial &&
+          this.deviceView === "Interfaces"
+        )
+          this.interfaces.update({ selected: null });
+      },
     );
-    const controlsDisabled =
-      !connected ||
-      this.applicationsStale ||
-      this.applicationSupported !== true ||
-      (this.applicationLoading && this.applications === null) ||
-      this.applicationPending ||
-      this.updateApp !== null;
-    const url = app ? this.applicationUrl(device, app) : null;
-    const canOpenConfiguration = app?.status === "Running" && !controlsDisabled;
-    return html`
-      <dialog
-        class="application-dialog"
-        aria-labelledby="application-dialog-title"
-        @cancel=${this.closeApplicationDialog}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="application-dialog-title">
-              ${app?.nice_name || app?.name || ""}
-            </h2>
-            <div class="dialog-controls">
-              <button
-                type="button"
-                ?disabled=${this.applicationPending}
-                @click=${this.closeApplicationDialog}
-              >
-                Close
-              </button>
-            </div>
-          </header>
-        </div>
-        <div class="dialog-content">
-          ${
-            app
-              ? html`
-                  <span class="application-status" data-status=${app.status}
-                    >${app.status}</span
-                  >
-                  ${this.applicationMessage ? html`<p role=${this.applicationFailed ? "alert" : "status"}>${this.applicationMessage}</p>` : nothing}
-                  ${
-                    this.applicationsStale
-                      ? html`<p role="status">
-                            Application details may be out of date.
-                          </p>
-                          <axis-button
-                            ?disabled=${!connected || this.applicationLoading || this.applicationPending || this.updateApp !== null}
-                            @click=${() => this.loadApplications(device.serial)}
-                            >Refresh applications</axis-button
-                          >`
-                      : nothing
-                  }
-                  ${this.applicationSupportError ? html`<p role="alert">${this.applicationSupportError} Close this dialog to retry the support check.</p>` : this.applicationSupported === false ? html`<p role="alert">Applications are not supported by this device. Close this dialog to retry the support check.</p>` : nothing}
-                  <dl>
-                    <dt>Package</dt>
-                    <dd>${app.name}</dd>
-                    <dt>Version</dt>
-                    <dd>${app.version || "Unknown"}</dd>
-                    <dt>Vendor</dt>
-                    <dd>${app.vendor || "Unknown"}</dd>
-                    <dt>License</dt>
-                    <dd>${app.license_status}</dd>
-                    ${
-                      app.bundled
-                        ? html`<dt>Bundled</dt>
-                            <dd>${app.bundled}</dd>`
-                        : nothing
-                    }
-                    ${
-                      app.signature_status
-                        ? html`<dt>Signature</dt>
-                            <dd>${app.signature_status}</dd>`
-                        : nothing
-                    }
-                    ${
-                      app.resources?.length
-                        ? html`<dt>Resources</dt>
-                            <dd>
-                              ${app.resources.map((resource) => `${resource.name || "Unknown"}: ${resource.used || "Unknown"}`).join(", ")}
-                            </dd>`
-                        : nothing
-                    }
-                    ${
-                      app.compatible_os_versions?.length
-                        ? html`<dt>Compatible OS versions</dt>
-                            <dd>
-                              ${app.compatible_os_versions.map((range) => `${range.Min || "Any"} – ${range.Max || "Any"}`).join(", ")}
-                            </dd>`
-                        : nothing
-                    }
-                    ${
-                      app.application_id
-                        ? html`<dt>Application ID</dt>
-                            <dd>${app.application_id}</dd>`
-                        : nothing
-                    }
-                    ${
-                      app.license_expiration_date
-                        ? html`<dt>License expires</dt>
-                            <dd>${app.license_expiration_date}</dd>`
-                        : nothing
-                    }
-                  </dl>
-                  ${
-                    update
-                      ? html`<axis-button
-                          ?disabled=${controlsDisabled}
-                          @click=${() => {
-                            this.applicationMessage = "";
-                            this.updateApp = app;
-                            this.expandedUpdates = false;
-                          }}
-                          >View versions
-                          (${update.candidates.length})</axis-button
-                        >`
-                      : nothing
-                  }
-                  ${
-                    confirmation?.app === app
-                      ? html` <p>
-                            ${
-                              confirmation.action === "remove"
-                                ? `Uninstall ${app.nice_name || app.name} and remove its data?`
-                                : `${confirmation.action === "start" ? "Start" : confirmation.action === "restart" ? "Restart" : "Stop"} ${app.nice_name || app.name}?`
-                            }
-                          </p>
-                          <div class="actions">
-                            <axis-button
-                              variant=${confirmation.action === "remove" ? "danger" : "brand"}
-                              .busy=${this.applicationPending}
-                              ?disabled=${controlsDisabled}
-                              @click=${() => this.applyApplicationAction(device)}
-                              >Confirm
-                              ${confirmation.action === "remove" ? "uninstall" : confirmation.action}</axis-button
-                            >
-                            <axis-button
-                              ?disabled=${this.applicationPending}
-                              @click=${() => (this.applicationConfirmation = null)}
-                              >Cancel</axis-button
-                            >
-                          </div>`
-                      : html` <div class="actions">
-                          ${
-                            app.status === "Running" || app.status === "Stopped"
-                              ? html`<axis-button
-                                  .busy=${this.applicationPending}
-                                  ?disabled=${controlsDisabled}
-                                  @click=${() => {
-                                    this.applicationMessage = "";
-                                    void this.applyApplicationAction(device, {
-                                      app,
-                                      action:
-                                        app.status === "Running"
-                                          ? "stop"
-                                          : "start",
-                                    });
-                                  }}
-                                  >${app.status === "Running" ? "Stop" : "Start"}</axis-button
-                                >`
-                              : nothing
-                          }
-                          ${
-                            app.status === "Running"
-                              ? html`<axis-button
-                                  ?disabled=${controlsDisabled}
-                                  @click=${() => {
-                                    this.applicationMessage = "";
-                                    this.applicationConfirmation = {
-                                      app,
-                                      action: "restart",
-                                    };
-                                  }}
-                                  >Restart</axis-button
-                                >`
-                              : nothing
-                          }
-                          ${
-                            url
-                              ? html`<axis-button
-                                  href=${canOpenConfiguration ? url : nothing}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  ?disabled=${!canOpenConfiguration}
-                                  >Open configuration</axis-button
-                                >`
-                              : app.configuration_page
-                                ? html`<span
-                                    >Configuration link unavailable</span
-                                  >`
-                                : nothing
-                          }
-                          <axis-button
-                            variant="danger"
-                            ?disabled=${controlsDisabled}
-                            @click=${() => {
-                              this.applicationMessage = "";
-                              this.applicationConfirmation = {
-                                app,
-                                action: "remove",
-                              };
-                            }}
-                            >Uninstall</axis-button
-                          >
-                        </div>`
-                  }
-                `
-              : nothing
-          }
-        </div>
-      </dialog>
-    `;
-  }
-
-  private renderAcapFindings(candidate: AcapCandidate) {
-    const labels = {
-      incompatible: "Incompatible",
-      unknown: "Unknown",
-      not_checked: "Not checked",
-      review: "Review",
-    };
-    return candidate.findings.map(
-      (finding) =>
-        html`<p class=${finding.kind === "not_checked" ? "" : "update-warning"}>
-          ${labels[finding.kind]}: ${finding.message}
-        </p>`,
-    );
-  }
-
-  private renderAcapCandidates(
-    candidates: AcapCandidate[],
-    expanded: boolean,
-    disabled: boolean,
-    mode: "update" | "install",
-    select: (candidate: AcapCandidate) => void,
-    toggle: () => void,
-    selected?: AcapCandidate | null,
-  ) {
-    return html`
-      <ul class="application-list" aria-label="Package versions">
-        ${(expanded ? candidates : candidates.slice(0, 5)).map(
-          (candidate) =>
-            html`<li>
-              <axis-button
-                data-package-file=${candidate.package.filename}
-                ?disabled=${disabled}
-                .pressed=${mode === "install" ? candidate === selected : undefined}
-                @click=${() => select(candidate)}
-              >
-                <span class="application-info">
-                  <span>Version ${candidate.package.version || "Unknown"}</span>
-                  <span class="application-meta"
-                    >${candidate.package.vendor || "Unknown vendor"} —
-                    Signature:
-                    ${candidate.package.signature === "present_unverified" ? "present, not verified" : candidate.package.signature === "not_detected" ? "not detected" : "unknown"}</span
-                  >
-                  ${candidate === selected ? html`<span class="application-meta">Selected</span>` : nothing}
-                  ${this.renderCandidateBadges(candidate, candidate === candidates[0])}
-                </span>
-              </axis-button>
-            </li>`,
-        )}
-      </ul>
-      ${candidates.length > 5 ? html`<axis-button ?disabled=${disabled} .expanded=${expanded} @click=${toggle}>${expanded ? "Show fewer versions" : `Show ${candidates.length - 5} more ${candidates.length === 6 ? "version" : "versions"}`}</axis-button>` : nothing}
-    `;
-  }
-
-  private closeInstallDetail(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    this.installDetail = null;
-  }
-
-  private renderCandidateBadges(candidate: AcapCandidate, newest = false) {
-    const incompatible = candidate.findings.some(
-      (finding) => finding.kind === "incompatible",
-    );
-    const unknown = candidate.findings.some(
-      (finding) => finding.kind === "unknown",
-    );
-    return html`
-      ${newest && isApplicationVersion(candidate.package.version) ? html`<span class="application-meta">Newest</span>` : nothing}
-      ${candidate.downgrade ? html`<span class="application-meta update-warning">Downgrade</span>` : nothing}
-      ${incompatible ? html`<span class="application-meta update-warning">Declared incompatibility</span>` : nothing}
-      ${unknown ? html`<span class="application-meta update-warning">Verification incomplete</span>` : nothing}
-      ${candidate.warnings.length && !incompatible && !unknown && !candidate.downgrade ? html`<span class="application-meta update-warning">Review needed</span>` : nothing}
-    `;
-  }
-
-  private renderPackageDetails(candidate: AcapCandidate) {
-    const packageFile = candidate.package;
-    return html`
-      <dl>
-        <dt>Application</dt>
-        <dd>${packageFile.friendly_name || packageFile.name || "Unknown"}</dd>
-        <dt>Version</dt>
-        <dd>${packageFile.version || "Unknown"}</dd>
-        <dt>Source</dt>
-        <dd>Server catalog</dd>
-        <dt>Vendor</dt>
-        <dd>${packageFile.vendor || "Unknown"}</dd>
-        <dt>Signature</dt>
-        <dd>
-          ${packageFile.signature === "present_unverified" ? "Present, not verified" : packageFile.signature === "not_detected" ? "Not detected" : "Unknown"}
-        </dd>
-        <dt>Compatible AXIS OS</dt>
-        <dd>
-          ${packageFile.os_ranges?.length ? packageFile.os_ranges.map(([min, max]) => `${min || "?"}–${max || "?"}`).join(", ") : "Unknown"}
-        </dd>
-      </dl>
-      ${this.renderAcapFindings(candidate)}
-      <details>
-        <summary>Technical details</summary>
-        <dl>
-          <dt>File</dt>
-          <dd>${packageFile.filename}</dd>
-          <dt>Vendor ID</dt>
-          <dd>${packageFile.vendor_id || "Unknown"}</dd>
-          <dt>Architecture</dt>
-          <dd>${packageFile.architecture || "Unknown"}</dd>
-          <dt>SDK</dt>
-          <dd>${packageFile.sdk || "Unknown"}</dd>
-          <dt>Size</dt>
-          <dd>
-            ${packageFile.size === undefined ? "Unknown" : `${packageFile.size} bytes`}
-          </dd>
-        </dl>
-      </details>
-    `;
-  }
-
-  private renderInstallDetail(connected: boolean) {
-    const candidate = this.installDetail;
-    const packageFile = candidate?.package;
-    return html`<dialog
-      class="package-dialog"
-      aria-labelledby="package-dialog-title"
-      @cancel=${this.closeInstallDetail}
-    >
-      <div class="dialog-header">
-        <header class="dialog-heading">
-          <h2 id="package-dialog-title">
-            ${packageFile?.friendly_name || packageFile?.name || "Package"} —
-            ${packageFile?.version || "Unknown version"}
-          </h2>
-          <div class="dialog-controls">
-            <button type="button" @click=${this.closeInstallDetail}>
-              Close
-            </button>
-          </div>
-        </header>
-      </div>
-      <div class="dialog-content">
-        ${
-          candidate && packageFile
-            ? html`
-                ${this.renderPackageDetails(candidate)}
-                <axis-button
-                  variant="brand"
-                  ?disabled=${!connected || this.applicationPending || !this.installCandidates?.includes(candidate)}
-                  @click=${() => {
-                    this.installCandidate = candidate;
-                    this.installationFile = null;
-                    this.installationError = "";
-                    this.installDetail = null;
-                    void this.updateComplete.then(() =>
-                      this.renderRoot
-                        .querySelector<HTMLElement>(".installation-selection")
-                        ?.focus(),
-                    );
-                  }}
-                  >Select package</axis-button
-                >
-              `
-            : nothing
-        }
-      </div>
-    </dialog>`;
-  }
-
-  private renderUpdateDialog(device: Device, connected: boolean) {
-    const app = this.updateApp;
-    const selection = this.updateConfirmation;
-    const recovery = this.updateRecovery;
-    const update = this.applicationUpdates.find(
-      (item) =>
-        item.name === app?.name &&
-        item.version === app.version &&
-        item.status === app.status,
-    );
-    return html`
-      <dialog
-        class="update-dialog"
-        aria-labelledby="update-dialog-title"
-        @cancel=${this.closeUpdateDialog}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="update-dialog-title">
-              Application versions: ${app?.nice_name || app?.name || ""}
-            </h2>
-            <div class="dialog-controls">
-              <button
-                type="button"
-                ?disabled=${this.applicationPending}
-                @click=${this.closeUpdateDialog}
-              >
-                Close
-              </button>
-            </div>
-          </header>
-        </div>
-        <div class="dialog-content">
-          ${
-            recovery
-              ? html`
-                  <p role="alert">${recovery.message}</p>
-                  <p>
-                    Package: ${recovery.candidate.package.filename}
-                    (${recovery.candidate.package.version || "unknown version"})
-                  </p>
-                  ${
-                    recovery.status === "checking"
-                      ? html`<p role="status">
-                          Checking installed applications…
-                        </p>`
-                      : recovery.status === "unavailable"
-                        ? html`<p role="alert">
-                              Could not check installed
-                              applications${recovery.refreshError ? `: ${recovery.refreshError}` : "."}
-                            </p>
-                            <axis-button
-                              ?disabled=${!connected || this.applicationPending}
-                              @click=${() => this.refreshUpdateRecovery(device.serial)}
-                              >Check applications</axis-button
-                            >`
-                        : recovery.status === "changed"
-                          ? html`<p role="alert">
-                              The application changed. Close this dialog and
-                              review its current state before continuing.
-                            </p>`
-                          : recovery.status === "missing"
-                            ? html`<p>
-                                The application is no longer installed.
-                              </p>`
-                            : html`<p>The application is still installed.</p>`
-                  }
-                  ${
-                    recovery.eligible &&
-                    recovery.candidate.replacement &&
-                    (recovery.status === "installed" ||
-                      recovery.status === "missing")
-                      ? recovery.confirming
-                        ? html` <p>
-                              ${recovery.status === "installed" ? `Remove ${recovery.app.nice_name || recovery.app.name} ${recovery.app.version || "unknown version"} and install ${recovery.candidate.package.version || "unknown version"}? Removal deletes the application's data and settings. The new installation may fail.` : `Install ${recovery.candidate.package.version || "unknown version"}? The device will make the final compatibility and signature checks.`}
-                            </p>
-                            ${this.renderAcapFindings({ ...recovery.candidate, ...recovery.candidate.replacement })}
-                            <div class="actions">
-                              <axis-button
-                                variant=${recovery.status === "installed" ? "danger" : "brand"}
-                                .busy=${this.applicationPending}
-                                ?disabled=${!connected || this.applicationPending}
-                                @click=${() => this.applyApplicationReplacement(device)}
-                                >Confirm
-                                ${recovery.status === "installed" ? "remove and install" : "install"}</axis-button
-                              >
-                              <axis-button
-                                ?disabled=${this.applicationPending}
-                                @click=${() => (this.updateRecovery = { ...recovery, confirming: false })}
-                                >Cancel</axis-button
-                              >
-                            </div>`
-                        : html` <p>
-                              ${recovery.status === "installed" ? "The device rejected this upgrade because the vendor IDs differ. Removing the existing application allows you to try installing this package instead." : "You can install the reviewed package now that the application is absent."}
-                            </p>
-                            <axis-button
-                              variant=${recovery.status === "installed" ? "danger" : "brand"}
-                              ?disabled=${!connected || this.applicationPending}
-                              @click=${() => (this.updateRecovery = { ...recovery, confirming: true })}
-                              >${recovery.status === "installed" ? "Remove and install" : "Install"}</axis-button
-                            >`
-                      : nothing
-                  }
-                `
-              : selection && app
-                ? html`
-                    ${this.renderPackageDetails(selection.candidate)}
-                    <p>
-                      Change ${app.nice_name || app.name} from
-                      ${app.version || "unknown version"} to
-                      ${selection.candidate.package.version || "unknown version"}
-                      using ${selection.candidate.package.filename}? An
-                      interrupted or failed upgrade can remove both versions.
-                      Signature status:
-                      ${selection.candidate.package.signature === "present_unverified" ? "present, not verified" : selection.candidate.package.signature === "not_detected" ? "not detected" : "unknown"}.
-                      The device makes the final vendor ID and signature checks.
-                    </p>
-                    ${selection.candidate.warnings.length ? html`<p>Confirming acknowledges these findings; the device may still reject the package.</p>` : nothing}
-                    <div class="actions">
-                      <axis-button
-                        variant="brand"
-                        .busy=${this.applicationPending}
-                        ?disabled=${!connected || this.applicationPending}
-                        @click=${() => this.applyApplicationUpdate(device)}
-                        >Confirm
-                        ${selection.candidate.downgrade ? "downgrade" : "update"}</axis-button
-                      >
-                      <axis-button
-                        ?disabled=${this.applicationPending}
-                        @click=${() => this.backToUpdateVersions()}
-                        >Back to versions</axis-button
-                      >
-                    </div>
-                  `
-                : update && app
-                  ? this.renderAcapCandidates(
-                      update.candidates,
-                      this.expandedUpdates,
-                      !connected || this.applicationPending,
-                      "update",
-                      (candidate) =>
-                        (this.updateConfirmation = { app, candidate }),
-                      () => (this.expandedUpdates = !this.expandedUpdates),
-                    )
-                  : html`<p>
-                      Versions are no longer available. Close and refresh the
-                      application list.
-                    </p>`
-          }
-        </div>
-      </dialog>
-    `;
-  }
-
-  private renderInstallationDialog(device: Device, connected: boolean) {
-    const groups = new Map<string, AcapCandidate[]>();
-    for (const candidate of this.installCandidates ?? []) {
-      const name = candidate.package.name;
-      const group = groups.get(name);
-      if (group) group.push(candidate);
-      else groups.set(name, [candidate]);
-    }
-    const apps = [...groups.entries()].sort(([, a], [, b]) =>
-      (a[0].package.friendly_name || a[0].package.name).localeCompare(
-        b[0].package.friendly_name || b[0].package.name,
-        undefined,
-        { numeric: true },
-      ),
-    );
-    return html`
-      <dialog
-        class="installation-dialog"
-        aria-labelledby="installation-dialog-title"
-        @cancel=${this.closeInstallation}
-        @dragover=${(event: DragEvent) => event.preventDefault()}
-        @drop=${(event: DragEvent) => event.preventDefault()}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="installation-dialog-title">Install application</h2>
-            <div class="dialog-controls">
-              <button
-                type="button"
-                ?disabled=${this.applicationPending}
-                @click=${this.closeInstallation}
-              >
-                Close
-              </button>
-            </div>
-          </header>
-        </div>
-        <div class="dialog-content">
-          <p>
-            Choose a server package or upload an .eap file up to 1024 MB (1
-            GiB). Administrator credentials are required.
-          </p>
-          <details>
-            <summary>Device requirements</summary>
-            <p>Hardware architecture: ${this.applicationArchitecture}</p>
-            <p>Supported SDKs: ${this.applicationSdks}</p>
-            <p>
-              Unsigned applications:
-              ${this.applicationPolicy === null ? this.applicationPolicyError : this.applicationPolicy ? "Allowed" : "Not allowed"}
-            </p>
-            <p>
-              Signed packages may temporarily require approximately twice their
-              size in available device RAM during installation.
-            </p>
-          </details>
-          <h3>Available server packages</h3>
-          ${this.installCandidatesLoading ? html`<p role="status">Checking server packages…</p>` : nothing}
-          ${this.installCandidatesError ? html`<p class="error" role="alert">${this.installCandidatesError}</p>` : nothing}
-          ${this.installCandidates?.length === 0 ? html`<p>No new applications found in the server catalog.</p>` : nothing}
-          <ul class="application-list" aria-label="Suggested applications">
-            ${(this.installAppsExpanded ? apps : apps.slice(0, 5)).map(
-              ([name, candidates]) => {
-                const candidate = candidates[0];
-                const friendly = candidate.package.friendly_name || name;
-                const label =
-                  friendly === name ? name : `${friendly} (${name})`;
-                return html`
-                  <li>
-                    <axis-button
-                      ?disabled=${!connected || this.applicationPending}
-                      .expanded=${this.installExpandedApp === name}
-                      variant=${this.installExpandedApp === name ? "brand" : "neutral"}
-                      @click=${() => {
-                        this.installExpandedApp =
-                          this.installExpandedApp === name ? "" : name;
-                        this.installCandidatesExpanded = false;
-                      }}
-                    >
-                      <span class="application-info">
-                        <span>${label}</span>
-                        <span class="application-meta">
-                          ${candidate.package.vendor || "Unknown vendor"} —
-                          Version ${candidate.package.version || "Unknown"} —
-                          Signature:
-                          ${candidate.package.signature === "present_unverified" ? "present, not verified" : candidate.package.signature === "not_detected" ? "not detected" : "unknown"}
-                        </span>
-                        <span class="application-meta">
-                          ${candidates.length}
-                          ${candidates.length === 1 ? "version" : "versions"}
-                          available
-                        </span>
-                        ${this.renderCandidateBadges(candidate)}
-                      </span>
-                    </axis-button>
-                    ${
-                      this.installExpandedApp === name
-                        ? html`<section
-                            class="install-versions"
-                            aria-label=${`Versions of ${label}`}
-                          >
-                            <p>Choose a version of ${friendly}</p>
-                            ${this.renderAcapCandidates(
-                              candidates,
-                              this.installCandidatesExpanded,
-                              !connected || this.applicationPending,
-                              "install",
-                              (candidate) => {
-                                this.installDetail = candidate;
-                              },
-                              () =>
-                                (this.installCandidatesExpanded =
-                                  !this.installCandidatesExpanded),
-                              this.installCandidate,
-                            )}
-                          </section>`
-                        : nothing
-                    }
-                  </li>
-                `;
-              },
-            )}
-          </ul>
-          ${
-            apps.length > 5
-              ? html`
-                  <div class="actions">
-                    <axis-button
-                      ?disabled=${!connected || this.applicationPending}
-                      @click=${() => (this.installAppsExpanded = !this.installAppsExpanded)}
-                      >${this.installAppsExpanded ? "Show fewer applications" : `Show ${apps.length - 5} more ${apps.length === 6 ? "application" : "applications"}`}</axis-button
-                    >
-                  </div>
-                `
-              : nothing
-          }
-          <h3>Choose a package file</h3>
-          <div
-            class="installation-drop"
-            role="region"
-            aria-label="Application package drop area"
-            ?data-dragging=${this.installationDragging}
-            @dragover=${(event: DragEvent) => {
-              event.preventDefault();
-              if (!connected || this.applicationPending) return;
-              if (event.dataTransfer?.types.includes("Files")) {
-                event.dataTransfer.dropEffect = "copy";
-                this.installationDragging = true;
-              }
-            }}
-            @dragleave=${(event: DragEvent) => {
-              if (
-                !(event.relatedTarget instanceof Node) ||
-                !(event.currentTarget as HTMLElement).contains(
-                  event.relatedTarget,
-                )
-              )
-                this.installationDragging = false;
-            }}
-            @drop=${(event: DragEvent) => {
-              event.preventDefault();
-              this.installationDragging = false;
-              if (!connected || this.applicationPending) return;
-              if (!event.dataTransfer?.files.length) {
-                this.installationFile = null;
-                this.installCandidate = null;
-                this.installationError = "Drop one application package.";
-                return;
-              }
-              this.selectInstallationFile(event.dataTransfer.files);
-            }}
-          >
-            <p>Drag and drop an application package here</p>
-            <span>or</span>
-            <axis-button
-              class="choose-file"
-              ?disabled=${!connected || this.applicationPending}
-              .expanded=${this.installAppsExpanded}
-              @click=${() =>
-                this.renderRoot
-                  .querySelector<HTMLInputElement>(".installation-file")
-                  ?.click()}
-              >Choose file</axis-button
-            >
-            <input
-              class="installation-file"
-              type="file"
-              accept=".eap"
-              hidden
-              ?disabled=${!connected || this.applicationPending}
-              @change=${(event: Event) => {
-                const input = event.target as HTMLInputElement;
-                this.selectInstallationFile(input.files);
-                input.value = "";
-              }}
-            />
-          </div>
-          <section
-            class="installation-selection"
-            aria-label="Selected application"
-            tabindex="-1"
-          >
-            <h3>Selected application</h3>
-            ${
-              this.installCandidate || this.installationFile
-                ? html`
-                    <p>New applications are not started automatically.</p>
-                    ${this.installationFile ? html`<p>A matching application may be upgraded or downgraded. If an upgrade fails or is interrupted, both versions may be removed. A running application restarts after an upgrade.</p>` : nothing}
-                  `
-                : nothing
-            }
-            <p role="status">
-              ${
-                this.installCandidate
-                  ? html`<strong>Selected server package:</strong>
-                      ${this.installCandidate.package.friendly_name || this.installCandidate.package.name},
-                      ${this.installCandidate.package.version || "unknown version"}
-                      (${this.installCandidate.package.filename})`
-                  : this.installationFile
-                    ? html`<strong>Selected:</strong>
-                        ${this.installationFile.name}`
-                    : "No application package selected."
-              }
-            </p>
-            ${
-              this.installCandidate || this.installationFile
-                ? html`
-                    <p>
-                      Source:
-                      ${this.installCandidate ? "Server catalog" : "Uploaded file"}
-                    </p>
-                    ${this.installationFile ? html`<p>Package metadata and compatibility have not been checked locally. The device validates the uploaded package.</p>` : nothing}
-                    <axis-button
-                      ?disabled=${!connected || this.applicationPending}
-                      @click=${() => {
-                        const filename =
-                          this.installCandidate?.package.filename;
-                        this.installCandidate = null;
-                        this.installationFile = null;
-                        this.installationError = "";
-                        void this.updateComplete.then(() => {
-                          const row = Array.from(
-                            this.renderRoot.querySelectorAll<HTMLElement>(
-                              ".installation-dialog axis-button[data-package-file]",
-                            ),
-                          ).find(
-                            (item) =>
-                              item.getAttribute("data-package-file") ===
-                              filename,
-                          );
-                          (
-                            row ??
-                            this.renderRoot.querySelector<HTMLElement>(
-                              ".installation-dialog .choose-file",
-                            )
-                          )?.focus();
-                        });
-                      }}
-                      >Change selection</axis-button
-                    >
-                  `
-                : nothing
-            }
-            ${
-              this.installCandidate
-                ? html`
-                    <p>
-                      Signature:
-                      ${this.installCandidate.package.signature === "present_unverified" ? "present, not verified" : this.installCandidate.package.signature === "not_detected" ? "not detected" : "unknown"}.
-                      The device makes the final vendor ID and signature checks.
-                    </p>
-                    ${this.renderAcapFindings(this.installCandidate)}
-                    ${this.installCandidate.warnings.length ? html`<p>Confirming acknowledges these findings; the device may still reject the package.</p>` : nothing}
-                  `
-                : nothing
-            }
-          </section>
-          ${
-            this.installationError
-              ? html`<p class="error" role="alert">
-                  ${this.installationError}
-                </p>`
-              : nothing
-          }
-          ${
-            this.applicationPending
-              ? html`<p role="status">Uploading and installing application…</p>`
-              : nothing
-          }
-          <div class="actions">
-            <axis-button
-              variant="brand"
-              .busy=${this.applicationPending}
-              ?disabled=${!connected || this.applicationPending || (this.installationFile === null && this.installCandidate === null)}
-              @click=${() => this.applyInstallation(device)}
-              >Confirm installation</axis-button
-            >
-            <axis-button
-              ?disabled=${this.applicationPending}
-              @click=${this.closeInstallation}
-              >Cancel</axis-button
-            >
-          </div>
-        </div>
-      </dialog>
-    `;
-  }
-
-  private renderLicenseDialog(device: Device, connected: boolean) {
-    const app = this.applications?.find(
-      (item) => item.name === this.licenseAppName,
-    );
-    return html`
-      <dialog
-        class="license-dialog"
-        aria-labelledby="license-dialog-title"
-        @cancel=${this.closeLicense}
-        @dragover=${(event: DragEvent) => event.preventDefault()}
-        @drop=${(event: DragEvent) => event.preventDefault()}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="license-dialog-title">Manage licenses</h2>
-            <div class="dialog-controls">
-              <button
-                type="button"
-                ?disabled=${this.applicationPending}
-                @click=${this.closeLicense}
-              >
-                Close
-              </button>
-            </div>
-          </header>
-        </div>
-        <div class="dialog-content">
-          <p>
-            Choose an application and a license file up to 1 MiB. Administrator
-            credentials are required. Uploading a license may replace an
-            existing key.
-          </p>
-          <label>
-            Application
-            <select
-              aria-label="Application"
-              .value=${this.licenseAppName}
-              ?disabled=${!connected || this.applicationPending}
-              @change=${(event: Event) => {
-                this.licenseAppName = (
-                  event.currentTarget as HTMLSelectElement
-                ).value;
-                this.licenseSelection = null;
-              }}
-            >
-              <option value="">Select an application</option>
-              ${this.applications?.map((app) => html`<option value=${app.name}>${app.nice_name || app.name} (${app.name})</option>`)}
-            </select>
-          </label>
-          ${app ? html`<p>License status: ${app.license_status}</p>` : nothing}
-          ${
-            app &&
-            (app.license_status === "Valid" || app.license_status === "Invalid")
-              ? this.licenseSelection === app
-                ? html`<p>
-                      Remove the license for ${app.nice_name || app.name}?
-                    </p>
-                    <div class="actions">
-                      <axis-button
-                        variant="danger"
-                        .busy=${this.applicationPending}
-                        ?disabled=${!connected || this.applicationPending}
-                        @click=${() => this.applyLicense(device)}
-                        >Confirm license removal</axis-button
-                      >
-                      <axis-button
-                        ?disabled=${this.applicationPending}
-                        @click=${() => (this.licenseSelection = null)}
-                        >Cancel removal</axis-button
-                      >
-                    </div>`
-                : html`<axis-button
-                    variant="danger"
-                    ?disabled=${!connected || this.applicationPending}
-                    @click=${() => (this.licenseSelection = app)}
-                    >Remove license</axis-button
-                  >`
-              : nothing
-          }
-          <div
-            class="installation-drop"
-            role="region"
-            aria-label="License file drop area"
-            ?data-dragging=${this.licenseDragging}
-            @dragover=${(event: DragEvent) => {
-              event.preventDefault();
-              if (
-                !connected ||
-                this.applicationPending ||
-                this.licenseSelection
-              )
-                return;
-              if (event.dataTransfer?.types.includes("Files")) {
-                event.dataTransfer.dropEffect = "copy";
-                this.licenseDragging = true;
-              }
-            }}
-            @dragleave=${(event: DragEvent) => {
-              if (
-                !(event.relatedTarget instanceof Node) ||
-                !(event.currentTarget as HTMLElement).contains(
-                  event.relatedTarget,
-                )
-              )
-                this.licenseDragging = false;
-            }}
-            @drop=${(event: DragEvent) => {
-              event.preventDefault();
-              this.licenseDragging = false;
-              if (
-                !connected ||
-                this.applicationPending ||
-                this.licenseSelection
-              )
-                return;
-              if (!event.dataTransfer?.files.length) {
-                this.licenseFile = null;
-                this.licenseError = "Drop one license file.";
-                return;
-              }
-              this.selectLicenseFile(event.dataTransfer.files);
-            }}
-          >
-            <p>Drag and drop a license file here</p>
-            <span>or</span>
-            <axis-button
-              ?disabled=${!connected || this.applicationPending || this.licenseSelection !== null}
-              @click=${() => this.renderRoot.querySelector<HTMLInputElement>(".license-file")?.click()}
-              >Choose file</axis-button
-            >
-            <input
-              class="license-file"
-              type="file"
-              accept=".xml"
-              hidden
-              ?disabled=${!connected || this.applicationPending || this.licenseSelection !== null}
-              @change=${(event: Event) => {
-                const input = event.target as HTMLInputElement;
-                this.selectLicenseFile(input.files);
-                input.value = "";
-              }}
-            />
-            ${this.licenseFile ? html`<p>Selected: ${this.licenseFile.name}</p>` : nothing}
-          </div>
-          ${this.licenseError ? html`<p class="error" role="alert">${this.licenseError}</p>` : nothing}
-          ${this.applicationPending ? html`<p role="status">${this.licenseSelection ? "Removing license…" : "Uploading license file…"}</p>` : nothing}
-          <div class="actions">
-            <axis-button
-              variant="brand"
-              .busy=${this.applicationPending}
-              ?disabled=${!connected || this.applicationPending || this.licenseSelection !== null || !this.licenseAppName || this.licenseFile === null}
-              @click=${() => this.uploadLicense(device)}
-              >Confirm license upload</axis-button
-            >
-            <axis-button
-              ?disabled=${this.applicationPending}
-              @click=${this.closeLicense}
-              >Cancel</axis-button
-            >
-          </div>
-        </div>
-      </dialog>
-    `;
-  }
-
-  private async restart(device: Device): Promise<void> {
-    if (this.restartPending || !this.restartConfirming) return;
-    this.restartPending = true;
-    this.restartMessage = "";
-    ++this.operation;
-    this.loading = null;
-    try {
-      await restartDevice(this.connection, device.serial);
-      this.restartMessage = "Restart requested.";
-      this.restartFailed = false;
-    } catch (error) {
-      this.restartMessage = (error as Error).message;
-      this.restartFailed = true;
-    } finally {
-      this.invalidateDeviceViews(device.serial);
-      this.selectedInterface = null;
-      this.restartConfirming = false;
-      this.restartPending = false;
-    }
   }
 
   private useCachedView(): void {
-    ++this.operation;
-    this.loading = null;
     this.error = "";
-  }
-
-  private async browse<T>(
-    load: () => Promise<T>,
-    apply: (result: T) => void,
-    target: "view" | "interface" = "view",
-  ): Promise<void> {
-    const operation = ++this.operation;
-    this.loading = target;
-    this.error = "";
-    try {
-      const result = await load();
-      if (this.operation !== operation) return;
-      apply(result);
-    } catch (error) {
-      if (this.operation === operation) this.error = (error as Error).message;
-    } finally {
-      if (this.operation === operation) this.loading = null;
-    }
-  }
-
-  private renderSavedView(device: Device, connected: boolean) {
-    if (this.deviceView === "Health") {
-      return html`
-        <axis-device-health
-          .device=${device}
-          .health=${this.viewData.health ?? null}
-          .loading=${this.loading === "view"}
-        ></axis-device-health>
-      `;
-    }
-    const { apis, interfaces, interfaceResults } = this.viewData;
-    const data =
-      this.deviceView === "APIs"
-        ? apis
-        : this.selectedInterface === null
-          ? interfaces
-          : interfaceResults?.get(this.selectedInterface);
-    return html`
-      <axis-card>
-        <h3>${this.deviceView}</h3>
-        ${
-          this.deviceView === "Interfaces"
-            ? html`
-                ${
-                  this.restartConfirming
-                    ? html`<p>
-                          Restart ${deviceName(device)} (${device.serial})?
-                        </p>
-                        <div class="actions">
-                          <axis-button
-                            variant="brand"
-                            .busy=${this.restartPending}
-                            ?disabled=${this.restartPending || !connected}
-                            @click=${() => this.restart(device)}
-                            >Confirm restart</axis-button
-                          >
-                          <axis-button
-                            ?disabled=${this.restartPending}
-                            @click=${() => (this.restartConfirming = false)}
-                            >Cancel</axis-button
-                          >
-                        </div>`
-                    : html`<axis-button
-                        ?disabled=${!connected || this.restartPending}
-                        @click=${() => {
-                          this.restartMessage = "";
-                          this.restartConfirming = true;
-                        }}
-                        >Restart device</axis-button
-                      >`
-                }
-                ${
-                  this.restartMessage
-                    ? html`<p role=${this.restartFailed ? "alert" : "status"}>
-                        ${this.restartMessage}
-                      </p>`
-                    : nothing
-                }
-              `
-            : nothing
-        }
-        ${
-          this.deviceView === "Interfaces" && interfaces?.length
-            ? html`<div class="actions">
-                ${interfaces.map(
-                  (item) => html`
-                    <axis-button
-                      class=${item.name === "applications" ? "application-trigger" : ""}
-                      .pressed=${this.selectedInterface === item.name}
-                      .busy=${this.loading === "interface" && this.selectedInterface === item.name}
-                      ?disabled=${!connected || !item.supported || this.restartPending}
-                      @click=${() => this.showInterface(device.serial, item.name)}
-                    >
-                      ${item.name}
-                    </axis-button>
-                  `,
-                )}
-              </div>`
-            : nothing
-        }
-        ${
-          this.deviceView === "APIs" && apis?.some((api) => api.doc_link)
-            ? html`
-                <section aria-label="API documentation">
-                  <h4>API documentation</h4>
-                  <ul>
-                    ${apis
-                      .filter((api) => api.doc_link)
-                      .map((api) => {
-                        const url = documentationUrl(api.doc_link);
-                        return html`<li>
-                          ${
-                            url
-                              ? html`<a
-                                  href=${url.href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  >${api.name || api.id} — ${url.host}</a
-                                >`
-                              : html`${api.name || api.id}: documentation link
-                                unavailable`
-                          }
-                        </li>`;
-                      })}
-                  </ul>
-                </section>
-              `
-            : nothing
-        }
-        ${data !== undefined ? html`<pre>${JSON.stringify(data, null, 2)}</pre>` : nothing}
-      </axis-card>
-    `;
+    this.syncDeviceReadLoading();
   }
 
   private async openSettings(serial: string): Promise<void> {
@@ -3545,12 +1165,13 @@ class AxisApp extends LitElement {
       this.settingsPending = false;
       void this.closeSettings();
       if (result.connection_changed) {
-        this.invalidateDeviceViews(target.serial);
-        this.resetApplicationSupport();
-        this.selectedInterface = null;
+        this.applications.invalidateDeviceViews(target.serial);
+        this.applications.forget(target.serial);
+        this.interfaces.update({ selected: null });
         void this.showDeviceView(
           target.serial,
-          this.applicationsOpen ? "Applications" : this.deviceView,
+          this.applications.applicationsOpen ? "Applications" : this.deviceView,
+          true,
         );
       }
     } catch (error) {
@@ -3855,322 +1476,6 @@ class AxisApp extends LitElement {
     `;
   }
 
-  private async openServerSettings(): Promise<void> {
-    this.serverSettingsOpen = true;
-    this.closeFolderBrowser();
-    this.serverSettings = null;
-    this.acapCatalog = null;
-    this.acapCatalogError = "";
-    this.serverError = "";
-    this.serverPending = true;
-    try {
-      const settings = await this.connection.callWS("server/settings", {});
-      if (!this.serverSettingsOpen) return;
-      this.serverSettings = settings;
-      this.acapFolder = settings.acap_folder ?? "";
-      this.serverAutomatic = settings.selected === null;
-      this.serverSelection =
-        settings.selected ??
-        settings.interfaces
-          .filter((item) => item.up && item.addresses.length)
-          .map((item) => item.name);
-      if (settings.acap_folder) void this.loadAcapCatalog();
-    } catch (error) {
-      if (this.serverSettingsOpen) this.serverError = (error as Error).message;
-    } finally {
-      this.serverPending = false;
-    }
-  }
-
-  private closeFolderBrowser(): void {
-    ++this.folderBrowserRequest;
-    this.folderBrowserOpen = false;
-    this.folderBrowser = null;
-    this.folderBrowserPending = false;
-    this.folderBrowserError = "";
-  }
-
-  private async browseFolders(path: string | null): Promise<void> {
-    const request = ++this.folderBrowserRequest;
-    this.folderBrowserOpen = true;
-    this.folderBrowserPending = true;
-    this.folderBrowserError = "";
-    try {
-      const result = await this.connection.callWS("server/browse-folders", {
-        path,
-      });
-      if (request === this.folderBrowserRequest && this.serverSettingsOpen)
-        this.folderBrowser = result;
-    } catch (error) {
-      if (request === this.folderBrowserRequest && this.serverSettingsOpen)
-        this.folderBrowserError = (error as Error).message;
-    } finally {
-      if (request === this.folderBrowserRequest)
-        this.folderBrowserPending = false;
-    }
-  }
-
-  private async loadAcapCatalog(rescan = false): Promise<void> {
-    this.acapCatalogError = "";
-    try {
-      const catalog = await this.connection.callWS(
-        rescan ? "acap/scan" : "acap/catalog",
-        {},
-      );
-      if (this.serverSettingsOpen) {
-        this.acapCatalog = catalog;
-        this.acapCatalogError = catalog.error;
-      }
-    } catch (error) {
-      if (this.serverSettingsOpen)
-        this.acapCatalogError = (error as Error).message;
-    }
-  }
-
-  private async saveServerSettings(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    if (this.folderBrowserOpen) return;
-    if (!this.serverAutomatic && !this.serverSelection.length) {
-      this.serverError =
-        "Select at least one interface, or use automatic discovery.";
-      return;
-    }
-    this.serverPending = true;
-    this.serverError = "";
-    try {
-      await this.connection.callWS("server/configure", {
-        interfaces: this.serverAutomatic ? null : this.serverSelection,
-        acap_folder: this.acapFolder.trim() || null,
-      });
-      this.serverPending = false;
-      this.dismissDevice();
-    } catch (error) {
-      if (this.serverSettingsOpen) this.serverError = (error as Error).message;
-    } finally {
-      this.serverPending = false;
-    }
-  }
-
-  private renderServerSettings() {
-    const settings = this.serverSettings;
-    return html`
-      <axis-card>
-        <h3>Discovery network interfaces</h3>
-        <p>Changes apply to the next web discovery scan.</p>
-        ${this.serverError ? html`<p class="error" role="alert">${this.serverError}</p>` : nothing}
-        ${
-          settings
-            ? html`
-                <form @submit=${this.saveServerSettings}>
-                  <fieldset
-                    class="server-interfaces"
-                    ?disabled=${this.serverPending}
-                  >
-                    <label>
-                      <input
-                        type="radio"
-                        name="mode"
-                        .checked=${this.serverAutomatic}
-                        @change=${() => (this.serverAutomatic = true)}
-                      />
-                      Use all interfaces automatically
-                    </label>
-                    <label>
-                      <input
-                        type="radio"
-                        name="mode"
-                        .checked=${!this.serverAutomatic}
-                        @change=${() => (this.serverAutomatic = false)}
-                      />
-                      Use selected interfaces
-                    </label>
-                    ${settings.interfaces.map(
-                      (item) => html`
-                        <label>
-                          <input
-                            type="checkbox"
-                            .checked=${this.serverSelection.includes(item.name)}
-                            ?disabled=${this.serverAutomatic}
-                            @change=${(event: Event) => {
-                              const checked = (event.target as HTMLInputElement)
-                                .checked;
-                              this.serverSelection = checked
-                                ? [...this.serverSelection, item.name]
-                                : this.serverSelection.filter(
-                                    (name) => name !== item.name,
-                                  );
-                            }}
-                          />
-                          <span>
-                            ${item.label}${item.label !== item.name ? ` (${item.name})` : ""}
-                            <span class="server-interface-detail">
-                              —
-                              ${
-                                item.up === false
-                                  ? "Down"
-                                  : item.up === null
-                                    ? "Unavailable"
-                                    : item.addresses.join(", ") ||
-                                      "No IPv4 address"
-                              }
-                            </span>
-                          </span>
-                        </label>
-                      `,
-                    )}
-                  </fieldset>
-                  <h3>ACAP package folder</h3>
-                  <p>
-                    Browse or enter an absolute folder path on the server.
-                    Packages are scanned automatically; updates always require
-                    confirmation.
-                  </p>
-                  <label>
-                    Server folder
-                    <input
-                      type="text"
-                      .value=${this.acapFolder}
-                      ?disabled=${this.serverPending}
-                      @input=${(event: Event) => {
-                        this.acapFolder = (
-                          event.currentTarget as HTMLInputElement
-                        ).value;
-                      }}
-                    />
-                  </label>
-                  <axis-button
-                    type="button"
-                    ?disabled=${this.serverPending || this.folderBrowserOpen}
-                    @click=${() => this.browseFolders(this.acapFolder.trim() || null)}
-                    >Browse folders</axis-button
-                  >
-                  ${
-                    this.folderBrowserOpen
-                      ? html`
-                          <section
-                            class="folder-browser"
-                            aria-label="Browse server folders"
-                          >
-                            <h4>Browse server folders</h4>
-                            ${this.folderBrowser ? html`<p>Current folder: ${this.folderBrowser.path}</p>` : nothing}
-                            ${this.folderBrowserPending ? html`<p role="status">Loading folders…</p>` : nothing}
-                            ${this.folderBrowserError ? html`<p class="error" role="alert">${this.folderBrowserError}</p>` : nothing}
-                            <div class="actions">
-                              <axis-button
-                                type="button"
-                                ?disabled=${this.folderBrowserPending}
-                                @click=${() => this.browseFolders(null)}
-                                >Home</axis-button
-                              >
-                              <axis-button
-                                type="button"
-                                ?disabled=${this.folderBrowserPending || !this.folderBrowser?.parent}
-                                @click=${() => this.folderBrowser?.parent && this.browseFolders(this.folderBrowser.parent)}
-                                >Parent folder</axis-button
-                              >
-                            </div>
-                            <div class="folder-list">
-                              ${this.folderBrowser?.directories.map(
-                                (directory) => html`
-                                  <axis-button
-                                    type="button"
-                                    ?disabled=${this.folderBrowserPending}
-                                    @click=${() => this.browseFolders(directory.path)}
-                                    >Open ${directory.name}</axis-button
-                                  >
-                                `,
-                              )}
-                            </div>
-                            ${this.folderBrowser && !this.folderBrowserPending && !this.folderBrowser.directories.length ? html`<p>No subfolders.</p>` : nothing}
-                            <div class="actions">
-                              <axis-button
-                                type="button"
-                                variant="brand"
-                                ?disabled=${this.folderBrowserPending || !this.folderBrowser}
-                                @click=${() => {
-                                  if (this.folderBrowser)
-                                    this.acapFolder = this.folderBrowser.path;
-                                  this.closeFolderBrowser();
-                                }}
-                                >Select this folder</axis-button
-                              >
-                              <axis-button
-                                type="button"
-                                @click=${this.closeFolderBrowser}
-                                >Cancel browsing</axis-button
-                              >
-                            </div>
-                          </section>
-                        `
-                      : nothing
-                  }
-                  ${
-                    settings.acap_folder
-                      ? html`
-                          <p>Catalog for ${settings.acap_folder}</p>
-                          <axis-button
-                            type="button"
-                            ?disabled=${this.serverPending}
-                            @click=${() => this.loadAcapCatalog(true)}
-                            >Scan ACAP folder</axis-button
-                          >
-                          ${this.acapCatalogError ? html`<p role="alert">${this.acapCatalogError}</p>` : nothing}
-                          ${this.acapCatalog?.errors.map((error) => html`<p role="alert">${error.filename}: ${error.message}</p>`)}
-                          ${
-                            this.acapCatalog
-                              ? html`<p>
-                                    ${this.acapCatalog.packages.length} packages
-                                    found.
-                                  </p>
-                                  ${this.acapCatalog.packages.map(
-                                    (item) =>
-                                      html`<p>
-                                        ${item.friendly_name || item.name || item.filename}
-                                        (${item.name || "Unknown"}), version
-                                        ${item.version || "Unknown"},
-                                        architecture
-                                        ${item.architecture || "Unknown"},
-                                        vendor ${item.vendor || "Unknown"},
-                                        vendor ID
-                                        ${item.vendor_id || "Unknown"}, SDK
-                                        ${item.sdk || "Unknown"}, size
-                                        ${item.size} bytes, AXIS OS
-                                        ${item.os_ranges.length ? item.os_ranges.map(([min, max]) => `${min || "?"}–${max || "?"}`).join(", ") : "Unknown"},
-                                        signature
-                                        ${item.signature === "present_unverified" ? "present, not verified" : item.signature === "not_detected" ? "not detected" : "unknown"}.
-                                        The device must verify the signature,
-                                        vendor ID, and other installation
-                                        requirements.
-                                      </p>`,
-                                  )}`
-                              : nothing
-                          }
-                        `
-                      : nothing
-                  }
-                  <div class="actions">
-                    <axis-button
-                      type="submit"
-                      variant="brand"
-                      .busy=${this.serverPending}
-                      ?disabled=${this.serverPending || this.folderBrowserOpen}
-                      >Save settings</axis-button
-                    >
-                    <axis-button
-                      type="button"
-                      ?disabled=${this.serverPending}
-                      @click=${this.dismissDevice}
-                      >Cancel</axis-button
-                    >
-                  </div>
-                </form>
-              `
-            : nothing
-        }
-      </axis-card>
-    `;
-  }
-
   private renderConnectionStatus(label: string) {
     return html`
       <span class="connection-status" data-state=${this.status}>
@@ -4179,12 +1484,27 @@ class AxisApp extends LitElement {
     `;
   }
 
+  private renderCacheWarnings(serial: string) {
+    const view = this.applications.applicationsOpen
+      ? "Applications"
+      : this.deviceView;
+    const warnings = this.deviceViews.warnings(serial, view);
+    if (!warnings.length) return nothing;
+    return warnings.map(
+      (warning) => html`<p class="cache-warning" role="status">${warning}</p>`,
+    );
+  }
+
+  private viewStatus(view: StatusView, serial: string): ViewStatus {
+    return this.deviceViews.status(serial, view);
+  }
+
   protected render() {
     const device = this.devices.find((item) => item.serial === this.selected);
     const connected = this.status === "connected";
     const status = CONNECTION_LABELS[this.status];
     const hasView =
-      this.serverSettingsOpen ||
+      this.serverSettings.state.open ||
       this.registration !== null ||
       this.selected !== "";
     const error = this.error
@@ -4201,7 +1521,7 @@ class AxisApp extends LitElement {
             type="button"
             class="server-settings-trigger"
             ?disabled=${!connected || this.saving}
-            @click=${this.openServerSettings}
+            @click=${this.serverSettings.open}
           >
             Server settings
           </button>
@@ -4222,12 +1542,19 @@ class AxisApp extends LitElement {
         >
         </axis-device-list>
       </main>
-      <dialog
-        aria-labelledby="device-dialog-title"
+      <axis-dialog
+        .eventContext=${this}
+        .dialogClass=${"device-dialog"}
+        .heading=${this.serverSettings.state.open ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
+        .covered=${Boolean((this.interfaces.state.detailsOpen && this.interfaces.state.selected) || this.serverSettings.state.group || this.applications.installationOpen || this.applications.selectedApplication || this.applications.updateApp || this.applications.licenseOpen)}
+        .closeDisabled=${this.saving || this.settingsPending || this.serverSettings.state.pending || this.interfaces.state.restartPending || this.applications.applicationPending}
+        .autofocusClose=${true}
+        .contentClass=${"panels"}
+        @axis-close=${this.dismissDevice}
         @pointerdown=${(event: PointerEvent) => {
-          const dialog = event.currentTarget;
+          const dialog = event.target;
           this.backdropPressed = false;
-          if (event.target === dialog && dialog instanceof HTMLDialogElement) {
+          if (dialog instanceof HTMLDialogElement) {
             const rect = dialog.getBoundingClientRect();
             this.backdropPressed =
               event.clientX < rect.left ||
@@ -4240,12 +1567,8 @@ class AxisApp extends LitElement {
           this.backdropPressed = false;
         }}
         @click=${(event: MouseEvent) => {
-          const dialog = event.currentTarget;
-          if (
-            this.backdropPressed &&
-            event.target === dialog &&
-            dialog instanceof HTMLDialogElement
-          ) {
+          const dialog = event.target;
+          if (this.backdropPressed && dialog instanceof HTMLDialogElement) {
             const rect = dialog.getBoundingClientRect();
             if (
               event.clientX < rect.left ||
@@ -4257,99 +1580,80 @@ class AxisApp extends LitElement {
           }
           this.backdropPressed = false;
         }}
-        @cancel=${(event: Event) => {
+        @axis-cancel=${(request: CustomEvent<Event>) => {
+          const event = request.detail;
           if (this.settings) {
             event.preventDefault();
             if (!this.settingsPending) void this.closeSettings();
             return;
           }
-          if (this.applicationsOpen) {
+          if (this.applications.applicationsOpen) {
             event.preventDefault();
-            this.closeApplications();
+            this.applications.closeApplications();
             return;
           }
           this.dismissDevice(event);
         }}
-      >
-        <div class="dialog-header">
-          <header class="dialog-heading">
-            <h2 id="device-dialog-title">
-              ${this.serverSettingsOpen ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
-            </h2>
-            <div class="dialog-controls">
-              ${
-                device
-                  ? html`<button
-                      type="button"
-                      class="settings-trigger"
-                      aria-pressed=${String(this.settings !== null)}
-                      ?disabled=${!connected || this.settingsPending || this.restartPending || this.applicationPending}
-                      @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
-                    >
-                      Settings
-                    </button>`
-                  : nothing
-              }
-              <button
+        .extraControls=${
+          device
+            ? html`<button
                 type="button"
-                autofocus
-                ?disabled=${this.saving || this.settingsPending || this.serverPending || this.restartPending || this.applicationPending}
-                @click=${this.dismissDevice}
+                class="settings-trigger"
+                aria-pressed=${String(this.settings !== null)}
+                ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.applications.applicationPending}
+                @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
               >
-                Close
-              </button>
-            </div>
-          </header>
-          ${
-            device
-              ? html`<nav
-                  class="actions device-views"
-                  aria-label="Device views"
-                >
-                  ${DEVICE_VIEWS.map(
-                    (view) => html`
-                      <axis-button
-                        class=${!this.settings && (view === "Applications" ? this.applicationsOpen : !this.applicationsOpen && this.deviceView === view) ? "active" : ""}
-                        variant="neutral"
-                        .pressed=${!this.settings && (view === "Applications" ? this.applicationsOpen : !this.applicationsOpen && this.deviceView === view)}
-                        .busy=${view === "Applications" ? this.applicationsOpen && this.applications === null && (this.applicationLoading || this.applicationSupportPending !== null) : this.loading === "view" && this.deviceView === view}
-                        ?disabled=${!connected || this.settingsPending || this.restartPending || this.applicationPending}
-                        @click=${() => {
-                          const refresh =
-                            !this.settings &&
-                            (view === "Applications"
-                              ? this.applicationsOpen
-                              : !this.applicationsOpen &&
-                                this.deviceView === view);
-                          this.settings = null;
-                          this.connectionTest = null;
-                          this.restartConfirming = false;
-                          void this.showDeviceView(
-                            device.serial,
-                            view,
-                            refresh,
-                          );
-                        }}
-                        >${view}</axis-button
-                      >
-                    `,
-                  )}
-                </nav>`
-              : nothing
-          }
-        </div>
-        <div class="panels dialog-content">
+                Settings
+              </button>`
+            : nothing
+        }
+        .extraHeader=${
+          device
+            ? html`<nav class="actions device-views" aria-label="Device views">
+                ${DEVICE_VIEWS.map(
+                  (view) => html`
+                    <axis-button
+                      class=${!this.settings && (view === "Applications" ? this.applications.applicationsOpen : !this.applications.applicationsOpen && this.deviceView === view) ? "active" : ""}
+                      variant="neutral"
+                      .pressed=${!this.settings && (view === "Applications" ? this.applications.applicationsOpen : !this.applications.applicationsOpen && this.deviceView === view)}
+                      .busy=${view === "Applications" ? this.applications.applicationStatus(device.serial) === "fetching" : this.deviceViews.pending(device.serial, this.deviceViewKey(view))}
+                      ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.applications.applicationPending}
+                      @click=${() => {
+                        const refresh =
+                          !this.settings &&
+                          (view === "Applications"
+                            ? this.applications.applicationsOpen
+                            : !this.applications.applicationsOpen &&
+                              this.deviceView === view);
+                        this.settings = null;
+                        this.connectionTest = null;
+                        this.interfaces.update({ restartConfirming: false });
+                        void this.showDeviceView(device.serial, view, refresh);
+                      }}
+                      >${html`<span class="view-label"
+                        >${view}<axis-view-status
+                          aria-hidden="true"
+                          .state=${view === "Applications" ? this.applications.applicationStatus(device.serial) : this.viewStatus(view, device.serial)}
+                          .refreshedAt=${view === "Applications" ? (this.applications.refresh(device.serial)?.refreshedAt ?? null) : (this.deviceViews.refresh(device.serial, view)?.refreshedAt ?? null)}
+                        ></axis-view-status
+                      ></span>`}</axis-button
+                    >
+                  `,
+                )}
+              </nav>`
+            : nothing
+        }
+        .content=${html`
           ${hasView ? error : nothing}
-          ${this.serverSettingsOpen ? this.renderServerSettings() : nothing}
+          ${device && !this.settings ? this.renderCacheWarnings(device.serial) : nothing}
+          ${this.serverSettings.state.open ? renderServerSettings(this.serverSettings) : nothing}
           ${this.registration ? this.renderRegistration(this.registration) : nothing}
-          ${this.settings ? this.renderSettings() : device && this.applicationsOpen ? this.renderApplications(device, connected) : device ? this.renderSavedView(device, connected) : nothing}
-        </div>
-      </dialog>
-      ${device && this.applicationsOpen ? this.renderInstallationDialog(device, connected) : nothing}
-      ${device && this.applicationsOpen ? this.renderInstallDetail(connected) : nothing}
-      ${device && this.applicationsOpen ? this.renderApplicationDialog(device, connected) : nothing}
-      ${device && this.applicationsOpen ? this.renderUpdateDialog(device, connected) : nothing}
-      ${device && this.applicationsOpen ? this.renderLicenseDialog(device, connected) : nothing}
+          ${this.settings ? this.renderSettings() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
+        `}
+      ></axis-dialog>
+      ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
+      ${renderServerSettingsDialog(this.serverSettings)}
+      ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
     `;
   }
 }

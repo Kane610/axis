@@ -132,6 +132,34 @@ export type Health = {
   target: Device;
 };
 
+export type CachedApplicationSummary = {
+  name: string;
+  nice_name: string;
+  signature_status: string | null;
+  status: string;
+  version: string;
+};
+
+export type CachedApplicationUpdate = {
+  candidate_versions: string[];
+  name: string;
+  status: string;
+  version: string;
+};
+
+export type CachedDeviceViews = {
+  apis?: CachedView<DeviceApi[]>;
+  applications?: CachedView<CachedApplicationSummary[]>;
+  health?: CachedView<Omit<Health, "target">>;
+  interfaces?: CachedView<DeviceInterface[]>;
+  policy?: CachedView<boolean>;
+  updates?: CachedView<CachedApplicationUpdate[]>;
+};
+
+type CachedView<T> = { data: T; refreshed_at: number };
+export type DeviceCache = { views: CachedDeviceViews };
+export type CacheWarning = (message: string) => void;
+
 export type DeviceApi = {
   doc_link: string;
   id: string;
@@ -186,17 +214,32 @@ export const configureDevice = (
   settings: SaveDevice,
 ) => connection.callWS("device/configure", { device, ...settings });
 
-export const fetchHealth = (connection: AxisConnection, device: string) =>
-  connection.callWS("device/health", { device });
+export const fetchHealth = (
+  connection: AxisConnection,
+  device: string,
+  onWarning?: CacheWarning,
+) => connection.callWS("device/health", { device }, undefined, onWarning);
+
+export const fetchDeviceCache = (
+  connection: AxisConnection,
+  device: string,
+  onWarning?: CacheWarning,
+) => connection.callWS("device/cache", { device }, undefined, onWarning);
 
 export const fetchArchitecture = (connection: AxisConnection, device: string) =>
   connection.callWS("device/architecture", { device });
 
-export const fetchApis = (connection: AxisConnection, device: string) =>
-  connection.callWS("device/apis", { device });
+export const fetchApis = (
+  connection: AxisConnection,
+  device: string,
+  onWarning?: CacheWarning,
+) => connection.callWS("device/apis", { device }, undefined, onWarning);
 
-export const fetchInterfaces = (connection: AxisConnection, device: string) =>
-  connection.callWS("device/interfaces", { device });
+export const fetchInterfaces = (
+  connection: AxisConnection,
+  device: string,
+  onWarning?: CacheWarning,
+) => connection.callWS("device/interfaces", { device }, undefined, onWarning);
 
 export const readInterface = (
   connection: AxisConnection,
@@ -207,16 +250,22 @@ export const readInterface = (
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
 
-export const fetchApplications = (connection: AxisConnection, device: string) =>
-  connection.callWS("device/applications", { device });
+export const fetchApplications = (
+  connection: AxisConnection,
+  device: string,
+  onWarning?: CacheWarning,
+) => connection.callWS("device/applications", { device }, undefined, onWarning);
 
 export const fetchApplicationSupport = (
   connection: AxisConnection,
   device: string,
 ) => connection.callWS("device/application-support", { device });
 
-export const fetchAcapUpdates = (connection: AxisConnection, device: string) =>
-  connection.callWS("device/acap-updates", { device });
+export const fetchAcapUpdates = (
+  connection: AxisConnection,
+  device: string,
+  onWarning?: CacheWarning,
+) => connection.callWS("device/acap-updates", { device }, undefined, onWarning);
 
 export const fetchAcapInstallCandidates = (
   connection: AxisConnection,
@@ -244,7 +293,14 @@ export const fetchApplicationSdks = (
 export const fetchApplicationPolicy = (
   connection: AxisConnection,
   device: string,
-) => connection.callWS("device/application-policy", { device });
+  onWarning?: CacheWarning,
+) =>
+  connection.callWS(
+    "device/application-policy",
+    { device },
+    undefined,
+    onWarning,
+  );
 
 export const setApplicationPolicy = (
   connection: AxisConnection,

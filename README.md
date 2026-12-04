@@ -80,6 +80,9 @@ remain future work.
 
 ## Local web interface
 
+The planned web interface behavior and shared interaction patterns are
+documented in [the frontend design](web/FRONTEND_DESIGN.md).
+
 The local web interface discovers and saves devices, reads device health, and
 browses device APIs and interfaces. Run it with Python 3.14 or newer. After
 release, install it with:
@@ -197,9 +200,14 @@ folder at startup, every five minutes, and on request; it does not scan
 subdirectories. The settings view shows available package metadata and scan
 errors. Inspection is limited to 1 GiB per file and 256 MiB of expanded archive
 data; packages exceeding these limits are reported rather than installed.
+Application update checks run when the Applications list is loaded or
+refreshed, not on a timer.
 
-The Applications view keeps its last application list visible when revisited
-and refreshes it silently in the background while remaining interactive.
+The Applications view reuses its last application list when revisited during the
+same session. After a browser or server restart, it shows saved summaries and
+refreshes them when first opened. Select the active Applications button to
+refresh explicitly; reconnecting refreshes the active view. Refreshes keep
+available content visible.
 Writes recheck the reviewed device state before proceeding;
 failed refreshes leave the cached list marked as out of date.
 The Applications view checks the catalog for versions of installed apps.

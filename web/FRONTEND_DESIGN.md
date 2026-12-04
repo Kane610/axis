@@ -1,0 +1,344 @@
+# Web interface behavior and ownership
+
+This document records the implemented interaction contract and ownership of the
+local web interface. Keep it aligned with the implementation and regression
+tests when changing behavior.
+
+The goal is to make the interface easier to extend by sharing presentation and
+interaction patterns, without replacing the existing Lit components with a new
+framework or creating a class hierarchy for its own sake. Use the existing
+Applications experience as the reference; preserve workflow-specific behavior.
+
+## Button-list ordering
+
+Sort named button lists alphabetically by their visible name, using natural
+numeric ordering (for example, Camera 2 before Camera 10). Apply the same ordering
+to live and cached applications, APIs, interfaces, server settings, suggested
+applications, and folders. List registered devices first, then discovered devices,
+sorting each group alphabetically. Fall back
+to the displayed ID or host when a name is missing. Sort copies rather than
+mutating the source data. Keep device-view navigation in its established order
+and version choices newest first; action controls retain their workflow order.
+
+## Views, navigation, and refresh
+
+- Device navigation has a button for each view: Health, Applications, APIs,
+  and Interfaces. Selecting a view opens it; selecting its active button again
+  explicitly refreshes it. Interface dialogs have an explicit refresh control;
+  reopening a dialog reuses its cached result.
+- Show available cached content immediately. The content itself looks the same
+  as freshly fetched content; the status line communicates its freshness.
+- Fetch a view when it is first opened. After a browser or local server restart,
+  show persisted data immediately and refresh the view when it is first opened.
+  Switching back to a view already opened in the current session does not itself
+  fetch data or change its status.
+- Do not periodically refresh device views. After reconnecting, refresh the
+  active view. After an action changes data, refresh the affected active view.
+  A user can explicitly refresh other views.
+- A refresh does not replace existing content with a loading screen. If it
+  fails, keep available content and show the error in the affected view.
+- Show the animated dashed border on a view or interface-result button while
+  its reads are in progress, including background refreshes with cached data.
+  Switching to already-loaded data without a read does not show the border.
+
+### API list
+
+Sort APIs alphabetically by name, falling back to ID when the name is missing.
+Show every advertised API in the shared button list, with its name, ID, version,
+status, and usable documentation URL on the button. Documentation buttons open
+HTTP or HTTPS URLs without embedded credentials in a new tab, without granting
+access to the opener. Keep APIs with missing or unsafe URLs visible as disabled
+buttons labeled "Documentation unavailable". Do not duplicate the list as raw
+JSON or separate documentation links.
+
+### Interfaces
+
+Show all reported interfaces in an alphabetical, full-width button list. Include
+support, advertised API ID/version, initialization, reported item count,
+advertisement, and probe details from the interface inspection snapshot. These
+describe that inspection, not the freshness of a later interface-data read. Keep
+unsupported interfaces visible but disabled. Provide the same details as an
+accessible button description, while keeping the interface name as its label.
+
+Regular interface buttons open a read-only details modal rather than inline JSON.
+Keep the list visible behind it, preserve each interface's read status, and return
+focus to its button when the modal closes. Show cached results during refresh;
+show errors and explicit retry controls inside the modal. Closing a modal does
+not cancel its read or reopen it when that read completes. Reopening cached
+results does not fetch again; Refresh interface performs a fresh read. Reconnect
+refreshes an open interface modal, or the Interfaces list when no modal is open.
+The applications and api_discovery buttons retain their destination-view
+shortcuts.
+
+### Data status lines
+
+Show a line beneath each device-view and individual interface-result button's
+label, inside the button. The Interfaces line describes the interface list;
+each interface line describes its own result. The applications and api_discovery
+shortcuts open the Applications and APIs views rather than interface results,
+so they have no separate result lines. Both entry points reuse their destination
+view's data, refresh status, and errors without a separate interface read.
+Dialogs use their parent view's status rather than adding a line per dialog.
+
+| State                                     | Line             |
+| ----------------------------------------- | ---------------- |
+| No data available                         | Red              |
+| Cached data                               | Yellow           |
+| Fetching, with or without cached data     | Pulsating yellow |
+| Required view data refreshed successfully | Green            |
+
+Before a view has been loaded, red means no data, not an error. A successful
+empty result is valid data and turns the line green; the view explains the
+empty result. If a fetch fails without data, show red and the error. If cached
+data exists, keep it and show yellow and the error. Hovering the line shows the
+last complete successful refresh time in local time, when available.
+
+Navigation alone does not make data stale. There is no age-based expiry. After
+a browser or server restart, persisted data starts yellow. During its refresh
+the line pulsates yellow, then turns green on success.
+
+For views made up of multiple reads, such as the Applications list, policy, and
+update indicators, keep the line pulsating while requested pieces are loading.
+Turn it green only when all data required for the displayed view has refreshed
+successfully. If a piece fails, retain available content, show its specific
+error, and leave the line yellow if data is available. An unsupported optional
+feature is presented as unsupported, not as a failed refresh.
+
+## Persistent cache
+
+The local server owns a separate, owner-restricted cache file next to each
+selected device registry. It is local data, not encrypted. Browsers access it
+through the authenticated server. It survives browser closure and server
+restart and is separate from the saved-device registry.
+
+Persist reviewed fields needed for:
+
+- Health identity and read time.
+- API names, versions, status, and reviewed documentation links.
+- Interface names and support information.
+- Application overview names, status, versions, signatures, and displayed
+  update indicators.
+- The last successful refresh time.
+
+Do not persist credentials, passwords, access tokens, uploaded files, settings
+forms, unreviewed URLs, or arbitrary interface responses. Individual interface
+results are memory-only until reviewed. Application detail fields beyond the
+overview, such as resources and license metadata, are also not persisted until
+reviewed. After restart those details require a live read; if it fails, show
+them as unavailable rather than guessing or treating missing fields as empty.
+
+The implementation must define and review the exact allowlisted fields and
+values before writing them. Cache entries are associated with the registry and
+device; cache data is not authority for device writes.
+
+The version 1 cache file is `<registry-name>.web-cache.json`, beside the
+registry, with an owner-only mode. Its top-level shape is:
+
+```json
+{
+  "schema_version": 1,
+  "devices": {
+    "<serial>": {
+      "<view>": {
+        "refreshed_at": 1767225600000,
+        "data": "<allowlisted fields>"
+      }
+    }
+  }
+}
+```
+
+The persisted view sections are:
+
+- `health`: serial, product, model, firmware version, and device read time.
+- `apis`: ID, name, version, status, and a reviewed HTTP(S) documentation link.
+- `interfaces`: name, support, API identity/version, initialization/listing
+  state, item count, and probe state.
+- `applications`: package name, display name, status, version, and signature
+  status only.
+- `policy`: the reported unsigned-application policy.
+- `updates`: application name, installed version/status, and available
+  candidate versions only.
+
+Credentials, target URLs, arbitrary interface results, application detail
+fields, catalog package metadata, and unreviewed links are not part of this
+schema. Corrupt or unsupported cache files are errors and must not be replaced
+by an ordinary save.
+
+The whole cache file is limited to 8 MiB. Check the serialized byte size before
+replacing the existing file. An oversized update leaves the last valid snapshot
+intact and reports a cache-save warning; it does not discard entries or turn a
+successful live read into a failure.
+
+### Invalidation and errors
+
+- Delete a device's persisted cache when the device is removed or its
+  connection target changes. An alias-only change keeps it.
+- A verified identity or firmware change invalidates affected cached data.
+- After a device restart or an application-changing action, keep affected
+  content visible, mark it yellow, and refresh it. Do the same when a write
+  outcome is uncertain, and show the error.
+- Provide a confirmed **Clear cached data** action in Server settings. It
+  removes saved view data, not devices, credentials, or application packages.
+  Open views may retain their in-memory content until closed or refreshed.
+- A missing cache is normal on first use. If it is unreadable, corrupt, or in
+  an unsupported format, report that saved data is unavailable and continue
+  with live reads. Do not silently overwrite an unsupported format.
+- If saving fails, keep current data usable but report that it may not survive
+  a restart.
+
+### Connections and multiple tabs
+
+Treat a server restart and temporary connection interruption alike. Retain
+displayed data, mark it yellow, and refresh the active view after reconnecting.
+Other views remain yellow until explicitly refreshed or first opened after a
+restart. Do not automatically retry interrupted writes; preserve their
+uncertain-outcome warnings.
+
+Device changes and cache clearing notify other connected tabs so they
+invalidate or mark affected data yellow as appropriate. An affected active
+view refreshes; no write is repeated. Each tab retains its own navigation and
+scroll position.
+
+Share identical in-flight reads for the same device and view across tabs.
+Different views can load independently; a later explicit refresh starts a new
+read. Results invalidated by a device change must not overwrite newer state.
+Resolve device identifiers once: the operation, coordination key, and cache
+entry use the same device and connection snapshot, even if an alias changes.
+Do not add a general request queue or concurrency limit without a demonstrated
+need.
+
+## Lists and dialogs
+
+### Button lists
+
+Use the Applications list as the default: full-width rows with a primary label
+and optional supporting details or warnings. Share the layout, not a mandatory
+data model or workflow. Depending on the screen, a row may open details,
+expand nested choices, or select an item. Preserve ordering, controls, and
+selection behavior specific to each list.
+
+### Dialogs and scrolling
+
+The Server settings button opens a modal containing buttons for Discovery
+network interfaces, ACAP packages, and Saved device-view data. Each group opens
+a child modal. Discovery and package settings save independently without applying
+another group's unsaved edits. Saving returns to the group list; cancelling or
+closing a group discards its draft. Cache clearing retains its explicit
+confirmation and does not save settings. A pending save or cache clear blocks
+closing its modal until the operation completes.
+Each group submits only its own settings. The server preserves omitted fields;
+an explicit `null` selects automatic discovery or clears the ACAP folder.
+Catalogue and folder-browser responses cannot replace results from a newer
+request or a later settings session.
+
+Use a shared dialog shell with a title, Close button, and independently
+scrolling content. Keep the device dialog's special positioning and center
+nested dialogs. Each workflow retains its own Escape, close, focus, and
+pending-action rules. Confirmation remains within the current dialog rather
+than requiring a new modal.
+
+There is only one vertical scroll area for the active screen:
+
+- With no dialog open, the device list page scrolls normally.
+- With dialogs open, only the topmost dialog's content scrolls. Its title and
+  Close control stay visible; the page and underlying dialogs stay fixed.
+- Folder lists, long forms, and technical output expand into that scroll area
+  rather than creating nested vertical scrollbars. Wide data may still scroll
+  horizontally.
+- Closing a dialog restores the underlying screen's previous scroll position.
+
+Keep the current behavior where clicking the device-dialog backdrop can
+discard unsaved settings. New accessibility work is deferred; preserve existing
+keyboard, focus, and accessibility behavior during the refactor.
+
+## Actions and errors
+
+Require a successful current-session refresh of relevant application data
+before enabling start, stop, restart, uninstall, update, or license changes.
+After restart, while that refresh is pending or has failed, leave cached
+information visible but disable those actions and offer retry. Installation
+also requires current support and package checks. Device restart and settings
+retain their existing confirmation and connection-test rules; their
+availability is not tied to cached Health data.
+
+Show refresh errors within the affected view without replacing cached content
+or opening another dialog. Keep the error until a successful retry. If there is
+no data, show the error and a Retry action. Write errors remain in the
+originating view or dialog; explicitly warn if the outcome is uncertain.
+Preserve current confirmation, pending-operation, and verification safeguards.
+
+## Screens and workflows to preserve
+
+The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
+[the device list](src/components/axis-device-list.ts), and
+[the health view](src/components/axis-device-health.ts). The
+[browser tests](tests/app.spec.js) provide regression examples.
+
+| Screen or workflow               | Purpose and important behavior                                                                                                                                             |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks. |
+| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                           |
+| Health                           | Show identity, product, model, firmware, and read time; warn on a serial mismatch.                                                                                         |
+| APIs                             | Show API data and safe documentation links.                                                                                                                                |
+| Interfaces                       | Browse interface results and confirm device restart; a restart request is not proof of completion. The applications interface opens Applications.                          |
+| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                          |
+| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                   |
+| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                        |
+| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                   |
+| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                     |
+| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.          |
+| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                |
+
+## Package catalog checks
+
+The server retains its five-minute local ACAP folder scan. Periodic
+browser-triggered application update assessments have been removed: checking
+the device for updates happens on demand, such as loading or refreshing
+Applications or following a relevant change. A filesystem watcher is a
+possible separate improvement, not a prerequisite for this refactor.
+
+## Ownership
+
+Use composition rather than a shared workflow base class or a generic screen
+registry. Each feature owns its state and actions; shared controls know only
+about presentation and interaction.
+
+| Owner                                                         | Responsibility                                                                                                                                                   |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Application shell](src/app.ts)                               | Connection lifecycle, discovery, selected device, top-level navigation, device registration/settings, and feature composition                                    |
+| [Device views](src/controllers/device-views.ts)               | One per-device owner of displayed Health/API/interface data, freshness, request generations, saved-cache loading, warnings, and memory-only interface results    |
+| [Applications controller](src/features/applications.ts)       | Per-device application records, support and composite refresh, saved summaries, current-session write guards, installation, updates, licenses, and confirmations |
+| [Applications view](src/features/applications-view.ts)        | Application overview, details, installation, versions, and license presentation and dialog synchronization                                                       |
+| [Server settings controller](src/features/server-settings.ts) | Group drafts, partial saves, folder browsing, catalogue request ordering, and cache clearing                                                                     |
+| [Server settings view](src/features/server-settings-view.ts)  | Settings group list, forms, and child-dialog presentation                                                                                                        |
+| [Interfaces controller](src/features/interfaces.ts)           | Interface selection, result reads, modal focus/visibility, and confirmed device restart                                                                          |
+| [Device-view presentation](src/features/device-views-view.ts) | Health, API documentation buttons, interface summaries, and read-only interface results                                                                          |
+| [WebSocket data layer](src/data/)                             | Typed commands/results and transport lifecycle                                                                                                                   |
+| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, and freshness indicators                                                                                                           |
+
+Feature templates render into the existing application root. This preserves
+theme styles, focus targets, and the single-scroll dialog layout without
+introducing another shadow-root boundary. The shell delegates feature lifecycle
+events through typed callbacks; features do not receive the whole application.
+Do not mirror a feature's state back into shell fields or introduce a second
+store of selected data.
+
+The [server](../axis/web/server.py) coordinates device reads and binds them to
+resolved device records. The [cache](../axis/web/cache.py) owns the allowlisted
+schema and owner-restricted atomic file boundary. These remain separate from
+frontend state; cached data is never authority for a device write.
+
+## Verification
+
+Use focused controller tests for response ordering, invalidation, hydration,
+composite status, and retained content after failure. Keep browser regressions
+for cache transitions, reconnects, cross-tab invalidation, write safeguards,
+alphabetical lists, focus, dismissal, and scrolling. Keep Python and TypeScript
+wire contracts aligned when commands change.
+
+The [cache tests](../tests/web/test_cache.py) exercise persistence, size limits,
+and failed writes; the [server tests](../tests/web/test_server.py) exercise
+partial settings, shared-read behavior, and resolved device identity. Follow
+the commands in [CONTRIBUTING.md](../CONTRIBUTING.md) and regenerate the packaged
+bundle through the frontend build rather than editing it manually.

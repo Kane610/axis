@@ -73,6 +73,10 @@ const theme = css`
   body {
     margin: 0;
   }
+
+  html:has(axis-app[modal-open]) {
+    overflow-y: hidden;
+  }
 `;
 
 const style = document.createElement("style");
@@ -108,7 +112,8 @@ export const contentStyles = css`
     overflow-wrap: anywhere;
   }
   pre {
-    overflow: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     background: var(--axis-color-surface-muted);
