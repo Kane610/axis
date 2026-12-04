@@ -300,9 +300,11 @@ Use **Applications**, **APIs**, or
 buttons are inside **Interfaces**. The `basic_device_info` interface opens
 **Device information**, sharing its data and refresh state rather than reading a
 separate interface result. In **APIs**, an implemented API opens its existing
-tab or read-only interface modal. Basic Device Information opens **Device
+tab or interface modal. Basic Device Information opens **Device
 information**, Application opens **Applications**, and other implemented APIs
 share the same results, errors, and refresh state as their interface buttons.
+The PIR sensor configuration modal also lets you edit a configurable sensor's
+sensitivity from 0 to 1; after saving, it refreshes the device's reported value.
 The API list stays behind a result modal, and closing it returns focus to the
 API button. APIs without an implementation link to the device-provided HTTP or
 HTTPS documentation URL in a new tab; those without a usable link remain visible

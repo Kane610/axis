@@ -768,6 +768,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     identifier = message.get("device")
     if isinstance(command, str) and command in {
         "device/restart",
+        "device/pir-sensitivity-set",
         "device/application-action",
         "device/application-policy-set",
         "device/application-license-remove",
@@ -939,6 +940,7 @@ async def _saved_operation(  # noqa: PLR0911 - each command returns its own resp
             "device/interfaces",
             "device/read",
             "device/restart",
+            "device/pir-sensitivity-set",
             "device/applications",
             "device/application-action",
             "device/application-sdks",
@@ -1015,6 +1017,24 @@ async def _saved_operation(  # noqa: PLR0911 - each command returns its own resp
             msg = "Device restart requires explicit confirmation."
             raise OperationError(msg, kind=ErrorKind.VALIDATION)
         await operations.restart_device(record, confirmed=True)
+        return None
+    if command == "device/pir-sensitivity-set":
+        sensor_id = message.get("sensor_id")
+        previous = message.get("previous")
+        sensitivity = message.get("sensitivity")
+        if (
+            type(sensor_id) is not int
+            or not isinstance(previous, (int, float))
+            or isinstance(previous, bool)
+            or not isinstance(sensitivity, (int, float))
+            or isinstance(sensitivity, bool)
+            or message.get("confirmed") is not True
+        ):
+            msg = "PIR sensitivity changes require valid values and confirmation."
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+        await operations.set_pir_sensitivity(
+            record, sensor_id, previous, sensitivity, confirmed=True
+        )
         return None
     if command in ("device/health", "device/architecture"):
         result = (
@@ -1111,6 +1131,8 @@ async def _respond(
                     if message.get("type") == "server/browse-folders"
                     else "Restart outcome is unknown. Check the device before trying again."
                     if message.get("type") == "device/restart"
+                    else "PIR sensitivity change outcome is unknown. Refresh before trying again."
+                    if message.get("type") == "device/pir-sensitivity-set"
                     else "Application action outcome is unknown. Check the application before trying again."
                     if message.get("type") == "device/application-action"
                     else "Policy change outcome is unknown. Check the policy before trying again."

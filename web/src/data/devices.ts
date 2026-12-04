@@ -269,6 +269,21 @@ export const readInterface = (
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
 
+export const setPirSensitivity = (
+  connection: AxisConnection,
+  device: string,
+  sensor_id: number,
+  previous: number,
+  sensitivity: number,
+) =>
+  connection.callWS("device/pir-sensitivity-set", {
+    device,
+    sensor_id,
+    previous,
+    sensitivity,
+    confirmed: true,
+  });
+
 export const fetchApplications = (
   connection: AxisConnection,
   device: string,

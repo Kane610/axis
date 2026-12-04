@@ -85,3 +85,43 @@ test("API entry points keep their parent view and share interface results", asyn
   await controller.show("A", "light_control");
   expect(request).toHaveBeenCalledOnce();
 });
+
+test("PIR changes validate, write the reviewed value, and refresh after failure or success", async () => {
+  const { controller, views, request } = setup();
+  const sensors = { "0": { id: "0", sensitivity: 0.5, configurable: true } };
+  request.mockResolvedValueOnce(sensors);
+  await controller.show("A", "pir_sensor_configuration");
+  controller.editPir("A", "0", 0.5);
+  controller.state.pirEdit!.value = "2";
+  await controller.savePir();
+  expect(controller.state.pirMessage).toContain("0 to 1");
+  expect(request).toHaveBeenCalledTimes(1);
+  controller.state.pirEdit!.value = "0.8";
+  request.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    "0": { ...sensors["0"], sensitivity: 0.79 },
+  });
+  await controller.savePir();
+  expect(request).toHaveBeenNthCalledWith(2, "device/pir-sensitivity-set", {
+    device: "A",
+    sensor_id: 0,
+    previous: 0.5,
+    sensitivity: 0.8,
+    confirmed: true,
+  });
+  expect(request).toHaveBeenNthCalledWith(3, "device/read", {
+    device: "A",
+    name: "pir_sensor_configuration",
+  });
+  expect(
+    views.data("A").interfaceResults?.get("pir_sensor_configuration"),
+  ).toEqual({
+    "0": { ...sensors["0"], sensitivity: 0.79 },
+  });
+  controller.editPir("A", "0", 0.79);
+  request
+    .mockRejectedValueOnce(new Error("Outcome unknown"))
+    .mockRejectedValueOnce(new Error("Read failed"));
+  await controller.savePir();
+  expect(controller.state.pirMessage).toBe("Outcome unknown");
+  expect(views.resultStatus("A", "pir_sensor_configuration")).toBe("cached");
+});

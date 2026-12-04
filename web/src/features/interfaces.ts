@@ -1,5 +1,10 @@
 import type { AxisConnection } from "../data/connection";
-import { readInterface, restartDevice, type Device } from "../data/devices";
+import {
+  readInterface,
+  restartDevice,
+  setPirSensitivity,
+  type Device,
+} from "../data/devices";
 import type {
   DeviceViews,
   DeviceView,
@@ -13,6 +18,10 @@ export function interfaceView(name: string): DeviceView | null {
   return name === "basic_device_info" ? "Health" : null;
 }
 
+export function formatPirSensitivity(value: number): string {
+  return String(Number(value.toFixed(2)));
+}
+
 type InterfacesState = {
   selected: string | null;
   detailsOpen: boolean;
@@ -22,6 +31,15 @@ type InterfacesState = {
   restartPending: boolean;
   restartMessage: string;
   restartFailed: boolean;
+  pirEdit: {
+    serial: string;
+    id: string;
+    previous: number;
+    value: string;
+  } | null;
+  pirPending: boolean;
+  pirMessage: string;
+  pirFailed: boolean;
 };
 
 type InterfacesHost = {
@@ -49,6 +67,10 @@ export class InterfacesController {
     restartPending: false,
     restartMessage: "",
     restartFailed: false,
+    pirEdit: null,
+    pirPending: false,
+    pirMessage: "",
+    pirFailed: false,
   };
 
   constructor(
@@ -64,6 +86,8 @@ export class InterfacesController {
     ) {
       this.state.eventTopic = null;
       this.state.eventSearch = "";
+      this.state.pirEdit = null;
+      this.state.pirMessage = "";
     }
     Object.assign(this.state, patch);
     this.host.syncLoading();
@@ -172,9 +196,13 @@ export class InterfacesController {
       return;
     }
     this.host.clearError();
+    await this.read(serial, name);
+  };
+
+  private async read(serial: string, name: string): Promise<void> {
     await this.views.read(
       serial,
-      key,
+      this.readKey(name),
       () => readInterface(this.connection, serial, name),
       (result) => {
         const interfaceResults = new Map(
@@ -188,7 +216,104 @@ export class InterfacesController {
       },
       () => this.host.exists(serial),
     );
-  };
+  }
+
+  editPir(serial: string, id: string, previous: number): void {
+    this.update({
+      pirEdit: {
+        serial,
+        id,
+        previous,
+        value: formatPirSensitivity(previous),
+      },
+      pirMessage: "",
+    });
+    void this.host
+      .updateComplete()
+      .then(() =>
+        this.host
+          .root()
+          .querySelector<HTMLInputElement>("[data-pir-slider]")
+          ?.focus(),
+      );
+  }
+
+  cancelPir(): void {
+    const id = this.state.pirEdit?.id;
+    this.update({ pirEdit: null, pirMessage: "" });
+    void this.host.updateComplete().then(() =>
+      Array.from(
+        this.host.root().querySelectorAll<HTMLElement>("[data-pir-edit]"),
+      )
+        .find((button) => button.dataset.pirEdit === id)
+        ?.focus(),
+    );
+  }
+
+  changePir(value: string, rounded = false): void {
+    if (!this.state.pirEdit) return;
+    this.state.pirEdit.value = value;
+    this.update({
+      pirMessage: rounded ? "Sensitivity rounded to two decimal places." : "",
+      pirFailed: false,
+    });
+  }
+
+  async savePir(): Promise<void> {
+    const edit = this.state.pirEdit;
+    if (!edit || this.state.pirPending) return;
+    const value = Number(edit.value);
+    if (
+      !edit.value.trim() ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > 1
+    ) {
+      this.update({
+        pirMessage: "Enter a sensitivity from 0 to 1.",
+        pirFailed: true,
+      });
+      return;
+    }
+    if (
+      this.views.resultStatus(edit.serial, "pir_sensor_configuration") !==
+      "fresh"
+    ) {
+      this.update({
+        pirMessage: "Refresh the sensor before saving.",
+        pirFailed: true,
+      });
+      return;
+    }
+    this.update({ pirPending: true, pirMessage: "" });
+    try {
+      await setPirSensitivity(
+        this.connection,
+        edit.serial,
+        Number(edit.id),
+        edit.previous,
+        value,
+      );
+      if (this.state.pirEdit === edit)
+        this.update({
+          pirEdit: null,
+          pirMessage:
+            "Sensitivity change accepted. The device may round the value.",
+          pirFailed: false,
+        });
+    } catch (error) {
+      if (this.state.pirEdit === edit)
+        this.update({
+          pirEdit: null,
+          pirMessage: (error as Error).message,
+          pirFailed: true,
+        });
+    } finally {
+      this.views.invalidateResult(edit.serial, "pir_sensor_configuration");
+      await this.read(edit.serial, "pir_sensor_configuration");
+      this.update({ pirPending: false });
+    }
+  }
 
   close = (): void => {
     const name = this.state.selected;

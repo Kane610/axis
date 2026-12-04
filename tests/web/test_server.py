@@ -405,6 +405,35 @@ async def test_restart_requires_confirmation_and_reports_unknown(
     }
 
 
+async def test_pir_sensitivity_command_requires_valid_arguments(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Route confirmed, typed PIR writes through the saved-device operation."""
+    write = AsyncMock()
+    monkeypatch.setattr(server.operations, "set_pir_sensitivity", write)
+    socket = await connect(client)
+    for patch in ({"confirmed": False}, {"sensor_id": True}, {"previous": "0.5"}):
+        args = {"sensor_id": 0, "previous": 0.5, "sensitivity": 0.8, "confirmed": True}
+        args.update(patch)
+        result = await command(
+            socket, type="device/pir-sensitivity-set", device="SERIAL", **args
+        )
+        assert result["error"]["code"] == "validation"
+    write.assert_not_awaited()
+    result = await command(
+        socket,
+        type="device/pir-sensitivity-set",
+        device="SERIAL",
+        sensor_id=0,
+        previous=0.5,
+        sensitivity=0.8,
+        confirmed=True,
+    )
+    assert result == {"id": 1, "result": None}
+    assert write.await_args.args[1:] == (0, 0.5, 0.8)
+    assert write.await_args.kwargs == {"confirmed": True}
+
+
 async def test_application_action_requires_confirmation(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

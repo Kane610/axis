@@ -73,6 +73,16 @@ type Commands = {
   "device/apis": { args: { device: string }; result: DeviceApi[] };
   "device/interfaces": { args: { device: string }; result: DeviceInterface[] };
   "device/read": { args: { device: string; name: string }; result: unknown };
+  "device/pir-sensitivity-set": {
+    args: {
+      device: string;
+      sensor_id: number;
+      previous: number;
+      sensitivity: number;
+      confirmed: true;
+    };
+    result: null;
+  };
   "device/restart": { args: { device: string; confirmed: true }; result: null };
   "device/applications": { args: { device: string }; result: Application[] };
   "device/application-support": {
@@ -148,6 +158,8 @@ const POLICY_UNKNOWN =
   "Policy change outcome is unknown. Check the policy before trying again.";
 const LICENSE_UNKNOWN =
   "License change outcome is unknown. Check the application before trying again.";
+const PIR_UNKNOWN =
+  "PIR sensitivity change outcome is unknown. Refresh before trying again.";
 
 export type ConnectionStatus =
   "connecting" | "connected" | "reconnecting" | "denied";
@@ -412,13 +424,15 @@ export class AxisConnection {
     const unknownMessage =
       type === "device/restart"
         ? RESTART_UNKNOWN
-        : type === "device/application-action"
-          ? APPLICATION_UNKNOWN
-          : type === "device/application-policy-set"
-            ? POLICY_UNKNOWN
-            : type === "device/application-license-remove"
-              ? LICENSE_UNKNOWN
-              : undefined;
+        : type === "device/pir-sensitivity-set"
+          ? PIR_UNKNOWN
+          : type === "device/application-action"
+            ? APPLICATION_UNKNOWN
+            : type === "device/application-policy-set"
+              ? POLICY_UNKNOWN
+              : type === "device/application-license-remove"
+                ? LICENSE_UNKNOWN
+                : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);

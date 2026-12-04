@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { sortByName } from "../components/axis-button-list";
+import { formatPirSensitivity } from "./interfaces";
 
 type Field = {
   key: string;
@@ -134,7 +135,22 @@ function display(value: unknown, field: Field): string {
   return String(value);
 }
 
-export function renderInterfaceItems(name: string, value: unknown) {
+export function renderInterfaceItems(
+  name: string,
+  value: unknown,
+  pir?: {
+    enabled: boolean;
+    edit: {
+      id: string;
+      previous: number;
+      value: string;
+    } | null;
+    start(id: string, previous: number): void;
+    change(value: string, rounded?: boolean): void;
+    save(): void;
+    cancel(): void;
+  },
+) {
   const view = Object.hasOwn(itemViews, name) ? itemViews[name] : undefined;
   if (!view) return null;
   if (!isRecord(value))
@@ -172,22 +188,127 @@ export function renderInterfaceItems(name: string, value: unknown) {
     <ul class="interface-item-list" role="list" aria-label=${view.label}>
       ${sortByName(entries, ([id, item]) => title(id, item)).map(
         ([id, item]) => {
+          const sensitivity = item.sensitivity;
+          const fields = html`<dl>
+            ${
+              view.idAsTitle
+                ? null
+                : html`<dt>ID</dt>
+                    <dd>${id}</dd>`
+            }
+            ${view.fields.map(
+              (field) => html`
+                <dt>${field.label}</dt>
+                <dd>
+                  ${
+                    name === "pir_sensor_configuration" &&
+                    field.key === "sensitivity" &&
+                    typeof sensitivity === "number"
+                      ? formatPirSensitivity(sensitivity)
+                      : display(item[field.key], field)
+                  }
+                </dd>
+              `,
+            )}
+          </dl>`;
+          if (
+            name === "pir_sensor_configuration" &&
+            pir &&
+            item.configurable === true &&
+            typeof sensitivity === "number" &&
+            sensitivity >= 0 &&
+            sensitivity <= 1 &&
+            Number.isSafeInteger(Number(id)) &&
+            String(Number(id)) === id
+          ) {
+            const edit = pir.edit?.id === id ? pir.edit : null;
+            const value = Number(edit?.value);
+            const valid =
+              Boolean(edit?.value.trim()) &&
+              Number.isFinite(value) &&
+              value >= 0 &&
+              value <= 1;
+            return html`<li class="pir-item">
+              <div class="pir-values">
+                <div class="pir-header">
+                  <h4>${title(id, item)}</h4>
+                  ${
+                    !edit
+                      ? html`<axis-button
+                          data-pir-edit=${id}
+                          ?disabled=${!pir.enabled || !!pir.edit}
+                          @click=${() => pir.start(id, sensitivity)}
+                          >Edit sensitivity</axis-button
+                        >`
+                      : null
+                  }
+                </div>
+                ${fields}
+              </div>
+              ${
+                edit
+                  ? html`<section
+                      class="pir-controls"
+                      aria-label=${`Sensor ${id} sensitivity controls`}
+                    >
+                      <h4>Configure sensitivity</h4>
+                      <label>
+                        New sensitivity
+                        <input
+                          type="range"
+                          data-pir-slider
+                          min="0"
+                          max="1"
+                          step="0.01"
+                          aria-label=${`Sensor ${id} sensitivity`}
+                          .value=${valid ? edit.value : String(edit.previous)}
+                          ?disabled=${!pir.enabled}
+                          @input=${(event: Event) => pir.change((event.target as HTMLInputElement).value)}
+                        />
+                      </label>
+                      <label class="pir-control-value">
+                        Value
+                        <input
+                          type="text"
+                          inputmode="decimal"
+                          .value=${edit.value}
+                          ?disabled=${!pir.enabled}
+                          aria-invalid=${!valid}
+                          @input=${(event: Event) => {
+                            const input = event.target as HTMLInputElement;
+                            const rounded =
+                              /^[+-]?\d*\.\d{3,}(?:e[+-]?\d+)?$/i.test(
+                                input.value,
+                              ) && Number.isFinite(Number(input.value));
+                            if (rounded)
+                              input.value = formatPirSensitivity(
+                                Number(input.value),
+                              );
+                            pir.change(input.value, rounded);
+                          }}
+                        />
+                      </label>
+                      ${!valid ? html`<p class="error" role="alert">Enter a sensitivity from 0 to 1.</p>` : null}
+                      <div class="pir-actions">
+                        <axis-button
+                          ?disabled=${!pir.enabled || !valid || value === Number(formatPirSensitivity(edit.previous))}
+                          @click=${pir.save}
+                          >Save sensitivity</axis-button
+                        >
+                        <axis-button
+                          ?disabled=${!pir.enabled}
+                          @click=${pir.cancel}
+                          >Cancel</axis-button
+                        >
+                      </div>
+                    </section>`
+                  : null
+              }
+            </li>`;
+          }
           return html`<li>
             <h4>${title(id, item)}</h4>
-            <dl>
-              ${
-                view.idAsTitle
-                  ? null
-                  : html`<dt>ID</dt>
-                      <dd>${id}</dd>`
-              }
-              ${view.fields.map(
-                (field) => html`
-                  <dt>${field.label}</dt>
-                  <dd>${display(item[field.key], field)}</dd>
-                `,
-              )}
-            </dl>
+            ${fields}
           </li>`;
         },
       )}
