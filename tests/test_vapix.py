@@ -176,7 +176,7 @@ def test_param_fallback_handlers_registration(vapix: Vapix) -> None:
     """Verify grouped param.cgi fallback handlers matches startup contract."""
     handlers = vapix._handlers_by_group(HandlerGroup.PARAM_CGI_FALLBACK)
 
-    assert handlers == (vapix.light_control,)
+    assert handlers == (vapix.light_control, vapix.light_control_cgi)
 
 
 def test_register_handler_is_idempotent(vapix: Vapix) -> None:
