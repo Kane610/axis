@@ -5080,6 +5080,7 @@ test("keyboard selection and typed API commands work through the component bound
     { name: "port_management", supported: true },
     { name: "unavailable", supported: false },
   ]);
+  await dialog.locator(".unsupported-interfaces summary").click();
   await expect(
     page.getByRole("button", { name: "unavailable" }),
   ).toBeDisabled();
@@ -6057,7 +6058,8 @@ test("interface results keep separate status, errors, and cached values", async 
   const list = dialog.getByRole("list", { name: "Interfaces", exact: true });
   await expect(
     list.locator("axis-button > .application-info > .view-label"),
-  ).toHaveText(["applications", "Light", "Sensor", "Unsupported"]);
+  ).toHaveText(["applications", "Light", "Sensor"]);
+  await dialog.locator(".unsupported-interfaces summary").click();
   const light = dialog.getByRole("button", { name: "Light", exact: true });
   const sensor = dialog.getByRole("button", { name: "Sensor", exact: true });
   const lightStatus = viewStatus(dialog, "Light");
@@ -6346,6 +6348,82 @@ test("reconnect refreshes only the selected interface result", async ({
   await respond(page, requests[5], { level: 3 });
   await expect(sensorStatus).toHaveAttribute("state", "fresh");
   await expect(lightStatus).toHaveAttribute("state", "cached");
+});
+
+test("unsupported interfaces are collapsed below supported interfaces", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const interfaces = dialog.getByRole("button", {
+    name: "Interfaces",
+    exact: true,
+  });
+  await interfaces.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "z_unsupported", supported: false },
+    { name: "probed", supported: true, listed: false, probe_succeeded: true },
+    { name: "a_unsupported", supported: false },
+    { name: "advertised", supported: true, listed: true },
+  ]);
+  const list = dialog.getByRole("list", { name: "Interfaces", exact: true });
+  await expect
+    .poll(() =>
+      list
+        .locator("axis-button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.dataset.interface),
+        ),
+    )
+    .toEqual(["advertised", "probed"]);
+  const section = dialog.locator("details.unsupported-interfaces");
+  await expect(section).not.toHaveAttribute("open", "");
+  const summary = section.locator("summary");
+  await expect(summary).toHaveText("Unsupported interfaces (2)");
+  await expect(
+    section.locator('[data-interface="a_unsupported"]'),
+  ).toBeHidden();
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  const unsupported = dialog.getByRole("list", {
+    name: "Unsupported interfaces",
+  });
+  await expect
+    .poll(() =>
+      unsupported
+        .locator("axis-button")
+        .evaluateAll((buttons) =>
+          buttons.map((button) => button.dataset.interface),
+        ),
+    )
+    .toEqual(["a_unsupported", "z_unsupported"]);
+  await expect(
+    unsupported.getByRole("button", { name: "a_unsupported" }),
+  ).toBeDisabled();
+  await dialog.getByRole("button", { name: "probed", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], { ready: true });
+  await closeInterfaceDetails(page);
+  await expect(dialog.getByRole("button", { name: "probed" })).toBeFocused();
+
+  await interfaces.click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], [{ name: "probed", supported: false }]);
+  await expect(summary).toHaveText("Unsupported interfaces (1)");
+  await expect(
+    dialog.getByRole("list", { name: "Interfaces", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    unsupported.getByRole("button", { name: "probed" }),
+  ).toBeDisabled();
+  await interfaces.click();
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], [{ name: "probed", supported: true }]);
+  await expect(section).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "probed" })).toBeVisible();
 });
 
 test("interface list refresh drops results for unavailable interfaces", async ({
@@ -6925,6 +7003,257 @@ test("temperature control shows grouped readings and retains them on refresh fai
   await respond(page, requests[5], { "Sensor.S0": { unexpected: 1 } });
   await expect(details.locator("pre")).toContainText('"unexpected"');
 });
+
+for (const example of [
+  {
+    name: "io_port_management",
+    label: "I/O ports",
+    empty: "No I/O ports reported.",
+    payload: {
+      0: {
+        id: "0",
+        name: "Door",
+        direction: "input",
+        state: "open",
+        normal_state: "closed",
+        usage: "",
+        configurable: false,
+      },
+      1: {
+        id: "1",
+        name: "",
+        direction: "output",
+        state: "closed",
+        normal_state: "open",
+        usage: "relay",
+        configurable: true,
+      },
+    },
+    heading: "Door",
+    fields: {
+      ID: "0",
+      Direction: "input",
+      "Circuit state": "open",
+      "Normal circuit state": "closed",
+      Usage: "Not reported",
+      Configurable: "No",
+    },
+  },
+  {
+    name: "light_control",
+    label: "Lights",
+    empty: "No lights reported.",
+    payload: {
+      led0: {
+        id: "led0",
+        light_type: "IR",
+        enabled: true,
+        light_state: false,
+        number_of_leds: 0,
+        automatic_intensity_mode: false,
+        automatic_angle_of_illumination_mode: true,
+        synchronize_day_night_mode: true,
+        error: true,
+        error_info: "Fault",
+      },
+    },
+    heading: "Light led0",
+    fields: {
+      ID: "led0",
+      Type: "IR",
+      Enabled: "Yes",
+      "Light state": "Off",
+      "Number of LEDs": "0",
+      "Automatic intensity": "No",
+      "Automatic illumination angle": "Yes",
+      "Synchronize with day/night mode": "Yes",
+      "Error reported": "Yes",
+      "Error details": "Fault",
+    },
+  },
+  {
+    name: "pir_sensor_configuration",
+    label: "PIR sensors",
+    empty: "No PIR sensors reported.",
+    payload: {
+      0: { id: "0", sensitivity: 0, configurable: true },
+      1: { id: "1", sensitivity: null, configurable: false },
+    },
+    heading: "Sensor 0",
+    fields: { ID: "0", Sensitivity: "0", "Sensitivity configurable": "Yes" },
+  },
+  {
+    name: "port_cgi",
+    label: "I/O ports",
+    empty: "No I/O ports reported.",
+    payload: {
+      2: {
+        id: "2",
+        name: "Relay",
+        direction: "output",
+        input_trigger: "",
+        output_active: "closed",
+        configurable: false,
+      },
+    },
+    heading: "Relay",
+    fields: {
+      ID: "2",
+      Direction: "output",
+      "Input trigger condition": "Not reported",
+      "Active output condition": "closed",
+      Configurable: "No",
+    },
+  },
+  {
+    name: "users",
+    label: "Users",
+    empty: "No users reported.",
+    payload: {
+      zoe: { id: "zoe", admin: false, operator: true, viewer: true, ptz: true },
+      alice: {
+        id: "alice",
+        admin: true,
+        operator: true,
+        viewer: true,
+        ptz: false,
+      },
+    },
+    heading: "alice",
+    fields: {
+      Administrator: "Yes",
+      Operator: "Yes",
+      Viewer: "Yes",
+      "PTZ access": "No",
+    },
+  },
+  {
+    name: "user_groups",
+    label: "Current account",
+    empty: "No current account reported.",
+    payload: {
+      0: {
+        id: "operator",
+        admin: false,
+        operator: true,
+        viewer: true,
+        ptz: false,
+      },
+    },
+    heading: "operator",
+    fields: {
+      Administrator: "No",
+      Operator: "Yes",
+      Viewer: "Yes",
+      "PTZ access": "No",
+    },
+  },
+]) {
+  test(`${example.name} shows readable interface items and handles refreshes`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 720 });
+    const { requests } = await openApp(page);
+    await select(page, "A", requests, 1);
+    await respond(page, requests[0], health("Camera"));
+    const dialog = page.getByRole("dialog", { name: "Camera A" });
+    await dialog
+      .getByRole("button", { name: "Interfaces", exact: true })
+      .click();
+    await expect.poll(() => requests.length).toBe(2);
+    await respond(page, requests[1], [{ name: example.name, supported: true }]);
+    await dialog
+      .getByRole("button", { name: example.name, exact: true })
+      .click();
+    await expect.poll(() => requests.length).toBe(3);
+    expect(requests[2]).toMatchObject({
+      type: "device/read",
+      name: example.name,
+    });
+    await respond(page, requests[2], example.payload);
+    const details = interfaceDetails(page);
+    const list = details.getByRole("list", { name: example.label });
+    const item = list.getByRole("listitem").filter({
+      has: page.getByRole("heading", { name: example.heading, exact: true }),
+    });
+    await expect(item).toBeVisible();
+    for (const [label, expected] of Object.entries(example.fields))
+      await expect(
+        item.getByText(label, { exact: true }).locator("+ dd"),
+      ).toHaveText(expected);
+    await expect(details.locator("pre")).toHaveCount(0);
+    if (example.name === "light_control")
+      await item.locator("dl").evaluate((element) => {
+        element.style.fontSize = "22px";
+      });
+    const overflow = await details
+      .locator(".dialog-content")
+      .evaluate((element) => element.scrollWidth > element.clientWidth);
+    expect(overflow).toBe(false);
+    if (example.name === "pir_sensor_configuration")
+      await expect(
+        list
+          .getByRole("listitem")
+          .filter({ has: page.getByRole("heading", { name: "Sensor 1" }) }),
+      ).toContainText("Not reported");
+    if (example.name === "port_cgi")
+      await expect(
+        item.getByText("Circuit state", { exact: true }),
+      ).toHaveCount(0);
+    if (example.name === "users")
+      await expect(list.locator("h4")).toHaveText(["alice", "zoe"]);
+
+    await details.getByRole("button", { name: "Refresh interface" }).click();
+    await expect.poll(() => requests.length).toBe(4);
+    await respond(page, requests[3], undefined, {
+      code: "connection",
+      message: "Read failed",
+    });
+    await expect(details.getByRole("alert")).toHaveText("Read failed");
+    await expect(item).toBeVisible();
+    await details.getByRole("button", { name: "Refresh interface" }).click();
+    await expect.poll(() => requests.length).toBe(5);
+    await respond(page, requests[4], {});
+    await expect(details.getByText(example.empty)).toBeVisible();
+    await details.getByRole("button", { name: "Refresh interface" }).click();
+    await expect.poll(() => requests.length).toBe(6);
+    await respond(page, requests[5], { 0: { id: "0", unexpected: "visible" } });
+    await expect(details.locator("pre")).toContainText(
+      '"unexpected": "visible"',
+    );
+    if (example.name === "pir_sensor_configuration") {
+      await details.getByRole("button", { name: "Refresh interface" }).click();
+      await expect.poll(() => requests.length).toBe(7);
+      await respond(page, requests[6], {
+        0: { id: "0", sensitivity: "invalid", configurable: false },
+      });
+      await expect(details.locator("pre")).toContainText(
+        '"sensitivity": "invalid"',
+      );
+    }
+    if (example.name === "users" || example.name === "user_groups") {
+      await details.getByRole("button", { name: "Refresh interface" }).click();
+      await expect.poll(() => requests.length).toBe(7);
+      await respond(
+        page,
+        requests[6],
+        example.name === "users"
+          ? { alice: { id: "bob", admin: true } }
+          : { 0: { id: 1, admin: true } },
+      );
+      await expect(details.locator("pre")).toContainText('"admin": true');
+      await details.getByRole("button", { name: "Refresh interface" }).click();
+      await expect.poll(() => requests.length).toBe(8);
+      await respond(page, requests[7], {
+        [example.name === "users" ? "alice" : "0"]: {
+          id: "alice",
+          ptz: "invalid",
+        },
+      });
+      await expect(details.locator("pre")).toContainText('"ptz": "invalid"');
+    }
+  });
+}
 
 test("older API records use supported interface IDs without guessing destinations", async ({
   page,
