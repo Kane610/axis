@@ -16,6 +16,8 @@ export function interfaceView(name: string): DeviceView | null {
 type InterfacesState = {
   selected: string | null;
   detailsOpen: boolean;
+  eventTopic: string | null;
+  eventSearch: string;
   restartConfirming: boolean;
   restartPending: boolean;
   restartMessage: string;
@@ -41,6 +43,8 @@ export class InterfacesController {
   readonly state: InterfacesState = {
     selected: null,
     detailsOpen: false,
+    eventTopic: null,
+    eventSearch: "",
     restartConfirming: false,
     restartPending: false,
     restartMessage: "",
@@ -54,6 +58,13 @@ export class InterfacesController {
   ) {}
 
   update(patch: Partial<InterfacesState>): void {
+    if (
+      patch.detailsOpen === false ||
+      ("selected" in patch && patch.selected !== this.state.selected)
+    ) {
+      this.state.eventTopic = null;
+      this.state.eventSearch = "";
+    }
     Object.assign(this.state, patch);
     this.host.syncLoading();
     this.host.requestUpdate();
@@ -77,20 +88,50 @@ export class InterfacesController {
   }
 
   syncDialog(visible: boolean): void {
+    const active = Boolean(
+      visible &&
+      this.state.detailsOpen &&
+      this.state.selected &&
+      (this.host.view() === "Interfaces" || this.host.view() === "APIs"),
+    );
     this.host
       .root()
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
         "axis-dialog.interface-details",
       )
+      ?.syncOpen(active);
+    this.host
+      .root()
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.event-instance-details",
+      )
       ?.syncOpen(
-        Boolean(
-          visible &&
-          this.state.detailsOpen &&
-          this.state.selected &&
-          (this.host.view() === "Interfaces" || this.host.view() === "APIs"),
-        ),
+        active &&
+          this.state.selected === "event_instances" &&
+          this.state.eventTopic !== null,
       );
   }
+
+  openEvent = (topic: string): void => {
+    this.update({ eventTopic: topic });
+  };
+
+  closeEvent = (): void => {
+    const topic = this.state.eventTopic;
+    this.update({ eventTopic: null });
+    void this.host.updateComplete().then(() => {
+      const root = this.host.root();
+      const button = Array.from(
+        root.querySelectorAll<HTMLElement>("axis-button[data-event-topic]"),
+      ).find((item) => item.dataset.eventTopic === topic);
+      (
+        button ??
+        root.querySelector<HTMLElement>(
+          "axis-dialog.interface-details axis-button",
+        )
+      )?.focus();
+    });
+  };
 
   show = async (
     serial: string,

@@ -6621,6 +6621,233 @@ test("implemented APIs open their dedicated views instead of documentation", asy
   await expect(interfaceDetails(page)).not.toBeVisible();
 });
 
+test("event topic buttons format namespaces, paths, and acronyms", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "event_instances", supported: true },
+  ]);
+  await dialog.getByRole("button", { name: "event_instances" }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  const fullTopic =
+    "tns1:Device/HardwareFailure/PowerSupplyFailure/tnsaxis:PTZPowerFailure";
+  await respond(page, requests[2], {
+    [fullTopic]: { topic: fullTopic },
+    "tns1:VideoSource/GlobalSceneChange": {},
+    "tnsaxis:Storage/HTTPError": {},
+    "Unqualified/SomeEvent": {},
+  });
+  const list = interfaceDetails(page).getByRole("list", {
+    name: "Event topics",
+  });
+  const buttons = list.locator("axis-button");
+  await expect(buttons).toHaveText([
+    "PTZ Power Failure Device Hardware Failure Power Supply Failure",
+    "Storage HTTP Error",
+    "Unqualified Some Event",
+    "Video Source Global Scene Change",
+  ]);
+  const ptz = list.getByRole("button", {
+    name: "PTZ Power Failure Device Hardware Failure Power Supply Failure",
+  });
+  await expect(buttons.first().locator(".application-meta")).toHaveText(
+    "Device Hardware Failure Power Supply Failure",
+  );
+  await expect(buttons.nth(1).locator(".application-meta")).toHaveCount(0);
+  await expect(buttons.nth(3).locator(".application-meta")).toHaveCount(0);
+  await ptz.click();
+  const eventDialog = page.getByRole("dialog", {
+    name: "Event: PTZ Power Failure",
+  });
+  await expect(
+    eventDialog.getByText("Device Hardware Failure Power Supply Failure"),
+  ).toBeVisible();
+  await expect(eventDialog.locator("dl").first()).toContainText(fullTopic);
+});
+
+test("event instance buttons open a separate definition modal", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "event_instances", supported: true },
+  ]);
+  await dialog.getByRole("button", { name: "event_instances" }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({
+    type: "device/read",
+    name: "event_instances",
+  });
+  const topic = "tns1:Device/tnsaxis:Sensor/PIR";
+  await respond(page, requests[2], {
+    "tnsaxis:Storage/Alert": { name: "Storage alert", stateful: true },
+    [topic]: {
+      topic,
+      name: "PIR sensor",
+      topic_filter: "onvif:Device/axis:Sensor/PIR",
+      is_available: true,
+      is_application_data: false,
+      stateful: true,
+      stateless: false,
+      source: {
+        items: [
+          {
+            name: "sensor",
+            nice_name: "Sensor",
+            value_type: "xsd:int",
+            values: ["0", "1"],
+            is_property_state: false,
+          },
+          {
+            name: "channel",
+            nice_name: "",
+            value_type: "xsd:string",
+            values: [],
+            is_property_state: false,
+          },
+        ],
+      },
+      data: {
+        items: [
+          {
+            name: "active",
+            nice_name: "Active",
+            value_type: "xsd:boolean",
+            values: [],
+            is_property_state: true,
+          },
+        ],
+      },
+    },
+  });
+  const details = interfaceDetails(page);
+  await expect(
+    details.getByText("Read-only event definitions, not live events."),
+  ).toBeVisible();
+  const list = details.getByRole("list", { name: "Event topics" });
+  await expect(list.locator("axis-button")).toHaveText([
+    "Sensor PIR Device PIR sensor",
+    "Storage Alert Storage alert",
+  ]);
+  const search = details.getByRole("searchbox", { name: "Search events" });
+  await search.fill("pir SENSOR");
+  await expect(search).toBeFocused();
+  await expect(list.locator("axis-button")).toHaveCount(1);
+  await search.fill("tnsaxis:storage");
+  await expect(list.locator("axis-button")).toHaveText([
+    "Storage Alert Storage alert",
+  ]);
+  await search.fill("not found");
+  await expect(details.getByText("No matching event topics.")).toBeVisible();
+  await search.fill("");
+  const pir = list.getByRole("button", {
+    name: "Sensor PIR Device",
+  });
+  await pir.focus();
+  await page.keyboard.press("Enter");
+  const eventDialog = page.getByRole("dialog", { name: "Event: Sensor PIR" });
+  await expect(eventDialog).toBeVisible();
+  await expect(eventDialog.locator("dl").first()).toContainText("PIR sensor");
+  await expect(eventDialog.locator("dl").first()).toContainText(
+    "onvif:Device/axis:Sensor/PIR",
+  );
+  await expect(
+    eventDialog.getByText("Application data", { exact: true }).locator("+ dd"),
+  ).toHaveText("No");
+  await expect(
+    eventDialog.getByText("Available: Yes", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    eventDialog.getByText("Stateful: Yes", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    eventDialog.getByText("Stateless: No", { exact: true }),
+  ).toBeVisible();
+  const sources = eventDialog
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: "Sources" }) });
+  await expect(sources).toContainText("Sensor");
+  await expect(sources).toContainText("xsd:int");
+  await expect(sources.locator("dd ul li")).toHaveText(["0", "1"]);
+  await expect(sources).toContainText("channel");
+  await expect(
+    eventDialog
+      .locator("section")
+      .filter({ has: page.getByRole("heading", { name: "Data" }) }),
+  ).toContainText("xsd:boolean");
+  await eventDialog.getByText("Raw event definition").click();
+  await expect(eventDialog.locator("pre")).toContainText('"name": "sensor"');
+  await page.keyboard.press("Escape");
+  await expect(eventDialog).not.toBeVisible();
+  await expect(pir).toBeFocused();
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await pir.click();
+  await respond(page, requests[3], {
+    [topic]: { topic, name: "Updated" },
+    "aaa:New": {
+      name: "New",
+      source: { items: [] },
+      data: { items: "invalid" },
+    },
+  });
+  await expect(eventDialog.locator("dl").first()).toContainText("Updated");
+  await expect(eventDialog.locator("dl").first()).toContainText("Not reported");
+  await eventDialog.getByRole("button", { name: "Close" }).click();
+  await expect(pir).toBeFocused();
+  await expect(list.locator("axis-button")).toHaveText([
+    "aaa:New New",
+    "Sensor PIR Device Updated",
+  ]);
+  await list.getByRole("button", { name: "aaa:New New" }).click();
+  const otherEvent = page.getByRole("dialog", { name: "Event: aaa:New" });
+  await expect(otherEvent.getByText("Available: Not reported")).toBeVisible();
+  await expect(otherEvent.getByText("None reported.")).toBeVisible();
+  await expect(
+    otherEvent.getByText("Unexpected format; see the raw event definition."),
+  ).toBeVisible();
+  await otherEvent.getByRole("button", { name: "Close" }).click();
+
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], undefined, {
+    code: "connection",
+    message: "Events unavailable",
+  });
+  await expect(details.getByRole("alert")).toHaveText("Events unavailable");
+  await pir.click();
+  await expect(eventDialog.locator("dl").first()).toContainText("Updated");
+  await eventDialog.getByRole("button", { name: "Close" }).click();
+
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  await pir.click();
+  await respond(page, requests[5], {});
+  await expect(
+    eventDialog.getByText("This event is no longer reported."),
+  ).toBeVisible();
+  await eventDialog.getByRole("button", { name: "Close" }).click();
+  await expect(details.getByText("No event instances reported.")).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Refresh interface" }),
+  ).toBeFocused();
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], ["unexpected"]);
+  await expect(details.locator("pre")).toContainText('"unexpected"');
+});
+
 test("temperature control shows grouped readings and retains them on refresh failure", async ({
   page,
 }) => {

@@ -86,6 +86,11 @@ refreshes an open interface modal, or the Interfaces list when no modal is open.
 Temperature control displays sensors, heaters, and fans in grouped lists, with
 reported readings and actuator status; unexpected response shapes remain visible
 as JSON.
+Event instances lists readable topic names as buttons, with the ONVIF path below
+the Axis name when both are present and a friendly name when supplied. Search
+filters names and topics. Selecting one opens its definition in a separate
+modal with status badges, source and data items, the original topic, and
+serialized JSON. These are event definitions, not live event updates.
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
 all Basic Device Info properties alongside identity, firmware, and read time,
