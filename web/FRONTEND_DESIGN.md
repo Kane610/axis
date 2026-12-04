@@ -83,6 +83,9 @@ show errors and explicit retry controls inside the modal. Closing a modal does
 not cancel its read or reopen it when that read completes. Reopening cached
 results does not fetch again; Refresh interface performs a fresh read. Reconnect
 refreshes an open interface modal, or the Interfaces list when no modal is open.
+Temperature control displays sensors, heaters, and fans in grouped lists, with
+reported readings and actuator status; unexpected response shapes remain visible
+as JSON.
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
 all Basic Device Info properties alongside identity, firmware, and read time,
