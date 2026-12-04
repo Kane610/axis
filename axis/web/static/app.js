@@ -1160,6 +1160,7 @@ var ue=globalThis,fe=ue.ShadowRoot&&(ue.ShadyCSS===void 0||ue.ShadyCSS.nativeSha
     margin: 0;
   }
   .interface-item-list dl {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     margin-block: var(--axis-space-2) 0;
   }
   .unsupported-interfaces {

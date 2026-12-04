@@ -7182,6 +7182,10 @@ for (const example of [
         item.getByText(label, { exact: true }).locator("+ dd"),
       ).toHaveText(expected);
     await expect(details.locator("pre")).toHaveCount(0);
+    if (example.name === "light_control")
+      await item.locator("dl").evaluate((element) => {
+        element.style.fontSize = "22px";
+      });
     const overflow = await details
       .locator(".dialog-content")
       .evaluate((element) => element.scrollWidth > element.clientWidth);
