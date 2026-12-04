@@ -7255,6 +7255,142 @@ for (const example of [
   });
 }
 
+test("PIR sensitivity is edited only for configurable sensors and refreshed after saving", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "pir_sensor_configuration", supported: true },
+  ]);
+  await dialog
+    .getByRole("button", { name: "pir_sensor_configuration", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    0: { id: "0", sensitivity: 0.41231232, configurable: true },
+    1: { id: "1", sensitivity: 0.9999, configurable: false },
+  });
+  const details = interfaceDetails(page);
+  const sensor = details.locator(".pir-item");
+  const values = sensor.locator(".pir-values");
+  const controls = sensor.getByRole("region", {
+    name: "Sensor 0 sensitivity controls",
+  });
+  await expect(controls).toHaveCount(0);
+  await expect(
+    values.getByText("Sensitivity", { exact: true }).locator("+ dd"),
+  ).toHaveText("0.41");
+  await expect(
+    details
+      .getByRole("listitem")
+      .filter({ has: page.getByRole("heading", { name: "Sensor 1" }) })
+      .getByText("Sensitivity", { exact: true })
+      .locator("+ dd"),
+  ).toHaveText("1");
+  expect((await values.boundingBox()).width).toBeCloseTo(
+    (await sensor.boundingBox()).width,
+    0,
+  );
+  await expect(
+    details.getByRole("button", { name: "Edit sensitivity" }),
+  ).toHaveCount(1);
+  await values.getByRole("button", { name: "Edit sensitivity" }).click();
+  const valueBox = await values.boundingBox();
+  const controlsBox = await controls.boundingBox();
+  expect(controlsBox.x).toBeGreaterThan(valueBox.x);
+  const slider = controls.getByRole("slider", { name: "Sensor 0 sensitivity" });
+  await expect(slider).toHaveValue("0.41");
+  await expect(slider).toBeFocused();
+  const value = controls.getByLabel("Value", { exact: true });
+  await expect(value).toHaveValue("0.41");
+  await expect(controls.getByRole("button", { name: "Done" })).toHaveCount(0);
+  await expect(
+    controls.getByRole("button", { name: "Save sensitivity" }),
+  ).toBeDisabled();
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("0.42");
+  await expect(value).toHaveValue("0.42");
+  await controls.getByRole("button", { name: "Cancel" }).click();
+  await expect(controls).toHaveCount(0);
+  await expect(
+    values.getByRole("button", { name: "Edit sensitivity" }),
+  ).toBeFocused();
+  expect(requests).toHaveLength(3);
+  await values.getByRole("button", { name: "Edit sensitivity" }).click();
+  const sliderBox = await slider.boundingBox();
+  await page.mouse.move(
+    sliderBox.x + sliderBox.width * 0.41,
+    sliderBox.y + sliderBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    sliderBox.x + sliderBox.width * 0.24,
+    sliderBox.y + sliderBox.height / 2,
+    { steps: 5 },
+  );
+  await page.mouse.up();
+  await expect(value).toHaveValue(await slider.inputValue());
+  expect(await value.inputValue()).toMatch(/^0\.\d{1,2}$/);
+  await value.fill("1.2");
+  await expect(controls.getByRole("alert")).toContainText("0 to 1");
+  await expect(
+    controls.getByRole("button", { name: "Save sensitivity" }),
+  ).toBeDisabled();
+  await value.fill("0.8188");
+  await expect(value).toHaveValue("0.82");
+  await expect(slider).toHaveValue("0.82");
+  await expect(details.getByRole("status")).toContainText(
+    "rounded to two decimal places",
+  );
+  await value.fill("");
+  await value.pressSequentially("0.812345");
+  await expect(value).toHaveValue("0.81");
+  await expect(slider).toHaveValue("0.81");
+  await page.setViewportSize({ width: 320, height: 720 });
+  const narrowValueBox = await values.boundingBox();
+  const narrowControlsBox = await controls.boundingBox();
+  expect(narrowControlsBox.y).toBeGreaterThan(narrowValueBox.y);
+  expect(
+    await details
+      .locator(".dialog-content")
+      .evaluate((element) => element.scrollWidth > element.clientWidth),
+  ).toBe(false);
+  await details.getByRole("button", { name: "Save sensitivity" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/pir-sensitivity-set",
+    device: "A",
+    sensor_id: 0,
+    previous: 0.41231232,
+    sensitivity: 0.81,
+    confirmed: true,
+  });
+  await expect(
+    details.getByRole("button", { name: "Save sensitivity" }),
+  ).toBeDisabled();
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4]).toMatchObject({
+    type: "device/read",
+    name: "pir_sensor_configuration",
+  });
+  await respond(page, requests[4], {
+    0: { id: "0", sensitivity: 0.796, configurable: true },
+  });
+  await expect(controls).toHaveCount(0);
+  await expect(
+    details.getByText("Sensitivity", { exact: true }).locator("+ dd"),
+  ).toHaveText("0.8");
+  await expect(
+    details.getByRole("button", { name: "Edit sensitivity" }),
+  ).toBeEnabled();
+});
+
 test("older API records use supported interface IDs without guessing destinations", async ({
   page,
 }) => {

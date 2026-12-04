@@ -62,6 +62,59 @@ export const deviceViewsStyles = css`
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
     margin-block: var(--axis-space-2) 0;
   }
+  .interface-item-list .pir-item {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: var(--axis-space-2);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .pir-values,
+  .pir-controls {
+    min-inline-size: 0;
+    padding: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-control);
+    background: var(--axis-color-surface-muted);
+  }
+  .pir-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
+  .pir-controls {
+    display: grid;
+    align-content: start;
+    gap: var(--axis-space-2);
+  }
+  .pir-controls p {
+    margin: 0;
+  }
+  .pir-controls input[type="range"] {
+    box-sizing: border-box;
+    inline-size: 100%;
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    accent-color: var(--axis-color-primary);
+  }
+  .pir-control-value input {
+    box-sizing: border-box;
+    inline-size: min(100%, 10rem);
+  }
+  .pir-controls input:focus-visible {
+    outline: var(--axis-focus-ring);
+    outline-offset: 2px;
+  }
+  .pir-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--axis-space-2);
+  }
   .unsupported-interfaces {
     margin-block-start: var(--axis-space-3);
   }
@@ -435,15 +488,26 @@ export class DeviceViewsView {
         .extraControls=${html`
           <axis-button
             .busy=${pending}
-            ?disabled=${!connected || pending || !name}
+            ?disabled=${!connected || pending || !name || this.interfaces.state.pirPending}
             @click=${() => name && this.interfaces.show(device.serial, name, true)}
             >Refresh interface</axis-button
           >
         `}
         .content=${html`
           <p>
-            ${name === "event_instances" ? "Read-only event definitions, not live events." : "Read-only device interface data."}
+            ${name === "event_instances" ? "Read-only event definitions, not live events." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : "Read-only device interface data."}
           </p>
+          ${
+            name === "pir_sensor_configuration" &&
+            this.interfaces.state.pirMessage
+              ? html`<p
+                  class=${this.interfaces.state.pirFailed ? "error" : ""}
+                  role=${this.interfaces.state.pirFailed ? "alert" : "status"}
+                >
+                  ${this.interfaces.state.pirMessage}
+                </p>`
+              : nothing
+          }
           ${pending && !(name && results?.has(name)) ? html`<p role="status">Reading interface…</p>` : nothing}
           ${
             error
@@ -468,7 +532,35 @@ export class DeviceViewsView {
                       this.interfaces.state.eventSearch,
                       (value) => this.interfaces.update({ eventSearch: value }),
                     )
-                  : (renderInterfaceItems(name, results.get(name)) ??
+                  : (renderInterfaceItems(
+                      name,
+                      results.get(name),
+                      name === "pir_sensor_configuration"
+                        ? {
+                            enabled:
+                              connected &&
+                              !pending &&
+                              !this.interfaces.state.pirPending &&
+                              this.views.resultStatus(device.serial, name) ===
+                                "fresh",
+                            edit:
+                              this.interfaces.state.pirEdit?.serial ===
+                              device.serial
+                                ? this.interfaces.state.pirEdit
+                                : null,
+                            start: (id: string, previous: number) =>
+                              this.interfaces.editPir(
+                                device.serial,
+                                id,
+                                previous,
+                              ),
+                            change: (value: string, rounded?: boolean) =>
+                              this.interfaces.changePir(value, rounded),
+                            save: () => void this.interfaces.savePir(),
+                            cancel: () => this.interfaces.cancelPir(),
+                          }
+                        : undefined,
+                    ) ??
                     html`<pre>
 ${JSON.stringify(results.get(name), null, 2)}</pre>`)
               : nothing

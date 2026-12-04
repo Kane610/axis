@@ -54,7 +54,7 @@ by API ID.
 
 Implemented APIs reuse the interface controller: Basic Device Information opens
 Device information, Application opens Applications, and API Discovery opens APIs.
-Other implemented APIs open the shared read-only result modal above the API list.
+Other implemented APIs open the shared result modal above the API list.
 Keep the API view selected, restore focus to the API button when the modal closes,
 and share the interface's data, pending read, refresh time, and errors. Reconnect
 refreshes the open result rather than the API list. Show the same result status
@@ -78,7 +78,7 @@ advertisement, and probe details from the interface inspection snapshot. These
 describe that inspection, not the freshness of a later interface-data read. Provide the same details as an
 accessible button description, while keeping the interface name as its label.
 
-Regular interface buttons open a read-only details modal rather than inline JSON.
+Regular interface buttons open a details modal rather than inline JSON.
 Keep the list visible behind it, preserve each interface's read status, and return
 focus to its button when the modal closes. Show cached results during refresh;
 show errors and explicit retry controls inside the modal. Closing a modal does
@@ -89,7 +89,16 @@ Temperature control displays sensors, heaters, and fans in grouped lists, with
 reported readings and actuator status; unexpected response shapes remain visible
 as JSON.
 I/O port management, legacy port.cgi, light control, and PIR sensor configuration
-show their reported read-only fields in lists. Legacy port.cgi shows configured
+show their reported fields in lists. PIR sensors with configurable sensitivity and
+a reported value can be edited between 0 and 1 using the action on the sensor
+card. While editing, a controls card appears beside the reported values, or
+below them on narrow screens. Reported and edited sensitivity values are rounded
+to at most two decimal places. Editing offers a horizontal slider with 0.01
+increments and a synchronized numeric field; neither writes
+until Save is selected, and Cancel discards the draft. Saving verifies the device and
+the full previously reviewed sensor value, then refreshes the sensor list to show the
+device's potentially rounded value. Failed or uncertain writes also trigger a
+refresh; stale data cannot be edited until a read succeeds. Legacy port.cgi shows configured
 trigger and active conditions, not live port state. Unexpected response shapes
 remain visible as JSON.
 Users lists device accounts and their reported access-group memberships. User
@@ -358,7 +367,7 @@ about presentation and interaction.
 | [Server settings controller](src/features/server-settings.ts) | Group drafts, partial saves, folder browsing, catalogue request ordering, and cache clearing                                                                              |
 | [Server settings view](src/features/server-settings-view.ts)  | Settings group list, forms, and child-dialog presentation                                                                                                                 |
 | [Interfaces controller](src/features/interfaces.ts)           | Interface selection, result reads, modal focus/visibility, and confirmed device restart                                                                                   |
-| [Device-view presentation](src/features/device-views-view.ts) | Device information, API documentation buttons, interface summaries, and read-only interface results                                                                       |
+| [Device-view presentation](src/features/device-views-view.ts) | Device information, API documentation buttons, interface summaries, and interface results and controls                                                                    |
 | [WebSocket data layer](src/data/)                             | Typed commands/results and transport lifecycle                                                                                                                            |
 | [Shared controls](src/components/)                            | Buttons, lists, dialog shell, and freshness indicators                                                                                                                    |
 

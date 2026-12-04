@@ -12,11 +12,13 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import fields, is_dataclass, replace
 from datetime import UTC, datetime
 from enum import Enum
+import math
 import re
 from typing import IO, TYPE_CHECKING, Any, Literal
 from urllib.parse import quote, quote_plus
 
 from aiohttp import ClientSession, TCPConnector
+import orjson
 
 from axis.application.acap_catalog import (
     Package,
@@ -47,6 +49,7 @@ from axis.errors import (
 from axis.interfaces.vapix import InterfaceInspectionError, UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
+from axis.models.pir_sensor_configuration import SetSensitivityRequest
 from axis.rtsp import Signal
 
 if TYPE_CHECKING:
@@ -74,6 +77,7 @@ __all__ = [
     "read_health",
     "read_interface",
     "restart_device",
+    "set_pir_sensitivity",
     "validate_account_username",
 ]
 
@@ -975,6 +979,78 @@ async def read_interface(
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         payload = normalize_payload(dict(handler.items()), device.config.password)
         return _traverse(payload, path) if path else payload
+
+
+async def set_pir_sensitivity(
+    record: DeviceRecord,
+    sensor_id: int,
+    previous: float,
+    sensitivity: float,
+    *,
+    confirmed: bool = False,
+) -> None:
+    """Set a reviewed sensor's sensitivity on the verified saved device once."""
+    if (
+        type(sensor_id) is not int
+        or type(previous) not in (int, float)
+        or type(sensitivity) not in (int, float)
+        or not 0 <= previous <= 1
+        or not 0 <= sensitivity <= 1
+        or not math.isfinite(previous)
+        or not math.isfinite(sensitivity)
+        or confirmed is not True
+    ):
+        msg = "PIR sensitivity requires a sensor, values from 0 to 1, and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _identity(device)
+            if device.vapix.serial_number.strip() != record.serial:
+                msg = "Connected device identity differs from the saved target."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            await device.vapix.api_discovery.update()
+            handler = device.vapix.pir_sensor_configuration
+            sensors = await handler.list_sensors()
+            sensor = sensors.get(str(sensor_id))
+            if (
+                sensor is None
+                or not sensor.configurable
+                or sensor.sensitivity != previous
+            ):
+                msg = "PIR sensor changed. Refresh before trying again."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        try:
+            async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
+                response = await device.vapix.api_request_once(
+                    SetSensitivityRequest(sensor_id, sensitivity, handler.api_version)
+                )
+                payload = orjson.loads(response.data)
+                if (
+                    not isinstance(payload, dict)
+                    or payload.get("method") != "setSensitivity"
+                ):
+                    msg = "Invalid PIR sensitivity response."
+                    raise ResponseError(msg)
+                if "error" in payload:
+                    error = payload["error"]
+                    if (
+                        not isinstance(error, dict)
+                        or type(error.get("code")) is not int
+                    ):
+                        msg = "Invalid PIR sensitivity response."
+                        raise ResponseError(msg)
+                    msg = f"The device rejected the PIR sensitivity change (code {error['code']})."
+                    raise OperationError(msg, kind=ErrorKind.OPERATION)
+        except OperationError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - write outcome can be uncertain
+            failure = _failure(exc, outcome_unknown=True)
+            if failure.outcome_unknown or isinstance(exc, ValueError):
+                msg = "PIR sensitivity change outcome is unknown. Refresh before trying again."
+                raise OperationError(
+                    msg, kind=failure.kind, outcome_unknown=True
+                ) from None
+            raise failure from None
 
 
 async def restart_device(record: DeviceRecord, *, confirmed: bool = False) -> None:

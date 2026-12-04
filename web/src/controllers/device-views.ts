@@ -95,6 +95,17 @@ export class DeviceViews {
     return this.state(serial).results.get(name);
   }
 
+  invalidateResult(serial: string, name: string): void {
+    const state = this.state(serial);
+    const key: ReadKey = `interface:${name}`;
+    const read = state.reads.get(key);
+    if (read)
+      state.reads.set(key, { generation: read.generation + 1, pending: false });
+    const refresh = state.results.get(name);
+    if (refresh) refresh.stale = true;
+    this.changed();
+  }
+
   retainResults(serial: string, supported: Set<string>): void {
     const state = this.state(serial);
     for (const name of state.results.keys())
