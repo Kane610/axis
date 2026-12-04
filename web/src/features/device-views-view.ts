@@ -10,6 +10,36 @@ import {
 import { interfaceView, type InterfacesController } from "./interfaces";
 
 export const deviceViewsStyles = css`
+  .event-search {
+    display: grid;
+    gap: var(--axis-space-1);
+    margin-block: var(--axis-space-3);
+  }
+  .event-search input {
+    box-sizing: border-box;
+    inline-size: 100%;
+  }
+  .event-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--axis-space-2);
+  }
+  .event-badge {
+    padding: var(--axis-space-1) var(--axis-space-2);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-control);
+    background: var(--axis-color-surface-muted);
+    font-size: 0.875rem;
+  }
+  .event-items {
+    padding-inline-start: var(--axis-space-6);
+  }
+  .event-items > li + li {
+    margin-block-start: var(--axis-space-3);
+  }
+  .event-items dl {
+    margin-block: var(--axis-space-1) 0;
+  }
   .temperature-list {
     display: grid;
     gap: var(--axis-space-2);
@@ -31,6 +61,205 @@ export const deviceViewsStyles = css`
     margin-block: var(--axis-space-2) 0;
   }
 `;
+
+function eventTopicLabel(topic: string): { title: string; subtitle: string } {
+  const axis = topic.indexOf("tnsaxis:");
+  const onvif = topic.indexOf("tns1:");
+  const readable = (part: string) =>
+    part
+      .replace(/\b(?:tnsaxis|tns1):/g, "")
+      .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+      .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+      .replace(/\//g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  const title = readable(
+    axis >= 0
+      ? topic.slice(axis + "tnsaxis:".length)
+      : onvif >= 0
+        ? topic.slice(onvif + "tns1:".length)
+        : topic,
+  );
+  const subtitle =
+    axis >= 0 && onvif >= 0
+      ? readable(
+          topic.slice(onvif + "tns1:".length, axis > onvif ? axis : undefined),
+        )
+      : "";
+  return { title: title || topic, subtitle };
+}
+
+function renderEventInstances(
+  value: unknown,
+  openEvent: (topic: string) => void,
+  selected: string | null,
+  eventContext: HTMLElement,
+  search: string,
+  setSearch: (value: string) => void,
+) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return html`<pre>${JSON.stringify(value, null, 2)}</pre>`;
+  }
+  const entries: [string, unknown][] = Object.entries(value);
+  if (!entries.length) return html`<p>No event instances reported.</p>`;
+  const query = search.trim().toLocaleLowerCase();
+  const matches = entries.filter(([topic, data]) => {
+    const { title, subtitle } = eventTopicLabel(topic);
+    const name = eventName(data);
+    return [topic, title, subtitle, name].some((text) =>
+      text.toLocaleLowerCase().includes(query),
+    );
+  });
+  return html`
+    <p>Select a topic to see its event definition.</p>
+    <label class="event-search">
+      Search events
+      <input
+        type="search"
+        .value=${search}
+        @input=${(event: Event) => setSearch((event.target as HTMLInputElement).value)}
+      />
+    </label>
+    ${matches.length === 0 ? html`<p>No matching event topics.</p>` : nothing}
+    <axis-button-list
+      .eventContext=${eventContext}
+      .label=${"Event topics"}
+      .items=${sortByName(
+        matches,
+        ([topic]) => eventTopicLabel(topic).title,
+      ).map(([topic, data]) => {
+        const { title, subtitle } = eventTopicLabel(topic);
+        const name = eventName(data);
+        return html`<li>
+          <axis-button
+            data-event-topic=${topic}
+            .pressed=${selected === topic}
+            @click=${() => openEvent(topic)}
+            ><span class="application-info">
+              <span>${title}</span>
+              ${subtitle ? html`<span class="application-meta">${subtitle}</span>` : nothing}
+              ${name ? html`<span class="application-meta">${name}</span>` : nothing}
+            </span></axis-button
+          >
+        </li>`;
+      })}
+    ></axis-button-list>
+  `;
+}
+
+function eventName(value: unknown): string {
+  return value &&
+    typeof value === "object" &&
+    "name" in value &&
+    typeof value.name === "string"
+    ? value.name
+    : "";
+}
+
+function renderEventItems(label: string, value: unknown) {
+  if (value == null)
+    return html`<section>
+      <h3>${label}</h3>
+      <p>Not reported.</p>
+    </section>`;
+  if (
+    typeof value !== "object" ||
+    !("items" in value) ||
+    !Array.isArray(value.items)
+  )
+    return html`<section>
+      <h3>${label}</h3>
+      <p>Unexpected format; see the raw event definition.</p>
+    </section>`;
+  if (!value.items.length)
+    return html`<section>
+      <h3>${label}</h3>
+      <p>None reported.</p>
+    </section>`;
+  return html`
+    <section>
+      <h3>${label}</h3>
+      <ul class="event-items">
+        ${value.items.map((item: unknown) => {
+          if (!item || typeof item !== "object" || Array.isArray(item))
+            return html`<li>
+              Unexpected item format; see the raw event definition.
+            </li>`;
+          const fields: Record<string, unknown> = Object.fromEntries(
+            Object.entries(item),
+          );
+          const text = (value: unknown) =>
+            typeof value === "string" && value ? value : "Not reported";
+          const values = fields.values;
+          return html`<li>
+            <strong>${text(fields.nice_name || fields.name)}</strong>
+            <dl>
+              <dt>Name</dt>
+              <dd>${text(fields.name)}</dd>
+              <dt>Type</dt>
+              <dd>${text(fields.value_type)}</dd>
+              <dt>Values</dt>
+              <dd>
+                ${
+                  Array.isArray(values) &&
+                  values.every((entry) => typeof entry === "string")
+                    ? values.length
+                      ? html`<ul>
+                          ${values.map((entry) => html`<li>${entry}</li>`)}
+                        </ul>`
+                      : "None reported"
+                    : values == null
+                      ? "Not reported"
+                      : "Unexpected format; see the raw event definition."
+                }
+              </dd>
+              <dt>Property state</dt>
+              <dd>
+                ${typeof fields.is_property_state === "boolean" ? (fields.is_property_state ? "Yes" : "No") : "Not reported"}
+              </dd>
+            </dl>
+          </li>`;
+        })}
+      </ul>
+    </section>
+  `;
+}
+
+function renderEventDefinition(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return html`<pre>${JSON.stringify(value, null, 2)}</pre>`;
+  }
+  const fields: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value),
+  );
+  const text = (value: unknown) =>
+    typeof value === "string" && value ? value : "Not reported";
+  const yesNo = (value: unknown) =>
+    typeof value === "boolean" ? (value ? "Yes" : "No") : "Not reported";
+  return html`
+    <div class="event-badges" aria-label="Event status">
+      <span class="event-badge">Available: ${yesNo(fields.is_available)}</span>
+      <span class="event-badge">Stateful: ${yesNo(fields.stateful)}</span>
+      <span class="event-badge">Stateless: ${yesNo(fields.stateless)}</span>
+    </div>
+    <dl>
+      <dt>Name</dt>
+      <dd>${text(fields.name)}</dd>
+      <dt>Topic</dt>
+      <dd>${text(fields.topic)}</dd>
+      <dt>Topic filter</dt>
+      <dd>${text(fields.topic_filter)}</dd>
+      <dt>Application data</dt>
+      <dd>${yesNo(fields.is_application_data)}</dd>
+    </dl>
+    ${renderEventItems("Sources", fields.source)}
+    ${renderEventItems("Data", fields.data)}
+    <details>
+      <summary>Raw event definition</summary>
+      <pre>${JSON.stringify(value, null, 2)}</pre>
+    </details>
+  `;
+}
 
 function renderTemperatureControl(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -176,12 +405,25 @@ export class DeviceViewsView {
       ? this.views.resultRefresh(device.serial, name)?.error
       : "";
     const results = this.views.data(device.serial).interfaceResults;
+    const eventTopic = this.interfaces.state.eventTopic;
+    const events = results?.get("event_instances");
+    const eventFound =
+      eventTopic !== null &&
+      events !== null &&
+      typeof events === "object" &&
+      !Array.isArray(events) &&
+      Object.hasOwn(events, eventTopic);
+    const event = eventFound
+      ? Object.entries(events).find(([topic]) => topic === eventTopic)?.[1]
+      : undefined;
+    const eventLabel = eventTopic !== null ? eventTopicLabel(eventTopic) : null;
     return html`
       <axis-dialog
         class="interface-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"interface-details-dialog"}
         .heading=${name ? `Interface: ${name}` : "Interface details"}
+        .covered=${eventTopic !== null && name === "event_instances"}
         .autofocusClose=${true}
         @axis-close=${this.interfaces.close}
         @axis-cancel=${this.interfaces.close}
@@ -194,7 +436,9 @@ export class DeviceViewsView {
           >
         `}
         .content=${html`
-          <p>Read-only device interface data.</p>
+          <p>
+            ${name === "event_instances" ? "Read-only event definitions, not live events." : "Read-only device interface data."}
+          </p>
           ${pending && !(name && results?.has(name)) ? html`<p role="status">Reading interface…</p>` : nothing}
           ${
             error
@@ -210,10 +454,40 @@ export class DeviceViewsView {
             name && results?.has(name)
               ? name === "temperature_control"
                 ? renderTemperatureControl(results.get(name))
-                : html`<pre>${JSON.stringify(results.get(name), null, 2)}</pre>`
+                : name === "event_instances"
+                  ? renderEventInstances(
+                      results.get(name),
+                      this.interfaces.openEvent,
+                      eventTopic,
+                      this.host.eventContext,
+                      this.interfaces.state.eventSearch,
+                      (value) => this.interfaces.update({ eventSearch: value }),
+                    )
+                  : html`<pre>
+${JSON.stringify(results.get(name), null, 2)}</pre>`
               : nothing
           }
         `}
+      ></axis-dialog>
+      <axis-dialog
+        class="event-instance-details"
+        .eventContext=${this.host.eventContext}
+        .dialogClass=${"event-instance-details-dialog"}
+        .heading=${eventLabel ? `Event: ${eventLabel.title}` : "Event details"}
+        .extraHeader=${
+          eventLabel?.subtitle
+            ? html`<p class="application-meta">${eventLabel.subtitle}</p>`
+            : nothing
+        }
+        .autofocusClose=${true}
+        @axis-close=${this.interfaces.closeEvent}
+        @axis-cancel=${this.interfaces.closeEvent}
+        .content=${
+          eventFound
+            ? html`<p>Read-only event definition, not a live event.</p>
+                ${renderEventDefinition(event)}`
+            : html`<p>This event is no longer reported.</p>`
+        }
       ></axis-dialog>
     `;
   }
