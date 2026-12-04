@@ -30,6 +30,22 @@ MAX_CACHE_SIZE = 8 * 1024 * 1024
 MAX_ENTRIES = 5000
 MAX_TEXT_LENGTH = 2048
 _VIEWS = {"health", "apis", "interfaces", "applications", "policy", "updates"}
+_DEVICE_INFORMATION_FIELDS = {
+    "architecture",
+    "brand",
+    "build_date",
+    "firmware_version",
+    "hardware_id",
+    "product_full_name",
+    "product_number",
+    "product_short_name",
+    "product_type",
+    "product_variant",
+    "serial_number",
+    "soc",
+    "soc_serial_number",
+    "web_url",
+}
 
 
 def _fail(message: str) -> NoReturn:
@@ -99,21 +115,43 @@ def _sanitize_view(
     view: str, value: object, serial: str, *, allow_extra: bool = False
 ) -> object:
     if view == "health":
+        keys = {"serial", "product", "model", "firmware_version", "observed_at"}
+        if isinstance(value, dict) and "device_information" in value:
+            keys.add("device_information")
         entry = _record(
             value,
-            {"serial", "product", "model", "firmware_version", "observed_at"},
+            keys,
             allow_extra=allow_extra,
         )
-        return {
+        result: dict[str, object] = {
             key: _text(entry[key])
             for key in ("serial", "product", "model", "firmware_version", "observed_at")
         }
+        if "device_information" in entry:
+            information = entry["device_information"]
+            result["device_information"] = (
+                {
+                    key: _text(item)
+                    for key, item in _record(
+                        information,
+                        _DEVICE_INFORMATION_FIELDS,
+                        allow_extra=allow_extra,
+                    ).items()
+                    if key in _DEVICE_INFORMATION_FIELDS
+                }
+                if information is not None
+                else None
+            )
+        return result
     if view == "apis":
         api_result: list[dict[str, object]] = []
         for item in _items(value):
+            keys = {"id", "name", "version", "status", "doc_link"}
+            if isinstance(item, dict) and "interface_name" in item:
+                keys.add("interface_name")
             entry = _record(
                 item,
-                {"id", "name", "version", "status", "doc_link"},
+                keys,
                 allow_extra=allow_extra,
             )
             api_result.append(
@@ -125,6 +163,8 @@ def _sanitize_view(
                     "doc_link": _documentation_link(entry["doc_link"]),
                 }
             )
+            if "interface_name" in entry:
+                api_result[-1]["interface_name"] = _text(entry["interface_name"])
         return api_result
     if view == "interfaces":
         interface_result: list[dict[str, object]] = []

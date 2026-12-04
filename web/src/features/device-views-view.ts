@@ -2,8 +2,12 @@ import { html, nothing } from "lit";
 import type { Device } from "../data/devices";
 import { deviceName } from "../device-name";
 import { sortByName } from "../components/axis-button-list";
-import type { DeviceViews, StatusView } from "../controllers/device-views";
-import type { InterfacesController } from "./interfaces";
+import {
+  deviceViewLabel,
+  type DeviceViews,
+  type StatusView,
+} from "../controllers/device-views";
+import { interfaceView, type InterfacesController } from "./interfaces";
 
 function documentationUrl(value: string): URL | null {
   try {
@@ -89,7 +93,7 @@ export class DeviceViewsView {
                 <axis-button
                   ?disabled=${!connected || this.host.loading() === "view"}
                   @click=${() => this.host.showView(device.serial, "Health", true)}
-                  >Retry health</axis-button
+                  >Retry device information</axis-button
                 >`
             : nothing
         }
@@ -182,10 +186,11 @@ export class DeviceViewsView {
                 .label=${"Interfaces"}
                 .items=${sortByName(interfaces, (item) => item.name).map(
                   (item) => {
+                    const destination = interfaceView(item.name);
                     const details = [
                       `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
                       `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
-                      `${item.name === "applications" ? "Opens Applications" : item.name === "api_discovery" ? "Opens APIs" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
+                      `${destination ? `Opens ${deviceViewLabel(destination)}` : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
                     ];
                     return html`<li>
                       <axis-button
@@ -202,8 +207,7 @@ export class DeviceViewsView {
                           <span class="view-label">
                             ${item.name}
                             ${
-                              item.name === "applications" ||
-                              item.name === "api_discovery"
+                              destination
                                 ? nothing
                                 : html`<axis-view-status
                                     aria-hidden="true"
@@ -228,23 +232,52 @@ export class DeviceViewsView {
                 .label=${"APIs"}
                 .items=${sortByName(apis, (api) => api.name || api.id).map(
                   (api) => {
+                    const name =
+                      api.interface_name ||
+                      (api.id
+                        ? interfaces?.find(
+                            (item) => item.api_id === api.id && item.supported,
+                          )?.name
+                        : undefined);
+                    const destination = name ? interfaceView(name) : null;
                     const url = documentationUrl(api.doc_link);
+                    const action = name
+                      ? destination
+                        ? `Opens ${deviceViewLabel(destination)}`
+                        : `Opens read-only details: ${name}`
+                      : url
+                        ? api.doc_link
+                        : "Documentation unavailable";
                     return html`<li>
                       <axis-button
-                        href=${url?.href ?? nothing}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        ?disabled=${!url}
+                        data-interface=${name ?? nothing}
+                        aria-label=${name ? api.name || api.id : nothing}
+                        title=${name ? action : nothing}
+                        href=${!name && url ? url.href : nothing}
+                        target=${!name && url ? "_blank" : nothing}
+                        rel=${!name && url ? "noopener noreferrer" : nothing}
+                        .busy=${Boolean(name && this.views.pending(device.serial, this.interfaces.readKey(name)))}
+                        ?disabled=${name ? !connected || this.interfaces.state.restartPending : !url}
+                        @click=${() => name && this.interfaces.show(device.serial, name)}
                       >
                         <span class="application-info">
-                          <span>${api.name || api.id}</span>
+                          <span class="view-label">
+                            ${api.name || api.id}
+                            ${
+                              name && !destination
+                                ? html`<axis-view-status
+                                    aria-hidden="true"
+                                    .state=${this.views.resultStatus(device.serial, name)}
+                                    .refreshedAt=${this.views.resultRefresh(device.serial, name)?.refreshedAt ?? null}
+                                  ></axis-view-status>`
+                                : nothing
+                            }
+                          </span>
                           <span class="application-meta">
                             ID: ${api.id} — Version ${api.version || "Unknown"}
                             — Status: ${api.status || "Unknown"}
                           </span>
-                          <span class="application-meta">
-                            ${url ? api.doc_link : "Documentation unavailable"}
-                          </span>
+                          <span class="application-meta"> ${action} </span>
                         </span>
                       </axis-button>
                     </li>`;

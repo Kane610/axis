@@ -3,13 +3,13 @@ import { DeviceViews } from "../src/controllers/device-views";
 import { AxisConnection } from "../src/data/connection";
 import { InterfacesController } from "../src/features/interfaces";
 
-function setup() {
+function setup(view: "Interfaces" | "APIs" = "Interfaces") {
   const views = new DeviceViews(vi.fn());
   const connection = new AxisConnection(vi.fn());
   const request = vi.spyOn(connection, "callWS");
   const host = {
     select: vi.fn(),
-    view: () => "Interfaces" as const,
+    view: () => view,
     exists: () => true,
     requestUpdate: vi.fn(),
     updateComplete: () => Promise.resolve(true),
@@ -65,6 +65,23 @@ test("shortcut interfaces delegate to their destination without interface reads"
   expect(host.openApplications).toHaveBeenCalledWith("A");
   await controller.show("A", "api_discovery", true);
   expect(host.showView).toHaveBeenCalledWith("A", "APIs", true);
+  await controller.show("A", "basic_device_info");
+  expect(host.showView).toHaveBeenCalledWith("A", "Health", false);
+  await controller.show("A", "basic_device_info", true);
+  expect(host.showView).toHaveBeenCalledWith("A", "Health", true);
   expect(request).not.toHaveBeenCalled();
   expect(controller.state.detailsOpen).toBe(false);
+});
+
+test("API entry points keep their parent view and share interface results", async () => {
+  const { controller, views, request, host } = setup("APIs");
+  request.mockResolvedValueOnce({ enabled: true });
+  await controller.show("A", "light_control");
+  expect(host.select).toHaveBeenCalledWith("A", "APIs");
+  expect(views.data("A").interfaceResults?.get("light_control")).toEqual({
+    enabled: true,
+  });
+  controller.close();
+  await controller.show("A", "light_control");
+  expect(request).toHaveBeenCalledOnce();
 });

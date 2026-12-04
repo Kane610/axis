@@ -22,7 +22,7 @@ from axis.application.records import (
 )
 from axis.application.storage import DeviceRegistry
 from axis.interfaces.vapix import InterfaceState
-from axis.models.api_discovery import Api, ApiStatus
+from axis.models.api_discovery import Api, ApiId, ApiStatus
 from axis.web import network, server
 from axis.web.cache import DeviceViewCache
 from axis.web.network import NetworkInterface
@@ -2113,6 +2113,7 @@ async def test_health_and_api_reads(
 ) -> None:
     """Dispatch read commands through the shared application operations."""
     snapshot = HealthSnapshot(
+        device_information=wire_results["device/health"]["device_information"],
         firmware_version="12",
         model="M1",
         observed_at=datetime(2026, 1, 1, tzinfo=UTC),
@@ -2123,6 +2124,9 @@ async def test_health_and_api_reads(
     health = AsyncMock(return_value=snapshot)
     device = MagicMock()
     device.config.password = "private-password"
+    device.vapix.interfaces.return_value = {
+        "light_control": MagicMock(api_id=ApiId.LIGHT_CONTROL)
+    }
     device.vapix.api_discovery.update = AsyncMock(return_value=True)
     device.vapix.api_discovery.values.return_value = [
         Api(
@@ -2318,6 +2322,7 @@ async def test_successful_health_read_is_persisted_without_device_target(
     response = await command(socket, type="device/cache", device="SERIAL")
     saved = response["result"]["views"]["health"]
     assert saved["data"] == {
+        "device_information": None,
         "serial": "SERIAL",
         "product": "Camera",
         "model": "M1",

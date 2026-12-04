@@ -31,6 +31,22 @@
     }
   ],
   "device/health": {
+    "device_information": {
+      "architecture": "aarch64",
+      "brand": "AXIS",
+      "build_date": "2026-11-01",
+      "firmware_version": "12",
+      "hardware_id": "HW-123",
+      "product_full_name": "Camera",
+      "product_number": "M1",
+      "product_short_name": "AXIS M1",
+      "product_type": "Network Camera",
+      "product_variant": "",
+      "serial_number": "OTHER",
+      "soc": "ARTPEC-9",
+      "soc_serial_number": "SOC-456",
+      "web_url": "https://www.axis.com/products/m1"
+    },
     "firmware_version": "12",
     "model": "M1",
     "observed_at": "2026-01-01T00:00:00+00:00",
@@ -62,6 +78,7 @@
     {
       "doc_link": "https://developer.axis.com/vapix/network-video/light-control/",
       "id": "light-control",
+      "interface_name": "light_control",
       "name": "Light control",
       "status": "official",
       "version": "1.0"

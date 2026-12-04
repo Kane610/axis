@@ -9,6 +9,10 @@ import {
 } from "../data/devices";
 
 export type DeviceView = "Health" | "Applications" | "APIs" | "Interfaces";
+export function deviceViewLabel(view: DeviceView): string {
+  return view === "Health" ? "Device information" : view;
+}
+
 export type StatusView = Exclude<DeviceView, "Applications">;
 export type ReadKey = `view:${StatusView}` | `interface:${string}`;
 export type DeviceViewData = {
