@@ -284,6 +284,40 @@ export const setPirSensitivity = (
     confirmed: true,
   });
 
+export const setPortConfiguration = (
+  connection: AxisConnection,
+  device: string,
+  port_id: string,
+  previous: Record<string, string>,
+  configurable: boolean,
+  settings: Record<string, string>,
+) =>
+  connection.callWS("device/port-configuration-set", {
+    device,
+    port_id,
+    previous,
+    configurable,
+    settings,
+    confirmed: true,
+  });
+
+export const readPortStates = (connection: AxisConnection, device: string) =>
+  connection.callWS("device/port-states", { device });
+
+export const setPortState = (
+  connection: AxisConnection,
+  device: string,
+  port_id: string,
+  previous: boolean,
+) =>
+  connection.callWS("device/port-state-set", {
+    device,
+    port_id,
+    previous,
+    active: !previous,
+    confirmed: true,
+  });
+
 export const fetchApplications = (
   connection: AxisConnection,
   device: string,

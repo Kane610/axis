@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from axis.models.parameters.io_port import PortAction, PortDirection
+from axis.models.parameters.io_port import IOPortParam, PortAction, PortDirection
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -56,3 +56,43 @@ async def test_io_port_handler(
     assert port.name == "PIR sensor"
     assert port.input_trigger == "closed"
     assert port.output_active == ""
+    assert port.port_settings == {
+        "direction": "input",
+        "input_name": "PIR sensor",
+        "input_trigger": "closed",
+    }
+
+
+def test_port_settings_include_both_sides_and_numeric_values():
+    """Keep all reported input and output settings, including inactive sides."""
+    port = IOPortParam.decode(
+        (
+            "0",
+            {
+                "Direction": "input",
+                "Usage": "Door",
+                "Input": {"Name": "Input", "Trig": "open"},
+                "Output": {
+                    "Name": "Output",
+                    "Active": "closed",
+                    "Button": "pulse",
+                    "DelayTime": 1,
+                    "Mode": "monostable",
+                    "PulseTime": 2,
+                },
+            },
+        )
+    )
+    assert port.port_settings == {
+        "direction": "input",
+        "usage": "Door",
+        "input_name": "Input",
+        "input_trigger": "open",
+        "output_name": "Output",
+        "output_active": "closed",
+        "output_button": "pulse",
+        "output_delay_time": "1",
+        "output_mode": "monostable",
+        "output_pulse_time": "2",
+    }
+    assert isinstance(hash(port), int)

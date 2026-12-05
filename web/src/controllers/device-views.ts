@@ -20,6 +20,8 @@ export type DeviceViewData = {
   apis?: DeviceApi[];
   interfaces?: DeviceInterface[];
   interfaceResults?: ReadonlyMap<string, unknown>;
+  portStates?: Record<string, boolean>;
+  portStateError?: string;
 };
 export type ViewRefresh = {
   refreshedAt: number | null;

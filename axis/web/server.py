@@ -769,6 +769,8 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     if isinstance(command, str) and command in {
         "device/restart",
         "device/pir-sensitivity-set",
+        "device/port-configuration-set",
+        "device/port-state-set",
         "device/application-action",
         "device/application-policy-set",
         "device/application-license-remove",
@@ -787,6 +789,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         "device/apis",
         "device/interfaces",
         "device/read",
+        "device/port-states",
         "device/applications",
         "device/application-sdks",
         "device/application-support",
@@ -941,6 +944,9 @@ async def _saved_operation(  # noqa: PLR0911 - each command returns its own resp
             "device/read",
             "device/restart",
             "device/pir-sensitivity-set",
+            "device/port-configuration-set",
+            "device/port-state-set",
+            "device/port-states",
             "device/applications",
             "device/application-action",
             "device/application-sdks",
@@ -1034,6 +1040,41 @@ async def _saved_operation(  # noqa: PLR0911 - each command returns its own resp
             raise OperationError(msg, kind=ErrorKind.VALIDATION)
         await operations.set_pir_sensitivity(
             record, sensor_id, previous, sensitivity, confirmed=True
+        )
+        return None
+    if command == "device/port-configuration-set":
+        port_id = message.get("port_id")
+        previous = message.get("previous")
+        configurable = message.get("configurable")
+        settings = message.get("settings")
+        if (
+            not isinstance(port_id, str)
+            or not isinstance(previous, dict)
+            or type(configurable) is not bool
+            or not isinstance(settings, dict)
+            or message.get("confirmed") is not True
+        ):
+            msg = "Port configuration changes require valid values and confirmation."
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+        await operations.set_port_configuration(
+            record, port_id, previous, configurable, settings, confirmed=True
+        )
+        return None
+    if command == "device/port-states":
+        return await operations.read_port_states(record)
+    if command == "device/port-state-set":
+        port_id = message.get("port_id")
+        previous, active = message.get("previous"), message.get("active")
+        if (
+            not isinstance(port_id, str)
+            or type(previous) is not bool
+            or type(active) is not bool
+            or message.get("confirmed") is not True
+        ):
+            msg = "Output changes require valid values and confirmation."
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+        await operations.set_port_state(
+            record, port_id, previous, active, confirmed=True
         )
         return None
     if command in ("device/health", "device/architecture"):
@@ -1133,6 +1174,10 @@ async def _respond(
                     if message.get("type") == "device/restart"
                     else "PIR sensitivity change outcome is unknown. Refresh before trying again."
                     if message.get("type") == "device/pir-sensitivity-set"
+                    else "Port configuration outcome is unknown. Refresh before trying again."
+                    if message.get("type") == "device/port-configuration-set"
+                    else "Output change outcome is unknown. Refresh before trying again."
+                    if message.get("type") == "device/port-state-set"
                     else "Application action outcome is unknown. Check the application before trying again."
                     if message.get("type") == "device/application-action"
                     else "Policy change outcome is unknown. Check the policy before trying again."

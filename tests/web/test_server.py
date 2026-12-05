@@ -434,6 +434,74 @@ async def test_pir_sensitivity_command_requires_valid_arguments(
     assert write.await_args.kwargs == {"confirmed": True}
 
 
+async def test_port_configuration_command_requires_valid_arguments(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Route confirmed port changes through the serialized device operation."""
+    write = AsyncMock()
+    monkeypatch.setattr(server.operations, "set_port_configuration", write)
+    socket = await connect(client)
+    args = {
+        "port_id": "0",
+        "previous": {"direction": "input"},
+        "configurable": True,
+        "settings": {"direction": "output"},
+        "confirmed": True,
+    }
+    for patch in (
+        {"confirmed": False},
+        {"port_id": 0},
+        {"configurable": 1},
+        {"previous": []},
+        {"settings": None},
+    ):
+        result = await command(
+            socket,
+            type="device/port-configuration-set",
+            device="SERIAL",
+            **(args | patch),
+        )
+        assert result["error"]["code"] == "validation"
+    write.assert_not_awaited()
+    result = await command(
+        socket, type="device/port-configuration-set", device="SERIAL", **args
+    )
+    assert result == {"id": 1, "result": None}
+    assert write.await_args.args[1:] == (
+        "0",
+        {"direction": "input"},
+        True,
+        {"direction": "output"},
+    )
+    assert write.await_args.kwargs == {"confirmed": True}
+
+
+async def test_port_output_commands(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Expose output reads and route only confirmed boolean changes."""
+    read = AsyncMock(return_value={"0": False})
+    write = AsyncMock()
+    monkeypatch.setattr(server.operations, "read_port_states", read)
+    monkeypatch.setattr(server.operations, "set_port_state", write)
+    socket = await connect(client)
+    result = await command(socket, type="device/port-states", device="SERIAL")
+    assert result == {"id": 1, "result": {"0": False}}
+    args = {"port_id": "0", "previous": False, "active": True, "confirmed": True}
+    for patch in ({"confirmed": False}, {"port_id": 0}, {"previous": 0}, {"active": 1}):
+        result = await command(
+            socket, type="device/port-state-set", device="SERIAL", **(args | patch)
+        )
+        assert result["error"]["code"] == "validation"
+    write.assert_not_awaited()
+    result = await command(
+        socket, type="device/port-state-set", device="SERIAL", **args
+    )
+    assert result == {"id": 1, "result": None}
+    assert write.await_args.args[1:] == ("0", False, True)
+    assert write.await_args.kwargs == {"confirmed": True}
+
+
 async def test_application_action_requires_confirmation(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

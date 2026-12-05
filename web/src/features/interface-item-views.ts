@@ -1,6 +1,12 @@
 import { html } from "lit";
 import { sortByName } from "../components/axis-button-list";
-import { formatPirSensitivity } from "./interfaces";
+import {
+  formatPirSensitivity,
+  portChanges,
+  portSettingFields,
+  validPortChanges,
+  type PortEdit,
+} from "./interfaces";
 
 type Field = {
   key: string;
@@ -150,6 +156,20 @@ export function renderInterfaceItems(
     save(): void;
     cancel(): void;
   },
+  port?: {
+    enabled: boolean;
+    edit: PortEdit | null;
+    states?: Record<string, boolean>;
+    start(
+      id: string,
+      configurable: boolean,
+      previous: Record<string, string>,
+    ): void;
+    change(key: string, value: string): void;
+    save(): void;
+    cancel(): void;
+    toggle(id: string, previous: boolean): void;
+  },
 ) {
   const view = Object.hasOwn(itemViews, name) ? itemViews[name] : undefined;
   if (!view) return null;
@@ -164,12 +184,14 @@ export function renderInterfaceItems(
       !isRecord(item) ||
       typeof item.id !== "string" ||
       (!view.keyIsNotId && item.id !== id) ||
-      Object.entries(item).some(
-        ([key, field]) =>
-          !Object.hasOwn(types, key) ||
-          (field !== null &&
-            (typeof field !== types[key] ||
-              (typeof field === "number" && !Number.isFinite(field)))),
+      Object.entries(item).some(([key, field]) =>
+        key === "port_settings" && name === "port_cgi"
+          ? !isRecord(field) ||
+            Object.values(field).some((entry) => typeof entry !== "string")
+          : !Object.hasOwn(types, key) ||
+            (field !== null &&
+              (typeof field !== types[key] ||
+                (typeof field === "number" && !Number.isFinite(field)))),
       )
     )
       return html`<pre>${JSON.stringify(value, null, 2)}</pre>`;
@@ -210,7 +232,160 @@ export function renderInterfaceItems(
                 </dd>
               `,
             )}
+            ${
+              name === "port_cgi" && isRecord(item.port_settings)
+                ? portSettingFields
+                    .filter(
+                      (field) =>
+                        ![
+                          "direction",
+                          "input_trigger",
+                          "output_active",
+                        ].includes(field.key) &&
+                        Object.hasOwn(item.port_settings as object, field.key),
+                    )
+                    .map(
+                      (field) =>
+                        html`<dt>${field.label}</dt>
+                          <dd>
+                            ${display((item.port_settings as Record<string, unknown>)[field.key], { ...field, type: "string" })}
+                          </dd>`,
+                    )
+                : null
+            }
           </dl>`;
+          if (
+            name === "port_cgi" &&
+            port &&
+            typeof item.configurable === "boolean" &&
+            (item.port_settings === undefined ||
+              isRecord(item.port_settings)) &&
+            Object.entries(item.port_settings ?? {}).every(
+              ([key, value]) =>
+                portSettingFields.some((field) => field.key === key) &&
+                typeof value === "string",
+            ) &&
+            /^(0|[1-9]\d*)$/.test(id)
+          ) {
+            const settings = (item.port_settings ?? {}) as Record<
+              string,
+              string
+            >;
+            const editable = portSettingFields.filter(
+              ({ key }) =>
+                Object.hasOwn(settings, key) &&
+                (item.configurable || (key !== "direction" && key !== "usage")),
+            );
+            const output = item.direction === "output";
+            if (!editable.length && !output)
+              return html`<li>
+                <h4>${title(id, item)}</h4>
+                ${fields}
+              </li>`;
+            const edit = port.edit?.id === id ? port.edit : null;
+            const valid = edit ? validPortChanges(edit) : true;
+            return html`<li class="pir-item">
+              <div class="pir-values">
+                <div class="pir-header">
+                  <h4>${title(id, item)}</h4>
+                  <div class="port-actions">
+                    ${
+                      output
+                        ? html`<label class="port-toggle">
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              .checked=${port.states?.[id] === true}
+                              ?disabled=${!port.enabled || !!port.edit || typeof port.states?.[id] !== "boolean"}
+                              @change=${(event: Event) => {
+                                const input =
+                                  event.currentTarget as HTMLInputElement;
+                                const previous = port.states?.[id];
+                                input.checked = previous === true;
+                                if (typeof previous === "boolean")
+                                  port.toggle(id, previous);
+                              }}
+                            />
+                            ${typeof port.states?.[id] === "boolean" ? "Output active" : "Output state unavailable"}
+                          </label>`
+                        : null
+                    }
+                    ${
+                      !edit && editable.length
+                        ? html`<axis-button
+                            data-port-edit=${id}
+                            ?disabled=${!port.enabled || !!port.edit}
+                            @click=${() => port.start(id, item.configurable === true, settings)}
+                            >Edit configuration</axis-button
+                          >`
+                        : null
+                    }
+                  </div>
+                </div>
+                ${fields}
+              </div>
+              ${
+                edit
+                  ? html`<section
+                      class="pir-controls"
+                      aria-label=${`Port ${id} configuration controls`}
+                    >
+                      <h4>Configure port</h4>
+                      ${editable.map((field) =>
+                        field.options
+                          ? html`<label
+                              >${field.label}
+                              <select
+                                data-port-field
+                                ?disabled=${!port.enabled}
+                                @change=${(event: Event) => port.change(field.key, (event.target as HTMLSelectElement).value)}
+                              >
+                                ${
+                                  !field.options.includes(
+                                    edit.values[field.key],
+                                  )
+                                    ? html`<option
+                                        value=${edit.values[field.key]}
+                                        selected
+                                      >
+                                        ${edit.values[field.key]}
+                                      </option>`
+                                    : null
+                                }
+                                ${field.options.map((option) => html`<option value=${option} ?selected=${option === edit.values[field.key]}>${option}</option>`)}
+                              </select>
+                            </label>`
+                          : html`<label
+                              >${field.label}
+                              <input
+                                data-port-field
+                                type="text"
+                                inputmode=${field.integer ? "numeric" : "text"}
+                                .value=${edit.values[field.key]}
+                                ?disabled=${!port.enabled}
+                                aria-invalid=${field.integer && !/^-?\d+$/.test(edit.values[field.key])}
+                                @input=${(event: Event) => port.change(field.key, (event.target as HTMLInputElement).value)}
+                              />
+                            </label>`,
+                      )}
+                      ${!valid ? html`<p class="error" role="alert">Enter valid port settings.</p>` : null}
+                      <div class="pir-actions">
+                        <axis-button
+                          ?disabled=${!port.enabled || !valid || !Object.keys(portChanges(edit)).length}
+                          @click=${port.save}
+                          >Save configuration</axis-button
+                        >
+                        <axis-button
+                          ?disabled=${!port.enabled}
+                          @click=${port.cancel}
+                          >Cancel</axis-button
+                        >
+                      </div>
+                    </section>`
+                  : null
+              }
+            </li>`;
+          }
           if (
             name === "pir_sensor_configuration" &&
             pir &&
