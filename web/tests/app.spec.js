@@ -7251,16 +7251,12 @@ test("managed ports support configuration and reviewed output control", async ({
   const relay = details
     .getByRole("listitem")
     .filter({ has: page.getByRole("heading", { name: "Relay", exact: true }) });
-  const locked = details
-    .getByRole("listitem")
-    .filter({
-      has: page.getByRole("heading", { name: "Locked", exact: true }),
-    });
-  const unknown = details
-    .getByRole("listitem")
-    .filter({
-      has: page.getByRole("heading", { name: "Unknown", exact: true }),
-    });
+  const locked = details.getByRole("listitem").filter({
+    has: page.getByRole("heading", { name: "Locked", exact: true }),
+  });
+  const unknown = details.getByRole("listitem").filter({
+    has: page.getByRole("heading", { name: "Unknown", exact: true }),
+  });
   await expect(
     relay.getByRole("switch", { name: "Output active" }),
   ).toBeChecked();

@@ -428,6 +428,100 @@ async def test_set_managed_port_write_failures(
     device.vapix.api_request_once.assert_awaited_once()
 
 
+async def test_set_managed_port_through_real_handlers(
+    record: DeviceRecord, axis_device: AxisDevice, http_route_mock: HttpRouteMock
+) -> None:
+    """Verify discovery, port reads, and the single setPorts HTTP request."""
+    record.config.host = axis_device.config.host
+    record.config.port = axis_device.config.port
+    record.config.auth_scheme = "basic"
+    properties = dict.fromkeys(
+        (
+            "Architecture",
+            "Brand",
+            "BuildDate",
+            "Version",
+            "HardwareID",
+            "ProdFullName",
+            "ProdNbr",
+            "ProdShortName",
+            "ProdType",
+            "ProdVariant",
+            "Soc",
+            "SocSerialNumber",
+            "WebURL",
+        ),
+        "",
+    )
+    properties["SerialNumber"] = record.serial
+    identity = http_route_mock.post("/axis-cgi/basicdeviceinfo.cgi")
+    assert isinstance(identity, Route)
+    identity.respond(
+        json={"apiVersion": "1.0", "context": "", "data": {"propertyList": properties}}
+    )
+    discovery = http_route_mock.post("/axis-cgi/apidiscovery.cgi")
+    assert isinstance(discovery, Route)
+    discovery.respond(
+        json={
+            "apiVersion": "1.0",
+            "context": "",
+            "method": "getApiList",
+            "data": {
+                "apiList": [
+                    {"id": "io-port-management", "name": "IO", "version": "1.0"}
+                ]
+            },
+        }
+    )
+    route = http_route_mock.post("/axis-cgi/io/portmanagement.cgi")
+    assert isinstance(route, Route)
+    previous = {
+        "configurable": True,
+        "direction": "output",
+        "name": "Relay",
+        "normal_state": "closed",
+        "readonly": False,
+        "state": "closed",
+        "usage": "",
+    }
+
+    def reply(request) -> None:
+        body = json.loads(request.content)
+        if body["method"] == "getPorts":
+            route.respond(
+                json={
+                    "apiVersion": "1.0",
+                    "context": "",
+                    "method": "getPorts",
+                    "data": {
+                        "numberOfPorts": 1,
+                        "items": [
+                            {
+                                "port": "0",
+                                "configurable": True,
+                                "direction": "output",
+                                "name": "Relay",
+                                "normalState": "closed",
+                                "state": "closed",
+                                "usage": "",
+                            }
+                        ],
+                    },
+                }
+            )
+        else:
+            assert body["method"] == "setPorts"
+            assert body["apiVersion"] == "1.0"
+            assert body["params"] == {"ports": [{"port": "0", "state": "open"}]}
+            route.respond(json={"method": "setPorts", "data": {"ports": ["0"]}})
+
+    route.expect_request(reply)
+    await operations.set_managed_port(
+        record, "0", previous, {"state": "open"}, confirmed=True
+    )
+    assert route.call_count == 2
+
+
 async def test_read_and_set_port_output_states(
     record: DeviceRecord, device: MagicMock
 ) -> None:
