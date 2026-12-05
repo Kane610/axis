@@ -96,6 +96,12 @@ before opening a pull request. Commit `web/pnpm-lock.yaml` and the regenerated
 directly. ESLint, Prettier, TypeScript, Vitest, and Playwright run in the
 independent **Frontend** CI job.
 
+Use Vitest controller tests for read ordering, cancellation, cached data, and
+error/retry state combinations. Keep Playwright tests focused on browser
+integration: rendering, navigation, focus, dialogs, and user actions. Preserve
+representative race and retry checks in the browser, without repeating the
+full shared-state matrix for every view.
+
 pnpm waits at least three days after a dependency version is published and
 rejects downgrades in package trust evidence. Keep these policies enabled when
 updating the lockfile. Only esbuild is allowed to run a dependency install script.

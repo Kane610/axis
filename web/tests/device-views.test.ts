@@ -1,6 +1,10 @@
 import { expect, test, vi } from "vitest";
 
-import { DeviceViews } from "../src/controllers/device-views";
+import {
+  DeviceViews,
+  type DeviceViewData,
+  type StatusView,
+} from "../src/controllers/device-views";
 import type { CachedDeviceViews, Device } from "../src/data/devices";
 
 const device: Device = {
@@ -17,8 +21,141 @@ const device: Device = {
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => (resolve = done));
-  return { promise, resolve };
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
+const views: { view: StatusView; data: DeviceViewData }[] = [
+  {
+    view: "Health",
+    data: {
+      health: {
+        firmware_version: "1",
+        model: "camera",
+        observed_at: "now",
+        product: "Camera",
+        serial: "A",
+        target: device,
+      },
+    },
+  },
+  { view: "APIs", data: { apis: [] } },
+  { view: "Interfaces", data: { interfaces: [] } },
+];
+
+test.each(views)(
+  "$view reads retain errors, cached data, and timestamps until a successful retry",
+  async ({ view, data }) => {
+    const store = new DeviceViews(vi.fn());
+    const apply = (value: DeviceViewData) => store.setData("A", value);
+    const read = (load: () => Promise<DeviceViewData>) =>
+      store.read("A", `view:${view}`, load, apply, () => true);
+
+    await read(() => Promise.reject(new Error("Unavailable")));
+    expect(store.status("A", view)).toBe("unavailable");
+    expect(store.refresh("A", view)).toMatchObject({
+      error: "Unavailable",
+      refreshedAt: null,
+    });
+
+    const retry = deferred<DeviceViewData>();
+    const retrying = read(() => retry.promise);
+    expect(store.status("A", view)).toBe("fetching");
+    expect(store.refresh("A", view)?.error).toBe("Unavailable");
+    retry.resolve(data);
+    await retrying;
+    expect(store.status("A", view)).toBe("fresh");
+    expect(store.refresh("A", view)?.error).toBe("");
+    const refreshedAt = store.refresh("A", view)?.refreshedAt;
+    expect(refreshedAt).toEqual(expect.any(Number));
+
+    const refresh = deferred<DeviceViewData>();
+    const refreshing = read(() => refresh.promise);
+    expect(store.status("A", view)).toBe("fetching");
+    expect(store.data("A")).toEqual(data);
+    refresh.reject(new Error("Refresh failed"));
+    await refreshing;
+    expect(store.status("A", view)).toBe("cached");
+    expect(store.data("A")).toEqual(data);
+    expect(store.refresh("A", view)).toMatchObject({
+      error: "Refresh failed",
+      refreshedAt,
+    });
+
+    await read(() => Promise.resolve(data));
+    expect(store.status("A", view)).toBe("fresh");
+    expect(store.refresh("A", view)?.error).toBe("");
+  },
+);
+
+for (const outcome of ["success", "error"]) {
+  for (const arrival of ["before", "after"]) {
+    test.each(views)(
+      `$view ignores obsolete ${outcome} arriving ${arrival} the current result`,
+      async ({ view, data }) => {
+        const store = new DeviceViews(vi.fn());
+        const old = deferred<DeviceViewData>();
+        const current = deferred<DeviceViewData>();
+        const apply = vi.fn((value: DeviceViewData) =>
+          store.setData("A", value),
+        );
+        const read = (load: () => Promise<DeviceViewData>) =>
+          store.read("A", `view:${view}`, load, apply, () => true);
+        const older = read(() => old.promise);
+        const newer = read(() => current.promise);
+
+        if (arrival === "after") {
+          current.resolve(data);
+          await newer;
+        }
+        const refresh = store.refresh("A", view);
+        const snapshot = refresh ? { ...refresh } : undefined;
+        if (outcome === "success") old.resolve(data);
+        else old.reject(new Error("Obsolete error"));
+        await older;
+        expect(store.refresh("A", view)).toEqual(snapshot);
+
+        if (arrival === "before") {
+          expect(store.status("A", view)).toBe("fetching");
+          expect(apply).not.toHaveBeenCalled();
+          current.resolve(data);
+          await newer;
+        }
+        expect(apply).toHaveBeenCalledExactlyOnceWith(data);
+        expect(store.data("A")).toEqual(data);
+        expect(store.status("A", view)).toBe("fresh");
+        expect(store.refresh("A", view)?.error).toBe("");
+      },
+    );
+  }
+
+  test.each(views)(
+    `$view cannot restore dismissed data with an outstanding ${outcome}`,
+    async ({ view, data }) => {
+      const store = new DeviceViews(vi.fn());
+      const result = deferred<DeviceViewData>();
+      const apply = vi.fn((value: DeviceViewData) => store.setData("A", value));
+      const reading = store.read(
+        "A",
+        `view:${view}`,
+        () => result.promise,
+        apply,
+        () => true,
+      );
+      store.dismiss("A", false);
+      if (outcome === "success") result.resolve(data);
+      else result.reject(new Error("Obsolete error"));
+      await reading;
+      expect(apply).not.toHaveBeenCalled();
+      expect(store.status("A", view)).toBe("unavailable");
+      expect(store.refresh("A", view)).toBeUndefined();
+      expect(store.data("A")).toEqual({});
+    },
+  );
 }
 
 test("keeps live empty data when saved data arrives later", () => {
