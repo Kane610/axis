@@ -309,6 +309,9 @@ The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and
 previously displayed settings, then refreshes the port data.
+Output ports also have an active-state switch. It shows the last device read,
+checks the output and its state again before changing it, and refreshes after
+the action; use Refresh interface to check for changes made elsewhere.
 The API list stays behind a result modal, and closing it returns focus to the
 API button. APIs without an implementation link to the device-provided HTTP or
 HTTPS documentation URL in a new tab; those without a usable link remain visible

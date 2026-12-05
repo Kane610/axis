@@ -99,7 +99,7 @@ until Save is selected, and Cancel discards the draft. Saving verifies the devic
 the full previously reviewed sensor value, then refreshes the sensor list to show the
 device's potentially rounded value. Failed or uncertain writes also trigger a
 refresh; stale data cannot be edited until a read succeeds. Legacy port.cgi shows
-the reported input and output configuration, not live port state. Its editor
+the reported input and output configuration. Its editor
 offers the reported direction, usage, names, trigger and active conditions,
 button, timing, and mode settings. Direction and usage are editable only when
 the port reports that it is configurable; other reported settings remain
@@ -107,6 +107,13 @@ editable on fixed-direction ports. Save checks the device identity and the
 complete reviewed configuration, sends only changed values, and refreshes
 after success or failure. Stale data cannot be edited until a read succeeds.
 Unexpected response shapes remain visible as JSON.
+Output cards also offer an active-state switch next to the configuration
+action, including when there are no editable settings. Read the actual active
+state with port.cgi rather than deriving it from the configured circuit
+condition. The switch shows the last read, not a live subscription, and is
+disabled when that state is unavailable or stale. Before a change, verify the
+device, output direction, and previously displayed state; send the action only
+once and refresh the settings and state after success or failure.
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.

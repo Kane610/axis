@@ -85,6 +85,51 @@ export const deviceViewsStyles = css`
     align-items: center;
     gap: var(--axis-space-2);
   }
+  .port-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
+  .port-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
+  .port-toggle input {
+    appearance: none;
+    box-sizing: border-box;
+    inline-size: 2.75rem;
+    block-size: 1.5rem;
+    border: 1px solid var(--axis-color-border);
+    border-radius: 1rem;
+    background: var(--axis-color-surface-muted);
+    cursor: pointer;
+  }
+  .port-toggle input::before {
+    content: "";
+    display: block;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0.1875rem;
+    border-radius: 50%;
+    background: var(--axis-color-text);
+  }
+  .port-toggle input:checked {
+    background: var(--axis-color-primary);
+  }
+  .port-toggle input:checked::before {
+    transform: translateX(1.25rem);
+    background: var(--axis-color-on-primary);
+  }
+  .port-toggle input:focus-visible {
+    outline: var(--axis-focus-ring);
+    outline-offset: 2px;
+  }
+  .port-toggle input:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
   .pir-controls {
     display: grid;
     align-content: start;
@@ -506,7 +551,7 @@ export class DeviceViewsView {
         `}
         .content=${html`
           <p>
-            ${name === "event_instances" ? "Read-only event definitions, not live events." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : name === "port_cgi" ? "View and configure reported I/O port settings, not live port state." : "Read-only device interface data."}
+            ${name === "event_instances" ? "Read-only event definitions, not live events." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : name === "port_cgi" ? "Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes." : "Read-only device interface data."}
           </p>
           ${
             name === "pir_sensor_configuration" &&
@@ -516,6 +561,14 @@ export class DeviceViewsView {
                   role=${this.interfaces.state.pirFailed ? "alert" : "status"}
                 >
                   ${this.interfaces.state.pirMessage}
+                </p>`
+              : nothing
+          }
+          ${
+            name === "port_cgi" && this.views.data(device.serial).portStateError
+              ? html`<p class="error" role="alert">
+                  Could not read output states:
+                  ${this.views.data(device.serial).portStateError}
                 </p>`
               : nothing
           }
@@ -583,6 +636,7 @@ export class DeviceViewsView {
                         : undefined,
                       name === "port_cgi"
                         ? {
+                            states: this.views.data(device.serial).portStates,
                             enabled:
                               connected &&
                               !pending &&
@@ -605,6 +659,12 @@ export class DeviceViewsView {
                               this.interfaces.changePort(key, value),
                             save: () => void this.interfaces.savePort(),
                             cancel: () => this.interfaces.cancelPort(),
+                            toggle: (id, previous) =>
+                              void this.interfaces.togglePort(
+                                device.serial,
+                                id,
+                                previous,
+                              ),
                           }
                         : undefined,
                     ) ??

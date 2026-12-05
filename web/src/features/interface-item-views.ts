@@ -159,6 +159,7 @@ export function renderInterfaceItems(
   port?: {
     enabled: boolean;
     edit: PortEdit | null;
+    states?: Record<string, boolean>;
     start(
       id: string,
       configurable: boolean,
@@ -167,6 +168,7 @@ export function renderInterfaceItems(
     change(key: string, value: string): void;
     save(): void;
     cancel(): void;
+    toggle(id: string, previous: boolean): void;
   },
 ) {
   const view = Object.hasOwn(itemViews, name) ? itemViews[name] : undefined;
@@ -256,21 +258,26 @@ export function renderInterfaceItems(
             name === "port_cgi" &&
             port &&
             typeof item.configurable === "boolean" &&
-            isRecord(item.port_settings) &&
-            Object.entries(item.port_settings).every(
+            (item.port_settings === undefined ||
+              isRecord(item.port_settings)) &&
+            Object.entries(item.port_settings ?? {}).every(
               ([key, value]) =>
                 portSettingFields.some((field) => field.key === key) &&
                 typeof value === "string",
             ) &&
             /^(0|[1-9]\d*)$/.test(id)
           ) {
-            const settings = item.port_settings as Record<string, string>;
+            const settings = (item.port_settings ?? {}) as Record<
+              string,
+              string
+            >;
             const editable = portSettingFields.filter(
               ({ key }) =>
                 Object.hasOwn(settings, key) &&
                 (item.configurable || (key !== "direction" && key !== "usage")),
             );
-            if (!editable.length)
+            const output = item.direction === "output";
+            if (!editable.length && !output)
               return html`<li>
                 <h4>${title(id, item)}</h4>
                 ${fields}
@@ -281,16 +288,39 @@ export function renderInterfaceItems(
               <div class="pir-values">
                 <div class="pir-header">
                   <h4>${title(id, item)}</h4>
-                  ${
-                    !edit
-                      ? html`<axis-button
-                          data-port-edit=${id}
-                          ?disabled=${!port.enabled || !!port.edit}
-                          @click=${() => port.start(id, item.configurable === true, settings)}
-                          >Edit configuration</axis-button
-                        >`
-                      : null
-                  }
+                  <div class="port-actions">
+                    ${
+                      output
+                        ? html`<label class="port-toggle">
+                            <input
+                              type="checkbox"
+                              role="switch"
+                              .checked=${port.states?.[id] === true}
+                              ?disabled=${!port.enabled || !!port.edit || typeof port.states?.[id] !== "boolean"}
+                              @change=${(event: Event) => {
+                                const input =
+                                  event.currentTarget as HTMLInputElement;
+                                const previous = port.states?.[id];
+                                input.checked = previous === true;
+                                if (typeof previous === "boolean")
+                                  port.toggle(id, previous);
+                              }}
+                            />
+                            ${typeof port.states?.[id] === "boolean" ? "Output active" : "Output state unavailable"}
+                          </label>`
+                        : null
+                    }
+                    ${
+                      !edit && editable.length
+                        ? html`<axis-button
+                            data-port-edit=${id}
+                            ?disabled=${!port.enabled || !!port.edit}
+                            @click=${() => port.start(id, item.configurable === true, settings)}
+                            >Edit configuration</axis-button
+                          >`
+                        : null
+                    }
+                  </div>
                 </div>
                 ${fields}
               </div>

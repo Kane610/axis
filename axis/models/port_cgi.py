@@ -11,6 +11,23 @@ from .parameters.io_port import PORT_CONFIGURATION_PARAMETERS
 
 
 @dataclass
+class PortActiveRequest(ApiRequest[ApiResponse[bytes]]):
+    """Request active/inactive states for zero-based physical port IDs."""
+
+    method = "get"
+    path = "/axis-cgi/io/port.cgi"
+    content_type = "text/plain"
+    response_type = BytesResponse
+
+    ports: list[str]
+
+    @property
+    def params(self) -> dict[str, str]:
+        """Return the one-based port IDs for the checkactive request."""
+        return {"checkactive": ",".join(str(int(port) + 1) for port in self.ports)}
+
+
+@dataclass
 class PortConfigurationRequest(ApiRequest[ApiResponse[bytes]]):
     """Update reported I/O port parameters using param.cgi."""
 

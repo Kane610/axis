@@ -187,3 +187,24 @@ test("PIR changes validate, write the reviewed value, and refresh after failure 
   expect(controller.state.pirMessage).toBe("Outcome unknown");
   expect(views.resultStatus("A", "pir_sensor_configuration")).toBe("cached");
 });
+
+test("closing an output action does not show its result in a reopened dialog", async () => {
+  const { controller, request } = setup();
+  const ports = { "0": { id: "0", direction: "output" } };
+  request.mockResolvedValueOnce(ports).mockResolvedValueOnce({ "0": false });
+  await controller.show("A", "port_cgi");
+  let resolve!: (value: null) => void;
+  request.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  const action = controller.togglePort("A", "0", false);
+  controller.close();
+  await controller.show("A", "port_cgi");
+  request.mockResolvedValueOnce(ports).mockResolvedValueOnce({ "0": true });
+  resolve(null);
+  await action;
+  expect(controller.state.portMessage).toBe("");
+  expect(controller.state.portPending).toBe(false);
+});

@@ -1,9 +1,11 @@
 import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
+  readPortStates,
   restartDevice,
   setPirSensitivity,
   setPortConfiguration,
+  setPortState,
   type Device,
 } from "../data/devices";
 import type {
@@ -126,6 +128,8 @@ type InterfacesHost = {
 };
 
 export class InterfacesController {
+  private portActionGeneration = 0;
+
   readonly state: InterfacesState = {
     selected: null,
     detailsOpen: false,
@@ -162,6 +166,7 @@ export class InterfacesController {
       this.state.pirMessage = "";
       this.state.portEdit = null;
       this.state.portMessage = "";
+      this.portActionGeneration++;
     }
     Object.assign(this.state, patch);
     this.host.syncLoading();
@@ -274,10 +279,44 @@ export class InterfacesController {
   };
 
   private async read(serial: string, name: string): Promise<void> {
+    let portStates: Record<string, boolean> | undefined;
+    let portStateError = "";
     await this.views.read(
       serial,
       this.readKey(name),
-      () => readInterface(this.connection, serial, name),
+      async () => {
+        const result = await readInterface(this.connection, serial, name);
+        if (
+          name === "port_cgi" &&
+          result !== null &&
+          typeof result === "object" &&
+          !Array.isArray(result) &&
+          Object.values(result).some(
+            (item) =>
+              item !== null &&
+              typeof item === "object" &&
+              "direction" in item &&
+              item.direction === "output",
+          )
+        ) {
+          try {
+            const states = await readPortStates(this.connection, serial);
+            if (
+              states === null ||
+              typeof states !== "object" ||
+              Array.isArray(states) ||
+              Object.values(states).some((state) => typeof state !== "boolean")
+            )
+              throw new Error("Invalid output state response.");
+            portStates = states;
+          } catch (error) {
+            portStateError = (error as Error).message;
+          }
+        } else if (name === "port_cgi") {
+          portStates = {};
+        }
+        return result;
+      },
       (result) => {
         const interfaceResults = new Map(
           this.views.data(serial).interfaceResults,
@@ -286,6 +325,7 @@ export class InterfacesController {
         this.views.setData(serial, {
           ...this.views.data(serial),
           interfaceResults,
+          ...(name === "port_cgi" ? { portStates, portStateError } : {}),
         });
       },
       () => this.host.exists(serial),
@@ -477,6 +517,40 @@ export class InterfacesController {
     } finally {
       this.views.invalidateResult(edit.serial, "port_cgi");
       await this.read(edit.serial, "port_cgi");
+      this.update({ portPending: false });
+    }
+  }
+
+  async togglePort(
+    serial: string,
+    id: string,
+    previous: boolean,
+  ): Promise<void> {
+    if (
+      this.state.portPending ||
+      this.state.portEdit ||
+      this.views.resultStatus(serial, "port_cgi") !== "fresh" ||
+      this.views.data(serial).portStates?.[id] !== previous
+    )
+      return;
+    const generation = ++this.portActionGeneration;
+    this.update({ portPending: true, portMessage: "" });
+    try {
+      await setPortState(this.connection, serial, id, previous);
+      if (this.portActionGeneration === generation)
+        this.update({
+          portMessage: "Output change accepted.",
+          portFailed: false,
+        });
+    } catch (error) {
+      if (this.portActionGeneration === generation)
+        this.update({
+          portMessage: (error as Error).message,
+          portFailed: true,
+        });
+    } finally {
+      this.views.invalidateResult(serial, "port_cgi");
+      await this.read(serial, "port_cgi");
       this.update({ portPending: false });
     }
   }

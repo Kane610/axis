@@ -94,6 +94,20 @@ type Commands = {
     };
     result: null;
   };
+  "device/port-states": {
+    args: { device: string };
+    result: Record<string, boolean>;
+  };
+  "device/port-state-set": {
+    args: {
+      device: string;
+      port_id: string;
+      previous: boolean;
+      active: boolean;
+      confirmed: true;
+    };
+    result: null;
+  };
   "device/restart": { args: { device: string; confirmed: true }; result: null };
   "device/applications": { args: { device: string }; result: Application[] };
   "device/application-support": {
@@ -439,13 +453,15 @@ export class AxisConnection {
           ? PIR_UNKNOWN
           : type === "device/port-configuration-set"
             ? "Port configuration outcome is unknown. Refresh before trying again."
-            : type === "device/application-action"
-              ? APPLICATION_UNKNOWN
-              : type === "device/application-policy-set"
-                ? POLICY_UNKNOWN
-                : type === "device/application-license-remove"
-                  ? LICENSE_UNKNOWN
-                  : undefined;
+            : type === "device/port-state-set"
+              ? "Output change outcome is unknown. Refresh before trying again."
+              : type === "device/application-action"
+                ? APPLICATION_UNKNOWN
+                : type === "device/application-policy-set"
+                  ? POLICY_UNKNOWN
+                  : type === "device/application-license-remove"
+                    ? LICENSE_UNKNOWN
+                    : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
