@@ -114,6 +114,14 @@ condition. The switch shows the last read, not a live subscription, and is
 disabled when that state is unavailable or stale. Before a change, verify the
 device, output direction, and previously displayed state; send the action only
 once and refresh the settings and state after success or failure.
+I/O Port Management offers the same editor and switch using getPorts data.
+Name, usage and normal state can be edited on fixed-direction ports, while
+read-only ports cannot be changed. Active means that the reported circuit state
+differs from normal; unknown states disable the switch. Changing an output's
+normal state may change its circuit; changing direction or normal state cancels
+a sequence. Writes verify the
+reviewed port, are sent once, and refresh after success or failure; errors can
+indicate a partially applied or unknown outcome.
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.

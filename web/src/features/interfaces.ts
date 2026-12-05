@@ -3,10 +3,12 @@ import {
   readInterface,
   readPortStates,
   restartDevice,
+  setManagedPort,
   setPirSensitivity,
   setPortConfiguration,
   setPortState,
   type Device,
+  type ManagedPortSnapshot,
 } from "../data/devices";
 import type {
   DeviceViews,
@@ -59,12 +61,24 @@ export const portSettingFields: {
   { key: "output_pulse_time", label: "Output pulse time", integer: true },
 ];
 
+export const managedPortFields = [
+  { key: "name", label: "Name" },
+  { key: "usage", label: "Usage" },
+  { key: "direction", label: "Direction", options: ["input", "output"] },
+  {
+    key: "normal_state",
+    label: "Normal circuit state",
+    options: ["open", "closed"],
+  },
+];
+
 export type PortEdit = {
   serial: string;
   id: string;
   configurable: boolean;
   previous: Record<string, string>;
   values: Record<string, string>;
+  managedPrevious?: ManagedPortSnapshot;
 };
 
 export function portChanges(edit: PortEdit): Record<string, string> {
@@ -77,13 +91,16 @@ export function portChanges(edit: PortEdit): Record<string, string> {
 
 export function validPortChanges(edit: PortEdit): boolean {
   return Object.entries(portChanges(edit)).every(([key, value]) => {
-    const field = portSettingFields.find((entry) => entry.key === key);
+    const field = (
+      edit.managedPrevious ? managedPortFields : portSettingFields
+    ).find((entry) => entry.key === key);
     return (
       !!field &&
       Object.hasOwn(edit.previous, key) &&
-      (edit.configurable || (key !== "direction" && key !== "usage")) &&
+      (edit.configurable ||
+        (key !== "direction" && (edit.managedPrevious || key !== "usage"))) &&
       (!field.options || field.options.includes(value)) &&
-      (!field.integer || /^-?\d+$/.test(value))
+      (!("integer" in field) || !field.integer || /^-?\d+$/.test(value))
     );
   });
 }
@@ -434,6 +451,7 @@ export class InterfacesController {
     id: string,
     configurable: boolean,
     previous: Record<string, string>,
+    managedPrevious?: ManagedPortSnapshot,
   ): void {
     this.update({
       portEdit: {
@@ -442,6 +460,7 @@ export class InterfacesController {
         configurable,
         previous: { ...previous },
         values: { ...previous },
+        managedPrevious,
       },
       portMessage: "",
     });
@@ -484,7 +503,8 @@ export class InterfacesController {
       });
       return;
     }
-    if (this.views.resultStatus(edit.serial, "port_cgi") !== "fresh") {
+    const name = edit.managedPrevious ? "io_port_management" : "port_cgi";
+    if (this.views.resultStatus(edit.serial, name) !== "fresh") {
       this.update({
         portMessage: "Refresh the port before saving.",
         portFailed: true,
@@ -493,14 +513,23 @@ export class InterfacesController {
     }
     this.update({ portPending: true, portMessage: "" });
     try {
-      await setPortConfiguration(
-        this.connection,
-        edit.serial,
-        edit.id,
-        edit.previous,
-        edit.configurable,
-        settings,
-      );
+      if (edit.managedPrevious)
+        await setManagedPort(
+          this.connection,
+          edit.serial,
+          edit.id,
+          edit.managedPrevious,
+          settings,
+        );
+      else
+        await setPortConfiguration(
+          this.connection,
+          edit.serial,
+          edit.id,
+          edit.previous,
+          edit.configurable,
+          settings,
+        );
       if (this.state.portEdit === edit)
         this.update({
           portEdit: null,
@@ -515,8 +544,8 @@ export class InterfacesController {
           portFailed: true,
         });
     } finally {
-      this.views.invalidateResult(edit.serial, "port_cgi");
-      await this.read(edit.serial, "port_cgi");
+      this.views.invalidateResult(edit.serial, name);
+      await this.read(edit.serial, name);
       this.update({ portPending: false });
     }
   }
@@ -551,6 +580,45 @@ export class InterfacesController {
     } finally {
       this.views.invalidateResult(serial, "port_cgi");
       await this.read(serial, "port_cgi");
+      this.update({ portPending: false });
+    }
+  }
+
+  async toggleManagedPort(
+    serial: string,
+    id: string,
+    previous: ManagedPortSnapshot,
+  ): Promise<void> {
+    if (
+      this.state.portPending ||
+      this.state.portEdit ||
+      this.views.resultStatus(serial, "io_port_management") !== "fresh" ||
+      previous.readonly ||
+      previous.direction !== "output" ||
+      !["open", "closed"].includes(previous.state) ||
+      !["open", "closed"].includes(previous.normal_state)
+    )
+      return;
+    const generation = ++this.portActionGeneration;
+    this.update({ portPending: true, portMessage: "" });
+    try {
+      await setManagedPort(this.connection, serial, id, previous, {
+        state: previous.state === "open" ? "closed" : "open",
+      });
+      if (this.portActionGeneration === generation)
+        this.update({
+          portMessage: "Output change accepted.",
+          portFailed: false,
+        });
+    } catch (error) {
+      if (this.portActionGeneration === generation)
+        this.update({
+          portMessage: (error as Error).message,
+          portFailed: true,
+        });
+    } finally {
+      this.views.invalidateResult(serial, "io_port_management");
+      await this.read(serial, "io_port_management");
       this.update({ portPending: false });
     }
   }

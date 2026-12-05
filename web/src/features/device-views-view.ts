@@ -551,7 +551,7 @@ export class DeviceViewsView {
         `}
         .content=${html`
           <p>
-            ${name === "event_instances" ? "Read-only event definitions, not live events." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : name === "port_cgi" ? "Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes." : "Read-only device interface data."}
+            ${name === "event_instances" ? "Read-only event definitions, not live events." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : name === "port_cgi" || name === "io_port_management" ? "Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes." : "Read-only device interface data."}
           </p>
           ${
             name === "pir_sensor_configuration" &&
@@ -573,7 +573,8 @@ export class DeviceViewsView {
               : nothing
           }
           ${
-            name === "port_cgi" && this.interfaces.state.portMessage
+            (name === "port_cgi" || name === "io_port_management") &&
+            this.interfaces.state.portMessage
               ? html`<p
                   class=${this.interfaces.state.portFailed ? "error" : ""}
                   role=${this.interfaces.state.portFailed ? "alert" : "status"}
@@ -634,7 +635,7 @@ export class DeviceViewsView {
                             cancel: () => this.interfaces.cancelPir(),
                           }
                         : undefined,
-                      name === "port_cgi"
+                      name === "port_cgi" || name === "io_port_management"
                         ? {
                             states: this.views.data(device.serial).portStates,
                             enabled:
@@ -648,12 +649,18 @@ export class DeviceViewsView {
                               device.serial
                                 ? this.interfaces.state.portEdit
                                 : null,
-                            start: (id, configurable, previous) =>
+                            start: (
+                              id,
+                              configurable,
+                              previous,
+                              managedPrevious,
+                            ) =>
                               this.interfaces.editPort(
                                 device.serial,
                                 id,
                                 configurable,
                                 previous,
+                                managedPrevious,
                               ),
                             change: (key, value) =>
                               this.interfaces.changePort(key, value),
@@ -661,6 +668,12 @@ export class DeviceViewsView {
                             cancel: () => this.interfaces.cancelPort(),
                             toggle: (id, previous) =>
                               void this.interfaces.togglePort(
+                                device.serial,
+                                id,
+                                previous,
+                              ),
+                            toggleManaged: (id, previous) =>
+                              void this.interfaces.toggleManagedPort(
                                 device.serial,
                                 id,
                                 previous,
@@ -731,7 +744,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
       const details = [
         `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
         `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
-        `${destination ? `Opens ${deviceViewLabel(destination)}` : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
+        `${destination ? `Opens ${deviceViewLabel(destination)}` : item.name === "io_port_management" ? "Opens port controls" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
       ];
       return html`<li>
         <axis-button
@@ -878,7 +891,9 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
                     const action = name
                       ? destination
                         ? `Opens ${deviceViewLabel(destination)}`
-                        : `Opens read-only details: ${name}`
+                        : name === "io_port_management"
+                          ? `Opens port controls: ${name}`
+                          : `Opens read-only details: ${name}`
                       : url
                         ? api.doc_link
                         : "Documentation unavailable";

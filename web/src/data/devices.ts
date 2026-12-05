@@ -301,6 +301,31 @@ export const setPortConfiguration = (
     confirmed: true,
   });
 
+export type ManagedPortSnapshot = {
+  direction: string;
+  name: string;
+  normal_state: string;
+  state: string;
+  usage: string;
+  configurable: boolean;
+  readonly: boolean;
+};
+
+export const setManagedPort = (
+  connection: AxisConnection,
+  device: string,
+  port_id: string,
+  previous: ManagedPortSnapshot,
+  settings: Record<string, string>,
+) =>
+  connection.callWS("device/managed-port-set", {
+    device,
+    port_id,
+    previous,
+    settings,
+    confirmed: true,
+  });
+
 export const readPortStates = (connection: AxisConnection, device: string) =>
   connection.callWS("device/port-states", { device });
 

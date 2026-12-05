@@ -348,6 +348,86 @@ async def test_set_managed_port_rejects_unsuccessful_responses(
     device.vapix.api_request_once.assert_awaited_once()
 
 
+async def test_set_managed_port_rejects_invalid_and_stale_requests(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Reject invalid inputs and stale or ineligible ports before sending a write."""
+    previous = {
+        "configurable": True,
+        "direction": "input",
+        "name": "Door",
+        "normal_state": "open",
+        "readonly": False,
+        "state": "open",
+        "usage": "",
+    }
+    for port_id, snapshot, settings, confirmed in (
+        ("", previous, {"name": "New"}, True),
+        ("0", {}, {"name": "New"}, True),
+        ("0", previous | {"readonly": 0}, {"name": "New"}, True),
+        ("0", previous, {}, True),
+        ("0", previous, {"direction": "invalid"}, True),
+        ("0", previous, {"state": "invalid"}, True),
+        ("0", previous, {"state": "open", "name": "New"}, True),
+        ("0", previous, {"name": "New"}, False),
+    ):
+        with pytest.raises(OperationError, match="valid reviewed settings"):
+            await operations.set_managed_port(
+                record, port_id, snapshot, settings, confirmed=confirmed
+            )
+    with pytest.raises(OperationError, match="identity differs"):
+        await operations.set_managed_port(
+            record, "0", previous, {"name": "New"}, confirmed=True
+        )
+    device.vapix.serial_number = record.serial
+    handler = device.vapix.io_port_management
+    port = Port("0", True, "input", "Door", "open", "open", "")
+    handler.get_ports = AsyncMock(return_value={})
+    for ports, settings in (
+        ({}, {"name": "New"}),
+        ({"0": port}, {"state": "closed"}),
+        (
+            {"0": replace(port, state="closed")},
+            {"direction": "output", "normal_state": "closed"},
+        ),
+    ):
+        handler.get_ports.return_value = ports
+        with pytest.raises(OperationError, match="changed or is read-only"):
+            await operations.set_managed_port(
+                record, "0", previous, settings, confirmed=True
+            )
+    device.vapix.api_request_once.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("error", "unknown"),
+    [(RequestError("secret"), True), (Forbidden("secret"), False)],
+)
+async def test_set_managed_port_write_failures(
+    record: DeviceRecord, device: MagicMock, error: Exception, unknown: bool
+) -> None:
+    """Send no retries and distinguish uncertain transport outcomes from permissions."""
+    device.vapix.serial_number = record.serial
+    port = Port("0", True, "output", "Door", "open", "closed", "")
+    device.vapix.io_port_management.get_ports = AsyncMock(return_value={"0": port})
+    device.vapix.api_request_once = AsyncMock(side_effect=error)
+    previous = {
+        "configurable": True,
+        "direction": "output",
+        "name": "Door",
+        "normal_state": "open",
+        "readonly": False,
+        "state": "closed",
+        "usage": "",
+    }
+    with pytest.raises(OperationError) as exc:
+        await operations.set_managed_port(
+            record, "0", previous, {"name": "New"}, confirmed=True
+        )
+    assert exc.value.outcome_unknown is unknown
+    device.vapix.api_request_once.assert_awaited_once()
+
+
 async def test_read_and_set_port_output_states(
     record: DeviceRecord, device: MagicMock
 ) -> None:

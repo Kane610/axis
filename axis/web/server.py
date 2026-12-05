@@ -771,6 +771,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         "device/pir-sensitivity-set",
         "device/port-configuration-set",
         "device/port-state-set",
+        "device/managed-port-set",
         "device/application-action",
         "device/application-policy-set",
         "device/application-license-remove",
@@ -925,7 +926,7 @@ def _now_milliseconds() -> int:
     return int(datetime.now(UTC).timestamp() * 1000)
 
 
-async def _saved_operation(  # noqa: PLR0911 - each command returns its own response
+async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and dispatches its own response
     registry: DeviceRegistry,
     command: object,
     message: dict[str, Any],
@@ -947,6 +948,7 @@ async def _saved_operation(  # noqa: PLR0911 - each command returns its own resp
             "device/port-configuration-set",
             "device/port-state-set",
             "device/port-states",
+            "device/managed-port-set",
             "device/applications",
             "device/application-action",
             "device/application-sdks",
@@ -1040,6 +1042,24 @@ async def _saved_operation(  # noqa: PLR0911 - each command returns its own resp
             raise OperationError(msg, kind=ErrorKind.VALIDATION)
         await operations.set_pir_sensitivity(
             record, sensor_id, previous, sensitivity, confirmed=True
+        )
+        return None
+    if command == "device/managed-port-set":
+        port_id, previous, settings = (
+            message.get("port_id"),
+            message.get("previous"),
+            message.get("settings"),
+        )
+        if (
+            not isinstance(port_id, str)
+            or not isinstance(previous, dict)
+            or not isinstance(settings, dict)
+            or message.get("confirmed") is not True
+        ):
+            msg = "I/O port changes require valid values and confirmation."
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+        await operations.set_managed_port(
+            record, port_id, previous, settings, confirmed=True
         )
         return None
     if command == "device/port-configuration-set":
@@ -1178,6 +1198,8 @@ async def _respond(
                     if message.get("type") == "device/port-configuration-set"
                     else "Output change outcome is unknown. Refresh before trying again."
                     if message.get("type") == "device/port-state-set"
+                    else "I/O port change outcome is unknown. Refresh before trying again."
+                    if message.get("type") == "device/managed-port-set"
                     else "Application action outcome is unknown. Check the application before trying again."
                     if message.get("type") == "device/application-action"
                     else "Policy change outcome is unknown. Check the policy before trying again."

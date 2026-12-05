@@ -1171,7 +1171,11 @@ async def set_managed_port(
             handler = device.vapix.io_port_management
             port = (await handler.get_ports()).get(port_id)
             compare_state = "state" in settings or (
-                "normal_state" in settings and previous["direction"] == "output"
+                "normal_state" in settings
+                and (
+                    previous["direction"] == "output"
+                    or settings.get("direction") == "output"
+                )
             )
             if (
                 port is None

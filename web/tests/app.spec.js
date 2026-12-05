@@ -7216,6 +7216,105 @@ test("PIR sensitivity is edited only for configurable sensors and refreshed afte
   ).toBeEnabled();
 });
 
+test("managed ports support configuration and reviewed output control", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "io_port_management", supported: true },
+  ]);
+  await dialog
+    .getByRole("button", { name: "io_port_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const previous = {
+    name: "Relay",
+    direction: "output",
+    normal_state: "closed",
+    state: "open",
+    usage: "door",
+    configurable: false,
+    readonly: false,
+  };
+  const port = { id: "relay", ...previous };
+  await respond(page, requests[2], {
+    relay: port,
+    locked: { ...port, id: "locked", name: "Locked", readonly: true },
+    unknown: { ...port, id: "unknown", name: "Unknown", state: "unknown" },
+  });
+  const details = interfaceDetails(page);
+  const relay = details
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { name: "Relay", exact: true }) });
+  const locked = details
+    .getByRole("listitem")
+    .filter({
+      has: page.getByRole("heading", { name: "Locked", exact: true }),
+    });
+  const unknown = details
+    .getByRole("listitem")
+    .filter({
+      has: page.getByRole("heading", { name: "Unknown", exact: true }),
+    });
+  await expect(
+    relay.getByRole("switch", { name: "Output active" }),
+  ).toBeChecked();
+  await expect(locked.getByRole("switch")).toBeDisabled();
+  await expect(
+    locked.getByRole("button", { name: "Edit configuration" }),
+  ).toBeDisabled();
+  await expect(unknown.getByRole("switch")).toBeDisabled();
+  await relay.getByRole("button", { name: "Edit configuration" }).click();
+  const controls = details.getByRole("region", {
+    name: "Port relay configuration controls",
+  });
+  await expect(
+    controls.getByRole("combobox", { name: "Direction" }),
+  ).toBeDisabled();
+  await expect(controls.getByText(/cancels a running sequence/)).toBeVisible();
+  await controls.getByLabel("Usage").fill("alarm");
+  await controls.getByLabel("Name", { exact: true }).fill("Gate");
+  await controls.getByRole("button", { name: "Save configuration" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/managed-port-set",
+    device: "A",
+    port_id: "relay",
+    previous,
+    settings: { name: "Gate", usage: "alarm" },
+    confirmed: true,
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], { relay: port });
+  await relay.getByRole("switch", { name: "Output active" }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  expect(requests[5]).toMatchObject({
+    type: "device/managed-port-set",
+    port_id: "relay",
+    previous,
+    settings: { state: "closed" },
+    confirmed: true,
+  });
+  await respond(page, requests[5], null, {
+    code: "connection",
+    message: "Outcome unknown",
+    outcome_unknown: true,
+  });
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], null, {
+    code: "connection",
+    message: "Read failed",
+  });
+  await expect(details.getByText("Outcome unknown")).toBeVisible();
+  await expect(relay.getByRole("switch")).toBeDisabled();
+});
+
 test("legacy port configuration edits reported settings and refreshes after saving", async ({
   page,
 }) => {
