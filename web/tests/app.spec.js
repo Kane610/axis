@@ -5680,41 +5680,6 @@ test("inactive Interfaces stays cached after reconnect until explicitly refreshe
   await expect(status).toHaveAttribute("state", "fresh");
 });
 
-test("reused Interfaces snapshots retain their error and freshness", async ({
-  page,
-}) => {
-  const { requests } = await openApp(page);
-  await select(page, "A", requests, 1);
-  await respond(page, requests[0], health("Camera"));
-  const dialog = page.getByRole("dialog", { name: "Camera A" });
-  const views = dialog.getByRole("navigation", { name: "Device views" });
-  const interfaces = views.getByRole("button", {
-    name: "Interfaces",
-    exact: true,
-  });
-  const status = viewStatus(views, "Interfaces");
-  await interfaces.click();
-  await expect.poll(() => requests.length).toBe(2);
-  await respond(page, requests[1], [{ name: "Light", supported: true }]);
-  const title = await status.getAttribute("title");
-  await interfaces.click();
-  await expect.poll(() => requests.length).toBe(3);
-  await respond(page, requests[2], undefined, {
-    code: "connection",
-    message: "Interfaces refresh failed",
-  });
-  await select(page, "A", requests, 4);
-  await respond(page, requests[3], health("Camera"));
-  await expect(status).toHaveAttribute("state", "cached");
-  await expect(status).toHaveAttribute("title", title);
-  await interfaces.click();
-  expect(requests).toHaveLength(4);
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "Interfaces refresh failed",
-  );
-  await expect(dialog.getByRole("button", { name: "Light" })).toBeVisible();
-});
-
 test("api_discovery opens APIs and shares its data, pending refresh, and errors", async ({
   page,
 }) => {
@@ -6168,72 +6133,6 @@ test("closing interface details keeps reads in flight and reconnect refreshes th
     '"enabled": true',
   );
 });
-
-for (const outcome of ["success", "error"]) {
-  test(`preserves interface result ${outcome} after switching buttons`, async ({
-    page,
-  }) => {
-    const { requests } = await openApp(page);
-    await select(page, "A", requests, 1);
-    await respond(page, requests[0], health("Camera"));
-    const dialog = page.getByRole("dialog", { name: "Camera A" });
-    await dialog
-      .getByRole("button", { name: "Interfaces", exact: true })
-      .click();
-    await expect.poll(() => requests.length).toBe(2);
-    await respond(page, requests[1], [
-      { name: "Light", supported: true },
-      { name: "Sensor", supported: true },
-    ]);
-    const light = dialog.getByRole("button", { name: "Light", exact: true });
-    const sensor = dialog.getByRole("button", { name: "Sensor", exact: true });
-    const lightStatus = viewStatus(dialog, "Light");
-    await light.click();
-    await expect.poll(() => requests.length).toBe(3);
-    await closeInterfaceDetails(page);
-    await sensor.click();
-    await expect.poll(() => requests.length).toBe(4);
-    await respond(
-      page,
-      requests[2],
-      outcome === "success" ? { old: true } : undefined,
-      outcome === "error"
-        ? { code: "connection", message: "Old error" }
-        : undefined,
-    );
-    await respond(page, requests[3], { level: 2 });
-    await closeInterfaceDetails(page);
-    await light.click();
-    if (outcome === "success") {
-      await expect(lightStatus).toHaveAttribute("state", "fresh");
-      await expect(interfaceDetails(page).locator("pre")).toContainText(
-        '"old": true',
-      );
-      await interfaceDetails(page)
-        .getByRole("button", { name: "Refresh interface" })
-        .click();
-      await expect.poll(() => requests.length).toBe(5);
-      await respond(page, requests[4], { enabled: true });
-      await expect(interfaceDetails(page).locator("pre")).toContainText(
-        '"enabled": true',
-      );
-    } else {
-      await expect(lightStatus).toHaveAttribute("state", "unavailable");
-      await expect(interfaceDetails(page).getByRole("alert")).toHaveText(
-        "Old error",
-      );
-      await interfaceDetails(page)
-        .getByRole("button", { name: "Retry Light" })
-        .click();
-      await expect.poll(() => requests.length).toBe(5);
-      await respond(page, requests[4], { enabled: true });
-      await expect(lightStatus).toHaveAttribute("state", "fresh");
-      await expect(interfaceDetails(page).locator("pre")).toContainText(
-        '"enabled": true',
-      );
-    }
-  });
-}
 
 test("reconnect refreshes only the selected interface result", async ({
   page,

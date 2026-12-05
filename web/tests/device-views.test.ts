@@ -269,6 +269,32 @@ test("a removed interface cannot be restored by its outstanding read", async () 
   expect(store.data("A").interfaceResults?.has("Light")).not.toBe(true);
 });
 
+test.each(views.filter(({ view }) => view !== "Health"))(
+  "$view capability snapshots retain cached data, errors, and timestamps across dismissal",
+  async ({ view, data }) => {
+    const store = new DeviceViews(vi.fn());
+    const read = (load: () => Promise<DeviceViewData>) =>
+      store.read(
+        "A",
+        `view:${view}`,
+        load,
+        (value) => store.setData("A", value),
+        () => true,
+      );
+    await read(() => Promise.resolve(data));
+    await read(() => Promise.reject(new Error("Refresh failed")));
+    const snapshot = { ...store.refresh("A", view) };
+
+    store.dismiss("A", true);
+    expect(store.data("A")).toEqual({});
+    expect(store.status("A", view)).toBe("unavailable");
+    store.restoreCapabilities("A");
+    expect(store.data("A")).toEqual(data);
+    expect(store.status("A", view)).toBe("cached");
+    expect(store.refresh("A", view)).toEqual(snapshot);
+  },
+);
+
 test("invalidation discards withheld snapshots before identity is rechecked", () => {
   const store = new DeviceViews(vi.fn());
   store.setData("A", { apis: [] });

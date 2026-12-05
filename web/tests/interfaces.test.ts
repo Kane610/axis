@@ -59,6 +59,68 @@ test("closing a pending result keeps its read and reopening reuses the result", 
   expect(views.data("A").interfaceResults?.has("light_control")).toBe(true);
 });
 
+test.each(["success", "error"])(
+  "an interface result %s remains isolated and reusable after selecting another result",
+  async (outcome) => {
+    const { controller, views, request } = setup();
+    let resolve!: (value: unknown) => void;
+    let reject!: (reason: Error) => void;
+    request.mockReturnValueOnce(
+      new Promise((done, fail) => {
+        resolve = done;
+        reject = fail;
+      }),
+    );
+    const reading = controller.show("A", "Light");
+    controller.close();
+    let resolveSensor!: (value: unknown) => void;
+    request.mockReturnValueOnce(
+      new Promise((done) => {
+        resolveSensor = done;
+      }),
+    );
+    const sensorReading = controller.show("A", "Sensor");
+    if (outcome === "success") resolve({ old: true });
+    else reject(new Error("Old error"));
+    await reading;
+    expect(controller.state.selected).toBe("Sensor");
+    expect(controller.state.detailsOpen).toBe(true);
+    expect(views.resultStatus("A", "Sensor")).toBe("fetching");
+    expect(views.resultRefresh("A", "Sensor")).toBeUndefined();
+    resolveSensor({ level: 2 });
+    await sensorReading;
+    expect(views.resultStatus("A", "Sensor")).toBe("fresh");
+    expect(views.data("A").interfaceResults?.get("Sensor")).toEqual({
+      level: 2,
+    });
+
+    controller.close();
+    await controller.show("A", "Light");
+    expect(request).toHaveBeenCalledTimes(2);
+    if (outcome === "success") {
+      expect(views.resultStatus("A", "Light")).toBe("fresh");
+      expect(views.data("A").interfaceResults?.get("Light")).toEqual({
+        old: true,
+      });
+    } else {
+      expect(views.resultStatus("A", "Light")).toBe("unavailable");
+      expect(views.resultRefresh("A", "Light")?.error).toBe("Old error");
+    }
+
+    request.mockResolvedValueOnce({ enabled: true });
+    await controller.show("A", "Light", true);
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(views.resultStatus("A", "Light")).toBe("fresh");
+    expect(views.resultRefresh("A", "Light")?.error).toBe("");
+    expect(views.data("A").interfaceResults?.get("Light")).toEqual({
+      enabled: true,
+    });
+    expect(views.data("A").interfaceResults?.get("Sensor")).toEqual({
+      level: 2,
+    });
+  },
+);
+
 test("shortcut interfaces delegate to their destination without interface reads", async () => {
   const { controller, request, host } = setup();
   await controller.show("A", "applications");
