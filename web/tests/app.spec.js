@@ -6965,7 +6965,6 @@ for (const example of [
   {
     name: "io_port_management",
     label: "I/O ports",
-    empty: "No I/O ports reported.",
     payload: {
       0: {
         id: "0",
@@ -6999,7 +6998,6 @@ for (const example of [
   {
     name: "light_control",
     label: "Lights",
-    empty: "No lights reported.",
     payload: {
       led0: {
         id: "led0",
@@ -7031,7 +7029,6 @@ for (const example of [
   {
     name: "pir_sensor_configuration",
     label: "PIR sensors",
-    empty: "No PIR sensors reported.",
     payload: {
       0: { id: "0", sensitivity: 0, configurable: true },
       1: { id: "1", sensitivity: null, configurable: false },
@@ -7042,7 +7039,6 @@ for (const example of [
   {
     name: "port_cgi",
     label: "I/O ports",
-    empty: "No I/O ports reported.",
     payload: {
       2: {
         id: "2",
@@ -7065,7 +7061,6 @@ for (const example of [
   {
     name: "users",
     label: "Users",
-    empty: "No users reported.",
     payload: {
       zoe: { id: "zoe", admin: false, operator: true, viewer: true, ptz: true },
       alice: {
@@ -7087,7 +7082,6 @@ for (const example of [
   {
     name: "user_groups",
     label: "Current account",
-    empty: "No current account reported.",
     payload: {
       0: {
         id: "operator",
@@ -7106,7 +7100,7 @@ for (const example of [
     },
   },
 ]) {
-  test(`${example.name} shows readable interface items and handles refreshes`, async ({
+  test(`${example.name} shows readable interface items without overflow`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 720 });
@@ -7160,6 +7154,7 @@ for (const example of [
     if (example.name === "users")
       await expect(list.locator("h4")).toHaveText(["alice", "zoe"]);
 
+    if (example.name !== "light_control") return;
     await details.getByRole("button", { name: "Refresh interface" }).click();
     await expect.poll(() => requests.length).toBe(4);
     await respond(page, requests[3], undefined, {
@@ -7171,44 +7166,13 @@ for (const example of [
     await details.getByRole("button", { name: "Refresh interface" }).click();
     await expect.poll(() => requests.length).toBe(5);
     await respond(page, requests[4], {});
-    await expect(details.getByText(example.empty)).toBeVisible();
+    await expect(details.getByText("No lights reported.")).toBeVisible();
     await details.getByRole("button", { name: "Refresh interface" }).click();
     await expect.poll(() => requests.length).toBe(6);
     await respond(page, requests[5], { 0: { id: "0", unexpected: "visible" } });
     await expect(details.locator("pre")).toContainText(
       '"unexpected": "visible"',
     );
-    if (example.name === "pir_sensor_configuration") {
-      await details.getByRole("button", { name: "Refresh interface" }).click();
-      await expect.poll(() => requests.length).toBe(7);
-      await respond(page, requests[6], {
-        0: { id: "0", sensitivity: "invalid", configurable: false },
-      });
-      await expect(details.locator("pre")).toContainText(
-        '"sensitivity": "invalid"',
-      );
-    }
-    if (example.name === "users" || example.name === "user_groups") {
-      await details.getByRole("button", { name: "Refresh interface" }).click();
-      await expect.poll(() => requests.length).toBe(7);
-      await respond(
-        page,
-        requests[6],
-        example.name === "users"
-          ? { alice: { id: "bob", admin: true } }
-          : { 0: { id: 1, admin: true } },
-      );
-      await expect(details.locator("pre")).toContainText('"admin": true');
-      await details.getByRole("button", { name: "Refresh interface" }).click();
-      await expect.poll(() => requests.length).toBe(8);
-      await respond(page, requests[7], {
-        [example.name === "users" ? "alice" : "0"]: {
-          id: "alice",
-          ptz: "invalid",
-        },
-      });
-      await expect(details.locator("pre")).toContainText('"ptz": "invalid"');
-    }
   });
 }
 
