@@ -359,7 +359,7 @@ then run:
 
 ```bash
 pnpm --dir web install --frozen-lockfile
-pnpm --dir web exec playwright install chromium
+pnpm --dir web exec playwright install --only-shell chromium
 pnpm --dir web lint
 pnpm --dir web format:check
 pnpm --dir web test
@@ -368,7 +368,10 @@ pnpm --dir web test:e2e
 
 `test` runs Vitest unit tests. `test:e2e` rebuilds and type-checks the frontend,
 then tests the packaged application in a headless browser with mocked device
-responses; no real device is required. To only rebuild, use `pnpm --dir web build`.
+responses; no real device is required. Browser tests run independently across two
+workers, both locally and in CI. Use `--workers=1` when debugging a serial run,
+and install full Chromium without `--only-shell` for headed browser debugging.
+To only rebuild, use `pnpm --dir web build`.
 Commit the updated assets and `web/pnpm-lock.yaml` alongside frontend changes.
 The **Frontend** CI check installs locked dependencies, runs ESLint and Prettier,
 builds and tests the frontend, and rejects stale packaged assets.

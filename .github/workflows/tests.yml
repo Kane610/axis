@@ -29,7 +29,7 @@ jobs:
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
       - name: Install test browser
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: Lint and check frontend formatting
         run: pnpm lint && pnpm format:check
       - name: Run frontend unit tests
