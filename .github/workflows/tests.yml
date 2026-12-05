@@ -10,9 +10,13 @@ permissions:
   contents: read
 
 jobs:
-  frontend:
-    name: Frontend
+  frontend-shards:
+    name: Frontend shard ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: web
@@ -31,13 +35,27 @@ jobs:
       - name: Install test browser
         run: pnpm exec playwright install --only-shell chromium
       - name: Lint and check frontend formatting
+        if: matrix.shard == 1
         run: pnpm lint && pnpm format:check
       - name: Run frontend unit tests
+        if: matrix.shard == 1
         run: pnpm test
       - name: Build, type-check and browser-test frontend
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/3 --workers=2
       - name: Verify packaged frontend is up to date
+        if: matrix.shard == 1
         run: git diff --exit-code -- ../axis/web/static/
+
+  frontend:
+    name: Frontend
+    needs: frontend-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every frontend shard to pass
+        env:
+          SHARDS_RESULT: ${{ needs.frontend-shards.result }}
+        run: test "$SHARDS_RESULT" = success
 
   checks:
     name: ${{ matrix.name }}

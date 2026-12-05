@@ -368,9 +368,11 @@ pnpm --dir web test:e2e
 
 `test` runs Vitest unit tests. `test:e2e` rebuilds and type-checks the frontend,
 then tests the packaged application in a headless browser with mocked device
-responses; no real device is required. Browser tests run independently across six
-workers, both locally and in CI. Use `--workers=1` when debugging a serial run,
-and install full Chromium without `--only-shell` for headed browser debugging.
+responses; no real device is required. Browser tests run independently across two
+workers locally. CI splits the full suite across three runners with two workers
+each; the **Frontend** check requires every shard to pass. Use `--workers=1` when
+debugging a serial run, and install full Chromium without `--only-shell` for
+headed browser debugging.
 To only rebuild, use `pnpm --dir web build`.
 Commit the updated assets and `web/pnpm-lock.yaml` alongside frontend changes.
 The **Frontend** CI check installs locked dependencies, runs ESLint and Prettier,
