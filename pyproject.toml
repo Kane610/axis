@@ -49,6 +49,7 @@ requirements-test = [
     "pytest-aiohttp==1.1.1",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
+    "pytest-xdist==3.8.0",
     "ruff==0.17.6",
     "tomlkit==0.15.3",
     "ty==1.1.0",
@@ -104,7 +105,7 @@ warn_unused_ignores = true
 respect-type-ignore-comments = false
 
 [tool.pytest.ini_options]
-addopts = "--cov=axis --cov-report term-missing"
+addopts = "-n auto --dist=worksteal --cov=axis --cov-report term-missing"
 filterwarnings = ["error"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
