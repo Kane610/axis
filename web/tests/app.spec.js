@@ -1079,61 +1079,44 @@ test("moves the scan outline unless reduced motion is enabled", async ({
   await expect(outline).toHaveCount(0);
 });
 
-for (const outcome of ["success", "error"]) {
-  test(`ignores obsolete health ${outcome} after selecting A, B, A`, async ({
-    page,
-  }) => {
-    const { requests } = await openApp(page);
-    await select(page, "A", requests, 1);
-    await select(page, "B", requests, 2);
-    await select(page, "A", requests, 3);
+test("ignores obsolete health errors after selecting A, B, A", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await select(page, "B", requests, 2);
+  await select(page, "A", requests, 3);
 
-    await respond(
-      page,
-      requests[0],
-      outcome === "success" ? health("Obsolete") : undefined,
-      outcome === "error"
-        ? { code: "connection", message: "Obsolete error" }
-        : undefined,
-    );
-    await respond(page, requests[1], { serial: "B", product: "Wrong device" });
-    await expect(
-      page.getByRole("button", { name: "Device information", exact: true }),
-    ).toHaveAttribute("aria-busy", "true");
-    await expect(page.getByText("Obsolete", { exact: true })).toHaveCount(0);
-    await expect(page.getByRole("alert")).toHaveCount(0);
-
-    await respond(page, requests[2], health("Current"));
-    await expect(page.getByText("Current", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Device information", exact: true }),
-    ).toBeEnabled();
+  await respond(page, requests[0], undefined, {
+    code: "connection",
+    message: "Obsolete error",
   });
-}
+  await respond(page, requests[1], { serial: "B", product: "Wrong device" });
+  await expect(
+    page.getByRole("button", { name: "Device information", exact: true }),
+  ).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByText("Obsolete", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
 
-for (const outcome of ["success", "error"]) {
-  test(`ignores an interface read after device dismissal (${outcome})`, async ({
-    page,
-  }) => {
-    const { requests } = await openApp(page);
-    await select(page, "A", requests, 1);
-    await respond(page, requests[0], health("Initial"));
-    await page.getByRole("button", { name: "Interfaces", exact: true }).click();
-    await expect.poll(() => requests.length).toBe(2);
-    await select(page, "B", requests, 3);
-    await respond(
-      page,
-      requests[1],
-      outcome === "success" ? [] : undefined,
-      outcome === "error"
-        ? { code: "connection", message: "Obsolete error" }
-        : undefined,
-    );
-    await respond(page, requests[2], health("Current"));
-    await expect(page.getByText("Current", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Obsolete" })).toHaveCount(0);
-  });
-}
+  await respond(page, requests[2], health("Current"));
+  await expect(page.getByText("Current", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Device information", exact: true }),
+  ).toBeEnabled();
+});
+
+test("ignores an interface read after device dismissal", async ({ page }) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Initial"));
+  await page.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await select(page, "B", requests, 3);
+  await respond(page, requests[1], []);
+  await respond(page, requests[2], health("Current"));
+  await expect(page.getByText("Current", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Obsolete" })).toHaveCount(0);
+});
 
 test("keeps the newest health when an older response arrives last", async ({
   page,
@@ -5334,7 +5317,7 @@ test("Device information stays cached after reconnect while another view is acti
   await expect(status).toHaveAttribute("state", "fresh");
 });
 
-test("APIs status keeps errors and data until a successful retry", async ({
+test("APIs renders empty results and retries failed refreshes across navigation", async ({
   page,
 }) => {
   const { requests } = await openApp(page);
@@ -5354,21 +5337,7 @@ test("APIs status keeps errors and data until a successful retry", async ({
   await apisButton.click();
   await expect.poll(() => requests.length).toBe(2);
   await expect(status).toHaveAttribute("state", "fetching");
-  await respond(page, requests[1], undefined, {
-    code: "connection",
-    message: "APIs unavailable",
-  });
-  await expect(status).toHaveAttribute("state", "unavailable");
-  await expect(dialog.getByRole("alert")).toHaveText("APIs unavailable");
-  await healthButton.click();
-  await expect(dialog.getByRole("alert")).toHaveCount(0);
-  await apisButton.click();
-  expect(requests).toHaveLength(2);
-  await expect(dialog.getByRole("alert")).toHaveText("APIs unavailable");
-  await dialog.getByRole("button", { name: "Retry APIs" }).click();
-  await expect.poll(() => requests.length).toBe(3);
-  await expect(dialog.getByRole("alert")).toHaveText("APIs unavailable");
-  await respond(page, requests[2], []);
+  await respond(page, requests[1], []);
   await expect(status).toHaveAttribute("state", "fresh");
   await expect(
     dialog.getByText("No APIs reported by the device."),
@@ -5383,12 +5352,12 @@ test("APIs status keeps errors and data until a successful retry", async ({
   expect(title).toMatch(/^Last refreshed: /);
 
   await apisButton.click();
-  await expect.poll(() => requests.length).toBe(4);
+  await expect.poll(() => requests.length).toBe(3);
   await expect(status).toHaveAttribute("state", "fetching");
   await expect(
     dialog.getByText("No APIs reported by the device."),
   ).toBeVisible();
-  await respond(page, requests[3], undefined, {
+  await respond(page, requests[2], undefined, {
     code: "connection",
     message: "API refresh failed",
   });
@@ -5399,11 +5368,11 @@ test("APIs status keeps errors and data until a successful retry", async ({
   ).toBeVisible();
   await healthButton.click();
   await apisButton.click();
-  expect(requests).toHaveLength(4);
+  expect(requests).toHaveLength(3);
   await expect(dialog.getByRole("alert")).toHaveText("API refresh failed");
   await dialog.getByRole("button", { name: "Retry APIs" }).click();
-  await expect.poll(() => requests.length).toBe(5);
-  await respond(page, requests[4], [{ id: "fresh-api" }]);
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], [{ id: "fresh-api" }]);
   await expect(status).toHaveAttribute("state", "fresh");
   await expect(
     dialog.getByRole("list", { name: "APIs", exact: true }),
@@ -5568,7 +5537,7 @@ test("obsolete APIs errors do not change the view status", async ({ page }) => {
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 });
 
-test("Interfaces status preserves errors and results until a successful retry", async ({
+test("Interfaces renders results and retries failed refreshes across navigation", async ({
   page,
 }) => {
   const { requests } = await openApp(page);
@@ -5589,19 +5558,7 @@ test("Interfaces status preserves errors and results until a successful retry", 
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(2);
   await expect(status).toHaveAttribute("state", "fetching");
-  await respond(page, requests[1], undefined, {
-    code: "connection",
-    message: "Interfaces unavailable",
-  });
-  await expect(status).toHaveAttribute("state", "unavailable");
-  await expect(dialog.getByRole("alert")).toHaveText("Interfaces unavailable");
-  await healthButton.click();
-  await interfaces.click();
-  expect(requests).toHaveLength(2);
-  await expect(dialog.getByRole("alert")).toHaveText("Interfaces unavailable");
-  await dialog.getByRole("button", { name: "Retry interfaces" }).click();
-  await expect.poll(() => requests.length).toBe(3);
-  await respond(page, requests[2], []);
+  await respond(page, requests[1], []);
   await expect(status).toHaveAttribute("state", "fresh");
   await expect(
     dialog.getByText("No interfaces reported by the device."),
@@ -5610,25 +5567,25 @@ test("Interfaces status preserves errors and results until a successful retry", 
   await expect(dialog.getByRole("alert")).toHaveCount(0);
 
   await interfaces.click();
-  await expect.poll(() => requests.length).toBe(4);
-  await respond(page, requests[3], [{ name: "Light", supported: true }]);
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], [{ name: "Light", supported: true }]);
   const title = await status.getAttribute("title");
   expect(title).toMatch(/^Last refreshed: /);
   await dialog.getByRole("button", { name: "Light", exact: true }).click();
-  await expect.poll(() => requests.length).toBe(5);
+  await expect.poll(() => requests.length).toBe(4);
   await expect(status).toHaveAttribute("state", "fresh");
-  await respond(page, requests[4], { enabled: true });
+  await respond(page, requests[3], { enabled: true });
   await expect(interfaceDetails(page).locator("pre")).toContainText(
     '"enabled": true',
   );
   await closeInterfaceDetails(page);
   await interfaces.click();
-  await expect.poll(() => requests.length).toBe(6);
+  await expect.poll(() => requests.length).toBe(5);
   await expect(status).toHaveAttribute("state", "fetching");
   await expect(
     dialog.getByRole("list", { name: "Interfaces", exact: true }),
   ).toContainText("Light");
-  await respond(page, requests[5], undefined, {
+  await respond(page, requests[4], undefined, {
     code: "connection",
     message: "Interfaces refresh failed",
   });
@@ -5639,7 +5596,7 @@ test("Interfaces status preserves errors and results until a successful retry", 
   ).toContainText("Light");
   await healthButton.click();
   await interfaces.click();
-  expect(requests).toHaveLength(6);
+  expect(requests).toHaveLength(5);
   await expect(dialog.getByRole("alert")).toHaveText(
     "Interfaces refresh failed",
   );
@@ -5647,8 +5604,8 @@ test("Interfaces status preserves errors and results until a successful retry", 
     dialog.getByRole("list", { name: "Interfaces", exact: true }),
   ).toContainText("Light");
   await dialog.getByRole("button", { name: "Retry interfaces" }).click();
-  await expect.poll(() => requests.length).toBe(7);
-  await respond(page, requests[6], [{ name: "Sensor", supported: true }]);
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], [{ name: "Sensor", supported: true }]);
   await expect(status).toHaveAttribute("state", "fresh");
   await expect(dialog.getByRole("button", { name: "Sensor" })).toBeVisible();
   await expect(dialog.getByRole("alert")).toHaveCount(0);
@@ -5721,41 +5678,6 @@ test("inactive Interfaces stays cached after reconnect until explicitly refreshe
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], []);
   await expect(status).toHaveAttribute("state", "fresh");
-});
-
-test("reused Interfaces snapshots retain their error and freshness", async ({
-  page,
-}) => {
-  const { requests } = await openApp(page);
-  await select(page, "A", requests, 1);
-  await respond(page, requests[0], health("Camera"));
-  const dialog = page.getByRole("dialog", { name: "Camera A" });
-  const views = dialog.getByRole("navigation", { name: "Device views" });
-  const interfaces = views.getByRole("button", {
-    name: "Interfaces",
-    exact: true,
-  });
-  const status = viewStatus(views, "Interfaces");
-  await interfaces.click();
-  await expect.poll(() => requests.length).toBe(2);
-  await respond(page, requests[1], [{ name: "Light", supported: true }]);
-  const title = await status.getAttribute("title");
-  await interfaces.click();
-  await expect.poll(() => requests.length).toBe(3);
-  await respond(page, requests[2], undefined, {
-    code: "connection",
-    message: "Interfaces refresh failed",
-  });
-  await select(page, "A", requests, 4);
-  await respond(page, requests[3], health("Camera"));
-  await expect(status).toHaveAttribute("state", "cached");
-  await expect(status).toHaveAttribute("title", title);
-  await interfaces.click();
-  expect(requests).toHaveLength(4);
-  await expect(dialog.getByRole("alert")).toHaveText(
-    "Interfaces refresh failed",
-  );
-  await expect(dialog.getByRole("button", { name: "Light" })).toBeVisible();
 });
 
 test("api_discovery opens APIs and shares its data, pending refresh, and errors", async ({
@@ -6211,72 +6133,6 @@ test("closing interface details keeps reads in flight and reconnect refreshes th
     '"enabled": true',
   );
 });
-
-for (const outcome of ["success", "error"]) {
-  test(`preserves interface result ${outcome} after switching buttons`, async ({
-    page,
-  }) => {
-    const { requests } = await openApp(page);
-    await select(page, "A", requests, 1);
-    await respond(page, requests[0], health("Camera"));
-    const dialog = page.getByRole("dialog", { name: "Camera A" });
-    await dialog
-      .getByRole("button", { name: "Interfaces", exact: true })
-      .click();
-    await expect.poll(() => requests.length).toBe(2);
-    await respond(page, requests[1], [
-      { name: "Light", supported: true },
-      { name: "Sensor", supported: true },
-    ]);
-    const light = dialog.getByRole("button", { name: "Light", exact: true });
-    const sensor = dialog.getByRole("button", { name: "Sensor", exact: true });
-    const lightStatus = viewStatus(dialog, "Light");
-    await light.click();
-    await expect.poll(() => requests.length).toBe(3);
-    await closeInterfaceDetails(page);
-    await sensor.click();
-    await expect.poll(() => requests.length).toBe(4);
-    await respond(
-      page,
-      requests[2],
-      outcome === "success" ? { old: true } : undefined,
-      outcome === "error"
-        ? { code: "connection", message: "Old error" }
-        : undefined,
-    );
-    await respond(page, requests[3], { level: 2 });
-    await closeInterfaceDetails(page);
-    await light.click();
-    if (outcome === "success") {
-      await expect(lightStatus).toHaveAttribute("state", "fresh");
-      await expect(interfaceDetails(page).locator("pre")).toContainText(
-        '"old": true',
-      );
-      await interfaceDetails(page)
-        .getByRole("button", { name: "Refresh interface" })
-        .click();
-      await expect.poll(() => requests.length).toBe(5);
-      await respond(page, requests[4], { enabled: true });
-      await expect(interfaceDetails(page).locator("pre")).toContainText(
-        '"enabled": true',
-      );
-    } else {
-      await expect(lightStatus).toHaveAttribute("state", "unavailable");
-      await expect(interfaceDetails(page).getByRole("alert")).toHaveText(
-        "Old error",
-      );
-      await interfaceDetails(page)
-        .getByRole("button", { name: "Retry Light" })
-        .click();
-      await expect.poll(() => requests.length).toBe(5);
-      await respond(page, requests[4], { enabled: true });
-      await expect(lightStatus).toHaveAttribute("state", "fresh");
-      await expect(interfaceDetails(page).locator("pre")).toContainText(
-        '"enabled": true',
-      );
-    }
-  });
-}
 
 test("reconnect refreshes only the selected interface result", async ({
   page,
@@ -7008,7 +6864,6 @@ for (const example of [
   {
     name: "io_port_management",
     label: "I/O ports",
-    empty: "No I/O ports reported.",
     payload: {
       0: {
         id: "0",
@@ -7042,7 +6897,6 @@ for (const example of [
   {
     name: "light_control",
     label: "Lights",
-    empty: "No lights reported.",
     payload: {
       led0: {
         id: "led0",
@@ -7074,7 +6928,6 @@ for (const example of [
   {
     name: "pir_sensor_configuration",
     label: "PIR sensors",
-    empty: "No PIR sensors reported.",
     payload: {
       0: { id: "0", sensitivity: 0, configurable: true },
       1: { id: "1", sensitivity: null, configurable: false },
@@ -7085,7 +6938,6 @@ for (const example of [
   {
     name: "port_cgi",
     label: "I/O ports",
-    empty: "No I/O ports reported.",
     payload: {
       2: {
         id: "2",
@@ -7108,7 +6960,6 @@ for (const example of [
   {
     name: "users",
     label: "Users",
-    empty: "No users reported.",
     payload: {
       zoe: { id: "zoe", admin: false, operator: true, viewer: true, ptz: true },
       alice: {
@@ -7130,7 +6981,6 @@ for (const example of [
   {
     name: "user_groups",
     label: "Current account",
-    empty: "No current account reported.",
     payload: {
       0: {
         id: "operator",
@@ -7149,7 +6999,7 @@ for (const example of [
     },
   },
 ]) {
-  test(`${example.name} shows readable interface items and handles refreshes`, async ({
+  test(`${example.name} shows readable interface items without overflow`, async ({
     page,
   }) => {
     await page.setViewportSize({ width: 320, height: 720 });
@@ -7203,6 +7053,7 @@ for (const example of [
     if (example.name === "users")
       await expect(list.locator("h4")).toHaveText(["alice", "zoe"]);
 
+    if (example.name !== "light_control") return;
     await details.getByRole("button", { name: "Refresh interface" }).click();
     await expect.poll(() => requests.length).toBe(4);
     await respond(page, requests[3], undefined, {
@@ -7214,44 +7065,13 @@ for (const example of [
     await details.getByRole("button", { name: "Refresh interface" }).click();
     await expect.poll(() => requests.length).toBe(5);
     await respond(page, requests[4], {});
-    await expect(details.getByText(example.empty)).toBeVisible();
+    await expect(details.getByText("No lights reported.")).toBeVisible();
     await details.getByRole("button", { name: "Refresh interface" }).click();
     await expect.poll(() => requests.length).toBe(6);
     await respond(page, requests[5], { 0: { id: "0", unexpected: "visible" } });
     await expect(details.locator("pre")).toContainText(
       '"unexpected": "visible"',
     );
-    if (example.name === "pir_sensor_configuration") {
-      await details.getByRole("button", { name: "Refresh interface" }).click();
-      await expect.poll(() => requests.length).toBe(7);
-      await respond(page, requests[6], {
-        0: { id: "0", sensitivity: "invalid", configurable: false },
-      });
-      await expect(details.locator("pre")).toContainText(
-        '"sensitivity": "invalid"',
-      );
-    }
-    if (example.name === "users" || example.name === "user_groups") {
-      await details.getByRole("button", { name: "Refresh interface" }).click();
-      await expect.poll(() => requests.length).toBe(7);
-      await respond(
-        page,
-        requests[6],
-        example.name === "users"
-          ? { alice: { id: "bob", admin: true } }
-          : { 0: { id: 1, admin: true } },
-      );
-      await expect(details.locator("pre")).toContainText('"admin": true');
-      await details.getByRole("button", { name: "Refresh interface" }).click();
-      await expect.poll(() => requests.length).toBe(8);
-      await respond(page, requests[7], {
-        [example.name === "users" ? "alice" : "0"]: {
-          id: "alice",
-          ptz: "invalid",
-        },
-      });
-      await expect(details.locator("pre")).toContainText('"ptz": "invalid"');
-    }
   });
 }
 

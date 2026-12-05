@@ -285,6 +285,7 @@ class TcpServerProtocol(asyncio.Protocol):
         self._response_queue: deque[str] = deque()
         self.requests: list[str] = []
         self.next_request_received = asyncio.Event()
+        self.port = 0
 
     def register_response(self, response: str) -> None:
         """Queue one response for the next client request."""
@@ -523,7 +524,8 @@ async def rtsp_server() -> TcpServerProtocol:
     """Start a local TCP server that sends queued RTSP responses."""
     loop = asyncio.get_running_loop()
     mock_server = TcpServerProtocol()
-    server = await loop.create_server(lambda: mock_server, HOST, RTSP_PORT)
+    server = await loop.create_server(lambda: mock_server, HOST, 0)
+    mock_server.port = server.sockets[0].getsockname()[1]
 
     async def run_server():
         """Serve RTSP requests until the test closes the server."""

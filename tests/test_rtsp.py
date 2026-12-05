@@ -22,10 +22,15 @@ LOGGER = logging.getLogger(__name__)
 
 
 @pytest.fixture
-async def rtsp_client(axis_device) -> RTSPClient:
+async def rtsp_client(axis_device, request: pytest.FixtureRequest) -> RTSPClient:
     """Start an RTSP client with a live local RTP endpoint for each test."""
     axis_device.enable_events()
-    with patch("axis.rtsp.RTSP_PORT", RTSP_PORT):
+    port = (
+        request.getfixturevalue("rtsp_server").port
+        if "rtsp_server" in request.fixturenames
+        else RTSP_PORT
+    )
+    with patch("axis.rtsp.RTSP_PORT", port):
         axis_device.stream.start()
     client = axis_device.stream.stream
     rtp_protocol = client.rtp.client
@@ -133,7 +138,7 @@ async def test_successful_connect(rtsp_server, rtsp_client):
         == "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on"
     )
     assert rtsp_client.session.host == HOST
-    assert rtsp_client.session.port == RTSP_PORT
+    assert rtsp_client.session.port == rtsp_server.port
     assert rtsp_client.session.username == "root"
     assert rtsp_client.session.password == "pass"
     assert rtsp_client.session.user_agent == "HASS Axis"

@@ -10,9 +10,13 @@ permissions:
   contents: read
 
 jobs:
-  frontend:
-    name: Frontend
+  frontend-shards:
+    name: Frontend shard ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
         working-directory: web
@@ -29,15 +33,29 @@ jobs:
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
       - name: Install test browser
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --only-shell chromium
       - name: Lint and check frontend formatting
+        if: matrix.shard == 1
         run: pnpm lint && pnpm format:check
       - name: Run frontend unit tests
+        if: matrix.shard == 1
         run: pnpm test
       - name: Build, type-check and browser-test frontend
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/3 --workers=2
       - name: Verify packaged frontend is up to date
+        if: matrix.shard == 1
         run: git diff --exit-code -- ../axis/web/static/
+
+  frontend:
+    name: Frontend
+    needs: frontend-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every frontend shard to pass
+        env:
+          SHARDS_RESULT: ${{ needs.frontend-shards.result }}
+        run: test "$SHARDS_RESULT" = success
 
   checks:
     name: ${{ matrix.name }}
@@ -92,7 +110,14 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install supported completion shell
-        run: sudo apt-get update && sudo apt-get install -y zsh
+        run: |
+          if ! command -v zsh; then
+            if ! sudo apt-get install -y --no-install-recommends zsh; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends zsh
+            fi
+          fi
+          zsh --version
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Install dependencies
@@ -181,7 +206,14 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install supported completion shell
-        run: sudo apt-get update && sudo apt-get install -y zsh
+        run: |
+          if ! command -v zsh; then
+            if ! sudo apt-get install -y --no-install-recommends zsh; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends zsh
+            fi
+          fi
+          zsh --version
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Verify web packaging and isolated wheel installations
