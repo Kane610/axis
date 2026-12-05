@@ -5,6 +5,7 @@ import logging
 from typing import Any
 
 from ...models.events.event import Event, EventOperation, EventTopic
+from ...models.events.topic_filter import to_canonical
 
 type SubscriptionCallback = Callable[[Event], None]
 type SubscriptionType = tuple[
@@ -32,7 +33,15 @@ class EventManager:
         """Start with no known event sources or subscribers."""
         self._known_topics: set[str] = set()
         self._unsupported_topics: set[str] = set()
+        self._allowed_topics: set[str] | None = None
         self._subscribers: dict[str, list[SubscriptionType]] = {ID_FILTER_ALL: []}
+
+    def set_allowed_topics(self, topics: list[str] | set[str] | None) -> None:
+        """Set an optional canonical topic allow-list."""
+        if topics is None:
+            self._allowed_topics = None
+            return
+        self._allowed_topics = {to_canonical(topic) for topic in topics}
 
     def handler(self, data: bytes | dict[str, Any]) -> None:
         """Decode an event, ignore unsupported topics, and notify matching subscribers."""
@@ -47,6 +56,12 @@ class EventManager:
             return
 
         if event.topic in BLACK_LISTED_TOPICS:
+            return
+
+        if (
+            self._allowed_topics is not None
+            and to_canonical(event.topic) not in self._allowed_topics
+        ):
             return
 
         known = (unique_topic := f"{event.topic}_{event.id}") not in self._known_topics
