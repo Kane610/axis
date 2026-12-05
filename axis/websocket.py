@@ -21,7 +21,7 @@ import aiohttp
 import orjson
 
 from .models.api_discovery import ApiId
-from .models.event import (
+from .models.events.event import (
     EVENT_SOURCE,
     EVENT_SOURCE_IDX,
     EVENT_TOPIC,

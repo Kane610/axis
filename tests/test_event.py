@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from axis.interfaces.event_manager import EventManager
+from axis.interfaces.events.event_manager import EventManager as PackageEventManager
 from axis.models.event import (
     Event,
     EventOperation,
@@ -53,6 +54,14 @@ def test_event_model_import_compatibility() -> None:
     assert EventTopic is PackageEventTopic
     assert pickle.loads(b"caxis.models.event\nEventTopic\n.") is PackageEventTopic  # noqa: S301
     assert pickle.loads(pickle.dumps(EventTopic.PIR)) is EventTopic.PIR  # noqa: S301
+
+
+def test_event_manager_import_compatibility() -> None:
+    """Old and new event manager paths expose the same class."""
+    assert EventManager is PackageEventManager
+    assert (
+        pickle.loads(b"caxis.interfaces.event_manager\nEventManager\n.") is EventManager  # noqa: S301
+    )
 
 
 @pytest.mark.parametrize(

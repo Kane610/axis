@@ -53,7 +53,7 @@ from axis.models.pir_sensor_configuration import SetSensitivityRequest
 from axis.rtsp import Signal
 
 if TYPE_CHECKING:
-    from axis.models.event import Event
+    from axis.models.events.event import Event
 
 __all__ = [
     "STARTUP_TIMEOUT",

@@ -3,10 +3,12 @@
 pytest --cov-report term-missing --cov=axis.event_instances tests/test_event_instances.py
 """
 
-from typing import TYPE_CHECKING
-
 import pytest
 
+from axis.interfaces.event_instances import EventInstanceHandler
+from axis.interfaces.events.event_instances import (
+    EventInstanceHandler as PackageEventInstanceHandler,
+)
 from axis.models.event import Event
 from axis.models.event_instance import (
     EventInstance,
@@ -27,13 +29,15 @@ from .event_fixtures import (
     VMD4_C1P1_INIT,
 )
 
-if TYPE_CHECKING:
-    from axis.interfaces.event_instances import EventInstanceHandler
-
 
 def test_event_instance_import_compatibility() -> None:
     """Old and new event-instance paths expose the same model."""
     assert EventInstance is PackageEventInstance
+
+
+def test_event_instance_handler_import_compatibility() -> None:
+    """Old and new event service handler paths expose the same class."""
+    assert EventInstanceHandler is PackageEventInstanceHandler
 
 
 @pytest.fixture
