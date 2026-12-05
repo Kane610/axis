@@ -49,7 +49,10 @@ from axis.errors import (
 from axis.interfaces.vapix import InterfaceInspectionError, UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
+from axis.models.parameters.io_port import PORT_CONFIGURATION_PARAMETERS, IOPortParam
+from axis.models.parameters.param_cgi import ParameterGroup, ParamRequest
 from axis.models.pir_sensor_configuration import SetSensitivityRequest
+from axis.models.port_cgi import PortConfigurationRequest
 from axis.rtsp import Signal
 
 if TYPE_CHECKING:
@@ -78,6 +81,7 @@ __all__ = [
     "read_interface",
     "restart_device",
     "set_pir_sensitivity",
+    "set_port_configuration",
     "validate_account_username",
 ]
 
@@ -1047,6 +1051,96 @@ async def set_pir_sensitivity(
             failure = _failure(exc, outcome_unknown=True)
             if failure.outcome_unknown or isinstance(exc, ValueError):
                 msg = "PIR sensitivity change outcome is unknown. Refresh before trying again."
+                raise OperationError(
+                    msg, kind=failure.kind, outcome_unknown=True
+                ) from None
+            raise failure from None
+
+
+async def set_port_configuration(
+    record: DeviceRecord,
+    port_id: str,
+    previous: dict[str, str],
+    configurable: bool,
+    settings: dict[str, str],
+    *,
+    confirmed: bool = False,
+) -> None:
+    """Update reviewed I/O parameters once on the verified saved device."""
+    choices = {
+        "direction": {"input", "output"},
+        "input_trigger": {"open", "closed"},
+        "output_active": {"open", "closed"},
+        "output_button": {"none", "pulse", "actinact"},
+        "output_mode": {"monostable", "bistable"},
+    }
+    if (
+        not isinstance(port_id, str)
+        or not re.fullmatch(r"[0-9]+", port_id)
+        or str(int(port_id)) != port_id
+        or type(configurable) is not bool
+        or confirmed is not True
+        or not isinstance(previous, dict)
+        or not isinstance(settings, dict)
+        or not settings
+        or any(
+            key not in PORT_CONFIGURATION_PARAMETERS or not isinstance(value, str)
+            for key, value in previous.items()
+        )
+        or any(
+            key not in previous
+            or not isinstance(value, str)
+            or (key in choices and value not in choices[key])
+            or (
+                key in {"output_delay_time", "output_pulse_time"}
+                and re.fullmatch(r"-?[0-9]+", value) is None
+            )
+            for key, value in settings.items()
+        )
+    ):
+        msg = "Port configuration requires valid reported settings and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _identity(device)
+            if device.vapix.serial_number.strip() != record.serial:
+                msg = "Connected device identity differs from the saved target."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            response = await device.vapix.api_request(
+                ParamRequest(ParameterGroup.IOPORT)
+            )
+            raw = response.data.get("IOPort", {}).get(f"I{port_id}")
+            port = (
+                IOPortParam.decode_to_dict([{f"I{port_id}": raw}])[port_id]
+                if isinstance(raw, dict)
+                else None
+            )
+            if (
+                port is None
+                or port.port_settings != previous
+                or port.configurable != configurable
+                or (
+                    not port.configurable and ({"direction", "usage"} & settings.keys())
+                )
+            ):
+                msg = "Port settings changed or are unavailable. Refresh before trying again."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        try:
+            async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
+                result = await device.vapix.api_request_once(
+                    PortConfigurationRequest(port_id, settings)
+                )
+                if result.data.strip() != b"OK":
+                    msg = "Port configuration outcome is unknown. Refresh before trying again."
+                    raise OperationError(
+                        msg, kind=ErrorKind.OPERATION, outcome_unknown=True
+                    )
+        except OperationError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - write outcome can be uncertain
+            failure = _failure(exc, outcome_unknown=True)
+            if failure.outcome_unknown:
+                msg = "Port configuration outcome is unknown. Refresh before trying again."
                 raise OperationError(
                     msg, kind=failure.kind, outcome_unknown=True
                 ) from None

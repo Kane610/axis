@@ -7,6 +7,31 @@ Newer port and virtual-input APIs have separate models.
 from dataclasses import dataclass
 
 from .api import ApiRequest, ApiResponse, BytesResponse
+from .parameters.io_port import PORT_CONFIGURATION_PARAMETERS
+
+
+@dataclass
+class PortConfigurationRequest(ApiRequest[ApiResponse[bytes]]):
+    """Update reported I/O port parameters using param.cgi."""
+
+    method = "post"
+    path = "/axis-cgi/param.cgi"
+    content_type = "text/plain"
+    response_type = BytesResponse
+
+    port: str
+    settings: dict[str, str]
+
+    @property
+    def data(self) -> dict[str, str]:
+        """Return the update action and fully qualified parameter names."""
+        return {
+            "action": "update",
+            **{
+                f"IOPort.I{self.port}.{PORT_CONFIGURATION_PARAMETERS[key]}": value
+                for key, value in self.settings.items()
+            },
+        }
 
 
 @dataclass

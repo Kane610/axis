@@ -183,6 +183,86 @@ async def test_set_pir_sensitivity_checks_review_and_writes_once(
     device.vapix.api_request_once.assert_awaited_once()
 
 
+async def test_set_port_configuration_checks_snapshot_and_writes_once(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Write only reported settings after verifying identity and the full snapshot."""
+    device.vapix.serial_number = record.serial
+    raw = {
+        "Configurable": True,
+        "Direction": "input",
+        "Input": {"Name": "Door", "Trig": "open"},
+        "Output": {"Mode": "bistable", "DelayTime": 1},
+    }
+    previous = {
+        "direction": "input",
+        "input_name": "Door",
+        "input_trigger": "open",
+        "output_mode": "bistable",
+        "output_delay_time": "1",
+    }
+    device.vapix.api_request = AsyncMock(
+        return_value=MagicMock(data={"IOPort": {"I0": raw}})
+    )
+    device.vapix.api_request_once = AsyncMock(return_value=MagicMock(data=b"OK\n"))
+    await operations.set_port_configuration(
+        record, "0", previous, True, {"input_name": "Front door"}, confirmed=True
+    )
+    request = device.vapix.api_request_once.await_args.args[0]
+    assert request.data == {
+        "action": "update",
+        "IOPort.I0.Input.Name": "Front door",
+    }
+    with pytest.raises(OperationError, match="changed"):
+        await operations.set_port_configuration(
+            record,
+            "0",
+            previous | {"input_name": "Old"},
+            True,
+            {"input_name": "New"},
+            confirmed=True,
+        )
+    raw["Configurable"] = False
+    with pytest.raises(OperationError, match="changed"):
+        await operations.set_port_configuration(
+            record, "0", previous, False, {"direction": "output"}, confirmed=True
+        )
+    await operations.set_port_configuration(
+        record, "0", previous, False, {"input_trigger": "closed"}, confirmed=True
+    )
+    assert device.vapix.api_request_once.await_count == 2
+
+
+async def test_set_port_configuration_rejects_invalid_and_uncertain_writes(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Reject invalid changes and surface unconfirmed device write outcomes."""
+    device.vapix.serial_number = record.serial
+    device.vapix.api_request = AsyncMock(
+        return_value=MagicMock(
+            data={"IOPort": {"I0": {"Direction": "input", "Configurable": True}}}
+        )
+    )
+    device.vapix.api_request_once = AsyncMock(return_value=MagicMock(data=b"# Error"))
+    previous = {"direction": "input"}
+    for port_id, settings, confirmed in (
+        ("0", {"direction": "unknown"}, True),
+        ("0", {"input_name": "name"}, True),
+        ("0", {"direction": "output"}, False),
+        ("../0", {"direction": "output"}, True),
+    ):
+        with pytest.raises(OperationError, match="requires valid"):
+            await operations.set_port_configuration(
+                record, port_id, previous, True, settings, confirmed=confirmed
+            )
+    with pytest.raises(OperationError, match="outcome is unknown") as exc:
+        await operations.set_port_configuration(
+            record, "0", previous, True, {"direction": "output"}, confirmed=True
+        )
+    assert exc.value.outcome_unknown
+    device.vapix.api_request_once.assert_awaited_once()
+
+
 async def test_set_pir_sensitivity_reports_device_and_uncertain_errors(
     record: DeviceRecord, device: MagicMock
 ) -> None:

@@ -1,6 +1,6 @@
 """I/O port parameters from param.cgi."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import enum
 from typing import Any, NotRequired, Self, TypedDict
 
@@ -61,6 +61,20 @@ class PortDirection(enum.StrEnum):
         return cls.UNKNOWN
 
 
+PORT_CONFIGURATION_PARAMETERS = {
+    "direction": "Direction",
+    "usage": "Usage",
+    "input_name": "Input.Name",
+    "input_trigger": "Input.Trig",
+    "output_active": "Output.Active",
+    "output_button": "Output.Button",
+    "output_delay_time": "Output.DelayTime",
+    "output_mode": "Output.Mode",
+    "output_name": "Output.Name",
+    "output_pulse_time": "Output.PulseTime",
+}
+
+
 @dataclass(frozen=True)
 class IOPortParam(ParamItem):
     """One I/O port's direction, configurability, name, and trigger/state settings."""
@@ -91,6 +105,9 @@ class IOPortParam(ParamItem):
     open=The output port is active when the circuit is open.
     """
 
+    port_settings: dict[str, str] = field(default_factory=dict)
+    """Reported settings for both sides of the port, keyed by setting name."""
+
     @classmethod
     def decode(cls, data: tuple[str, PortParamT]) -> Self:
         """Convert a named IOPort group entry into a port model."""
@@ -101,6 +118,17 @@ class IOPortParam(ParamItem):
             if direction == PortDirection.IN
             else raw.get("Output", {}).get("Name", "")
         )
+        configuration = {}
+        for key, path in PORT_CONFIGURATION_PARAMETERS.items():
+            parts = path.split(".")
+            group = raw if len(parts) == 1 else raw.get(parts[0], {})
+            if not isinstance(group, dict):
+                continue
+            value = group.get(parts[-1])
+            if value is not None:
+                configuration[key] = (
+                    "yes" if value is True else "no" if value is False else str(value)
+                )
         return cls(
             id=id,
             configurable=raw.get("Configurable") is True,
@@ -108,6 +136,7 @@ class IOPortParam(ParamItem):
             input_trigger=raw.get("Input", {}).get("Trig", ""),
             name=name,
             output_active=raw.get("Output", {}).get("Active", ""),
+            port_settings=configuration,
         )
 
     @classmethod

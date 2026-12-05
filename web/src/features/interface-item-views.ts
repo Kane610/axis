@@ -164,12 +164,14 @@ export function renderInterfaceItems(
       !isRecord(item) ||
       typeof item.id !== "string" ||
       (!view.keyIsNotId && item.id !== id) ||
-      Object.entries(item).some(
-        ([key, field]) =>
-          !Object.hasOwn(types, key) ||
-          (field !== null &&
-            (typeof field !== types[key] ||
-              (typeof field === "number" && !Number.isFinite(field)))),
+      Object.entries(item).some(([key, field]) =>
+        key === "port_settings" && name === "port_cgi"
+          ? !isRecord(field) ||
+            Object.values(field).some((entry) => typeof entry !== "string")
+          : !Object.hasOwn(types, key) ||
+            (field !== null &&
+              (typeof field !== types[key] ||
+                (typeof field === "number" && !Number.isFinite(field)))),
       )
     )
       return html`<pre>${JSON.stringify(value, null, 2)}</pre>`;
