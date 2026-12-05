@@ -11,7 +11,7 @@ from axis.device import AxisDevice
 from axis.models.configuration import Configuration, WebProtocol
 
 if TYPE_CHECKING:
-    from axis.models.event import Event
+    from axis.models.events.event import Event
 
 LOGGER = logging.getLogger(__name__)
 

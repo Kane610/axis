@@ -207,8 +207,10 @@ application shell.
 Do not put every dataclass in `axis/models/`. Device protocol models remain
 separate from saved device registrations, proposed account changes, and screen
 state. Keep API-specific enums and parsing close to their feature. The current
-separation does not reorganize models, interfaces, VAPIX, or their public imports.
-A future device-capability layer or feature regrouping needs a separate proposal.
+separation does not reorganize VAPIX or remove existing device-library imports.
+Event models and handlers are grouped in event subpackages, with their previous
+imports retained. A future device-capability layer or further feature regrouping
+needs a separate proposal.
 
 ### Supported Python APIs and import paths
 
@@ -234,8 +236,15 @@ device lifecycle.
 Existing documented feature handlers in `axis.interfaces`, request/response
 types and enums in `axis.models`, and event/stream APIs remain available at their
 current import paths. Device exceptions remain available from `axis.errors` and
-the existing `axis` exports. This PR does not remove or move those APIs, or require
-integrations to adopt application records, a local registry, or CLI dependencies.
+the existing `axis` exports. Integrations do not need to adopt application
+records, a local registry, or CLI dependencies.
+
+Event implementations are defined in `axis.models.events.event`,
+`axis.models.events.event_instance`, `axis.interfaces.events.event_manager`, and
+`axis.interfaces.events.event_instances`. The corresponding paths without
+`.events` remain available and expose the same objects. Previously serialized
+objects referencing those paths can still be read; newly serialized objects
+reference the new defining modules and may not be readable by older releases.
 
 #### Shared application APIs: operations manage their own connections
 
@@ -504,7 +513,7 @@ def __post_init__(self) -> None:
 
 - Use `xmltodict.parse()` with `process_namespaces=True` and the relevant `namespaces` mapping.
 - Always normalize the parsed root to a `dict` before traversing — never assume a fixed shape.
-- Use the `traverse()` helper in [`axis/models/event.py`](axis/models/event.py) for nested key access.
+- Use the `traverse()` helper in [`axis/models/events/event.py`](axis/models/events/event.py) for nested key access.
 
 ### Type annotations
 
