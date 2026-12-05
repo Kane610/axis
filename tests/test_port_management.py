@@ -9,6 +9,7 @@ from axis.interfaces.port_management import IoPortManagement
 from axis.models.port_management import (
     GetPortsRequest,
     GetSupportedVersionsRequest,
+    Port,
     PortConfiguration,
     Sequence,
     SetPortsRequest,
@@ -67,6 +68,7 @@ async def test_get_ports(mock_port_management_request, io_port_management):
     assert item.direction == "input"
     assert item.state == "open"
     assert item.normal_state == "open"
+    assert item.readonly is False
 
     await io_port_management.open("0")
 
@@ -204,3 +206,9 @@ GET_SUPPORTED_VERSIONS_RESPONSE = {
     "method": "getSupportedVersions",
     "data": {"apiVersions": ["1.0"]},
 }
+
+
+def test_readonly_port() -> None:
+    """Keep the device-reported read-only flag."""
+    data = GET_PORTS_RESPONSE["data"]["items"][0] | {"readonly": True}
+    assert Port.decode(data).readonly is True

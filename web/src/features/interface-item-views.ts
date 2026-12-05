@@ -44,6 +44,7 @@ const itemViews: Record<string, ItemView> = {
       { key: "normal_state", label: "Normal circuit state", type: "string" },
       { key: "usage", label: "Usage", type: "string" },
       { key: "configurable", label: "Configurable", type: "boolean" },
+      { key: "readonly", label: "Read-only", type: "boolean" },
     ],
   },
   light_control: {
