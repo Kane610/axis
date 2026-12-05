@@ -1,7 +1,9 @@
 import { html } from "lit";
 import { sortByName } from "../components/axis-button-list";
+import type { ManagedPortSnapshot } from "../data/devices";
 import {
   formatPirSensitivity,
+  managedPortFields,
   portChanges,
   portSettingFields,
   validPortChanges,
@@ -44,6 +46,7 @@ const itemViews: Record<string, ItemView> = {
       { key: "normal_state", label: "Normal circuit state", type: "string" },
       { key: "usage", label: "Usage", type: "string" },
       { key: "configurable", label: "Configurable", type: "boolean" },
+      { key: "readonly", label: "Read-only", type: "boolean" },
     ],
   },
   light_control: {
@@ -164,11 +167,13 @@ export function renderInterfaceItems(
       id: string,
       configurable: boolean,
       previous: Record<string, string>,
+      managedPrevious?: ManagedPortSnapshot,
     ): void;
     change(key: string, value: string): void;
     save(): void;
     cancel(): void;
     toggle(id: string, previous: boolean): void;
+    toggleManaged(id: string, previous: ManagedPortSnapshot): void;
   },
 ) {
   const view = Object.hasOwn(itemViews, name) ? itemViews[name] : undefined;
@@ -254,29 +259,64 @@ export function renderInterfaceItems(
                 : null
             }
           </dl>`;
-          if (
-            name === "port_cgi" &&
-            port &&
+          const managed =
+            name === "io_port_management" &&
+            typeof item.direction === "string" &&
+            typeof item.name === "string" &&
+            typeof item.normal_state === "string" &&
+            typeof item.state === "string" &&
+            typeof item.usage === "string" &&
             typeof item.configurable === "boolean" &&
-            (item.port_settings === undefined ||
-              isRecord(item.port_settings)) &&
-            Object.entries(item.port_settings ?? {}).every(
-              ([key, value]) =>
-                portSettingFields.some((field) => field.key === key) &&
-                typeof value === "string",
-            ) &&
-            /^(0|[1-9]\d*)$/.test(id)
+            typeof item.readonly === "boolean"
+              ? {
+                  direction: item.direction,
+                  name: item.name,
+                  normal_state: item.normal_state,
+                  state: item.state,
+                  usage: item.usage,
+                  configurable: item.configurable,
+                  readonly: item.readonly,
+                }
+              : undefined;
+          if (
+            port &&
+            (managed ||
+              (name === "port_cgi" &&
+                typeof item.configurable === "boolean" &&
+                (item.port_settings === undefined ||
+                  isRecord(item.port_settings)) &&
+                Object.entries(item.port_settings ?? {}).every(
+                  ([key, value]) =>
+                    portSettingFields.some((field) => field.key === key) &&
+                    typeof value === "string",
+                ) &&
+                /^(0|[1-9]\d*)$/.test(id)))
           ) {
-            const settings = (item.port_settings ?? {}) as Record<
-              string,
-              string
-            >;
-            const editable = portSettingFields.filter(
+            const settings: Record<string, string> = managed
+              ? {
+                  name: managed.name,
+                  usage: managed.usage,
+                  direction: managed.direction,
+                  normal_state: managed.normal_state,
+                }
+              : ((item.port_settings ?? {}) as Record<string, string>);
+            const editable = (
+              managed ? managedPortFields : portSettingFields
+            ).filter(
               ({ key }) =>
                 Object.hasOwn(settings, key) &&
-                (item.configurable || (key !== "direction" && key !== "usage")),
+                (managed ||
+                  item.configurable ||
+                  (key !== "direction" && key !== "usage")),
             );
             const output = item.direction === "output";
+            const active = managed
+              ? ["open", "closed"].includes(managed.state) &&
+                ["open", "closed"].includes(managed.normal_state)
+                ? managed.state !== managed.normal_state
+                : undefined
+              : port.states?.[id];
+            const enabled = port.enabled && !managed?.readonly;
             if (!editable.length && !output)
               return html`<li>
                 <h4>${title(id, item)}</h4>
@@ -295,18 +335,20 @@ export function renderInterfaceItems(
                             <input
                               type="checkbox"
                               role="switch"
-                              .checked=${port.states?.[id] === true}
-                              ?disabled=${!port.enabled || !!port.edit || typeof port.states?.[id] !== "boolean"}
+                              .checked=${active === true}
+                              ?disabled=${!enabled || !!port.edit || typeof active !== "boolean"}
                               @change=${(event: Event) => {
                                 const input =
                                   event.currentTarget as HTMLInputElement;
-                                const previous = port.states?.[id];
+                                const previous = active;
                                 input.checked = previous === true;
-                                if (typeof previous === "boolean")
-                                  port.toggle(id, previous);
+                                if (typeof previous === "boolean") {
+                                  if (managed) port.toggleManaged(id, managed);
+                                  else port.toggle(id, previous);
+                                }
                               }}
                             />
-                            ${typeof port.states?.[id] === "boolean" ? "Output active" : "Output state unavailable"}
+                            ${typeof active === "boolean" ? "Output active" : "Output state unavailable"}
                           </label>`
                         : null
                     }
@@ -314,8 +356,8 @@ export function renderInterfaceItems(
                       !edit && editable.length
                         ? html`<axis-button
                             data-port-edit=${id}
-                            ?disabled=${!port.enabled || !!port.edit}
-                            @click=${() => port.start(id, item.configurable === true, settings)}
+                            ?disabled=${!enabled || !!port.edit}
+                            @click=${() => port.start(id, item.configurable === true, settings, managed)}
                             >Edit configuration</axis-button
                           >`
                         : null
@@ -331,13 +373,14 @@ export function renderInterfaceItems(
                       aria-label=${`Port ${id} configuration controls`}
                     >
                       <h4>Configure port</h4>
+                      ${managed ? html`<p>Changing direction or normal circuit state cancels a running sequence. Changing an output's normal state may also change its circuit.</p>` : null}
                       ${editable.map((field) =>
                         field.options
                           ? html`<label
                               >${field.label}
                               <select
                                 data-port-field
-                                ?disabled=${!port.enabled}
+                                ?disabled=${!enabled || (managed && field.key === "direction" && !managed.configurable)}
                                 @change=${(event: Event) => port.change(field.key, (event.target as HTMLSelectElement).value)}
                               >
                                 ${
@@ -360,10 +403,10 @@ export function renderInterfaceItems(
                               <input
                                 data-port-field
                                 type="text"
-                                inputmode=${field.integer ? "numeric" : "text"}
+                                inputmode=${"integer" in field && field.integer ? "numeric" : "text"}
                                 .value=${edit.values[field.key]}
-                                ?disabled=${!port.enabled}
-                                aria-invalid=${field.integer && !/^-?\d+$/.test(edit.values[field.key])}
+                                ?disabled=${!enabled}
+                                aria-invalid=${"integer" in field && field.integer && !/^-?\d+$/.test(edit.values[field.key])}
                                 @input=${(event: Event) => port.change(field.key, (event.target as HTMLInputElement).value)}
                               />
                             </label>`,
@@ -371,13 +414,11 @@ export function renderInterfaceItems(
                       ${!valid ? html`<p class="error" role="alert">Enter valid port settings.</p>` : null}
                       <div class="pir-actions">
                         <axis-button
-                          ?disabled=${!port.enabled || !valid || !Object.keys(portChanges(edit)).length}
+                          ?disabled=${!enabled || !valid || !Object.keys(portChanges(edit)).length}
                           @click=${port.save}
                           >Save configuration</axis-button
                         >
-                        <axis-button
-                          ?disabled=${!port.enabled}
-                          @click=${port.cancel}
+                        <axis-button ?disabled=${!enabled} @click=${port.cancel}
                           >Cancel</axis-button
                         >
                       </div>

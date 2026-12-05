@@ -312,6 +312,12 @@ previously displayed settings, then refreshes the port data.
 Output ports also have an active-state switch. It shows the last device read,
 checks the output and its state again before changing it, and refreshes after
 the action; use Refresh interface to check for changes made elsewhere.
+I/O Port Management also supports editing name, usage, direction, and normal
+circuit state and switching outputs. Read-only ports cannot be changed; fixed
+ports retain their direction. Changing direction or normal state cancels a
+running sequence; an output's normal state can also change the circuit. The
+displayed state is the last read, not live; writes are checked against the
+reviewed port and followed by a refresh.
 The API list stays behind a result modal, and closing it returns focus to the
 API button. APIs without an implementation link to the device-provided HTTP or
 HTTPS documentation URL in a new tab; those without a usable link remain visible

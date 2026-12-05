@@ -62,6 +62,7 @@ from axis.models.port_cgi import (
     PortActiveRequest,
     PortConfigurationRequest,
 )
+from axis.models.port_management import PortConfiguration, SetPortsRequest
 from axis.rtsp import Signal
 
 if TYPE_CHECKING:
@@ -90,6 +91,7 @@ __all__ = [
     "read_interface",
     "read_port_states",
     "restart_device",
+    "set_managed_port",
     "set_pir_sensitivity",
     "set_port_configuration",
     "set_port_state",
@@ -1121,6 +1123,132 @@ async def read_port_states(record: DeviceRecord) -> dict[str, bool]:
                 msg = "Connected device identity differs from the saved target."
                 raise OperationError(msg, kind=ErrorKind.CONFLICT)
             return await _output_port_states(device)
+
+
+async def set_managed_port(
+    record: DeviceRecord,
+    port_id: str,
+    previous: dict[str, object],
+    settings: dict[str, str],
+    *,
+    confirmed: bool = False,
+) -> None:
+    """Apply reviewed I/O Port Management settings once on the verified device."""
+    string_fields = {"direction", "name", "normal_state", "state", "usage"}
+    bool_fields = {"configurable", "readonly"}
+    if (
+        not isinstance(port_id, str)
+        or not port_id
+        or not isinstance(previous, dict)
+        or set(previous) != string_fields | bool_fields
+        or any(not isinstance(previous[key], str) for key in string_fields)
+        or any(type(previous[key]) is not bool for key in bool_fields)
+        or not isinstance(settings, dict)
+        or not settings
+        or any(
+            key not in string_fields or not isinstance(value, str)
+            for key, value in settings.items()
+        )
+        or (
+            "direction" in settings and settings["direction"] not in {"input", "output"}
+        )
+        or any(
+            key in settings and settings[key] not in {"open", "closed"}
+            for key in ("normal_state", "state")
+        )
+        or ("state" in settings and len(settings) != 1)
+        or confirmed is not True
+    ):
+        msg = "I/O port changes require valid reviewed settings and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _identity(device)
+            if device.vapix.serial_number.strip() != record.serial:
+                msg = "Connected device identity differs from the saved target."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            await device.vapix.api_discovery.update()
+            handler = device.vapix.io_port_management
+            port = (await handler.get_ports()).get(port_id)
+            compare_state = "state" in settings or (
+                "normal_state" in settings
+                and (
+                    previous["direction"] == "output"
+                    or settings.get("direction") == "output"
+                )
+            )
+            if (
+                port is None
+                or port.readonly is not False
+                or any(
+                    getattr(port, key) != previous[key]
+                    for key in string_fields | bool_fields
+                    if key != "state" or compare_state
+                )
+                or ("direction" in settings and not port.configurable)
+                or (
+                    "state" in settings
+                    and (
+                        port.direction != "output"
+                        or port.state not in {"open", "closed"}
+                        or settings["state"] == port.state
+                    )
+                )
+            ):
+                msg = "I/O port changed or is read-only. Refresh before trying again."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        try:
+            async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
+                result = await device.vapix.api_request_once(
+                    SetPortsRequest(
+                        PortConfiguration(
+                            port_id,
+                            usage=settings.get("usage"),
+                            direction=settings.get("direction"),
+                            name=settings.get("name"),
+                            normal_state=settings.get("normal_state"),
+                            state=settings.get("state"),
+                        ),
+                        api_version=handler.api_version,
+                    )
+                )
+                try:
+                    payload = orjson.loads(result.data)
+                except orjson.JSONDecodeError as exc:
+                    msg = "Invalid setPorts response."
+                    raise ResponseError(msg) from exc
+                if not isinstance(payload, dict) or payload.get("method") != "setPorts":
+                    msg = "Invalid setPorts response."
+                    raise ResponseError(msg)
+                if "error" in payload:
+                    error = payload["error"]
+                    if (
+                        not isinstance(error, dict)
+                        or type(error.get("code")) is not int
+                    ):
+                        msg = "Invalid setPorts error response."
+                        raise ResponseError(msg)
+                    msg = (
+                        f"I/O port change was rejected (code {error['code']}) and "
+                        "may be partially applied. Refresh before trying again."
+                    )
+                    raise OperationError(
+                        msg, kind=ErrorKind.OPERATION, outcome_unknown=True
+                    )
+                data = payload.get("data")
+                if not isinstance(data, dict) or data.get("ports") != [port_id]:
+                    msg = "Invalid setPorts response."
+                    raise ResponseError(msg)
+        except OperationError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - write outcome can be uncertain
+            failure = _failure(exc, outcome_unknown=True)
+            if failure.outcome_unknown:
+                msg = "I/O port change outcome is unknown. Refresh before trying again."
+                raise OperationError(
+                    msg, kind=failure.kind, outcome_unknown=True
+                ) from None
+            raise failure from None
 
 
 async def set_port_state(

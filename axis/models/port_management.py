@@ -31,6 +31,7 @@ class PortItemT(TypedDict):
     direction: str
     state: str
     normalState: str
+    readonly: NotRequired[bool]
 
 
 class PortDataT(TypedDict):
@@ -162,6 +163,9 @@ class Port(ApiItem):
     usage: str
     """Configured role of the port, as reported by the device."""
 
+    readonly: bool = False
+    """Whether all changes to the port are prohibited."""
+
     @classmethod
     def decode(cls, data: PortItemT) -> Self:
         """Convert one getPorts entry into a port model."""
@@ -173,6 +177,7 @@ class Port(ApiItem):
             normal_state=data["normalState"],
             state=data["state"],
             usage=data["usage"],
+            readonly=data.get("readonly", False),
         )
 
 

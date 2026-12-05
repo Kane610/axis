@@ -40,6 +40,7 @@ from axis.models.applications.application import (
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
 from axis.models.event import Event, EventOperation, EventTopic
 from axis.models.pir_sensor_configuration import PirSensorConfiguration
+from axis.models.port_management import Port
 from axis.models.pwdgrp_cgi import SecondaryGroup, User
 from axis.rtsp import Signal
 
@@ -231,6 +232,294 @@ async def test_set_port_configuration_checks_snapshot_and_writes_once(
         record, "0", previous, False, {"input_trigger": "closed"}, confirmed=True
     )
     assert device.vapix.api_request_once.await_count == 2
+
+
+async def test_set_managed_port_verifies_and_writes_reviewed_values(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Use setPorts for reviewed settings and output state, including fixed ports."""
+    device.vapix.serial_number = record.serial
+    port = Port(
+        id="relay",
+        configurable=False,
+        direction="output",
+        name="Door",
+        normal_state="open",
+        state="closed",
+        usage="Door",
+        readonly=False,
+    )
+    previous = {
+        "configurable": False,
+        "direction": "output",
+        "name": "Door",
+        "normal_state": "open",
+        "readonly": False,
+        "state": "closed",
+        "usage": "Door",
+    }
+    handler = device.vapix.io_port_management
+    handler.api_version = "1.1"
+    handler.get_ports = AsyncMock(return_value={"relay": port})
+    device.vapix.api_request_once = AsyncMock(
+        return_value=MagicMock(data=b'{"method":"setPorts","data":{"ports":["relay"]}}')
+    )
+    await operations.set_managed_port(
+        record,
+        "relay",
+        previous,
+        {"name": "Gate", "normal_state": "closed"},
+        confirmed=True,
+    )
+    sent = json.loads(device.vapix.api_request_once.await_args.args[0].content)
+    assert sent["apiVersion"] == "1.1"
+    assert sent["params"] == {
+        "ports": [{"port": "relay", "name": "Gate", "normalState": "closed"}]
+    }
+    await operations.set_managed_port(
+        record, "relay", previous, {"state": "open"}, confirmed=True
+    )
+    sent = json.loads(device.vapix.api_request_once.await_args.args[0].content)
+    assert sent["params"] == {"ports": [{"port": "relay", "state": "open"}]}
+    for changed, settings in (
+        ({"name": "Old"}, {"name": "Gate"}),
+        ({"state": "open"}, {"state": "open"}),
+        ({"state": "open"}, {"normal_state": "closed"}),
+        ({}, {"direction": "input"}),
+    ):
+        with pytest.raises(OperationError, match="changed or is read-only"):
+            await operations.set_managed_port(
+                record, "relay", previous | changed, settings, confirmed=True
+            )
+    handler.get_ports.return_value = {"relay": replace(port, readonly=True)}
+    with pytest.raises(OperationError, match="read-only"):
+        await operations.set_managed_port(
+            record,
+            "relay",
+            previous | {"readonly": True},
+            {"name": "Gate"},
+            confirmed=True,
+        )
+    handler.get_ports.return_value = {
+        "relay": replace(port, direction="input", state="open")
+    }
+    await operations.set_managed_port(
+        record,
+        "relay",
+        previous | {"direction": "input"},
+        {"name": "Gate"},
+        confirmed=True,
+    )
+    assert device.vapix.api_request_once.await_count == 3
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        b"invalid",
+        b'{"method":"other"}',
+        b'{"method":"setPorts","error":{"code":"invalid"}}',
+        b'{"method":"setPorts","data":{"ports":[]}}',
+        b'{"method":"setPorts","error":{"code":2104,"details":{"propertyName":"name"}}}',
+    ],
+)
+async def test_set_managed_port_rejects_unsuccessful_responses(
+    record: DeviceRecord, device: MagicMock, response: bytes
+) -> None:
+    """Do not report malformed or partly applied changes as success."""
+    device.vapix.serial_number = record.serial
+    port = Port("0", True, "output", "Door", "open", "closed", "")
+    device.vapix.io_port_management.get_ports = AsyncMock(return_value={"0": port})
+    device.vapix.api_request_once = AsyncMock(return_value=MagicMock(data=response))
+    previous = {
+        "configurable": True,
+        "direction": "output",
+        "name": "Door",
+        "normal_state": "open",
+        "readonly": False,
+        "state": "closed",
+        "usage": "",
+    }
+    with pytest.raises(OperationError) as exc:
+        await operations.set_managed_port(
+            record, "0", previous, {"name": "New"}, confirmed=True
+        )
+    assert exc.value.outcome_unknown
+    device.vapix.api_request_once.assert_awaited_once()
+
+
+async def test_set_managed_port_rejects_invalid_and_stale_requests(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Reject invalid inputs and stale or ineligible ports before sending a write."""
+    previous = {
+        "configurable": True,
+        "direction": "input",
+        "name": "Door",
+        "normal_state": "open",
+        "readonly": False,
+        "state": "open",
+        "usage": "",
+    }
+    for port_id, snapshot, settings, confirmed in (
+        ("", previous, {"name": "New"}, True),
+        ("0", {}, {"name": "New"}, True),
+        ("0", previous | {"readonly": 0}, {"name": "New"}, True),
+        ("0", previous, {}, True),
+        ("0", previous, {"direction": "invalid"}, True),
+        ("0", previous, {"state": "invalid"}, True),
+        ("0", previous, {"state": "open", "name": "New"}, True),
+        ("0", previous, {"name": "New"}, False),
+    ):
+        with pytest.raises(OperationError, match="valid reviewed settings"):
+            await operations.set_managed_port(
+                record, port_id, snapshot, settings, confirmed=confirmed
+            )
+    with pytest.raises(OperationError, match="identity differs"):
+        await operations.set_managed_port(
+            record, "0", previous, {"name": "New"}, confirmed=True
+        )
+    device.vapix.serial_number = record.serial
+    handler = device.vapix.io_port_management
+    port = Port("0", True, "input", "Door", "open", "open", "")
+    handler.get_ports = AsyncMock(return_value={})
+    for ports, settings in (
+        ({}, {"name": "New"}),
+        ({"0": port}, {"state": "closed"}),
+        (
+            {"0": replace(port, state="closed")},
+            {"direction": "output", "normal_state": "closed"},
+        ),
+    ):
+        handler.get_ports.return_value = ports
+        with pytest.raises(OperationError, match="changed or is read-only"):
+            await operations.set_managed_port(
+                record, "0", previous, settings, confirmed=True
+            )
+    device.vapix.api_request_once.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("error", "unknown"),
+    [(RequestError("secret"), True), (Forbidden("secret"), False)],
+)
+async def test_set_managed_port_write_failures(
+    record: DeviceRecord, device: MagicMock, error: Exception, unknown: bool
+) -> None:
+    """Send no retries and distinguish uncertain transport outcomes from permissions."""
+    device.vapix.serial_number = record.serial
+    port = Port("0", True, "output", "Door", "open", "closed", "")
+    device.vapix.io_port_management.get_ports = AsyncMock(return_value={"0": port})
+    device.vapix.api_request_once = AsyncMock(side_effect=error)
+    previous = {
+        "configurable": True,
+        "direction": "output",
+        "name": "Door",
+        "normal_state": "open",
+        "readonly": False,
+        "state": "closed",
+        "usage": "",
+    }
+    with pytest.raises(OperationError) as exc:
+        await operations.set_managed_port(
+            record, "0", previous, {"name": "New"}, confirmed=True
+        )
+    assert exc.value.outcome_unknown is unknown
+    device.vapix.api_request_once.assert_awaited_once()
+
+
+async def test_set_managed_port_through_real_handlers(
+    record: DeviceRecord, axis_device: AxisDevice, http_route_mock: HttpRouteMock
+) -> None:
+    """Verify discovery, port reads, and the single setPorts HTTP request."""
+    record.config.host = axis_device.config.host
+    record.config.port = axis_device.config.port
+    record.config.auth_scheme = "basic"
+    properties = dict.fromkeys(
+        (
+            "Architecture",
+            "Brand",
+            "BuildDate",
+            "Version",
+            "HardwareID",
+            "ProdFullName",
+            "ProdNbr",
+            "ProdShortName",
+            "ProdType",
+            "ProdVariant",
+            "Soc",
+            "SocSerialNumber",
+            "WebURL",
+        ),
+        "",
+    )
+    properties["SerialNumber"] = record.serial
+    identity = http_route_mock.post("/axis-cgi/basicdeviceinfo.cgi")
+    assert isinstance(identity, Route)
+    identity.respond(
+        json={"apiVersion": "1.0", "context": "", "data": {"propertyList": properties}}
+    )
+    discovery = http_route_mock.post("/axis-cgi/apidiscovery.cgi")
+    assert isinstance(discovery, Route)
+    discovery.respond(
+        json={
+            "apiVersion": "1.0",
+            "context": "",
+            "method": "getApiList",
+            "data": {
+                "apiList": [
+                    {"id": "io-port-management", "name": "IO", "version": "1.0"}
+                ]
+            },
+        }
+    )
+    route = http_route_mock.post("/axis-cgi/io/portmanagement.cgi")
+    assert isinstance(route, Route)
+    previous = {
+        "configurable": True,
+        "direction": "output",
+        "name": "Relay",
+        "normal_state": "closed",
+        "readonly": False,
+        "state": "closed",
+        "usage": "",
+    }
+
+    def reply(request) -> None:
+        body = json.loads(request.content)
+        if body["method"] == "getPorts":
+            route.respond(
+                json={
+                    "apiVersion": "1.0",
+                    "context": "",
+                    "method": "getPorts",
+                    "data": {
+                        "numberOfPorts": 1,
+                        "items": [
+                            {
+                                "port": "0",
+                                "configurable": True,
+                                "direction": "output",
+                                "name": "Relay",
+                                "normalState": "closed",
+                                "state": "closed",
+                                "usage": "",
+                            }
+                        ],
+                    },
+                }
+            )
+        else:
+            assert body["method"] == "setPorts"
+            assert body["apiVersion"] == "1.0"
+            assert body["params"] == {"ports": [{"port": "0", "state": "open"}]}
+            route.respond(json={"method": "setPorts", "data": {"ports": ["0"]}})
+
+    route.expect_request(reply)
+    await operations.set_managed_port(
+        record, "0", previous, {"state": "open"}, confirmed=True
+    )
+    assert route.call_count == 2
 
 
 async def test_read_and_set_port_output_states(

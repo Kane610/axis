@@ -208,3 +208,60 @@ test("closing an output action does not show its result in a reopened dialog", a
   expect(controller.state.portMessage).toBe("");
   expect(controller.state.portPending).toBe(false);
 });
+
+test("managed ports save reviewed settings and refresh after an uncertain toggle", async () => {
+  const { controller, views, request } = setup();
+  const previous = {
+    direction: "output",
+    name: "Relay",
+    normal_state: "closed",
+    state: "closed",
+    usage: "door",
+    configurable: false,
+    readonly: false,
+  };
+  const ports = { relay: { id: "relay", ...previous } };
+  request.mockResolvedValueOnce(ports);
+  await controller.show("A", "io_port_management");
+  controller.editPort(
+    "A",
+    "relay",
+    false,
+    {
+      name: previous.name,
+      usage: previous.usage,
+      direction: previous.direction,
+      normal_state: previous.normal_state,
+    },
+    previous,
+  );
+  controller.changePort("usage", "alarm");
+  request.mockResolvedValueOnce(null).mockResolvedValueOnce(ports);
+  await controller.savePort();
+  expect(request).toHaveBeenNthCalledWith(2, "device/managed-port-set", {
+    device: "A",
+    port_id: "relay",
+    previous,
+    settings: { usage: "alarm" },
+    confirmed: true,
+  });
+  expect(request).toHaveBeenNthCalledWith(3, "device/read", {
+    device: "A",
+    name: "io_port_management",
+  });
+  request
+    .mockRejectedValueOnce(new Error("Outcome unknown"))
+    .mockRejectedValueOnce(new Error("Read failed"));
+  await controller.toggleManagedPort("A", "relay", previous);
+  expect(request).toHaveBeenNthCalledWith(4, "device/managed-port-set", {
+    device: "A",
+    port_id: "relay",
+    previous,
+    settings: { state: "open" },
+    confirmed: true,
+  });
+  expect(controller.state.portMessage).toBe("Outcome unknown");
+  expect(views.resultStatus("A", "io_port_management")).toBe("cached");
+  await controller.toggleManagedPort("A", "relay", previous);
+  expect(request).toHaveBeenCalledTimes(5);
+});
