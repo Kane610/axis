@@ -15,6 +15,7 @@ from axis.models.event_instance import (
     EventInstanceSource,
     get_events,
 )
+from axis.models.events.event_instance import EventInstance as PackageEventInstance
 
 from .event_fixtures import (
     EVENT_INSTANCE_PIR_SENSOR,
@@ -28,6 +29,11 @@ from .event_fixtures import (
 
 if TYPE_CHECKING:
     from axis.interfaces.event_instances import EventInstanceHandler
+
+
+def test_event_instance_import_compatibility() -> None:
+    """Old and new event-instance paths expose the same model."""
+    assert EventInstance is PackageEventInstance
 
 
 @pytest.fixture

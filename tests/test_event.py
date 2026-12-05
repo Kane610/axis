@@ -3,6 +3,7 @@
 pytest --cov-report term-missing --cov=axis.models.event tests/test_event.py
 """
 
+import pickle
 from unittest.mock import patch
 
 import pytest
@@ -14,6 +15,10 @@ from axis.models.event import (
     EventTopic,
     extract_name_value,
     traverse,
+)
+from axis.models.events.event import (
+    Event as PackageEvent,
+    EventTopic as PackageEventTopic,
 )
 
 from .event_fixtures import (
@@ -40,6 +45,14 @@ from .event_fixtures import (
     VMD4_ANY_CHANGE,
     VMD4_ANY_INIT,
 )
+
+
+def test_event_model_import_compatibility() -> None:
+    """Old and new event paths expose the same types and read old pickles."""
+    assert Event is PackageEvent
+    assert EventTopic is PackageEventTopic
+    assert pickle.loads(b"caxis.models.event\nEventTopic\n.") is PackageEventTopic  # noqa: S301
+    assert pickle.loads(pickle.dumps(EventTopic.PIR)) is EventTopic.PIR  # noqa: S301
 
 
 @pytest.mark.parametrize(
