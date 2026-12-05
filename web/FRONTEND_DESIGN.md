@@ -98,9 +98,15 @@ increments and a synchronized numeric field; neither writes
 until Save is selected, and Cancel discards the draft. Saving verifies the device and
 the full previously reviewed sensor value, then refreshes the sensor list to show the
 device's potentially rounded value. Failed or uncertain writes also trigger a
-refresh; stale data cannot be edited until a read succeeds. Legacy port.cgi shows configured
-trigger and active conditions, not live port state. Unexpected response shapes
-remain visible as JSON.
+refresh; stale data cannot be edited until a read succeeds. Legacy port.cgi shows
+the reported input and output configuration, not live port state. Its editor
+offers the reported direction, usage, names, trigger and active conditions,
+button, timing, and mode settings. Direction and usage are editable only when
+the port reports that it is configurable; other reported settings remain
+editable on fixed-direction ports. Save checks the device identity and the
+complete reviewed configuration, sends only changed values, and refreshes
+after success or failure. Stale data cannot be edited until a read succeeds.
+Unexpected response shapes remain visible as JSON.
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.

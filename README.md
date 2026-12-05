@@ -305,6 +305,10 @@ information**, Application opens **Applications**, and other implemented APIs
 share the same results, errors, and refresh state as their interface buttons.
 The PIR sensor configuration modal also lets you edit a configurable sensor's
 sensitivity from 0 to 1; after saving, it refreshes the device's reported value.
+The legacy I/O port modal lets you edit the reported port configuration,
+including input and output settings. Direction and usage can be changed only
+when the port reports that it is configurable. Saving verifies the device and
+previously displayed settings, then refreshes the port data.
 The API list stays behind a result modal, and closing it returns focus to the
 API button. APIs without an implementation link to the device-provided HTTP or
 HTTPS documentation URL in a new tab; those without a usable link remain visible

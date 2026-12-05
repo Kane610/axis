@@ -3,6 +3,7 @@ import {
   readInterface,
   restartDevice,
   setPirSensitivity,
+  setPortConfiguration,
   type Device,
 } from "../data/devices";
 import type {
@@ -20,6 +21,69 @@ export function interfaceView(name: string): DeviceView | null {
 
 export function formatPirSensitivity(value: number): string {
   return String(Number(value.toFixed(2)));
+}
+
+export const portSettingFields: {
+  key: string;
+  label: string;
+  options?: string[];
+  integer?: boolean;
+}[] = [
+  { key: "direction", label: "Direction", options: ["input", "output"] },
+  { key: "usage", label: "Usage" },
+  { key: "input_name", label: "Input name" },
+  {
+    key: "input_trigger",
+    label: "Input trigger condition",
+    options: ["open", "closed"],
+  },
+  { key: "output_name", label: "Output name" },
+  {
+    key: "output_active",
+    label: "Active output condition",
+    options: ["open", "closed"],
+  },
+  {
+    key: "output_button",
+    label: "Output button",
+    options: ["none", "pulse", "actinact"],
+  },
+  { key: "output_delay_time", label: "Output delay (seconds)", integer: true },
+  {
+    key: "output_mode",
+    label: "Output mode",
+    options: ["monostable", "bistable"],
+  },
+  { key: "output_pulse_time", label: "Output pulse time", integer: true },
+];
+
+export type PortEdit = {
+  serial: string;
+  id: string;
+  configurable: boolean;
+  previous: Record<string, string>;
+  values: Record<string, string>;
+};
+
+export function portChanges(edit: PortEdit): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(edit.values).filter(
+      ([key, value]) => value !== edit.previous[key],
+    ),
+  );
+}
+
+export function validPortChanges(edit: PortEdit): boolean {
+  return Object.entries(portChanges(edit)).every(([key, value]) => {
+    const field = portSettingFields.find((entry) => entry.key === key);
+    return (
+      !!field &&
+      Object.hasOwn(edit.previous, key) &&
+      (edit.configurable || (key !== "direction" && key !== "usage")) &&
+      (!field.options || field.options.includes(value)) &&
+      (!field.integer || /^-?\d+$/.test(value))
+    );
+  });
 }
 
 type InterfacesState = {
@@ -40,6 +104,10 @@ type InterfacesState = {
   pirPending: boolean;
   pirMessage: string;
   pirFailed: boolean;
+  portEdit: PortEdit | null;
+  portPending: boolean;
+  portMessage: string;
+  portFailed: boolean;
 };
 
 type InterfacesHost = {
@@ -71,6 +139,10 @@ export class InterfacesController {
     pirPending: false,
     pirMessage: "",
     pirFailed: false,
+    portEdit: null,
+    portPending: false,
+    portMessage: "",
+    portFailed: false,
   };
 
   constructor(
@@ -88,6 +160,8 @@ export class InterfacesController {
       this.state.eventSearch = "";
       this.state.pirEdit = null;
       this.state.pirMessage = "";
+      this.state.portEdit = null;
+      this.state.portMessage = "";
     }
     Object.assign(this.state, patch);
     this.host.syncLoading();
@@ -312,6 +386,98 @@ export class InterfacesController {
       this.views.invalidateResult(edit.serial, "pir_sensor_configuration");
       await this.read(edit.serial, "pir_sensor_configuration");
       this.update({ pirPending: false });
+    }
+  }
+
+  editPort(
+    serial: string,
+    id: string,
+    configurable: boolean,
+    previous: Record<string, string>,
+  ): void {
+    this.update({
+      portEdit: {
+        serial,
+        id,
+        configurable,
+        previous: { ...previous },
+        values: { ...previous },
+      },
+      portMessage: "",
+    });
+    void this.host
+      .updateComplete()
+      .then(() =>
+        this.host
+          .root()
+          .querySelector<HTMLElement>("[data-port-field]")
+          ?.focus(),
+      );
+  }
+
+  cancelPort(): void {
+    const id = this.state.portEdit?.id;
+    this.update({ portEdit: null, portMessage: "" });
+    void this.host.updateComplete().then(() =>
+      Array.from(
+        this.host.root().querySelectorAll<HTMLElement>("[data-port-edit]"),
+      )
+        .find((button) => button.dataset.portEdit === id)
+        ?.focus(),
+    );
+  }
+
+  changePort(key: string, value: string): void {
+    if (!this.state.portEdit) return;
+    this.state.portEdit.values[key] = value;
+    this.update({ portMessage: "", portFailed: false });
+  }
+
+  async savePort(): Promise<void> {
+    const edit = this.state.portEdit;
+    if (!edit || this.state.portPending) return;
+    const settings = portChanges(edit);
+    if (!Object.keys(settings).length || !validPortChanges(edit)) {
+      this.update({
+        portMessage: "Enter valid port settings.",
+        portFailed: true,
+      });
+      return;
+    }
+    if (this.views.resultStatus(edit.serial, "port_cgi") !== "fresh") {
+      this.update({
+        portMessage: "Refresh the port before saving.",
+        portFailed: true,
+      });
+      return;
+    }
+    this.update({ portPending: true, portMessage: "" });
+    try {
+      await setPortConfiguration(
+        this.connection,
+        edit.serial,
+        edit.id,
+        edit.previous,
+        edit.configurable,
+        settings,
+      );
+      if (this.state.portEdit === edit)
+        this.update({
+          portEdit: null,
+          portMessage: "Port configuration change accepted.",
+          portFailed: false,
+        });
+    } catch (error) {
+      if (this.state.portEdit === edit)
+        this.update({
+          portEdit: null,
+          portMessage: (error as Error).message,
+          portFailed: true,
+        });
+    } finally {
+      this.views.invalidateResult(edit.serial, "port_cgi");
+      await this.read(edit.serial, "port_cgi");
+      this.update({ portPending: false });
     }
   }
 

@@ -105,7 +105,7 @@ class IOPortParam(ParamItem):
     open=The output port is active when the circuit is open.
     """
 
-    port_settings: dict[str, str] = field(default_factory=dict)
+    port_settings: dict[str, str] = field(default_factory=dict, hash=False)
     """Reported settings for both sides of the port, keyed by setting name."""
 
     @classmethod
@@ -121,9 +121,7 @@ class IOPortParam(ParamItem):
         configuration = {}
         for key, path in PORT_CONFIGURATION_PARAMETERS.items():
             parts = path.split(".")
-            group = raw if len(parts) == 1 else raw.get(parts[0], {})
-            if not isinstance(group, dict):
-                continue
+            group: Any = raw if len(parts) == 1 else raw.get(parts[0], {})
             value = group.get(parts[-1])
             if value is not None:
                 configuration[key] = (

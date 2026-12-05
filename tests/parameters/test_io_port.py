@@ -95,3 +95,4 @@ def test_port_settings_include_both_sides_and_numeric_values():
         "output_mode": "monostable",
         "output_pulse_time": "2",
     }
+    assert isinstance(hash(port), int)

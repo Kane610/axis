@@ -209,7 +209,7 @@ async def test_set_port_configuration_checks_snapshot_and_writes_once(
         record, "0", previous, True, {"input_name": "Front door"}, confirmed=True
     )
     request = device.vapix.api_request_once.await_args.args[0]
-    assert request.data == {
+    assert request.params == {
         "action": "update",
         "IOPort.I0.Input.Name": "Front door",
     }
@@ -261,6 +261,123 @@ async def test_set_port_configuration_rejects_invalid_and_uncertain_writes(
         )
     assert exc.value.outcome_unknown
     device.vapix.api_request_once.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("error", "kind", "unknown"),
+    [
+        (RequestError("secret"), ErrorKind.CONNECTION, True),
+        (TimeoutError(), ErrorKind.TIMEOUT, True),
+        (Forbidden("secret"), ErrorKind.PERMISSION, False),
+    ],
+)
+async def test_set_port_configuration_write_failure(
+    record: DeviceRecord,
+    device: MagicMock,
+    error: Exception,
+    kind: ErrorKind,
+    unknown: bool,
+) -> None:
+    """Do not retry failed writes, and do not leak device error details."""
+    device.vapix.serial_number = record.serial
+    device.vapix.api_request = AsyncMock(
+        return_value=MagicMock(
+            data={"IOPort": {"I0": {"Direction": "input", "Configurable": True}}}
+        )
+    )
+    device.vapix.api_request_once = AsyncMock(side_effect=error)
+    with pytest.raises(OperationError) as exc:
+        await operations.set_port_configuration(
+            record,
+            "0",
+            {"direction": "input"},
+            True,
+            {"direction": "output"},
+            confirmed=True,
+        )
+    assert exc.value.kind == kind
+    assert exc.value.outcome_unknown is unknown
+    assert "secret" not in str(exc.value)
+    device.vapix.api_request_once.assert_awaited_once()
+
+
+async def test_set_port_configuration_rejects_wrong_device(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Never read or write port settings on a different device."""
+    device.vapix.api_request = AsyncMock()
+    device.vapix.api_request_once = AsyncMock()
+    with pytest.raises(OperationError, match="identity differs"):
+        await operations.set_port_configuration(
+            record,
+            "0",
+            {"direction": "input"},
+            True,
+            {"direction": "output"},
+            confirmed=True,
+        )
+    device.vapix.api_request.assert_not_awaited()
+    device.vapix.api_request_once.assert_not_awaited()
+
+
+async def test_set_port_configuration_through_real_handlers(
+    record: DeviceRecord, axis_device: AxisDevice, http_route_mock: HttpRouteMock
+) -> None:
+    """Read the actual parameter group and send one encoded update request."""
+    record.config.host = axis_device.config.host
+    record.config.port = axis_device.config.port
+    record.config.auth_scheme = "basic"
+    properties = dict.fromkeys(
+        (
+            "Architecture",
+            "Brand",
+            "BuildDate",
+            "Version",
+            "HardwareID",
+            "ProdFullName",
+            "ProdNbr",
+            "ProdShortName",
+            "ProdType",
+            "ProdVariant",
+            "Soc",
+            "SocSerialNumber",
+            "WebURL",
+        ),
+        "",
+    )
+    properties["SerialNumber"] = record.serial
+    identity = http_route_mock.post("/axis-cgi/basicdeviceinfo.cgi")
+    assert isinstance(identity, Route)
+    identity.respond(
+        json={"apiVersion": "1.0", "context": "", "data": {"propertyList": properties}}
+    )
+    read = http_route_mock.post("/axis-cgi/param.cgi")
+    assert isinstance(read, Route)
+    read.respond(
+        content=(
+            b"root.IOPort.I0.Configurable=yes\n"
+            b"root.IOPort.I0.Direction=input\n"
+            b"root.IOPort.I0.Input.Name=Door\n"
+        ),
+        headers={"Content-Type": "text/plain; charset=utf-8"},
+    )
+    write = http_route_mock.get("/axis-cgi/param.cgi")
+    assert isinstance(write, Route)
+    write.respond(text="OK\n")
+    await operations.set_port_configuration(
+        record,
+        "0",
+        {"direction": "input", "input_name": "Door"},
+        True,
+        {"input_name": "Door & gate"},
+        confirmed=True,
+    )
+    assert read.call_count == 1
+    assert write.call_count == 1
+    assert write.calls.last.request.url.params == {
+        "action": "update",
+        "IOPort.I0.Input.Name": "Door & gate",
+    }
 
 
 async def test_set_pir_sensitivity_reports_device_and_uncertain_errors(

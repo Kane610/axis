@@ -7211,6 +7211,134 @@ test("PIR sensitivity is edited only for configurable sensors and refreshed afte
   ).toBeEnabled();
 });
 
+test("legacy port configuration edits reported settings and refreshes after saving", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [{ name: "port_cgi", supported: true }]);
+  await dialog.getByRole("button", { name: "port_cgi", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  const settings = {
+    direction: "input",
+    usage: "Door",
+    input_name: "Entry",
+    input_trigger: "open",
+    output_name: "Relay",
+    output_active: "closed",
+    output_button: "pulse",
+    output_delay_time: "2",
+    output_mode: "monostable",
+    output_pulse_time: "3",
+  };
+  const port = {
+    id: "0",
+    name: "Entry",
+    direction: "input",
+    configurable: true,
+    input_trigger: "open",
+    output_active: "closed",
+    port_settings: settings,
+  };
+  await respond(page, requests[2], { 0: port });
+  const details = interfaceDetails(page);
+  const controls = details.getByRole("region", {
+    name: "Port 0 configuration controls",
+  });
+  await details.getByRole("button", { name: "Edit configuration" }).click();
+  await expect(
+    controls.getByRole("combobox", { name: "Direction", exact: true }),
+  ).toHaveValue("input");
+  await expect(
+    controls.getByRole("combobox", { name: "Active output condition" }),
+  ).toHaveValue("closed");
+  await expect(
+    controls.getByRole("combobox", { name: "Output button" }),
+  ).toHaveValue("pulse");
+  await expect(controls.getByLabel("Output name", { exact: true })).toHaveValue(
+    "Relay",
+  );
+  await controls.getByLabel("Input name", { exact: true }).fill("Changed");
+  await controls.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    details.getByRole("button", { name: "Edit configuration" }),
+  ).toBeFocused();
+  expect(requests).toHaveLength(3);
+  await details.getByRole("button", { name: "Edit configuration" }).click();
+  await controls
+    .getByRole("combobox", { name: "Direction", exact: true })
+    .selectOption("output");
+  await controls.getByLabel("Output delay (seconds)").fill("invalid");
+  await expect(
+    controls.getByRole("button", { name: "Save configuration" }),
+  ).toBeDisabled();
+  await controls.getByLabel("Output delay (seconds)").fill("4");
+  await controls.getByRole("button", { name: "Save configuration" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/port-configuration-set",
+    device: "A",
+    port_id: "0",
+    previous: settings,
+    configurable: true,
+    settings: { direction: "output", output_delay_time: "4" },
+    confirmed: true,
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4]).toMatchObject({ type: "device/read", name: "port_cgi" });
+  await respond(page, requests[4], {
+    0: {
+      ...port,
+      direction: "output",
+      configurable: false,
+      port_settings: {
+        ...settings,
+        direction: "output",
+        output_delay_time: "4",
+      },
+    },
+  });
+  await details.getByRole("button", { name: "Edit configuration" }).click();
+  await expect(
+    controls.getByRole("combobox", { name: "Direction", exact: true }),
+  ).toHaveCount(0);
+  await expect(controls.getByLabel("Usage", { exact: true })).toHaveCount(0);
+  await expect(controls.getByLabel("Output delay (seconds)")).toHaveValue("4");
+  await controls.getByLabel("Output delay (seconds)").fill("6");
+  await controls.getByRole("button", { name: "Save configuration" }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], null, {
+    code: "connection",
+    message:
+      "Port configuration outcome is unknown. Refresh before trying again.",
+    outcome_unknown: true,
+  });
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], null, {
+    code: "connection",
+    message: "Read failed",
+  });
+  await expect(
+    details.getByText(
+      "Port configuration outcome is unknown. Refresh before trying again.",
+    ),
+  ).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Edit configuration" }),
+  ).toBeDisabled();
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(8);
+  await respond(page, requests[7], { 0: { ...port, port_settings: settings } });
+  await expect(
+    details.getByRole("button", { name: "Edit configuration" }),
+  ).toBeEnabled();
+});
+
 test("older API records use supported interface IDs without guessing destinations", async ({
   page,
 }) => {

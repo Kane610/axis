@@ -14,7 +14,7 @@ from .parameters.io_port import PORT_CONFIGURATION_PARAMETERS
 class PortConfigurationRequest(ApiRequest[ApiResponse[bytes]]):
     """Update reported I/O port parameters using param.cgi."""
 
-    method = "post"
+    method = "get"
     path = "/axis-cgi/param.cgi"
     content_type = "text/plain"
     response_type = BytesResponse
@@ -23,7 +23,7 @@ class PortConfigurationRequest(ApiRequest[ApiResponse[bytes]]):
     settings: dict[str, str]
 
     @property
-    def data(self) -> dict[str, str]:
+    def params(self) -> dict[str, str]:
         """Return the update action and fully qualified parameter names."""
         return {
             "action": "update",

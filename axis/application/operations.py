@@ -1077,7 +1077,7 @@ async def set_port_configuration(
     if (
         not isinstance(port_id, str)
         or not re.fullmatch(r"[0-9]+", port_id)
-        or str(int(port_id)) != port_id
+        or (len(port_id) > 1 and port_id[0] == "0")
         or type(configurable) is not bool
         or confirmed is not True
         or not isinstance(previous, dict)
