@@ -29,7 +29,7 @@ jobs:
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
       - name: Install test browser
-        run: pnpm exec playwright install --with-deps --only-shell chromium
+        run: pnpm exec playwright install --only-shell chromium
       - name: Lint and check frontend formatting
         run: pnpm lint && pnpm format:check
       - name: Run frontend unit tests
@@ -92,7 +92,14 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install supported completion shell
-        run: sudo apt-get update && sudo apt-get install -y zsh
+        run: |
+          if ! command -v zsh; then
+            if ! sudo apt-get install -y --no-install-recommends zsh; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends zsh
+            fi
+          fi
+          zsh --version
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Install dependencies
@@ -181,7 +188,14 @@ jobs:
         with:
           python-version: "3.14"
       - name: Install supported completion shell
-        run: sudo apt-get update && sudo apt-get install -y zsh
+        run: |
+          if ! command -v zsh; then
+            if ! sudo apt-get install -y --no-install-recommends zsh; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends zsh
+            fi
+          fi
+          zsh --version
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Verify web packaging and isolated wheel installations
