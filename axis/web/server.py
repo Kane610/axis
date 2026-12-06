@@ -796,6 +796,8 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         record = registry.resolve(identifier)
 
         async def mutate_device() -> object:
+            if command == "device/firmware-action":
+                await asyncio.to_thread(view_cache.remove_device, record.serial)
             return await _saved_operation(registry, command, message, record=record)
 
         return await read_coordinator.mutate(
@@ -1556,6 +1558,7 @@ def create_app(  # noqa: C901
                     await asyncio.to_thread(firmware.seek, 0)
 
                     async def upgrade() -> None:
+                        await asyncio.to_thread(view_cache.remove_device, record.serial)
                         await operations.upgrade_firmware(
                             record,
                             firmware,
@@ -1569,6 +1572,8 @@ def create_app(  # noqa: C901
                     await read_coordinator.mutate(
                         record.serial, upgrade, exclusive=True
                     )
+            except StorageError as exc:
+                return web.json_response({"error": {"message": str(exc)}}, status=400)
             except ValueError:
                 return web.json_response(
                     {

@@ -184,6 +184,10 @@ async def test_firmware_requires_confirmation_and_matching_review(
         await operations.firmware_action(record, "rollback", {})
     with pytest.raises(OperationError, match="status changed"):
         await operations.firmware_action(record, "rollback", {}, confirmed=True)
+    review = operations._firmware_review(firmware_handler.status.return_value, "")
+    review["is_committed"] = 1
+    with pytest.raises(OperationError, match="status changed"):
+        await operations.firmware_action(record, "rollback", review, confirmed=True)
     firmware_handler.rollback.assert_not_awaited()
 
 
@@ -198,6 +202,18 @@ async def test_firmware_action_and_device_error(
     with pytest.raises(OperationError) as raised:
         await operations.firmware_action(record, "rollback", previous, confirmed=True)
     assert raised.value.device_code == 404
+    assert not raised.value.outcome_unknown
+
+
+async def test_firmware_permission_error_is_not_reported_as_uncertain(
+    record: DeviceRecord, firmware_handler
+) -> None:
+    """A rejected account does not look like a potentially completed write."""
+    previous = operations._firmware_review(firmware_handler.status.return_value, "")
+    firmware_handler.rollback.side_effect = Forbidden()
+    with pytest.raises(OperationError) as raised:
+        await operations.firmware_action(record, "rollback", previous, confirmed=True)
+    assert raised.value.kind == ErrorKind.PERMISSION
     assert not raised.value.outcome_unknown
 
 
@@ -249,6 +265,8 @@ async def test_upgrade_rejects_uncommitted_and_invalid_options(
             record, BytesIO(b"firmware"), previous, confirmed=True
         )
     firmware_handler.upgrade.assert_not_awaited()
+    with pytest.raises(OperationError, match="explicit confirmation"):
+        await operations.upgrade_firmware(record, BytesIO(b"firmware"), previous)
 
 
 async def test_factory_default_mode_is_sent_once(
@@ -1356,7 +1374,7 @@ async def test_restart_through_real_handlers(
     legacy = http_route_mock.get("/axis-cgi/restart.cgi")
     assert isinstance(firmware, Route)
     assert isinstance(legacy, Route)
-    firmware.respond(json={"data": {}})
+    firmware.respond(json={"apiVersion": "1.0", "method": "reboot", "data": {}})
     legacy.respond()
     await operations.restart_device(record, confirmed=True)
     assert identity.call_count == discovery.call_count == 1

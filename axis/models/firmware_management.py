@@ -29,7 +29,7 @@ class FirmwareManagementError(ResponseError):
         super().__init__(f"Firmware management error {code}: {message}")
 
 
-def decode_data(bytes_data: bytes) -> dict[str, Any]:
+def decode_data(bytes_data: bytes, method: str) -> dict[str, Any]:
     """Decode a response envelope and surface device errors."""
     msg = "Invalid firmware management response"
     try:
@@ -47,6 +47,8 @@ def decode_data(bytes_data: bytes) -> dict[str, Any]:
         ):
             raise ResponseError(msg)
         raise FirmwareManagementError(error["code"], error["message"])
+    if result.get("method") != method or not isinstance(result.get("apiVersion"), str):
+        raise ResponseError(msg)
     data = result.get("data")
     if not isinstance(data, dict):
         raise ResponseError(msg)
@@ -100,21 +102,29 @@ class FirmwareStatusResponse(ApiResponse[FirmwareStatus]):
     @classmethod
     def decode(cls, bytes_data: bytes) -> Self:
         """Decode a status response."""
-        return cls(data=FirmwareStatus.decode(decode_data(bytes_data)))
+        return cls(data=FirmwareStatus.decode(decode_data(bytes_data, "status")))
 
 
 @dataclass
 class FirmwareVersionResponse(ApiResponse[str]):
     """Firmware version returned by upgrade or commit."""
 
+    operation: ClassVar[str] = "commit"
+
     @classmethod
     def decode(cls, bytes_data: bytes) -> Self:
         """Decode the reported firmware version."""
-        version = decode_data(bytes_data).get("firmwareVersion")
+        version = decode_data(bytes_data, cls.operation).get("firmwareVersion")
         if not isinstance(version, str):
             msg = "Invalid firmware management version"
             raise ResponseError(msg)
         return cls(data=version)
+
+
+class UpgradeResponse(FirmwareVersionResponse):
+    """Firmware version returned by an upgrade."""
+
+    operation = "upgrade"
 
 
 @dataclass
@@ -124,7 +134,7 @@ class SupportedVersionsResponse(ApiResponse[list[str]]):
     @classmethod
     def decode(cls, bytes_data: bytes) -> Self:
         """Decode the supported API versions."""
-        versions = decode_data(bytes_data).get("apiVersions")
+        versions = decode_data(bytes_data, "getSupportedVersions").get("apiVersions")
         if not isinstance(versions, list) or not all(
             isinstance(version, str) for version in versions
         ):
@@ -137,11 +147,37 @@ class SupportedVersionsResponse(ApiResponse[list[str]]):
 class RebootResponse(ApiResponse[None]):
     """Successful result for an operation with no returned data."""
 
+    operation: ClassVar[str] = "reboot"
+
     @classmethod
     def decode(cls, bytes_data: bytes) -> Self:
         """Validate the response and report any device error."""
-        decode_data(bytes_data)
+        decode_data(bytes_data, cls.operation)
         return cls(data=None)
+
+
+class RollbackResponse(RebootResponse):
+    """Successful rollback result."""
+
+    operation = "rollback"
+
+
+class PurgeResponse(RebootResponse):
+    """Successful purge result."""
+
+    operation = "purge"
+
+
+class StopAutoResponse(RebootResponse):
+    """Successful stop-auto result."""
+
+    operation = "stopAuto"
+
+
+class FactoryDefaultResponse(RebootResponse):
+    """Successful factory-default result."""
+
+    operation = "factoryDefault"
 
 
 @dataclass
@@ -196,33 +232,33 @@ class RebootRequest(FirmwareRequest, ApiRequest[RebootResponse]):
     response_type = RebootResponse
 
 
-class RollbackRequest(FirmwareRequest, ApiRequest[RebootResponse]):
+class RollbackRequest(FirmwareRequest, ApiRequest[RollbackResponse]):
     """Restore the previous firmware and its configuration."""
 
     operation = "rollback"
-    response_type = RebootResponse
+    response_type = RollbackResponse
 
 
-class PurgeRequest(FirmwareRequest, ApiRequest[RebootResponse]):
+class PurgeRequest(FirmwareRequest, ApiRequest[PurgeResponse]):
     """Remove the previous firmware."""
 
     operation = "purge"
-    response_type = RebootResponse
+    response_type = PurgeResponse
 
 
-class StopAutoRequest(FirmwareRequest, ApiRequest[RebootResponse]):
+class StopAutoRequest(FirmwareRequest, ApiRequest[StopAutoResponse]):
     """Stop the automatic rollback timer without committing."""
 
     operation = "stopAuto"
-    response_type = RebootResponse
+    response_type = StopAutoResponse
 
 
 @dataclass
-class FactoryDefaultRequest(FirmwareRequest, ApiRequest[RebootResponse]):
+class FactoryDefaultRequest(FirmwareRequest, ApiRequest[FactoryDefaultResponse]):
     """Reset settings to factory defaults."""
 
     operation = "factoryDefault"
-    response_type = RebootResponse
+    response_type = FactoryDefaultResponse
     mode: FactoryDefaultMode = "soft"
 
     @property

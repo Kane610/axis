@@ -1499,7 +1499,10 @@ async def _check_firmware_review(
     device: AxisDevice, previous: dict[str, object]
 ) -> FirmwareStatus:
     status = await device.vapix.firmware_management.status()
-    if _firmware_review(status, device.config.password) != previous:
+    reviewed = _firmware_review(status, device.config.password)
+    if reviewed != previous or any(
+        type(previous[key]) is not type(value) for key, value in reviewed.items()
+    ):
         msg = "Firmware status changed. Refresh before trying again."
         raise OperationError(msg, kind=ErrorKind.CONFLICT)
     return status

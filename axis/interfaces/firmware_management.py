@@ -18,7 +18,6 @@ from ..models.firmware_management import (
     FactoryDefaultMode,
     FactoryDefaultRequest,
     FirmwareStatus,
-    FirmwareVersionResponse,
     PurgeRequest,
     RebootRequest,
     RollbackRequest,
@@ -26,6 +25,7 @@ from ..models.firmware_management import (
     StopAutoRequest,
     SupportedVersionsRequest,
     UpgradeDefaultMode,
+    UpgradeResponse,
     upgrade_content,
 )
 from .api_handler import ApiHandler
@@ -95,4 +95,4 @@ class FirmwareManagementHandler(ApiHandler[ApiItem]):
             content_type="application/octet-stream",
         )
         response = await self.vapix.upload_multipart(PATH, data, request_timeout=1800)
-        return FirmwareVersionResponse.decode(response).data
+        return UpgradeResponse.decode(response).data

@@ -157,6 +157,8 @@ async def test_status(mock_api_request, firmware_management):
         StatusRequest,
         response=MockApiResponseSpec(
             json={
+                "apiVersion": "1.0",
+                "method": "status",
                 "data": {
                     "activeFirmwareVersion": "12.0",
                     "activeFirmwarePart": "123",
@@ -165,7 +167,7 @@ async def test_status(mock_api_request, firmware_management):
                     "pendingCommit": "started",
                     "timeToRollback": 60,
                     "lastUpgradeAt": "2024-01-01",
-                }
+                },
             }
         ),
     )
@@ -183,7 +185,7 @@ async def test_status(mock_api_request, firmware_management):
 def test_status_optional_fields():
     """Omitted rollback information remains unknown."""
     response = FirmwareStatusResponse.decode(
-        b'{"data":{"activeFirmwareVersion":"12","activeFirmwarePart":"123"}}'
+        b'{"apiVersion":"1.0","method":"status","data":{"activeFirmwareVersion":"12","activeFirmwarePart":"123"}}'
     )
     assert response.data.is_committed is None
     assert response.data.inactive_firmware_version is None
@@ -205,14 +207,22 @@ def test_status_optional_fields():
 def test_invalid_status(data):
     """Reject missing or incorrectly typed status values."""
     with pytest.raises(ResponseError):
-        FirmwareStatusResponse.decode(json.dumps({"data": data}).encode())
+        FirmwareStatusResponse.decode(
+            json.dumps({"apiVersion": "1.0", "method": "status", "data": data}).encode()
+        )
 
 
 async def test_supported_versions(mock_api_request, firmware_management):
     """Version discovery omits apiVersion from its request."""
     route = mock_api_request(
         SupportedVersionsRequest,
-        response=MockApiResponseSpec(json={"data": {"apiVersions": ["1.4", "2.0"]}}),
+        response=MockApiResponseSpec(
+            json={
+                "apiVersion": "1.0",
+                "method": "getSupportedVersions",
+                "data": {"apiVersions": ["1.4", "2.0"]},
+            }
+        ),
     )
     assert await firmware_management.supported_versions() == ["1.4", "2.0"]
     assert json.loads(route.calls.last.request.content) == {
@@ -235,8 +245,14 @@ async def test_writes_once(
     mock_api_request, firmware_management, request_cls, method, response, expected
 ):
     """Send each firmware mutation once with the documented JSON method."""
+    wire_method = {"stop_auto": "stopAuto", "factory_default": "factoryDefault"}.get(
+        method, method
+    )
     route = mock_api_request(
-        request_cls, response=MockApiResponseSpec(json={"data": response})
+        request_cls,
+        response=MockApiResponseSpec(
+            json={"apiVersion": "1.0", "method": wire_method, "data": response}
+        ),
     )
     assert await getattr(firmware_management, method)() == expected
     assert route.call_count == 1
@@ -251,12 +267,25 @@ async def test_writes_once(
 @pytest.mark.parametrize(
     ("response_cls", "body"),
     [
-        (FirmwareVersionResponse, b'{"data":{}}'),
-        (SupportedVersionsResponse, b'{"data":{"apiVersions":[1]}}'),
-        (SupportedVersionsResponse, b'{"data":{"apiVersions":"1.0"}}'),
+        (FirmwareVersionResponse, b'{"apiVersion":"1.0","method":"commit","data":{}}'),
+        (
+            SupportedVersionsResponse,
+            b'{"apiVersion":"1.0","method":"getSupportedVersions","data":{"apiVersions":[1]}}',
+        ),
+        (
+            SupportedVersionsResponse,
+            b'{"apiVersion":"1.0","method":"getSupportedVersions","data":{"apiVersions":"1.0"}}',
+        ),
         (FirmwareVersionResponse, b'{"error":"bad"}'),
         (FirmwareVersionResponse, b'{"error":{"code":true,"message":"bad"}}'),
-        (FirmwareVersionResponse, b'{"data":null}'),
+        (
+            FirmwareVersionResponse,
+            b'{"apiVersion":"1.0","method":"commit","data":null}',
+        ),
+        (
+            FirmwareVersionResponse,
+            b'{"apiVersion":"1.0","method":"upgrade","data":{"firmwareVersion":"12"}}',
+        ),
     ],
 )
 def test_invalid_responses(response_cls, body):
@@ -308,7 +337,13 @@ async def test_upgrade_multipart(aiohttp_mock_server, firmware_management):
             ]
         )
         assert not request.query
-        return web.json_response({"data": {"firmwareVersion": "12.1"}})
+        return web.json_response(
+            {
+                "apiVersion": "1.0",
+                "method": "upgrade",
+                "data": {"firmwareVersion": "12.1"},
+            }
+        )
 
     await aiohttp_mock_server(
         "/axis-cgi/firmwaremanagement.cgi", handler=handler, device=firmware_management

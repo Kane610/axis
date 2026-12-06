@@ -459,7 +459,11 @@ async def test_firmware_upload_security_and_contents(
             "/api/firmware-upload", headers={**headers, **changes}, data=b"image"
         )
         assert response.status == 403
-    for changes in ({"X-Axis-Confirmed": "false"}, {"X-Axis-Filename": "../image.bin"}):
+    for changes in (
+        {"X-Axis-Confirmed": "false"},
+        {"X-Axis-Filename": "../image.bin"},
+        {"X-Axis-Device": "missing"},
+    ):
         response = await client.post(
             "/api/firmware-upload", headers={**headers, **changes}, data=b"image"
         )
@@ -479,6 +483,104 @@ async def test_firmware_upload_security_and_contents(
             },
         )
     ]
+
+
+@pytest.fixture
+def firmware_upload_headers():
+    """Provide an authenticated and confirmed firmware upload request."""
+    return {
+        **HEADERS,
+        "X-Axis-Token": TOKEN,
+        "X-Axis-Device": "SERIAL",
+        "X-Axis-Filename": "firmware.bin",
+        "X-Axis-Confirmed": "true",
+        "X-Axis-Firmware-Options": quote(
+            json.dumps(
+                {
+                    "previous": {},
+                    "factory_default_mode": "none",
+                    "auto_commit": "default",
+                    "auto_rollback": "default",
+                }
+            )
+        ),
+    }
+
+
+@pytest.mark.parametrize("body", [b"ab", b"abcd"])
+async def test_firmware_upload_rejects_mismatched_stream_length(
+    client, monkeypatch, firmware_upload_headers, body
+):
+    """Incomplete or overlong uploads are never sent to the device."""
+    write = AsyncMock()
+    monkeypatch.setattr(server.operations, "upgrade_firmware", write)
+    request = MagicMock()
+    request.headers = firmware_upload_headers
+    request.content_length = 3
+
+    async def chunks(size):
+        yield body
+
+    request.content.iter_chunked = chunks
+    route = next(
+        route
+        for route in client.server.app.router.routes()
+        if route.resource.canonical == "/api/firmware-upload"
+    )
+    assert (await route.handler(request)).status == 400
+    write.assert_not_awaited()
+
+
+async def test_firmware_upload_busy_and_failure(
+    client, monkeypatch, firmware_upload_headers
+):
+    """Report concurrent uploads, uncertain writes, and local receipt failures."""
+    started, finish = asyncio.Event(), asyncio.Event()
+
+    async def upload(*args, **kwargs):
+        started.set()
+        await finish.wait()
+        msg = "Firmware outcome unknown."
+        raise OperationError(msg, outcome_unknown=True)
+
+    monkeypatch.setattr(server.operations, "upgrade_firmware", upload)
+    first = asyncio.create_task(
+        client.post(
+            "/api/firmware-upload", headers=firmware_upload_headers, data=b"image"
+        )
+    )
+    await started.wait()
+    assert (
+        await client.post(
+            "/api/firmware-upload", headers=firmware_upload_headers, data=b"image"
+        )
+    ).status == 409
+    finish.set()
+    response = await first
+    assert (await response.json())["error"]["outcome_unknown"] is True
+    monkeypatch.setattr(server, "TemporaryFile", MagicMock(side_effect=OSError()))
+    response = await client.post(
+        "/api/firmware-upload", headers=firmware_upload_headers, data=b"image"
+    )
+    assert "Could not receive" in (await response.json())["error"]["message"]
+
+
+async def test_firmware_upload_aborts_if_cache_cannot_be_invalidated(
+    client, monkeypatch, firmware_upload_headers
+):
+    """Do not write if old persistent views cannot be removed."""
+    write = AsyncMock()
+    monkeypatch.setattr(server.operations, "upgrade_firmware", write)
+    monkeypatch.setattr(
+        server.DeviceViewCache,
+        "remove_device",
+        MagicMock(side_effect=StorageError("Cache unavailable")),
+    )
+    response = await client.post(
+        "/api/firmware-upload", headers=firmware_upload_headers, data=b"image"
+    )
+    assert (await response.json())["error"]["message"] == "Cache unavailable"
+    write.assert_not_awaited()
 
 
 async def test_firmware_mutations_exclude_other_device_writes() -> None:
