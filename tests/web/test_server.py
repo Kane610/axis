@@ -9,6 +9,7 @@ from pathlib import Path
 import socket
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
+from urllib.parse import quote
 
 from aiohttp import WSMsgType
 import pytest
@@ -403,6 +404,101 @@ async def test_restart_requires_confirmation_and_reports_unknown(
         "message": "Restart outcome is unknown. Check the device before trying again.",
         "outcome_unknown": True,
     }
+
+
+async def test_firmware_commands_require_confirmation(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Firmware status is readable and actions require reviewed confirmation."""
+    read = AsyncMock(return_value={"status": {"active_firmware_version": "12"}})
+    action = AsyncMock()
+    monkeypatch.setattr(server.operations, "read_firmware", read)
+    monkeypatch.setattr(server.operations, "firmware_action", action)
+    socket = await connect(client)
+    result = await command(socket, type="device/firmware", device="SERIAL")
+    assert result["result"]["status"]["active_firmware_version"] == "12"
+    payload = {
+        "type": "device/firmware-action",
+        "device": "SERIAL",
+        "action": "rollback",
+        "previous": {"active_firmware_version": "12"},
+    }
+    assert (await command(socket, **payload, confirmed=False))["error"][
+        "code"
+    ] == "validation"
+    assert await command(socket, **payload, confirmed=True) == {"id": 1, "result": None}
+    action.assert_awaited_once()
+
+
+async def test_firmware_upload_security_and_contents(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only authenticated, confirmed firmware files reach the application."""
+    uploaded = []
+
+    async def upload(record, file, previous, **kwargs):
+        uploaded.append((record.serial, file.read(), previous, kwargs))
+
+    monkeypatch.setattr(server.operations, "upgrade_firmware", upload)
+    options = {
+        "previous": {"active_firmware_version": "12"},
+        "factory_default_mode": "none",
+        "auto_commit": "default",
+        "auto_rollback": "default",
+    }
+    headers = {
+        **HEADERS,
+        "X-Axis-Token": TOKEN,
+        "X-Axis-Device": "SERIAL",
+        "X-Axis-Filename": "firmware.bin",
+        "X-Axis-Confirmed": "true",
+        "X-Axis-Firmware-Options": quote(json.dumps(options)),
+    }
+    for changes in ({"Origin": "http://attacker"}, {"X-Axis-Token": "bad"}):
+        response = await client.post(
+            "/api/firmware-upload", headers={**headers, **changes}, data=b"image"
+        )
+        assert response.status == 403
+    for changes in ({"X-Axis-Confirmed": "false"}, {"X-Axis-Filename": "../image.bin"}):
+        response = await client.post(
+            "/api/firmware-upload", headers={**headers, **changes}, data=b"image"
+        )
+        assert response.status == 400
+    response = await client.post("/api/firmware-upload", headers=headers, data=b"image")
+    assert response.status == 200
+    assert uploaded == [
+        (
+            "SERIAL",
+            b"image",
+            options["previous"],
+            {
+                "factory_default_mode": "none",
+                "auto_commit": "default",
+                "auto_rollback": "default",
+                "confirmed": True,
+            },
+        )
+    ]
+
+
+async def test_firmware_mutations_exclude_other_device_writes() -> None:
+    """A firmware mutation excludes overlapping writes on the same device."""
+    coordinator = server._DeviceReadCoordinator()
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def write():
+        started.set()
+        await release.wait()
+
+    pending = asyncio.create_task(coordinator.mutate("SERIAL", write, exclusive=True))
+    try:
+        await started.wait()
+        with pytest.raises(OperationError, match="in progress"):
+            await coordinator.mutate("SERIAL", write)
+    finally:
+        release.set()
+        await pending
 
 
 async def test_pir_sensitivity_command_requires_valid_arguments(

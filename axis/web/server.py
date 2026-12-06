@@ -67,6 +67,7 @@ class _DeviceReadCoordinator:
         self._waiters: dict[asyncio.Task[object], int] = {}
         self._versions: dict[str, int] = {}
         self._mutations: dict[str, int] = {}
+        self._firmware_mutations: set[str] = set()
         self._clear_version = 0
         self._commit_lock = asyncio.Lock()
 
@@ -137,15 +138,28 @@ class _DeviceReadCoordinator:
                     task.cancel()
 
     async def mutate(
-        self, serial: str, operation: Callable[[], Awaitable[object]]
+        self,
+        serial: str,
+        operation: Callable[[], Awaitable[object]],
+        *,
+        exclusive: bool = False,
     ) -> object:
         async with self._commit_lock:
+            if serial in self._firmware_mutations or (
+                exclusive and self._mutations.get(serial, 0)
+            ):
+                msg = "Another device operation is in progress."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            if exclusive:
+                self._firmware_mutations.add(serial)
             self._invalidate_locked(serial)
             self._mutations[serial] = self._mutations.get(serial, 0) + 1
         try:
             return await operation()
         finally:
             async with self._commit_lock:
+                if exclusive:
+                    self._firmware_mutations.remove(serial)
                 self._invalidate_locked(serial)
                 remaining = self._mutations[serial] - 1
                 if remaining:
@@ -768,6 +782,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     identifier = message.get("device")
     if isinstance(command, str) and command in {
         "device/restart",
+        "device/firmware-action",
         "device/pir-sensitivity-set",
         "device/port-configuration-set",
         "device/port-state-set",
@@ -783,13 +798,18 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         async def mutate_device() -> object:
             return await _saved_operation(registry, command, message, record=record)
 
-        return await read_coordinator.mutate(record.serial, mutate_device)
+        return await read_coordinator.mutate(
+            record.serial,
+            mutate_device,
+            exclusive=command == "device/firmware-action",
+        )
     if isinstance(command, str) and command in {
         "device/health",
         "device/architecture",
         "device/apis",
         "device/interfaces",
         "device/read",
+        "device/firmware",
         "device/port-states",
         "device/applications",
         "device/application-sdks",
@@ -944,6 +964,8 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
             "device/interfaces",
             "device/read",
             "device/restart",
+            "device/firmware",
+            "device/firmware-action",
             "device/pir-sensitivity-set",
             "device/port-configuration-set",
             "device/port-state-set",
@@ -963,6 +985,27 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
         raise ValueError
     if record is None:
         record = registry.resolve(identifier)
+    if command == "device/firmware":
+        return await operations.read_firmware(record)
+    if command == "device/firmware-action":
+        action, previous, mode = (
+            message.get("action"),
+            message.get("previous"),
+            message.get("mode", "soft"),
+        )
+        if (
+            action
+            not in ("commit", "rollback", "purge", "stop_auto", "factory_default")
+            or not isinstance(previous, dict)
+            or mode not in ("soft", "hard")
+            or message.get("confirmed") is not True
+        ):
+            msg = "Firmware action requires valid options and explicit confirmation."
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+        await operations.firmware_action(
+            record, action, previous, mode=mode, confirmed=True
+        )
+        return None
     if command == "device/application-support":
         return await operations.application_support(record)
     if command == "device/application-action":
@@ -1192,6 +1235,8 @@ async def _respond(
                     if message.get("type") == "server/browse-folders"
                     else "Restart outcome is unknown. Check the device before trying again."
                     if message.get("type") == "device/restart"
+                    else "Firmware operation outcome is unknown. Check the device before trying again."
+                    if message.get("type") == "device/firmware-action"
                     else "PIR sensitivity change outcome is unknown. Refresh before trying again."
                     if message.get("type") == "device/pir-sensitivity-set"
                     else "Port configuration outcome is unknown. Refresh before trying again."
@@ -1433,6 +1478,118 @@ def create_app(  # noqa: C901
                         "error": {
                             "message": str(exc),
                             "outcome_unknown": exc.outcome_unknown,
+                        }
+                    },
+                    status=400,
+                )
+        return web.json_response({"result": None})
+
+    async def upload_firmware(request: web.Request) -> web.Response:  # noqa: PLR0911
+        supplied = request.headers.get("X-Axis-Token", "")
+        if (
+            request.headers.get("Origin") != origin
+            or not supplied.isascii()
+            or not secrets.compare_digest(supplied, token)
+        ):
+            raise web.HTTPForbidden
+        if upload_lock.locked():
+            return web.json_response(
+                {"error": {"message": "Another upload is in progress."}}, status=409
+            )
+        try:
+            device_id = unquote(
+                request.headers.get("X-Axis-Device", ""), errors="strict"
+            )
+            filename = unquote(
+                request.headers.get("X-Axis-Filename", ""), errors="strict"
+            )
+            options = json.loads(
+                unquote(
+                    request.headers.get("X-Axis-Firmware-Options", ""), errors="strict"
+                )
+            )
+            size = request.content_length
+            if (
+                not device_id
+                or request.headers.get("X-Axis-Confirmed") != "true"
+                or not filename.lower().endswith(".bin")
+                or "/" in filename
+                or "\\" in filename
+                or len(filename) > 255
+                or size is None
+                or not 0 < size <= MAX_APPLICATION_PACKAGE_SIZE
+                or not isinstance(options, dict)
+                or not isinstance(options.get("previous"), dict)
+                or options.get("factory_default_mode") not in ("none", "soft", "hard")
+                or options.get("auto_commit")
+                not in ("never", "boot", "started", "default")
+                or not isinstance(options.get("auto_rollback"), str)
+            ):
+                raise ValueError
+            record = registry.resolve(device_id)
+        except StorageError as exc:
+            return web.json_response({"error": {"message": str(exc)}}, status=400)
+        except ValueError:
+            return web.json_response(
+                {
+                    "error": {
+                        "message": "Choose a non-empty .bin file and confirm the firmware upgrade."
+                    }
+                },
+                status=400,
+            )
+        async with upload_lock:
+            try:
+                with TemporaryFile() as firmware:
+                    received = 0
+                    async with asyncio.timeout(APPLICATION_UPLOAD_TIMEOUT):
+                        async for chunk in request.content.iter_chunked(262144):
+                            received += len(chunk)
+                            if (
+                                received > size
+                                or received > MAX_APPLICATION_PACKAGE_SIZE
+                            ):
+                                raise ValueError
+                            await asyncio.to_thread(firmware.write, chunk)
+                    if received != size:
+                        raise ValueError
+                    await asyncio.to_thread(firmware.seek, 0)
+
+                    async def upgrade() -> None:
+                        await operations.upgrade_firmware(
+                            record,
+                            firmware,
+                            options["previous"],
+                            factory_default_mode=options["factory_default_mode"],
+                            auto_commit=options["auto_commit"],
+                            auto_rollback=options["auto_rollback"],
+                            confirmed=True,
+                        )
+
+                    await read_coordinator.mutate(
+                        record.serial, upgrade, exclusive=True
+                    )
+            except ValueError:
+                return web.json_response(
+                    {
+                        "error": {
+                            "message": "The firmware upload was incomplete or too large."
+                        }
+                    },
+                    status=400,
+                )
+            except OSError, TimeoutError:
+                return web.json_response(
+                    {"error": {"message": "Could not receive the firmware file."}},
+                    status=400,
+                )
+            except OperationError as exc:
+                return web.json_response(
+                    {
+                        "error": {
+                            "message": str(exc),
+                            "outcome_unknown": exc.outcome_unknown,
+                            "device_code": exc.device_code,
                         }
                     },
                     status=400,
@@ -1772,6 +1929,7 @@ def create_app(  # noqa: C901
     app.router.add_get("/app.js", script)
     app.router.add_get("/api/websocket", websocket)
     app.router.add_post("/api/application-upload", upload_application)
+    app.router.add_post("/api/firmware-upload", upload_firmware)
     app.router.add_post("/api/application-update", catalog_application)
     app.router.add_post("/api/application-replace", catalog_application)
     app.router.add_post("/api/application-catalog-install", catalog_application)
