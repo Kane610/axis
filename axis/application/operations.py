@@ -49,6 +49,14 @@ from axis.errors import (
 from axis.interfaces.vapix import InterfaceInspectionError, UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
+from axis.models.firmware_management import (
+    AutoCommit,
+    FactoryDefaultMode,
+    FirmwareManagementError,
+    FirmwareStatus,
+    UpgradeDefaultMode,
+    upgrade_content,
+)
 from axis.models.parameters.io_port import (
     PORT_CONFIGURATION_PARAMETERS,
     IOPortParam,
@@ -74,6 +82,7 @@ __all__ = [
     "apply_account_change",
     "change_account",
     "control_application",
+    "firmware_action",
     "health",
     "identify",
     "install_application",
@@ -87,6 +96,7 @@ __all__ = [
     "parameters",
     "prepare_account_change",
     "read_architecture",
+    "read_firmware",
     "read_health",
     "read_interface",
     "read_port_states",
@@ -95,6 +105,7 @@ __all__ = [
     "set_pir_sensitivity",
     "set_port_configuration",
     "set_port_state",
+    "upgrade_firmware",
     "validate_account_username",
 ]
 
@@ -1431,6 +1442,150 @@ async def restart_device(record: DeviceRecord, *, confirmed: bool = False) -> No
                 msg = "Administrator permission is required to restart this device."
                 raise OperationError(msg, kind=failure.kind) from None
             raise failure from None
+
+
+async def _firmware_preflight(device: AxisDevice, record: DeviceRecord) -> None:
+    await _identity(device)
+    if device.vapix.serial_number.strip() != record.serial:
+        msg = "Connected device identity differs from the saved target."
+        raise OperationError(msg, kind=ErrorKind.CONFLICT)
+    if (
+        not await device.vapix.api_discovery.update()
+        or not device.vapix.firmware_management.supported
+    ):
+        msg = "Firmware management is unavailable on this device."
+        raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+
+
+def _firmware_review(status: FirmwareStatus, password: str) -> dict[str, object]:
+    result = _row(status, password)
+    result.pop("time_to_rollback")
+    return result
+
+
+async def read_firmware(record: DeviceRecord) -> dict[str, object]:
+    """Read firmware status and supported API versions from the verified device."""
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _firmware_preflight(device, record)
+            handler = device.vapix.firmware_management
+            status = await handler.status()
+            versions = await handler.supported_versions()
+        return {
+            "status": _row(status, device.config.password),
+            "versions": normalize_payload(versions, device.config.password),
+        }
+
+
+def _firmware_failure(exc: Exception) -> OperationError:
+    if isinstance(exc, FirmwareManagementError):
+        return OperationError(
+            f"Device rejected the firmware operation (code {exc.code}). "
+            "Refresh firmware status before trying again.",
+            kind=ErrorKind.OPERATION,
+            device_code=exc.code,
+        )
+    failure = _failure(exc, outcome_unknown=True)
+    if failure.outcome_unknown:
+        return OperationError(
+            "Firmware operation outcome is unknown. Check the device before trying again.",
+            kind=failure.kind,
+            outcome_unknown=True,
+        )
+    return failure
+
+
+async def _check_firmware_review(
+    device: AxisDevice, previous: dict[str, object]
+) -> FirmwareStatus:
+    status = await device.vapix.firmware_management.status()
+    if _firmware_review(status, device.config.password) != previous:
+        msg = "Firmware status changed. Refresh before trying again."
+        raise OperationError(msg, kind=ErrorKind.CONFLICT)
+    return status
+
+
+async def firmware_action(
+    record: DeviceRecord,
+    action: Literal["commit", "rollback", "purge", "stop_auto", "factory_default"],
+    previous: dict[str, object],
+    *,
+    mode: FactoryDefaultMode = "soft",
+    confirmed: bool = False,
+) -> None:
+    """Perform a confirmed firmware action once after checking the reviewed status."""
+    if (
+        action not in {"commit", "rollback", "purge", "stop_auto", "factory_default"}
+        or mode not in {"soft", "hard"}
+        or not isinstance(previous, dict)
+        or confirmed is not True
+    ):
+        msg = "Firmware action requires valid options and explicit confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _firmware_preflight(device, record)
+            status = await _check_firmware_review(device, previous)
+            if (
+                (
+                    action in {"rollback", "purge"}
+                    and status.inactive_firmware_version is None
+                )
+                or (action == "purge" and status.is_committed is not True)
+                or (action == "commit" and status.is_committed is not False)
+                or (action == "stop_auto" and status.time_to_rollback is None)
+            ):
+                msg = "The firmware action is not available for the current status."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        try:
+            async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
+                handler = device.vapix.firmware_management
+                if action == "factory_default":
+                    await handler.factory_default(mode)
+                else:
+                    await getattr(handler, action)()
+        except Exception as exc:  # noqa: BLE001 - write outcome can be uncertain
+            raise _firmware_failure(exc) from None
+
+
+async def upgrade_firmware(
+    record: DeviceRecord,
+    firmware: IO[bytes],
+    previous: dict[str, object],
+    *,
+    factory_default_mode: UpgradeDefaultMode = "none",
+    auto_commit: AutoCommit = "default",
+    auto_rollback: str = "default",
+    confirmed: bool = False,
+) -> str:
+    """Upload a confirmed firmware image once after checking the reviewed status."""
+    if confirmed is not True or not isinstance(previous, dict):
+        msg = "Firmware upgrade requires reviewed status and explicit confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    try:
+        upgrade_content(
+            factory_default_mode=factory_default_mode,
+            auto_commit=auto_commit,
+            auto_rollback=auto_rollback,
+        )
+    except ValueError as exc:
+        raise OperationError(str(exc), kind=ErrorKind.VALIDATION) from None
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _firmware_preflight(device, record)
+            status = await _check_firmware_review(device, previous)
+            if status.is_committed is False:
+                msg = "Commit the active firmware before upgrading."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        try:
+            return await device.vapix.firmware_management.upgrade(
+                firmware,
+                factory_default_mode=factory_default_mode,
+                auto_commit=auto_commit,
+                auto_rollback=auto_rollback,
+            )
+        except Exception as exc:  # noqa: BLE001 - write outcome can be uncertain
+            raise _firmware_failure(exc) from None
 
 
 async def parameters(record: DeviceRecord) -> object:

@@ -251,8 +251,9 @@ def upgrade_content(
     if auto_commit not in ("never", "boot", "started", "default"):
         msg = "Invalid automatic commit mode"
         raise ValueError(msg)
-    if auto_rollback not in ("never", "default") and not (
-        auto_rollback.isascii() and auto_rollback.isdecimal()
+    if not isinstance(auto_rollback, str) or (
+        auto_rollback not in ("never", "default")
+        and not (auto_rollback.isascii() and auto_rollback.isdecimal())
     ):
         msg = "Invalid automatic rollback value"
         raise ValueError(msg)
