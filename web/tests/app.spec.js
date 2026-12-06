@@ -7080,6 +7080,188 @@ for (const example of [
   });
 }
 
+test("firmware upgrade uses a separate confirmed upload dialog", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  const trigger = details.getByRole("button", { name: "Upgrade firmware" });
+  await trigger.click();
+  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  await expect(upgrade.getByRole("alert")).toContainText(
+    "removes the previous firmware even if the upgrade fails",
+  );
+  await expect(upgrade.getByRole("alert")).toContainText(
+    "hard reset also resets network settings",
+  );
+  const confirm = upgrade.getByRole("button", { name: "Confirm upgrade" });
+  await expect(confirm).toBeDisabled();
+  const dropzone = upgrade.getByRole("region", {
+    name: "Firmware file drop area",
+  });
+  const drop = async (entries) => {
+    const transfer = await page.evaluateHandle((files) => {
+      const data = new DataTransfer();
+      for (const [name, content] of files)
+        data.items.add(new File([content], name));
+      return data;
+    }, entries);
+    await dropzone.dispatchEvent("dragover", { dataTransfer: transfer });
+    await expect(dropzone).toHaveAttribute("data-dragging", "");
+    await dropzone.dispatchEvent("drop", { dataTransfer: transfer });
+    await transfer.dispose();
+  };
+  await drop([["bad.txt", "data"]]);
+  await expect(upgrade.getByText(/Choose one non-empty/)).toBeVisible();
+  await drop([
+    ["a.bin", "a"],
+    ["b.bin", "b"],
+  ]);
+  await expect(confirm).toBeDisabled();
+  await drop([["empty.bin", ""]]);
+  await expect(confirm).toBeDisabled();
+  await drop([["upgrade.bin", "firmware"]]);
+  await expect(upgrade.getByText("Selected: upgrade.bin")).toBeVisible();
+  await upgrade.getByRole("button", { name: "Cancel" }).click();
+  await expect(upgrade).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(confirm).toBeDisabled();
+  const chooser = page.waitForEvent("filechooser");
+  await upgrade.getByRole("button", { name: "Choose file" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "upgrade.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("firmware"),
+  });
+  await upgrade.getByLabel("Factory default mode").selectOption("hard");
+  await upgrade.getByLabel("Automatic commit").selectOption("boot");
+  await upgrade.getByLabel(/Automatic rollback/).fill("invalid");
+  await confirm.click();
+  await expect(upgrade.getByText(/valid rollback value/)).toBeVisible();
+  await upgrade.getByLabel(/Automatic rollback/).fill("15");
+
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  const uploads = [];
+  await page.route("**/api/firmware-upload", async (route) => {
+    uploads.push(route.request());
+    await pending;
+    await route.fulfill({ json: { result: null } });
+  });
+  await confirm.click();
+  await expect.poll(() => uploads.length).toBe(1);
+  expect(uploads[0].postData()).toBe("firmware");
+  expect(uploads[0].headers()["x-axis-confirmed"]).toBe("true");
+  expect(
+    JSON.parse(
+      decodeURIComponent(uploads[0].headers()["x-axis-firmware-options"]),
+    ),
+  ).toMatchObject({
+    previous: { active_firmware_version: "12", is_committed: true },
+    factory_default_mode: "hard",
+    auto_commit: "boot",
+    auto_rollback: "15",
+  });
+  await expect(upgrade.getByRole("button", { name: "Close" })).toBeDisabled();
+  await expect(upgrade.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(upgrade).toBeVisible();
+  release();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], { status, versions: ["1.4"] });
+  await expect(upgrade).toBeHidden();
+  await expect(details.getByText(/Firmware operation requested/)).toBeVisible();
+  await expect(trigger).toBeFocused();
+  expect(uploads).toHaveLength(1);
+});
+
+test("failed firmware upload keeps its outcome visible and requires a fresh read", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  await details.getByRole("button", { name: "Upgrade firmware" }).click();
+  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  const chooser = page.waitForEvent("filechooser");
+  await upgrade.getByRole("button", { name: "Choose file" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "upgrade.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("firmware"),
+  });
+  let uploads = 0;
+  await page.route("**/api/firmware-upload", async (route) => {
+    uploads++;
+    await route.fulfill({
+      status: 503,
+      json: {
+        error: { message: "Firmware outcome unknown", outcome_unknown: true },
+      },
+    });
+  });
+  await upgrade.getByRole("button", { name: "Confirm upgrade" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], undefined, {
+    code: "connection",
+    message: "Device offline",
+  });
+  await expect(upgrade).toBeHidden();
+  await expect(details.getByText("Firmware outcome unknown")).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Upgrade firmware" }),
+  ).toHaveCount(0);
+  expect(uploads).toBe(1);
+});
+
 test("firmware rollback requires confirmation and refreshes the device status", async ({
   page,
 }) => {

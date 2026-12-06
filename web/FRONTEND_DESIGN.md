@@ -132,13 +132,17 @@ modal with status badges, source and data items, the original topic, and
 serialized JSON. These are event definitions, not live event updates.
 Firmware management reads current status and API versions in its interface
 dialog. Firmware writes require fresh reviewed status and explicit confirmation.
-Upgrade accepts a local `.bin` file and exposes reset and automatic
-commit/rollback options. Explain the loss of previous firmware, application
+Upgrade opens a separate dialog like application installation, with file
+selection or drag-and-drop, visible selection, reset and automatic
+commit/rollback options, and an explicit confirmation. Validate one non-empty
+`.bin` file up to 1 GiB before upload. Explain the loss of previous firmware, application
 changes, reboot and possible network changes before confirmation. A rollback
 time is the value at the last read, not a live countdown. After any write,
 invalidate device views and refresh firmware status; if the device is
 unreachable, keep the operation outcome visible and require a fresh read before
-another write. Firmware files are never persisted in the view cache.
+another write. Disable closing the upgrade dialog during the upload and return
+focus to the upgrade action when it closes. Firmware files are never persisted
+in the view cache.
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
 all Basic Device Info properties alongside identity, firmware, and read time,

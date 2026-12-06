@@ -163,6 +163,9 @@ type InterfacesState = {
   firmwareMessage: string;
   firmwareFailed: boolean;
   firmwareFile: File | null;
+  firmwareFileError: string;
+  firmwareUpgradeOpen: boolean;
+  firmwareDragging: boolean;
   firmwareMode: "none" | "soft" | "hard";
   firmwareCommit: "never" | "boot" | "started" | "default";
   firmwareRollback: string;
@@ -209,6 +212,9 @@ export class InterfacesController {
     firmwareMessage: "",
     firmwareFailed: false,
     firmwareFile: null,
+    firmwareFileError: "",
+    firmwareUpgradeOpen: false,
+    firmwareDragging: false,
     firmwareMode: "none",
     firmwareCommit: "default",
     firmwareRollback: "default",
@@ -233,6 +239,9 @@ export class InterfacesController {
       this.state.portMessage = "";
       this.state.firmwareConfirm = null;
       this.state.firmwareFile = null;
+      this.state.firmwareFileError = "";
+      this.state.firmwareUpgradeOpen = false;
+      this.state.firmwareDragging = false;
       this.state.firmwareMessage = "";
       this.firmwareActionGeneration++;
       this.portActionGeneration++;
@@ -282,6 +291,68 @@ export class InterfacesController {
           this.state.selected === "event_instances" &&
           this.state.eventTopic !== null,
       );
+    this.host
+      .root()
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.firmware-upgrade",
+      )
+      ?.syncOpen(
+        active &&
+          this.state.selected === "firmware_management" &&
+          this.state.firmwareUpgradeOpen,
+      );
+  }
+
+  openFirmwareUpgrade = (): void => {
+    this.update({
+      firmwareUpgradeOpen: true,
+      firmwareConfirm: null,
+      firmwareMessage: "",
+      firmwareFile: null,
+      firmwareFileError: "",
+      firmwareMode: "none",
+      firmwareCommit: "default",
+      firmwareRollback: "default",
+      firmwareDragging: false,
+    });
+  };
+
+  closeFirmwareUpgrade = (): void => {
+    if (this.state.firmwarePending) return;
+    this.update({
+      firmwareUpgradeOpen: false,
+      firmwareConfirm: null,
+      firmwareFile: null,
+      firmwareFileError: "",
+      firmwareDragging: false,
+    });
+    void this.host
+      .updateComplete()
+      .then(() =>
+        this.host
+          .root()
+          .querySelector<HTMLElement>(".firmware-upgrade-trigger")
+          ?.focus(),
+      );
+  };
+
+  selectFirmwareFile(files: FileList | null): void {
+    if (!files || files.length === 0 || this.state.firmwarePending) return;
+    const file = files[0];
+    if (
+      files.length !== 1 ||
+      !file.name.toLowerCase().endsWith(".bin") ||
+      file.size === 0 ||
+      file.size > 1024 * 1024 * 1024
+    ) {
+      this.update({
+        firmwareFile: null,
+        firmwareFileError:
+          "Choose one non-empty .bin file up to 1024 MB (1 GiB).",
+      });
+      return;
+    }
+    this.update({ firmwareFile: file, firmwareFileError: "" });
   }
 
   openEvent = (topic: string): void => {
@@ -726,6 +797,7 @@ export class InterfacesController {
       !action ||
       this.state.firmwarePending ||
       !isFirmwareInfo(value) ||
+      (action === "upgrade" && value.status.is_committed === false) ||
       this.views.resultStatus(serial, "firmware_management") !== "fresh"
     )
       return;
@@ -748,9 +820,8 @@ export class InterfacesController {
         !/^(default|never|[0-9]+)$/.test(this.state.firmwareRollback))
     ) {
       this.update({
-        firmwareMessage:
+        firmwareFileError:
           "Choose a non-empty .bin file up to 1 GiB and a valid rollback value.",
-        firmwareFailed: true,
       });
       return;
     }
@@ -792,8 +863,19 @@ export class InterfacesController {
         firmwareConfirm: null,
         firmwareFile: null,
         firmwarePending: false,
+        firmwareUpgradeOpen: false,
+        firmwareDragging: false,
       });
       await this.read(serial, "firmware_management");
+      if (action === "upgrade")
+        void this.host
+          .updateComplete()
+          .then(() =>
+            this.host
+              .root()
+              .querySelector<HTMLElement>(".firmware-upgrade-trigger")
+              ?.focus(),
+          );
     }
   };
 }
