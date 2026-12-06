@@ -471,7 +471,8 @@ class AxisApp extends LitElement {
       openApplications: (serial) => this.applications.openApplications(serial),
       showView: (serial, view, refresh) =>
         this.showDeviceView(serial, view, refresh),
-      invalidate: (serial) => this.applications.invalidateDeviceViews(serial),
+      invalidate: (serial, keepSelectedInterface) =>
+        this.applications.invalidateDeviceViews(serial, keepSelectedInterface),
     },
   );
   private readonly deviceViewsView = new DeviceViewsView(
@@ -632,6 +633,7 @@ class AxisApp extends LitElement {
       this.settingsPending ||
       this.serverSettings.state.pending ||
       this.interfaces.state.restartPending ||
+      this.interfaces.state.firmwarePending ||
       this.applications.applicationPending
     )
       return;
@@ -1550,7 +1552,7 @@ class AxisApp extends LitElement {
         .dialogClass=${"device-dialog"}
         .heading=${this.serverSettings.state.open ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
         .covered=${Boolean((this.interfaces.state.detailsOpen && this.interfaces.state.selected) || this.serverSettings.state.group || this.applications.installationOpen || this.applications.selectedApplication || this.applications.updateApp || this.applications.licenseOpen)}
-        .closeDisabled=${this.saving || this.settingsPending || this.serverSettings.state.pending || this.interfaces.state.restartPending || this.applications.applicationPending}
+        .closeDisabled=${this.saving || this.settingsPending || this.serverSettings.state.pending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
         .autofocusClose=${true}
         .contentClass=${"panels"}
         @axis-close=${this.dismissDevice}
@@ -1603,7 +1605,7 @@ class AxisApp extends LitElement {
                 type="button"
                 class="settings-trigger"
                 aria-pressed=${String(this.settings !== null)}
-                ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.applications.applicationPending}
+                ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
                 @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
               >
                 Settings
@@ -1620,7 +1622,7 @@ class AxisApp extends LitElement {
                       variant="neutral"
                       .pressed=${!this.settings && (view === "Applications" ? this.applications.applicationsOpen : !this.applications.applicationsOpen && this.deviceView === view)}
                       .busy=${view === "Applications" ? this.applications.applicationStatus(device.serial) === "fetching" : this.deviceViews.pending(device.serial, this.deviceViewKey(view))}
-                      ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.applications.applicationPending}
+                      ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
                       @click=${() => {
                         const refresh =
                           !this.settings &&

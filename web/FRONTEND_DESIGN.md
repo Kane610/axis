@@ -130,6 +130,15 @@ the Axis name when both are present and a friendly name when supplied. Search
 filters names and topics. Selecting one opens its definition in a separate
 modal with status badges, source and data items, the original topic, and
 serialized JSON. These are event definitions, not live event updates.
+Firmware management reads current status and API versions in its interface
+dialog. Firmware writes require fresh reviewed status and explicit confirmation.
+Upgrade accepts a local `.bin` file and exposes reset and automatic
+commit/rollback options. Explain the loss of previous firmware, application
+changes, reboot and possible network changes before confirmation. A rollback
+time is the value at the last read, not a live countdown. After any write,
+invalidate device views and refresh firmware status; if the device is
+unreachable, keep the operation outcome visible and require a fresh read before
+another write. Firmware files are never persisted in the view cache.
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
 all Basic Device Info properties alongside identity, firmware, and read time,

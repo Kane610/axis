@@ -1,5 +1,26 @@
 import type { AxisConnection } from "./connection";
 
+export type FirmwareStatus = {
+  active_firmware_version: string;
+  active_firmware_part: string;
+  inactive_firmware_version: string | null;
+  is_committed: boolean | null;
+  pending_commit: string | null;
+  time_to_rollback: number | null;
+  last_upgrade_at: string | null;
+};
+
+export type FirmwareReview = Omit<FirmwareStatus, "time_to_rollback">;
+export type FirmwareInfo = { status: FirmwareStatus; versions: string[] };
+export type FirmwareAction =
+  "commit" | "rollback" | "purge" | "stop_auto" | "factory_default";
+export type FirmwareOptions = {
+  previous: FirmwareReview;
+  factory_default_mode: "none" | "soft" | "hard";
+  auto_commit: "never" | "boot" | "started" | "default";
+  auto_rollback: string;
+};
+
 export type Discovery = {
   firmware: string;
   host: string;
@@ -268,6 +289,24 @@ export const readInterface = (
 
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
+
+export const readFirmware = (connection: AxisConnection, device: string) =>
+  connection.callWS("device/firmware", { device });
+
+export const firmwareAction = (
+  connection: AxisConnection,
+  device: string,
+  action: FirmwareAction,
+  previous: FirmwareReview,
+  mode: "soft" | "hard",
+) =>
+  connection.callWS("device/firmware-action", {
+    device,
+    action,
+    previous,
+    mode,
+    confirmed: true,
+  });
 
 export const setPirSensitivity = (
   connection: AxisConnection,

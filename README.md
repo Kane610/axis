@@ -78,6 +78,19 @@ complete. Writes use POSIX file locks; credentials are stored as plaintext in
 owner-only files, not encrypted. GUI-specific and cross-platform storage choices
 remain future work.
 
+### Firmware management
+
+The device library exposes `device.vapix.firmware_management` for status,
+supported API versions, upgrade, commit, rollback, purge, stopping automatic
+rollback, factory default, and reboot. Upgrade accepts an open binary stream
+and optional reset and automatic commit/rollback settings. Firmware management
+requires administrator access; mutations are sent without automatic Basic
+authentication fallback, so authenticate the connection with a read first when
+using automatic authentication. A successful request does not verify that a
+subsequent reboot or upgrade completed. See the
+[VAPIX firmware management API](https://developer.axis.com/vapix/network-video/firmware-management-api/)
+for device-side consequences and supported options.
+
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
@@ -122,6 +135,17 @@ confirmation and administrator credentials. The server verifies the saved
 serial and uses firmware management when advertised, otherwise `restart.cgi`.
 “Restart requested” does not confirm the reboot completed. If the outcome is
 unknown, check the device before trying again.
+
+On devices advertising firmware management, open **firmware_management** from
+**Interfaces** or **APIs** to read firmware status and manage upgrades,
+commit, rollback, purge, automatic rollback, and factory defaults. These
+operations require administrator credentials and explicit confirmation.
+Choose a local `.bin` image (up to 1 GiB) for upgrades. Starting an upgrade
+purges the previous firmware even if the upgrade fails. Rollback restores the
+previous configuration but not application data. Factory defaults and upgrades
+with reset options may remove or reset applications; a hard reset also resets
+network settings. The device may reboot or become unreachable. If an outcome
+is unknown, check the device before retrying.
 
 Select **Applications** in the device navigation (or **applications** in
 Interfaces) for an overview of installed apps, their status, version, signature,

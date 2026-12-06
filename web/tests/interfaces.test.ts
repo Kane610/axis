@@ -135,6 +135,47 @@ test("shortcut interfaces delegate to their destination without interface reads"
   expect(controller.state.detailsOpen).toBe(false);
 });
 
+test("firmware actions require fresh reviewed status and refresh after an uncertain write", async () => {
+  const { controller, views, request } = setup();
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  request.mockResolvedValueOnce({ status, versions: ["1.4"] });
+  await controller.show("A", "firmware_management");
+  await controller.firmwareWrite("A");
+  expect(request).toHaveBeenCalledTimes(1);
+  controller.update({ firmwareConfirm: "rollback" });
+  request
+    .mockRejectedValueOnce(new Error("Outcome unknown"))
+    .mockRejectedValueOnce(new Error("Offline"));
+  await controller.firmwareWrite("A");
+  expect(request).toHaveBeenNthCalledWith(2, "device/firmware-action", {
+    device: "A",
+    action: "rollback",
+    previous: {
+      active_firmware_version: "12",
+      active_firmware_part: "part",
+      inactive_firmware_version: "11",
+      is_committed: true,
+      pending_commit: null,
+      last_upgrade_at: null,
+    },
+    mode: "soft",
+    confirmed: true,
+  });
+  expect(controller.state.firmwareMessage).toBe("Outcome unknown");
+  expect(views.resultStatus("A", "firmware_management")).toBe("cached");
+  controller.update({ firmwareConfirm: "rollback" });
+  await controller.firmwareWrite("A");
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
 test("API entry points keep their parent view and share interface results", async () => {
   const { controller, views, request, host } = setup("APIs");
   request.mockResolvedValueOnce({ enabled: true });

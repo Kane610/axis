@@ -1,13 +1,18 @@
 import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
+  readFirmware,
   readPortStates,
   restartDevice,
+  firmwareAction,
   setManagedPort,
   setPirSensitivity,
   setPortConfiguration,
   setPortState,
   type Device,
+  type FirmwareAction,
+  type FirmwareInfo,
+  type FirmwareOptions,
   type ManagedPortSnapshot,
 } from "../data/devices";
 import type {
@@ -21,6 +26,32 @@ export function interfaceView(name: string): DeviceView | null {
   if (name === "applications") return "Applications";
   if (name === "api_discovery") return "APIs";
   return name === "basic_device_info" ? "Health" : null;
+}
+
+export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("status" in value) ||
+    !("versions" in value) ||
+    !Array.isArray(value.versions) ||
+    !value.versions.every((version: unknown) => typeof version === "string") ||
+    !value.status ||
+    typeof value.status !== "object"
+  )
+    return false;
+  const status = value.status as Record<string, unknown>;
+  return (
+    typeof status.active_firmware_version === "string" &&
+    typeof status.active_firmware_part === "string" &&
+    ["inactive_firmware_version", "pending_commit", "last_upgrade_at"].every(
+      (key) => status[key] === null || typeof status[key] === "string",
+    ) &&
+    (status.is_committed === null ||
+      typeof status.is_committed === "boolean") &&
+    (status.time_to_rollback === null ||
+      typeof status.time_to_rollback === "number")
+  );
 }
 
 export function formatPirSensitivity(value: number): string {
@@ -127,6 +158,14 @@ type InterfacesState = {
   portPending: boolean;
   portMessage: string;
   portFailed: boolean;
+  firmwarePending: boolean;
+  firmwareConfirm: FirmwareAction | "upgrade" | null;
+  firmwareMessage: string;
+  firmwareFailed: boolean;
+  firmwareFile: File | null;
+  firmwareMode: "none" | "soft" | "hard";
+  firmwareCommit: "never" | "boot" | "started" | "default";
+  firmwareRollback: string;
 };
 
 type InterfacesHost = {
@@ -141,11 +180,12 @@ type InterfacesHost = {
   syncLoading(): void;
   openApplications(serial: string): Promise<void>;
   showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
-  invalidate(serial: string): void;
+  invalidate(serial: string, keepSelectedInterface?: boolean): void;
 };
 
 export class InterfacesController {
   private portActionGeneration = 0;
+  private firmwareActionGeneration = 0;
 
   readonly state: InterfacesState = {
     selected: null,
@@ -164,6 +204,14 @@ export class InterfacesController {
     portPending: false,
     portMessage: "",
     portFailed: false,
+    firmwarePending: false,
+    firmwareConfirm: null,
+    firmwareMessage: "",
+    firmwareFailed: false,
+    firmwareFile: null,
+    firmwareMode: "none",
+    firmwareCommit: "default",
+    firmwareRollback: "default",
   };
 
   constructor(
@@ -183,6 +231,10 @@ export class InterfacesController {
       this.state.pirMessage = "";
       this.state.portEdit = null;
       this.state.portMessage = "";
+      this.state.firmwareConfirm = null;
+      this.state.firmwareFile = null;
+      this.state.firmwareMessage = "";
+      this.firmwareActionGeneration++;
       this.portActionGeneration++;
     }
     Object.assign(this.state, patch);
@@ -302,7 +354,10 @@ export class InterfacesController {
       serial,
       this.readKey(name),
       async () => {
-        const result = await readInterface(this.connection, serial, name);
+        const result =
+          name === "firmware_management"
+            ? await readFirmware(this.connection, serial)
+            : await readInterface(this.connection, serial, name);
         if (
           name === "port_cgi" &&
           result !== null &&
@@ -659,6 +714,86 @@ export class InterfacesController {
         restartConfirming: false,
         restartPending: false,
       });
+    }
+  };
+
+  firmwareWrite = async (serial: string): Promise<void> => {
+    const action = this.state.firmwareConfirm;
+    const value = this.views
+      .data(serial)
+      .interfaceResults?.get("firmware_management");
+    if (
+      !action ||
+      this.state.firmwarePending ||
+      !isFirmwareInfo(value) ||
+      this.views.resultStatus(serial, "firmware_management") !== "fresh"
+    )
+      return;
+    const previous = {
+      active_firmware_version: value.status.active_firmware_version,
+      active_firmware_part: value.status.active_firmware_part,
+      inactive_firmware_version: value.status.inactive_firmware_version,
+      is_committed: value.status.is_committed,
+      pending_commit: value.status.pending_commit,
+      last_upgrade_at: value.status.last_upgrade_at,
+    };
+    const file = this.state.firmwareFile;
+    const generation = this.firmwareActionGeneration;
+    if (
+      action === "upgrade" &&
+      (!file ||
+        !file.name.toLowerCase().endsWith(".bin") ||
+        !file.size ||
+        file.size > 1024 * 1024 * 1024 ||
+        !/^(default|never|[0-9]+)$/.test(this.state.firmwareRollback))
+    ) {
+      this.update({
+        firmwareMessage:
+          "Choose a non-empty .bin file up to 1 GiB and a valid rollback value.",
+        firmwareFailed: true,
+      });
+      return;
+    }
+    this.update({ firmwarePending: true, firmwareMessage: "" });
+    try {
+      if (action === "upgrade" && file) {
+        const options: FirmwareOptions = {
+          previous,
+          factory_default_mode: this.state.firmwareMode,
+          auto_commit: this.state.firmwareCommit,
+          auto_rollback: this.state.firmwareRollback,
+        };
+        await this.connection.upgradeFirmware(serial, file, options);
+      } else if (action !== "upgrade") {
+        await firmwareAction(
+          this.connection,
+          serial,
+          action,
+          previous,
+          this.state.firmwareMode === "hard" ? "hard" : "soft",
+        );
+      }
+      if (generation === this.firmwareActionGeneration)
+        this.update({
+          firmwareMessage:
+            "Firmware operation requested. Check the device status after it reconnects.",
+          firmwareFailed: false,
+        });
+    } catch (error) {
+      if (generation === this.firmwareActionGeneration)
+        this.update({
+          firmwareMessage: (error as Error).message,
+          firmwareFailed: true,
+        });
+    } finally {
+      this.host.invalidate(serial, true);
+      this.views.invalidateResult(serial, "firmware_management");
+      this.update({
+        firmwareConfirm: null,
+        firmwareFile: null,
+        firmwarePending: false,
+      });
+      await this.read(serial, "firmware_management");
     }
   };
 }

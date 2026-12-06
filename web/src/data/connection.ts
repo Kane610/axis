@@ -14,6 +14,10 @@ import type {
   DeviceSettings,
   DiscoveredDevice,
   Health,
+  FirmwareAction,
+  FirmwareInfo,
+  FirmwareOptions,
+  FirmwareReview,
   SaveDevice,
   ServerSettings,
 } from "./devices";
@@ -119,6 +123,17 @@ type Commands = {
     result: null;
   };
   "device/restart": { args: { device: string; confirmed: true }; result: null };
+  "device/firmware": { args: { device: string }; result: FirmwareInfo };
+  "device/firmware-action": {
+    args: {
+      device: string;
+      action: FirmwareAction;
+      previous: FirmwareReview;
+      mode: "soft" | "hard";
+      confirmed: true;
+    };
+    result: null;
+  };
   "device/applications": { args: { device: string }; result: Application[] };
   "device/application-support": {
     args: { device: string };
@@ -185,6 +200,8 @@ type Pending = {
 
 const RESTART_UNKNOWN =
   "Restart outcome is unknown. Check the device before trying again.";
+const FIRMWARE_UNKNOWN =
+  "Firmware operation outcome is unknown. Check the device before trying again.";
 const APPLICATION_UNKNOWN =
   "Application action outcome is unknown. Check the application before trying again.";
 const INSTALL_UNKNOWN =
@@ -289,6 +306,23 @@ export class AxisConnection {
         "X-Axis-Filename": encodeURIComponent(file.name),
       },
       INSTALL_UNKNOWN,
+    );
+  }
+
+  async upgradeFirmware(
+    device: string,
+    file: File,
+    options: FirmwareOptions,
+  ): Promise<void> {
+    return this.uploadFile(
+      "/api/firmware-upload",
+      device,
+      file,
+      {
+        "X-Axis-Filename": encodeURIComponent(file.name),
+        "X-Axis-Firmware-Options": encodeURIComponent(JSON.stringify(options)),
+      },
+      FIRMWARE_UNKNOWN,
     );
   }
 
@@ -459,21 +493,23 @@ export class AxisConnection {
     const unknownMessage =
       type === "device/restart"
         ? RESTART_UNKNOWN
-        : type === "device/pir-sensitivity-set"
-          ? PIR_UNKNOWN
-          : type === "device/port-configuration-set"
-            ? "Port configuration outcome is unknown. Refresh before trying again."
-            : type === "device/port-state-set"
-              ? "Output change outcome is unknown. Refresh before trying again."
-              : type === "device/managed-port-set"
-                ? "I/O port change outcome is unknown. Refresh before trying again."
-                : type === "device/application-action"
-                  ? APPLICATION_UNKNOWN
-                  : type === "device/application-policy-set"
-                    ? POLICY_UNKNOWN
-                    : type === "device/application-license-remove"
-                      ? LICENSE_UNKNOWN
-                      : undefined;
+        : type === "device/firmware-action"
+          ? FIRMWARE_UNKNOWN
+          : type === "device/pir-sensitivity-set"
+            ? PIR_UNKNOWN
+            : type === "device/port-configuration-set"
+              ? "Port configuration outcome is unknown. Refresh before trying again."
+              : type === "device/port-state-set"
+                ? "Output change outcome is unknown. Refresh before trying again."
+                : type === "device/managed-port-set"
+                  ? "I/O port change outcome is unknown. Refresh before trying again."
+                  : type === "device/application-action"
+                    ? APPLICATION_UNKNOWN
+                    : type === "device/application-policy-set"
+                      ? POLICY_UNKNOWN
+                      : type === "device/application-license-remove"
+                        ? LICENSE_UNKNOWN
+                        : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);

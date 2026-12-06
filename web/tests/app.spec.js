@@ -7080,6 +7080,77 @@ for (const example of [
   });
 }
 
+test("firmware rollback requires confirmation and refreshes the device status", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await dialog
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({ type: "device/firmware", device: "A" });
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  await details.getByRole("button", { name: "Rollback firmware" }).click();
+  await expect(
+    details.getByText(/restores the previous configuration/),
+  ).toBeVisible();
+  expect(requests).toHaveLength(3);
+  await details.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/firmware-action",
+    action: "rollback",
+    confirmed: true,
+    previous: {
+      active_firmware_version: "12",
+      inactive_firmware_version: "11",
+    },
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4].type).toBe("device/firmware");
+  await respond(page, requests[4], { status, versions: ["1.4"] });
+  await expect(details.getByText(/Firmware operation requested/)).toBeVisible();
+  await details.getByRole("button", { name: "Rollback firmware" }).click();
+  await details.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], undefined, {
+    code: "connection",
+    message:
+      "Firmware operation outcome is unknown. Check the device before trying again.",
+    outcome_unknown: true,
+  });
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], undefined, {
+    code: "connection",
+    message: "Device offline",
+  });
+  await expect(
+    details.getByText(/Firmware operation outcome is unknown/),
+  ).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Rollback firmware" }),
+  ).toHaveCount(0);
+});
+
 test("PIR sensitivity is edited only for configurable sensors and refreshed after saving", async ({
   page,
 }) => {

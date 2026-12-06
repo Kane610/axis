@@ -106,6 +106,44 @@ test("uploads the selected file with the private token in a header", async () =>
   connection.disconnect();
 });
 
+test("uploads firmware once with reviewed settings and a private token", async () => {
+  const { connection, socket } = connect();
+  socket.message({ type: "ready" });
+  const file = new File(["firmware"], "camera.bin");
+  const options = {
+    previous: {
+      active_firmware_version: "12",
+      active_firmware_part: "part",
+      inactive_firmware_version: null,
+      is_committed: null,
+      pending_commit: null,
+      last_upgrade_at: null,
+    },
+    factory_default_mode: "none" as const,
+    auto_commit: "default" as const,
+    auto_rollback: "default",
+  };
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ result: null }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  await connection.upgradeFirmware("A", file, options);
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/firmware-upload",
+    expect.objectContaining({
+      body: file,
+      headers: expect.objectContaining({
+        "X-Axis-Token": "private-token",
+        "X-Axis-Firmware-Options": encodeURIComponent(JSON.stringify(options)),
+        "X-Axis-Confirmed": "true",
+      }),
+    }),
+  );
+  connection.disconnect();
+});
+
 test("does not retry or report success for interrupted or invalid upload responses", async () => {
   const { connection, socket } = connect();
   socket.message({ type: "ready" });
