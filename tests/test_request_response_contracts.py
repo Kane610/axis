@@ -72,6 +72,11 @@ from axis.models.light_control import (
     GetValidIntensityRequest,
     GetValidIntensityResponse,
 )
+from axis.models.light_control_cgi import (
+    LightIntensityCheckRequest,
+    LightIntensityRequest,
+    LightIntensityResponse,
+)
 from axis.models.mqtt import (
     ActivateClientRequest,
     ConfigureClientRequest,
@@ -171,6 +176,7 @@ from axis.models.virtual_input import (
         (GetManualIntensityRequest, GetManualIntensityResponse),
         (GetIndividualIntensityRequest, GetIndividualIntensityResponse),
         (GetCurrentIntensityRequest, GetCurrentIntensityResponse),
+        (LightIntensityCheckRequest, LightIntensityResponse),
         (
             GetValidAngleOfIlluminationRequest,
             GetValidAngleOfIlluminationResponse,
@@ -233,6 +239,7 @@ def test_request_response_type_contracts(request_cls, response_cls) -> None:
         ConfigureClientRequest,
         ConfigureEventPublicationRequest,
         DeactivateClientRequest,
+        LightIntensityRequest,
         PortActionRequest,
         SetPortsRequest,
         SetStateSequenceRequest,

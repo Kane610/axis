@@ -77,8 +77,9 @@ class PropertyImageParamT(TypedDict):
 class PropertyLightControlParamT(TypedDict):
     """Light-control availability and API capability flags."""
 
+    LightControl: NotRequired[bool]
     LightControl2: NotRequired[bool]
-    LightControlAvailable: bool
+    LightControlAvailable: NotRequired[bool]
 
 
 class PropertyPtzParamT(TypedDict):
@@ -172,6 +173,9 @@ class PropertyParam(ParamItem):
     light_control: bool
     """Whether the device advertises Light Control API support."""
 
+    legacy_light_control: bool
+    """Whether the device only supports light control through io/lightcontrol.cgi."""
+
     ptz: bool
     """Whether the device supports PTZ control."""
 
@@ -210,6 +214,9 @@ class PropertyParam(ParamItem):
             image_resolution=data.get("Image", {}).get("Resolution", ""),
             image_rotation=data.get("Image", {}).get("Rotation", ""),
             light_control=data.get("LightControl", {}).get("LightControl2", False),
+            legacy_light_control=data.get("LightControl", {}).get(
+                "LightControl", False
+            ),
             ptz=data.get("PTZ", {}).get("PTZ", False),
             digital_ptz=data.get("PTZ", {}).get("DigitalPTZ", False),
             system_serial_number=data["System"]["SerialNumber"],
