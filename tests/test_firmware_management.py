@@ -2,14 +2,30 @@
 
 from __future__ import annotations
 
+from io import BytesIO
 import json
 from typing import TYPE_CHECKING
 
+from aiohttp import web
 import pytest
 
 from axis.errors import ResponseError, Unauthorized
 from axis.models.api_discovery import Api
-from axis.models.firmware_management import RebootRequest
+from axis.models.firmware_management import (
+    CommitRequest,
+    FactoryDefaultRequest,
+    FirmwareManagementError,
+    FirmwareStatusResponse,
+    FirmwareVersionResponse,
+    PurgeRequest,
+    RebootRequest,
+    RollbackRequest,
+    StatusRequest,
+    StopAutoRequest,
+    SupportedVersionsRequest,
+    SupportedVersionsResponse,
+    upgrade_content,
+)
 
 from tests.conftest import MockApiResponseSpec
 
@@ -133,3 +149,186 @@ async def test_reboot_unauthorized(
 
     with pytest.raises(Unauthorized):
         await firmware_management.reboot()
+
+
+async def test_status(mock_api_request, firmware_management):
+    """Read both mandatory and optional firmware status fields."""
+    route = mock_api_request(
+        StatusRequest,
+        response=MockApiResponseSpec(
+            json={
+                "data": {
+                    "activeFirmwareVersion": "12.0",
+                    "activeFirmwarePart": "123",
+                    "inactiveFirmwareVersion": "11.0",
+                    "isCommited": False,
+                    "pendingCommit": "started",
+                    "timeToRollback": 60,
+                    "lastUpgradeAt": "2024-01-01",
+                }
+            }
+        ),
+    )
+    status = await firmware_management.status()
+    assert status.active_firmware_version == "12.0"
+    assert status.active_firmware_part == "123"
+    assert status.inactive_firmware_version == "11.0"
+    assert status.is_committed is False
+    assert status.time_to_rollback == 60
+    assert status.pending_commit == "started"
+    assert status.last_upgrade_at == "2024-01-01"
+    assert json.loads(route.calls.last.request.content)["method"] == "status"
+
+
+def test_status_optional_fields():
+    """Omitted rollback information remains unknown."""
+    response = FirmwareStatusResponse.decode(
+        b'{"data":{"activeFirmwareVersion":"12","activeFirmwarePart":"123"}}'
+    )
+    assert response.data.is_committed is None
+    assert response.data.inactive_firmware_version is None
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        {"activeFirmwareVersion": "12", "activeFirmwarePart": 42},
+        {"activeFirmwareVersion": "12", "activeFirmwarePart": "1", "isCommited": 0},
+        {
+            "activeFirmwareVersion": "12",
+            "activeFirmwarePart": "1",
+            "timeToRollback": True,
+        },
+    ],
+)
+def test_invalid_status(data):
+    """Reject missing or incorrectly typed status values."""
+    with pytest.raises(ResponseError):
+        FirmwareStatusResponse.decode(json.dumps({"data": data}).encode())
+
+
+async def test_supported_versions(mock_api_request, firmware_management):
+    """Version discovery omits apiVersion from its request."""
+    route = mock_api_request(
+        SupportedVersionsRequest,
+        response=MockApiResponseSpec(json={"data": {"apiVersions": ["1.4", "2.0"]}}),
+    )
+    assert await firmware_management.supported_versions() == ["1.4", "2.0"]
+    assert json.loads(route.calls.last.request.content) == {
+        "context": "Axis library",
+        "method": "getSupportedVersions",
+    }
+
+
+@pytest.mark.parametrize(
+    ("request_cls", "method", "response", "expected"),
+    [
+        (CommitRequest, "commit", {"firmwareVersion": "12"}, "12"),
+        (RollbackRequest, "rollback", {}, None),
+        (PurgeRequest, "purge", {}, None),
+        (StopAutoRequest, "stop_auto", {}, None),
+        (FactoryDefaultRequest, "factory_default", {}, None),
+    ],
+)
+async def test_writes_once(
+    mock_api_request, firmware_management, request_cls, method, response, expected
+):
+    """Send each firmware mutation once with the documented JSON method."""
+    route = mock_api_request(
+        request_cls, response=MockApiResponseSpec(json={"data": response})
+    )
+    assert await getattr(firmware_management, method)() == expected
+    assert route.call_count == 1
+    body = json.loads(route.calls.last.request.content)
+    if method == "factory_default":
+        assert body["method"] == "factoryDefault"
+        assert body["params"] == {"factoryDefaultMode": "soft"}
+    else:
+        assert body["method"] == {"stop_auto": "stopAuto"}.get(method, method)
+
+
+@pytest.mark.parametrize(
+    ("response_cls", "body"),
+    [
+        (FirmwareVersionResponse, b'{"data":{}}'),
+        (SupportedVersionsResponse, b'{"data":{"apiVersions":[1]}}'),
+        (SupportedVersionsResponse, b'{"data":{"apiVersions":"1.0"}}'),
+        (FirmwareVersionResponse, b'{"error":"bad"}'),
+        (FirmwareVersionResponse, b'{"error":{"code":true,"message":"bad"}}'),
+        (FirmwareVersionResponse, b'{"data":null}'),
+    ],
+)
+def test_invalid_responses(response_cls, body):
+    """Reject malformed success and error envelopes."""
+    with pytest.raises(ResponseError):
+        response_cls.decode(body)
+
+
+def test_device_error_code():
+    """Preserve the device's error code for callers."""
+    with pytest.raises(FirmwareManagementError) as raised:
+        FirmwareVersionResponse.decode(
+            b'{"error":{"code":421,"message":"Image does not match"}}'
+        )
+    assert raised.value.code == 421
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"factory_default_mode": "bad"},
+        {"auto_commit": "bad"},
+        {"auto_rollback": "-1"},
+        {"auto_rollback": "\uff11\uff12"},
+    ],
+)
+def test_invalid_upgrade_options(kwargs):
+    """Reject invalid upgrade parameters before uploading."""
+    with pytest.raises(ValueError, match="Invalid"):
+        upgrade_content(**kwargs)
+
+
+def test_invalid_factory_default_mode():
+    """Reject unsupported factory-default modes."""
+    with pytest.raises(ValueError, match="Invalid"):
+        _ = FactoryDefaultRequest(mode="bad").content
+
+
+async def test_upgrade_multipart(aiohttp_mock_server, firmware_management):
+    """Send JSON first and the firmware binary second without query parameters."""
+    received = []
+
+    async def handler(request):
+        reader = await request.multipart()
+        received.extend(
+            [
+                (part.name, part.headers["Content-Type"], await part.read())
+                async for part in reader
+            ]
+        )
+        assert not request.query
+        return web.json_response({"data": {"firmwareVersion": "12.1"}})
+
+    await aiohttp_mock_server(
+        "/axis-cgi/firmwaremanagement.cgi", handler=handler, device=firmware_management
+    )
+    assert (
+        await firmware_management.upgrade(
+            BytesIO(b"firmware"),
+            factory_default_mode="hard",
+            auto_commit="never",
+            auto_rollback="10",
+        )
+        == "12.1"
+    )
+    assert [(name, content_type) for name, content_type, _ in received] == [
+        ("json", "application/json"),
+        ("file", "application/octet-stream"),
+    ]
+    assert json.loads(received[0][2])["params"] == {
+        "factoryDefaultMode": "hard",
+        "autoCommit": "never",
+        "autoRollback": "10",
+    }
+    assert received[1][2] == b"firmware"

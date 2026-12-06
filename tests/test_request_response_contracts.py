@@ -221,7 +221,9 @@ from axis.models.virtual_input import (
 def test_request_response_type_contracts(request_cls, response_cls) -> None:
     """Verify each request model declares its expected typed response class."""
     assert request_cls.response_type is response_cls
-    generic_base = request_cls.__orig_bases__[0]
+    generic_base = next(
+        base for base in request_cls.__orig_bases__ if get_origin(base) is ApiRequest
+    )
     assert get_origin(generic_base) is ApiRequest
     assert get_args(generic_base) == (response_cls,)
 
