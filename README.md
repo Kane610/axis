@@ -164,6 +164,32 @@ with reset options may remove or reset applications; a hard reset also resets
 network settings. The device may reboot or become unreachable. If an outcome
 is unknown, check the device before retrying.
 
+Open **Updates** beside **Server settings** to manage firmware across registered
+devices. The initial list shows known newer matches; **Show all devices** also
+shows devices with unknown comparisons or no matching images. Each device has
+a firmware selector and an individual **Update** action. The highest known
+newer release is selected initially; unknown comparisons require explicit
+selection. Uncheck a device to exclude it from **Update selected (N)**, or use
+**Select all eligible** and **Clear selection**.
+
+Updates run sequentially by default. Choose **Parallel** and a maximum number
+of simultaneous updates, or **All selected devices at once**, to update in
+parallel. The confirmation lists every selected device and image and warns
+about simultaneous outages. Batch upgrades use no factory reset and the
+device's automatic commit/rollback defaults. Use the existing per-device
+upgrade dialog for custom reset or commit/rollback options.
+
+The server owns each batch, so closing the dialog or reconnecting a browser
+does not stop it. Each row shows its stage and elapsed execution time (queue
+waiting time is excluded). Queued devices can be excluded individually;
+**Stop remaining queue** skips all unstarted jobs without cancelling started
+upgrades. A successful upload alone does not mean success: the server waits up
+to ten minutes for the saved serial and target firmware, and reports
+**Awaiting commit** when commitment is not confirmed. Uncertain writes are
+never automatically retried. Keep the local server running: job history is
+memory-only, and server restart neither restores nor resumes a batch. A batch
+can include up to 1,000 distinct devices.
+
 Select **Applications** in the device navigation (or **applications** in
 Interfaces) for an overview of installed apps, their status, version, signature,
 and confidently assessed updates. Select an app to see its vendor, license,

@@ -19,7 +19,6 @@ if TYPE_CHECKING:
     from axis.application.records import DeviceRecord, HealthSnapshot
 
 LOGGER = logging.getLogger(__name__)
-TERMINAL_STAGES = {"updated", "awaiting_commit", "failed", "unknown", "skipped"}
 VERIFY_TIMEOUT = 600
 VERIFY_INTERVAL = 5
 
@@ -170,8 +169,8 @@ class FirmwareUpdates:
                 except OperationError as exc:
                     job.stage = "unknown" if exc.outcome_unknown else "failed"
                     job.message = str(exc)
-                except Exception:
-                    LOGGER.exception(
+                except Exception:  # noqa: BLE001 - keep transport secrets out of logs
+                    LOGGER.error(
                         "Firmware update job failed for %s.", job.record.serial
                     )
                     job.stage = "unknown"

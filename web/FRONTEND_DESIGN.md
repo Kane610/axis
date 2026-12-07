@@ -150,6 +150,37 @@ claiming retained fields were all observed at the most recent check. Explain tha
 and that the device validates the image. Server-selected files are snapshotted
 and their reviewed digest and live device identity are checked before writing.
 Firmware files are never persisted in the view cache.
+
+The **Updates** button beside Server settings opens a separate batch modal.
+Default to devices with known newer matching firmware and preselect their
+highest known newer version. Show all registered devices on request; unknown
+comparisons require explicit selection and are never bulk-selected by default.
+Checkboxes opt devices out of **Update selected (N)**. Each row also supports
+individual review and update, regardless of its bulk checkbox.
+
+Default to sequential execution. Parallel mode accepts a positive integer
+limit or all selected devices at once. Confirmation lists immutable reviewed
+device/image choices, uses live firmware status, and warns about simultaneous
+outages. Batches use no factory reset and the device's default automatic
+commit/rollback policy; custom options remain in the existing upgrade dialog.
+
+The server owns batch execution independently of browser requests. Keep
+progress across modal closure and socket reconnects, and poll while the modal
+is open. Never retry a submission automatically after a lost response. Block
+new submissions until server progress can be read again. Use server timestamps
+to render per-device elapsed time; exclude queue waiting and freeze terminal
+timers. Preserve stages for checking, uploading, waiting, verification,
+updated, awaiting commit, failed, uncertain, and skipped jobs. Do not invent
+percentage progress.
+
+Only queued jobs can be excluded or stopped. Hold same-device write exclusion
+through verification, revalidate registration/image/status before sending a
+single upgrade, and verify serial plus target version before success.
+Verification is bounded to ten minutes. Keep previously active jobs visible
+even when catalog refresh removes their now-current image. The queue retains
+only the latest batch, in server memory; server shutdown stops queued work and
+never resumes interrupted writes. Explain this lifecycle in the modal.
+
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
 all Basic Device Info properties alongside identity, firmware, and read time,

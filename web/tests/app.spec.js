@@ -49,6 +49,7 @@ async function openApp(
     matches: {},
     devices: {},
   },
+  firmwareProgress = { jobs: [], concurrency: 1, server_time: Date.now() },
 ) {
   const requests = [];
   const cacheRequests = [];
@@ -58,6 +59,7 @@ async function openApp(
   const automaticScans = [];
   const sockets = [];
   const tokens = [];
+  const firmwareBatchRequests = [];
   await page.route("http://axis.test/**", (route) => {
     const script = new URL(route.request().url()).pathname === "/app.js";
     return route.fulfill({
@@ -114,6 +116,46 @@ async function openApp(
       ) {
         socket.send(
           JSON.stringify({ id: message.id, result: firmwareCatalog }),
+        );
+      } else if (message.type === "firmware/updates") {
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: { ...firmwareProgress, server_time: Date.now() },
+          }),
+        );
+      } else if (message.type === "firmware/updates-start") {
+        firmwareBatchRequests.push(message);
+        firmwareProgress.concurrency = message.concurrency;
+        firmwareProgress.jobs = message.devices.map((item, index) => ({
+          id: `job-${index}`,
+          device: item.device,
+          filename: item.filename,
+          version: "13.1",
+          stage: "queued",
+          started_at: null,
+          finished_at: null,
+          message: "",
+        }));
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: { ...firmwareProgress, server_time: Date.now() },
+          }),
+        );
+      } else if (message.type === "firmware/updates-skip") {
+        for (const job of firmwareProgress.jobs) {
+          if (
+            job.stage === "queued" &&
+            (message.job === null || message.job === job.id)
+          )
+            job.stage = "skipped";
+        }
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: { ...firmwareProgress, server_time: Date.now() },
+          }),
         );
       } else if (message.type === "device/acap-updates") {
         updateRequests.push({ ...message, socket });
@@ -172,6 +214,7 @@ async function openApp(
     supportRequests,
     catalogRequests,
     updateRequests,
+    firmwareBatchRequests,
   };
 }
 
@@ -7137,6 +7180,138 @@ for (const example of [
     );
   });
 }
+
+test("Updates reviews parallel selection, preserves progress on reopen, and excludes queued devices", async ({
+  page,
+}) => {
+  const image = {
+    filename: "P_13_1.bin",
+    digest: "a".repeat(64),
+    size: 20,
+    version: "13.1",
+    products: [],
+    hardware_ids: [],
+    upgradeable_from: [],
+    source: "filename",
+  };
+  const catalog = {
+    folder: "/firmware",
+    images: [image],
+    errors: [],
+    error: "",
+    devices: {},
+    matches: {
+      A: [{ image, reason: "filename", comparison: "newer" }],
+      B: [{ image, reason: "filename", comparison: "newer" }],
+      C: [{ image, reason: "filename", comparison: "unknown" }],
+    },
+  };
+  const progress = { jobs: [], concurrency: 1, server_time: Date.now() };
+  const { requests, firmwareBatchRequests } = await openApp(
+    page,
+    [
+      ...devices,
+      { ...devices[0], serial: "C", alias: "Camera C", host: "camera-c" },
+    ],
+    undefined,
+    false,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    {},
+    "",
+    catalog,
+    progress,
+  );
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Updates", exact: true });
+  const row = (name) => dialog.getByRole("region", { name });
+  await expect(row("Camera A")).toBeVisible();
+  await expect(row("Camera B")).toBeVisible();
+  await expect(row("Camera C")).toHaveCount(0);
+  await dialog.getByLabel("Show all devices").check();
+  await expect(row("Camera C")).toBeVisible();
+  await expect(row("Camera C").getByRole("combobox")).toHaveValue("");
+  await row("Camera B")
+    .getByLabel("Include Camera B", { exact: true })
+    .uncheck();
+  await expect(
+    dialog.getByRole("button", { name: "Update selected (1)", exact: true }),
+  ).toBeEnabled();
+  await dialog.getByRole("button", { name: "Select all eligible" }).click();
+  await dialog
+    .getByLabel("Update mode", { exact: true })
+    .selectOption("parallel");
+  await expect(dialog.getByLabel("Maximum simultaneous updates")).toHaveValue(
+    "2",
+  );
+  await dialog.getByLabel("All selected devices at once").check();
+  await dialog
+    .getByRole("button", { name: "Update selected (2)", exact: true })
+    .click();
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0].type).toBe("device/firmware");
+  await respond(page, requests[0], { status, versions: ["1.4"] });
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], { status, versions: ["1.4"] });
+  await expect(
+    dialog.getByRole("region", { name: "Review firmware updates" }),
+  ).toContainText("2 devices will update simultaneously");
+  expect(firmwareBatchRequests).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Confirm updates (2)" }).click();
+  await expect.poll(() => firmwareBatchRequests.length).toBe(1);
+  expect(firmwareBatchRequests[0]).toMatchObject({
+    confirmed: true,
+    concurrency: 2,
+    devices: [{ device: "A" }, { device: "B" }],
+  });
+  progress.jobs[0].stage = "waiting";
+  progress.jobs[0].started_at = Date.now() - 65000;
+  await expect(row("Camera A").getByRole("status")).toContainText(
+    /Waiting for device\s*·\s*01:/,
+  );
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Updates", exact: true }),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  await expect(row("Camera A").getByRole("status")).toContainText(
+    "Waiting for device",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  await row("Camera B")
+    .getByRole("button", { name: "Exclude queued Camera B" })
+    .click();
+  await expect(row("Camera B").getByRole("status")).toContainText("Skipped");
+  progress.jobs[0].stage = "updated";
+  progress.jobs[0].finished_at = progress.jobs[0].started_at + 70000;
+  await expect(row("Camera A").getByRole("status")).toContainText(
+    "Updated · 01:10",
+  );
+  await page.waitForTimeout(1100);
+  await expect(row("Camera A").getByRole("status")).toContainText(
+    "Updated · 01:10",
+  );
+});
 
 test("selects an unverified server firmware suggestion for a confirmed upgrade", async ({
   page,

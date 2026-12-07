@@ -51,6 +51,38 @@ export type FirmwareCatalog = {
   matches: Record<string, FirmwareMatch[]>;
   devices: Record<string, LastKnownDevice>;
 };
+export type FirmwareUpdateStage =
+  | "queued"
+  | "checking"
+  | "uploading"
+  | "waiting"
+  | "verifying"
+  | "updated"
+  | "awaiting_commit"
+  | "failed"
+  | "unknown"
+  | "skipped";
+export type FirmwareUpdateJob = {
+  id: string;
+  device: string;
+  filename: string;
+  version: string;
+  stage: FirmwareUpdateStage;
+  started_at: number | null;
+  finished_at: number | null;
+  message: string;
+};
+export type FirmwareUpdateProgress = {
+  jobs: FirmwareUpdateJob[];
+  concurrency: number;
+  server_time: number;
+};
+export type FirmwareUpdateSelection = {
+  device: string;
+  filename: string;
+  digest: string;
+  previous: FirmwareReview;
+};
 
 export type Discovery = {
   firmware: string;

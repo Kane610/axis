@@ -1625,6 +1625,13 @@ def create_app(  # noqa: C901
                     ):
                         msg = "Device or firmware settings changed. Review the update again."
                         raise OperationError(msg, kind=ErrorKind.CONFLICT)
+                    installed = job.previous.get("active_firmware_version")
+                    if (
+                        isinstance(installed, str)
+                        and compare_version(image.version, installed) == "not_newer"
+                    ):
+                        msg = "Selected firmware is not newer than the reviewed installed version."
+                        raise OperationError(msg, kind=ErrorKind.CONFLICT)
                     await asyncio.to_thread(
                         view_cache.invalidate_device, job.record.serial
                     )

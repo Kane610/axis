@@ -20,6 +20,8 @@ import type {
   FirmwareInfo,
   FirmwareOptions,
   FirmwareReview,
+  FirmwareUpdateProgress,
+  FirmwareUpdateSelection,
   SaveDevice,
   ServerSettings,
 } from "./devices";
@@ -65,6 +67,22 @@ type Commands = {
   "acap/scan": { args: Record<string, never>; result: AcapCatalog };
   "firmware/catalog": { args: Record<string, never>; result: FirmwareCatalog };
   "firmware/scan": { args: Record<string, never>; result: FirmwareCatalog };
+  "firmware/updates": {
+    args: Record<string, never>;
+    result: FirmwareUpdateProgress;
+  };
+  "firmware/updates-start": {
+    args: {
+      devices: FirmwareUpdateSelection[];
+      concurrency: number;
+      confirmed: true;
+    };
+    result: FirmwareUpdateProgress;
+  };
+  "firmware/updates-skip": {
+    args: { job: string | null };
+    result: FirmwareUpdateProgress;
+  };
   "devices/save": { args: SaveDevice; result: string };
   "devices/test-connection": { args: DeviceConnection; result: string };
   "device/test-connection": {

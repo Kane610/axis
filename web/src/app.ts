@@ -18,6 +18,11 @@ import {
   type DiscoveredDevice,
 } from "./data/devices";
 import { ServerSettingsController } from "./features/server-settings";
+import { FirmwareUpdatesController } from "./features/firmware-updates";
+import {
+  firmwareUpdatesStyles,
+  renderFirmwareUpdates,
+} from "./features/firmware-updates-view";
 import { ApplicationsController } from "./features/applications";
 import {
   ApplicationsView,
@@ -132,6 +137,7 @@ class AxisApp extends LitElement {
     buttonListStyles,
     applicationsStyles,
     deviceViewsStyles,
+    firmwareUpdatesStyles,
     css`
       main {
         max-inline-size: var(--axis-content-width);
@@ -147,6 +153,9 @@ class AxisApp extends LitElement {
       }
       .app-heading {
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--axis-space-2);
         margin-block-end: var(--axis-space-4);
       }
       .app-heading h1 {
@@ -156,6 +165,7 @@ class AxisApp extends LitElement {
         display: inline-block;
         min-inline-size: 0;
         max-inline-size: 100%;
+        margin-inline-end: auto;
       }
       .connection-status {
         display: block;
@@ -262,11 +272,13 @@ class AxisApp extends LitElement {
         gap: var(--axis-space-2);
       }
       .dialog-controls button:not(:disabled),
-      .server-settings-trigger:not(:disabled) {
+      .server-settings-trigger:not(:disabled),
+      .updates-trigger:not(:disabled) {
         cursor: pointer;
       }
       .dialog-controls button:not(:disabled):hover,
-      .server-settings-trigger:not(:disabled):hover {
+      .server-settings-trigger:not(:disabled):hover,
+      .updates-trigger:not(:disabled):hover {
         background: var(--axis-color-surface-muted);
       }
       .server-interfaces label {
@@ -421,6 +433,22 @@ class AxisApp extends LitElement {
       void this.serverSettings.loadFirmwareCatalog();
     },
   );
+  private readonly firmwareUpdates = new FirmwareUpdatesController(
+    {
+      requestUpdate: () => this.requestUpdate(),
+      devices: () => this.devices,
+      catalog: () => this.serverSettings.state.firmwareCatalog,
+      refreshCatalog: () => this.serverSettings.loadFirmwareCatalog(),
+      focusTrigger: () => {
+        void this.updateComplete.then(() =>
+          this.renderRoot
+            .querySelector<HTMLButtonElement>(".updates-trigger")
+            ?.focus(),
+        );
+      },
+    },
+    this.connection,
+  );
 
   private readonly applications: ApplicationsController =
     new ApplicationsController({
@@ -533,6 +561,7 @@ class AxisApp extends LitElement {
   };
 
   disconnectedCallback(): void {
+    this.firmwareUpdates.dispose();
     window.removeEventListener("hashchange", this.openAccessLink);
     window.removeEventListener("resize", this.alignDeviceDialog);
     window.removeEventListener("dragover", this.preventInstallationDrop);
@@ -625,7 +654,7 @@ class AxisApp extends LitElement {
       this.serverSettings.state.open ||
       this.registration !== null ||
       this.selected !== "";
-    this.toggleAttribute("modal-open", hasView);
+    this.toggleAttribute("modal-open", hasView || this.firmwareUpdates.open);
     if (hasView) {
       this.alignDeviceDialog();
       if (!dialog.open) dialog.showModal();
@@ -639,6 +668,11 @@ class AxisApp extends LitElement {
     );
     this.serverSettings.syncDialog();
     this.applicationsView.syncDialogs();
+    this.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.firmware-updates",
+      )
+      ?.syncOpen(this.firmwareUpdates.open);
   }
 
   private dismissDevice(event?: Event): void {
@@ -679,6 +713,7 @@ class AxisApp extends LitElement {
     const reconnected =
       this.status === "reconnecting" && status === "connected";
     this.status = status;
+    this.firmwareUpdates.connectionChanged(status === "connected");
     this.error =
       status === "denied"
         ? "Open the private URL printed by the running server."
@@ -1543,6 +1578,14 @@ class AxisApp extends LitElement {
           </div>
           <button
             type="button"
+            class="updates-trigger"
+            ?disabled=${!connected || this.saving}
+            @click=${this.firmwareUpdates.show}
+          >
+            Updates
+          </button>
+          <button
+            type="button"
             class="server-settings-trigger"
             ?disabled=${!connected || this.saving}
             @click=${this.serverSettings.open}
@@ -1679,6 +1722,7 @@ class AxisApp extends LitElement {
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
+      ${renderFirmwareUpdates(this.firmwareUpdates, this)}
       ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
     `;
   }

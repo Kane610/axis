@@ -114,6 +114,11 @@
       }
     }
   },
+  "firmware/updates": {
+    "jobs": [],
+    "concurrency": 1,
+    "server_time": 1796670000000
+  },
   "device/read": {
     "state": "on"
   }

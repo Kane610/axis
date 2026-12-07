@@ -159,3 +159,41 @@ async def test_unverifiable_upgrade_has_unknown_outcome(
     with pytest.raises(OperationError) as caught:
         await updates.verify_update(job())
     assert caught.value.outcome_unknown
+
+
+@pytest.mark.parametrize("mismatch", ["serial", "version"])
+async def test_verification_does_not_accept_a_mismatching_device_read(
+    monkeypatch: pytest.MonkeyPatch,
+    mismatch: str,
+) -> None:
+    """Firmware status alone cannot establish that the saved target was upgraded."""
+    item = job()
+    good = HealthSnapshot(
+        "2.0", "P", datetime.now(UTC), "Camera", "SERIAL", item.record.summary()
+    )
+    wrong = HealthSnapshot(
+        "1.0" if mismatch == "version" else "2.0",
+        "P",
+        datetime.now(UTC),
+        "Camera",
+        "OTHER" if mismatch == "serial" else "SERIAL",
+        item.record.summary(),
+    )
+    monkeypatch.setattr(updates, "VERIFY_INTERVAL", 0)
+    monkeypatch.setattr(
+        updates.operations,
+        "read_firmware",
+        AsyncMock(
+            return_value={
+                "status": {
+                    "active_firmware_version": "2.0",
+                    "is_committed": True,
+                    "pending_commit": None,
+                }
+            }
+        ),
+    )
+    read = AsyncMock(side_effect=[wrong, good])
+    monkeypatch.setattr(updates.operations, "read_health", read)
+    assert await updates.verify_update(item) == good
+    assert read.await_count == 2
