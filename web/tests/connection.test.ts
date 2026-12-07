@@ -276,6 +276,11 @@ test("sends the read commands and accepts the shared server responses", async ()
 
   const device = "SERIAL";
   await check(
+    connection.callWS("firmware/catalog", {}),
+    { type: "firmware/catalog" },
+    wireResults["firmware/catalog"],
+  );
+  await check(
     fetchDevices(connection),
     { type: "devices/list" },
     wireResults["devices/list"],

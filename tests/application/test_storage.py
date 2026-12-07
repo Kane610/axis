@@ -103,6 +103,8 @@ def test_rejects_invalid_web_settings_table(registry: DeviceRegistry) -> None:
     with pytest.raises(StorageError, match="web settings"):
         registry.web_acap_folder()
     with pytest.raises(StorageError, match="web settings"):
+        registry.web_firmware_folder()
+    with pytest.raises(StorageError, match="web settings"):
         registry.update_web_settings(None, None)
 
 
@@ -121,6 +123,48 @@ def test_acap_folder_settings_are_atomic_and_preserve_other_data(
     assert registry.load()["SERIAL"] == device()
     registry.update_web_settings(None, None)
     assert registry.web_acap_folder() is None
+
+
+def test_firmware_folder_settings_preserve_acap(
+    registry: DeviceRegistry, tmp_path: Path
+) -> None:
+    """Firmware and ACAP folder settings can be changed independently."""
+    registry.update_web_settings(["en0"], str(tmp_path))
+    registry.update_web_settings(
+        None,
+        None,
+        update_interfaces=False,
+        update_acap_folder=False,
+        firmware_folder=str(tmp_path),
+        update_firmware_folder=True,
+    )
+    assert registry.web_firmware_folder() == str(tmp_path)
+    assert registry.web_acap_folder() == str(tmp_path)
+    assert registry.web_discovery_interfaces() == ["en0"]
+    registry.update_web_settings(
+        None,
+        None,
+        update_interfaces=False,
+        update_acap_folder=False,
+        firmware_folder=None,
+        update_firmware_folder=True,
+    )
+    assert registry.web_firmware_folder() is None
+    assert registry.web_acap_folder() == str(tmp_path)
+
+
+@pytest.mark.parametrize("folder", ["relative", "", 4])
+def test_invalid_firmware_folder_settings(
+    registry: DeviceRegistry, folder: Any
+) -> None:
+    """Reject malformed saved and submitted firmware paths."""
+    write_config(registry, {"web": {"firmware_folder": folder}})
+    with pytest.raises(StorageError, match="absolute path"):
+        registry.web_firmware_folder()
+    with pytest.raises(StorageError, match="absolute path"):
+        registry.update_web_settings(
+            None, None, firmware_folder=folder, update_firmware_folder=True
+        )
 
 
 @pytest.mark.parametrize("folder", ["relative", "", 4])

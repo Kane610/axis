@@ -140,7 +140,17 @@ On devices advertising firmware management, open **firmware_management** from
 **Interfaces** or **APIs** to read firmware status and manage upgrades,
 commit, rollback, purge, automatic rollback, and factory defaults. These
 operations require administrator credentials and explicit confirmation.
-Choose a local `.bin` image (up to 1 GiB) for upgrades. Starting an upgrade
+Choose a local `.bin` image (up to 1 GiB) for upgrades, or configure a
+server-side firmware folder under **Server settings → Firmware images**.
+The folder is scanned automatically and can be rescanned there. The saved
+device list and upgrade dialog show suggestions based on image metadata or
+filenames and saved device model and hardware information; this information may
+be stale. Older images may use an undocumented header as a hint. These matches
+and image signatures are **not verified** and do not establish compatibility.
+The device must validate the firmware. Server files are copied into a private
+temporary snapshot and checked against the reviewed digest before upgrading;
+the device identity and available hardware information are checked again.
+Starting an upgrade
 purges the previous firmware even if the upgrade fails. Rollback restores the
 previous configuration but not application data. Factory defaults and upgrades
 with reset options may remove or reset applications; a hard reset also resets

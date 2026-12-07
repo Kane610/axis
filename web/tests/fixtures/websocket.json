@@ -97,6 +97,13 @@
       "supported": true
     }
   ],
+  "firmware/catalog": {
+    "folder": null,
+    "images": [],
+    "errors": [],
+    "error": "",
+    "matches": { "SERIAL": [] }
+  },
   "device/read": {
     "state": "on"
   }

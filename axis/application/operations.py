@@ -37,6 +37,7 @@ from axis.application.accounts import (
     validate_account_username,
 )
 from axis.application.errors import ErrorKind, OperationError, _failure
+from axis.application.firmware_catalog import FirmwareImage, match_image
 from axis.application.records import ConnectionSettings, DeviceRecord, HealthSnapshot
 from axis.device import AxisDevice
 from axis.errors import (
@@ -1560,6 +1561,7 @@ async def upgrade_firmware(
     auto_commit: AutoCommit = "default",
     auto_rollback: str = "default",
     confirmed: bool = False,
+    reviewed_image: FirmwareImage | None = None,
 ) -> str:
     """Upload a confirmed firmware image once after checking the reviewed status."""
     if confirmed is not True or not isinstance(previous, dict):
@@ -1576,6 +1578,14 @@ async def upgrade_firmware(
     async with _device(record.config) as device:
         async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
             await _firmware_preflight(device, record)
+            if reviewed_image is not None:
+                basic = device.vapix.basic_device_info
+                hardware_id = basic["0"].hardware_id if basic.initialized else ""
+                if not match_image(
+                    reviewed_image, device.vapix.product_number, hardware_id
+                ):
+                    msg = "Firmware no longer matches this device. Refresh before upgrading."
+                    raise OperationError(msg, kind=ErrorKind.CONFLICT)
             status = await _check_firmware_review(device, previous)
             if status.is_committed is False:
                 msg = "Commit the active firmware before upgrading."

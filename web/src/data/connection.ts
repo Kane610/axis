@@ -15,6 +15,8 @@ import type {
   DiscoveredDevice,
   Health,
   FirmwareAction,
+  FirmwareCatalog,
+  FirmwareImage,
   FirmwareInfo,
   FirmwareOptions,
   FirmwareReview,
@@ -52,11 +54,17 @@ type Commands = {
     };
   };
   "server/configure": {
-    args: { interfaces?: string[] | null; acap_folder?: string | null };
+    args: {
+      interfaces?: string[] | null;
+      acap_folder?: string | null;
+      firmware_folder?: string | null;
+    };
     result: ServerSettings;
   };
   "acap/catalog": { args: Record<string, never>; result: AcapCatalog };
   "acap/scan": { args: Record<string, never>; result: AcapCatalog };
+  "firmware/catalog": { args: Record<string, never>; result: FirmwareCatalog };
+  "firmware/scan": { args: Record<string, never>; result: FirmwareCatalog };
   "devices/save": { args: SaveDevice; result: string };
   "devices/test-connection": { args: DeviceConnection; result: string };
   "device/test-connection": {
@@ -322,6 +330,25 @@ export class AxisConnection {
         "X-Axis-Filename": encodeURIComponent(file.name),
         "X-Axis-Firmware-Options": encodeURIComponent(JSON.stringify(options)),
       },
+      FIRMWARE_UNKNOWN,
+    );
+  }
+
+  async upgradeCatalogFirmware(
+    device: string,
+    image: FirmwareImage,
+    options: FirmwareOptions,
+  ): Promise<void> {
+    return this.requestWrite(
+      "/api/firmware-catalog-upgrade",
+      { "Content-Type": "application/json" },
+      JSON.stringify({
+        device,
+        filename: image.filename,
+        digest: image.digest,
+        options,
+        confirmed: true,
+      }),
       FIRMWARE_UNKNOWN,
     );
   }

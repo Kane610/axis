@@ -474,6 +474,8 @@ class AxisApp extends LitElement {
       invalidate: (serial, keepSelectedInterface) =>
         this.applications.invalidateDeviceViews(serial, keepSelectedInterface),
     },
+    (serial) =>
+      this.serverSettings.state.firmwareCatalog?.matches[serial] ?? [],
   );
   private readonly deviceViewsView = new DeviceViewsView(
     this.deviceViews,
@@ -675,6 +677,7 @@ class AxisApp extends LitElement {
       return;
     }
     this.applications.disconnect(status);
+    this.serverSettings.clearFirmwareCatalog();
     ++this.refreshId;
     this.deviceViews.markStale();
     this.capabilities.clear();
@@ -711,6 +714,7 @@ class AxisApp extends LitElement {
           serial: removed.serial,
         });
       this.devices = devices;
+      void this.serverSettings.loadFirmwareCatalog();
       for (const serial of this.capabilities.keys())
         if (!devices.some((device) => device.serial === serial))
           this.capabilities.delete(serial);
@@ -1047,6 +1051,7 @@ class AxisApp extends LitElement {
             ...this.deviceViews.data(serial),
             health,
           });
+          void this.serverSettings.loadFirmwareCatalog();
           if (
             this.selected === serial &&
             this.applications.applicationSupported === null
@@ -1538,6 +1543,8 @@ class AxisApp extends LitElement {
           .selected=${this.selected}
           .connected=${connected && !this.saving}
           .warning=${this.discoveryWarning}
+          .firmwareCatalog=${this.serverSettings.state.firmwareCatalog}
+          .firmwareCatalogError=${this.serverSettings.state.firmwareCatalogError}
           @axis-scan=${this.scanLocalNetwork}
           @axis-select=${(event: CustomEvent<string>) => {
             this.registration = null;

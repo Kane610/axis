@@ -141,8 +141,13 @@ time is the value at the last read, not a live countdown. After any write,
 invalidate device views and refresh firmware status; if the device is
 unreachable, keep the operation outcome visible and require a fresh read before
 another write. Disable closing the upgrade dialog during the upload and return
-focus to the upgrade action when it closes. Firmware files are never persisted
-in the view cache.
+focus to the upgrade action when it closes. A server firmware folder can be
+configured and rescanned in Server settings. Show unverified suggestions based
+on saved device identity and image metadata or filename in the device list and
+upgrade dialog. Explain that neither compatibility nor signatures are verified
+and that the device validates the image. Server-selected files are snapshotted
+and their reviewed digest and live device identity are checked before writing.
+Firmware files are never persisted in the view cache.
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
 all Basic Device Info properties alongside identity, firmware, and read time,

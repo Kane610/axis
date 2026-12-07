@@ -41,6 +41,13 @@ async function openApp(
   holdUpdates = false,
   cachedViews = {},
   cacheWarning = "",
+  firmwareCatalog = {
+    folder: null,
+    images: [],
+    errors: [],
+    error: "",
+    matches: {},
+  },
 ) {
   const requests = [];
   const cacheRequests = [];
@@ -100,6 +107,13 @@ async function openApp(
       } else if (message.type === "acap/catalog") {
         catalogRequests.push(message);
         socket.send(JSON.stringify({ id: message.id, result: catalog }));
+      } else if (
+        message.type === "firmware/catalog" ||
+        message.type === "firmware/scan"
+      ) {
+        socket.send(
+          JSON.stringify({ id: message.id, result: firmwareCatalog }),
+        );
       } else if (message.type === "device/acap-updates") {
         updateRequests.push({ ...message, socket });
         if (!holdUpdates)
@@ -1512,6 +1526,7 @@ test("server settings groups cancel drafts and save independently", async ({
   await expect(parent.locator(".server-setting-trigger")).toHaveText([
     "ACAP packages",
     "Discovery network interfaces",
+    "Firmware images",
     "Saved device-view data",
   ]);
   const packages = parent.getByRole("button", {
@@ -1520,7 +1535,7 @@ test("server settings groups cancel drafts and save independently", async ({
   });
   await expect(
     parent.getByRole("list", { name: "Server settings" }).getByRole("button"),
-  ).toHaveCount(3);
+  ).toHaveCount(4);
   await expect(parent.getByRole("textbox")).toHaveCount(0);
   await packages.click();
   const folder = page.getByRole("dialog", {
@@ -1842,6 +1857,48 @@ test("server settings save the ACAP folder and show catalog metadata", async ({
   });
   expect(requests[1]).not.toHaveProperty("interfaces");
   await respond(page, requests[1], { selected: null, interfaces: [] });
+});
+
+test("server settings configure and scan the firmware folder", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await page.getByRole("button", { name: "Server settings" }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  await respond(page, requests[0], {
+    selected: null,
+    interfaces: [],
+    acap_folder: "/acaps",
+    firmware_folder: null,
+  });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "Firmware images" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Firmware images",
+    exact: true,
+  });
+  await dialog.getByLabel("Server folder").fill("/firmware");
+  await dialog.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
+    type: "server/configure",
+    firmware_folder: "/firmware",
+  });
+  expect(requests[1]).not.toHaveProperty("acap_folder");
+  await respond(page, requests[1], {
+    selected: null,
+    interfaces: [],
+    acap_folder: "/acaps",
+    firmware_folder: "/firmware",
+  });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "Firmware images" })
+    .click();
+  await expect(dialog.getByText("Catalog for /firmware")).toBeVisible();
+  await dialog.getByRole("button", { name: "Scan firmware folder" }).click();
 });
 
 test("browse server folders and save the selected path", async ({ page }) => {
@@ -7079,6 +7136,95 @@ for (const example of [
     );
   });
 }
+
+test("selects an unverified server firmware suggestion for a confirmed upgrade", async ({
+  page,
+}) => {
+  const image = {
+    filename: "P_13_1.bin",
+    digest: "a".repeat(64),
+    size: 20,
+    version: "13.1",
+    products: [],
+    hardware_ids: [],
+    upgradeable_from: [],
+    source: "filename",
+  };
+  const firmwareCatalog = {
+    folder: "/firmware",
+    images: [image],
+    errors: [],
+    error: "",
+    matches: { A: [{ image, reason: "filename" }], B: [] },
+  };
+  const { requests } = await openApp(
+    page,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    {},
+    "",
+    firmwareCatalog,
+  );
+  await expect(
+    page.getByText("Unverified firmware suggestions: P_13_1.bin (13.1)"),
+  ).toBeVisible();
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  await details.getByRole("button", { name: "Upgrade firmware" }).click();
+  const dialog = page.getByRole("dialog", { name: "Upgrade firmware" });
+  await expect(
+    dialog.getByText(/Signatures and compatibility are not verified/),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: /Select P_13_1.bin/ }).click();
+  await expect(
+    dialog.getByRole("region", { name: "Selected firmware" }),
+  ).toContainText("Server folder; match and signature are unverified");
+  const writes = [];
+  await page.route("**/api/firmware-catalog-upgrade", async (route) => {
+    writes.push(route.request().postDataJSON());
+    await route.fulfill({ json: { result: null } });
+  });
+  await dialog.getByRole("button", { name: "Confirm upgrade" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({
+    device: "A",
+    filename: image.filename,
+    digest: image.digest,
+    confirmed: true,
+    options: { previous: { active_firmware_version: "12" } },
+  });
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], { status, versions: ["1.4"] });
+});
 
 test("firmware upgrade uses a separate confirmed upload dialog", async ({
   page,

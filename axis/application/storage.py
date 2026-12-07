@@ -228,6 +228,20 @@ class DeviceRegistry:
             _fail("The ACAP folder must be an absolute path.")
         return folder
 
+    def web_firmware_folder(self) -> str | None:
+        """Return the configured server-side firmware folder, if enabled."""
+        section = self._read().get("web", {})
+        if not isinstance(section, dict):
+            _fail("The web settings section must be a TOML table.")
+        folder = section.get("firmware_folder")
+        if folder is not None and (
+            not isinstance(folder, str)
+            or not folder.strip()
+            or not Path(folder).is_absolute()
+        ):
+            _fail("The firmware folder must be an absolute path.")
+        return folder
+
     def update_web_settings(
         self,
         selected: list[str] | None,
@@ -235,8 +249,10 @@ class DeviceRegistry:
         *,
         update_interfaces: bool = True,
         update_acap_folder: bool = True,
+        firmware_folder: str | None = None,
+        update_firmware_folder: bool = False,
     ) -> None:
-        """Atomically persist supplied discovery and ACAP settings."""
+        """Atomically persist supplied discovery and catalog folder settings."""
         if (
             update_interfaces
             and selected is not None
@@ -259,6 +275,16 @@ class DeviceRegistry:
             )
         ):
             _fail("The ACAP folder must be an absolute path.")
+        if (
+            update_firmware_folder
+            and firmware_folder is not None
+            and (
+                not isinstance(firmware_folder, str)
+                or not firmware_folder.strip()
+                or not Path(firmware_folder).is_absolute()
+            )
+        ):
+            _fail("The firmware folder must be an absolute path.")
         with self._locked():
             data = self._read()
             section = data.setdefault("web", {})
@@ -274,6 +300,11 @@ class DeviceRegistry:
                     section.pop("acap_folder", None)
                 else:
                     section["acap_folder"] = acap_folder
+            if update_firmware_folder:
+                if firmware_folder is None:
+                    section.pop("firmware_folder", None)
+                else:
+                    section["firmware_folder"] = firmware_folder
             self._write(data)
 
     def web_access_token(self) -> str:

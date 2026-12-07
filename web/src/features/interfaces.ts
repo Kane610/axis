@@ -12,6 +12,8 @@ import {
   type Device,
   type FirmwareAction,
   type FirmwareInfo,
+  type FirmwareImage,
+  type FirmwareMatch,
   type FirmwareOptions,
   type ManagedPortSnapshot,
 } from "../data/devices";
@@ -163,6 +165,7 @@ type InterfacesState = {
   firmwareMessage: string;
   firmwareFailed: boolean;
   firmwareFile: File | null;
+  firmwareImage: FirmwareImage | null;
   firmwareFileError: string;
   firmwareUpgradeOpen: boolean;
   firmwareDragging: boolean;
@@ -212,6 +215,7 @@ export class InterfacesController {
     firmwareMessage: "",
     firmwareFailed: false,
     firmwareFile: null,
+    firmwareImage: null,
     firmwareFileError: "",
     firmwareUpgradeOpen: false,
     firmwareDragging: false,
@@ -224,6 +228,7 @@ export class InterfacesController {
     private readonly connection: AxisConnection,
     private readonly views: DeviceViews,
     private readonly host: InterfacesHost,
+    readonly firmwareMatches: (serial: string) => FirmwareMatch[] = () => [],
   ) {}
 
   update(patch: Partial<InterfacesState>): void {
@@ -239,6 +244,7 @@ export class InterfacesController {
       this.state.portMessage = "";
       this.state.firmwareConfirm = null;
       this.state.firmwareFile = null;
+      this.state.firmwareImage = null;
       this.state.firmwareFileError = "";
       this.state.firmwareUpgradeOpen = false;
       this.state.firmwareDragging = false;
@@ -309,6 +315,7 @@ export class InterfacesController {
       firmwareConfirm: null,
       firmwareMessage: "",
       firmwareFile: null,
+      firmwareImage: null,
       firmwareFileError: "",
       firmwareMode: "none",
       firmwareCommit: "default",
@@ -323,6 +330,7 @@ export class InterfacesController {
       firmwareUpgradeOpen: false,
       firmwareConfirm: null,
       firmwareFile: null,
+      firmwareImage: null,
       firmwareFileError: "",
       firmwareDragging: false,
     });
@@ -347,12 +355,17 @@ export class InterfacesController {
     ) {
       this.update({
         firmwareFile: null,
+        firmwareImage: null,
         firmwareFileError:
           "Choose one non-empty .bin file up to 1024 MB (1 GiB).",
       });
       return;
     }
-    this.update({ firmwareFile: file, firmwareFileError: "" });
+    this.update({
+      firmwareFile: file,
+      firmwareImage: null,
+      firmwareFileError: "",
+    });
   }
 
   openEvent = (topic: string): void => {
@@ -810,13 +823,15 @@ export class InterfacesController {
       last_upgrade_at: value.status.last_upgrade_at,
     };
     const file = this.state.firmwareFile;
+    const image = this.state.firmwareImage;
     const generation = this.firmwareActionGeneration;
     if (
       action === "upgrade" &&
-      (!file ||
-        !file.name.toLowerCase().endsWith(".bin") ||
-        !file.size ||
-        file.size > 1024 * 1024 * 1024 ||
+      ((!image &&
+        (!file ||
+          !file.name.toLowerCase().endsWith(".bin") ||
+          !file.size ||
+          file.size > 1024 * 1024 * 1024)) ||
         !/^(default|never|[0-9]+)$/.test(this.state.firmwareRollback))
     ) {
       this.update({
@@ -827,14 +842,17 @@ export class InterfacesController {
     }
     this.update({ firmwarePending: true, firmwareMessage: "" });
     try {
-      if (action === "upgrade" && file) {
+      if (action === "upgrade" && (file || image)) {
         const options: FirmwareOptions = {
           previous,
           factory_default_mode: this.state.firmwareMode,
           auto_commit: this.state.firmwareCommit,
           auto_rollback: this.state.firmwareRollback,
         };
-        await this.connection.upgradeFirmware(serial, file, options);
+        if (image)
+          await this.connection.upgradeCatalogFirmware(serial, image, options);
+        else if (file)
+          await this.connection.upgradeFirmware(serial, file, options);
       } else if (action !== "upgrade") {
         await firmwareAction(
           this.connection,
@@ -862,6 +880,7 @@ export class InterfacesController {
       this.update({
         firmwareConfirm: null,
         firmwareFile: null,
+        firmwareImage: null,
         firmwarePending: false,
         firmwareUpgradeOpen: false,
         firmwareDragging: false,

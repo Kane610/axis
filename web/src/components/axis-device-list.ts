@@ -1,5 +1,9 @@
 import { LitElement, css, html, nothing } from "lit";
-import type { Device, DiscoveredDevice } from "../data/devices";
+import type {
+  Device,
+  DiscoveredDevice,
+  FirmwareCatalog,
+} from "../data/devices";
 import { deviceName } from "../device-name";
 import { contentStyles } from "../resources/theme";
 import "./axis-button";
@@ -61,6 +65,8 @@ export class AxisDeviceList extends LitElement {
     selected: {},
     connected: { type: Boolean },
     warning: {},
+    firmwareCatalog: { attribute: false },
+    firmwareCatalogError: {},
   };
 
   static styles = [
@@ -117,6 +123,8 @@ export class AxisDeviceList extends LitElement {
   selected = "";
   connected = false;
   warning = "";
+  firmwareCatalog: FirmwareCatalog | null = null;
+  firmwareCatalogError = "";
 
   protected render() {
     const discovery = this.discovery;
@@ -167,6 +175,7 @@ export class AxisDeviceList extends LitElement {
                               device.discovery?.macaddress ||
                                 macKey(device.serial)?.match(/../g)?.join(":"),
                             )}
+                            ${(this.firmwareCatalog?.matches[device.serial] ?? []).length ? html`<span class="device-meta">Unverified firmware suggestions: ${this.firmwareCatalog?.matches[device.serial].map(({ image }) => `${image.filename} (${image.version || "unknown version"})`).join(", ")}</span>` : nothing}
                           </axis-button>
                         </li>
                       `,
@@ -208,6 +217,7 @@ export class AxisDeviceList extends LitElement {
           <span class="scan-status" role="status">${scanStatus}</span>
         </div>
         ${this.warning ? html`<p class="warning" role="status">${this.warning}</p>` : nothing}
+        ${this.firmwareCatalogError ? html`<p class="warning" role="alert">Firmware catalog: ${this.firmwareCatalogError}</p>` : nothing}
         ${this.devices.length === 0 ? html`<p>No saved devices. Use Discover devices to find devices on the local network.</p>` : ""}
       </axis-card>
     `;

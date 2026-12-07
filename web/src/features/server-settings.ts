@@ -1,5 +1,9 @@
 import type { AxisConnection } from "../data/connection";
-import type { AcapCatalog, ServerSettings } from "../data/devices";
+import type {
+  AcapCatalog,
+  FirmwareCatalog,
+  ServerSettings,
+} from "../data/devices";
 
 type SettingsHost = {
   requestUpdate(): void;
@@ -8,7 +12,10 @@ type SettingsHost = {
 };
 
 export type SettingsGroup =
-  "Discovery network interfaces" | "ACAP packages" | "Saved device-view data";
+  | "Discovery network interfaces"
+  | "ACAP packages"
+  | "Firmware images"
+  | "Saved device-view data";
 
 type SettingsState = {
   open: boolean;
@@ -31,6 +38,8 @@ type SettingsState = {
   folderBrowserError: string;
   catalog: AcapCatalog | null;
   catalogError: string;
+  firmwareCatalog: FirmwareCatalog | null;
+  firmwareCatalogError: string;
 };
 
 export class ServerSettingsController {
@@ -51,10 +60,13 @@ export class ServerSettingsController {
     folderBrowserError: "",
     catalog: null,
     catalogError: "",
+    firmwareCatalog: null,
+    firmwareCatalogError: "",
   };
   private settingsRequest = 0;
   private folderBrowserRequest = 0;
   private catalogRequest = 0;
+  private firmwareCatalogRequest = 0;
 
   constructor(
     private readonly host: SettingsHost,
@@ -131,6 +143,10 @@ export class ServerSettingsController {
       cacheClearConfirming: false,
       cacheClearSucceeded: false,
       ...this.draft(settings),
+      folder:
+        group === "Firmware images"
+          ? (settings.firmware_folder ?? "")
+          : (settings.acap_folder ?? ""),
     });
   };
 
@@ -198,6 +214,33 @@ export class ServerSettingsController {
     }
   };
 
+  loadFirmwareCatalog = async (rescan = false): Promise<void> => {
+    const request = ++this.firmwareCatalogRequest;
+    this.update({ firmwareCatalogError: "" });
+    try {
+      const firmwareCatalog = await this.connection.callWS(
+        rescan ? "firmware/scan" : "firmware/catalog",
+        {},
+      );
+      if (request === this.firmwareCatalogRequest)
+        this.update({
+          firmwareCatalog,
+          firmwareCatalogError: firmwareCatalog.error,
+        });
+    } catch (error) {
+      if (request === this.firmwareCatalogRequest)
+        this.update({
+          firmwareCatalog: null,
+          firmwareCatalogError: (error as Error).message,
+        });
+    }
+  };
+
+  clearFirmwareCatalog(): void {
+    ++this.firmwareCatalogRequest;
+    this.update({ firmwareCatalog: null, firmwareCatalogError: "" });
+  }
+
   saveServerSettings = async (event: SubmitEvent): Promise<void> => {
     event.preventDefault();
     const { group, settings, pending, folderBrowserOpen } = this.state;
@@ -205,7 +248,9 @@ export class ServerSettingsController {
       pending ||
       folderBrowserOpen ||
       !settings ||
-      (group !== "Discovery network interfaces" && group !== "ACAP packages")
+      (group !== "Discovery network interfaces" &&
+        group !== "ACAP packages" &&
+        group !== "Firmware images")
     )
       return;
     if (
@@ -227,12 +272,18 @@ export class ServerSettingsController {
           ? {
               interfaces: this.state.automatic ? null : this.state.selection,
             }
-          : { acap_folder: this.state.folder.trim() || null }),
+          : group === "ACAP packages"
+            ? { acap_folder: this.state.folder.trim() || null }
+            : { firmware_folder: this.state.folder.trim() || null }),
       });
       if (request !== this.settingsRequest || !this.state.open) return;
       this.update({ settings: saved, pending: false });
       this.closeServerSettingsGroup();
       if (group === "ACAP packages") void this.loadAcapCatalog();
+      if (group === "Firmware images") {
+        this.clearFirmwareCatalog();
+        void this.loadFirmwareCatalog();
+      }
     } catch (error) {
       if (request === this.settingsRequest && this.state.open)
         this.update({ error: (error as Error).message });

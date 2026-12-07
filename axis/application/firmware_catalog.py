@@ -1,6 +1,6 @@
 """Inspect local AXIS OS images and suggest device matches without verifying signatures."""
 
-from compression.zstd import ZstdError, ZstdFile
+from compression.zstd import DecompressionParameter, ZstdError, ZstdFile
 from dataclasses import asdict, dataclass
 import gzip
 import hashlib
@@ -78,7 +78,11 @@ def _archive_info(
     image: IO[bytes], compressed: Literal["gzip", "zstd"]
 ) -> tuple[str, tuple[FirmwareProduct, ...], tuple[str, ...]]:
     image.seek(0)
-    source = gzip.GzipFile(fileobj=image) if compressed == "gzip" else ZstdFile(image)
+    source = (
+        gzip.GzipFile(fileobj=image)
+        if compressed == "gzip"
+        else ZstdFile(image, options={DecompressionParameter.window_log_max: 27})
+    )
     with source:
         reader = _LimitedReader(source)
         with tarfile.open(fileobj=reader, mode="r|") as archive:

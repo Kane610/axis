@@ -5,6 +5,7 @@ import json
 import os
 import tarfile
 from typing import TYPE_CHECKING, Literal
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -188,5 +189,40 @@ def test_detects_file_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
     with (
         path.open("rb") as file,
         pytest.raises(catalog.FirmwareCatalogError, match="changed"),
+    ):
+        catalog.inspect_image(file, path.name)
+
+
+def test_image_growing_past_size_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Stop hashing if a file grows after its initial size check."""
+    path = tmp_path / "P_1_2.bin"
+    path.write_bytes(b"123")
+    monkeypatch.setattr(catalog, "MAX_IMAGE_SIZE", 2)
+    monkeypatch.setattr(
+        catalog.os,
+        "fstat",
+        MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
+    )
+    with (
+        path.open("rb") as file,
+        pytest.raises(catalog.FirmwareCatalogError, match="exceeds"),
+    ):
+        catalog.inspect_image(file, path.name)
+
+
+def test_archive_entry_cannot_be_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report a metadata member that cannot be opened."""
+    path = tmp_path / "P_1_2.bin"
+    create_archive(path, "w:gz", {"Release": "1.2", "Products": []})
+    monkeypatch.setattr(tarfile.TarFile, "extractfile", MagicMock(return_value=None))
+    with (
+        path.open("rb") as file,
+        pytest.raises(
+            catalog.FirmwareCatalogError, match="Cannot read firmware metadata"
+        ),
     ):
         catalog.inspect_image(file, path.name)

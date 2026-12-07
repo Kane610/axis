@@ -31,6 +31,16 @@ from axis.application.acap_catalog import (
 )
 from axis.application.discovery import DiscoveredDevice, discover_axis_devices
 from axis.application.errors import ErrorKind, OperationError, StorageError
+from axis.application.firmware_catalog import (
+    MAX_IMAGE_SIZE,
+    FirmwareCatalogError,
+    FirmwareImage,
+    FirmwareProduct,
+    inspect_image,
+    match_image,
+    open_image,
+    scan_folder as scan_firmware_folder,
+)
 from axis.application.records import ConnectionSettings, DeviceRecord, DiscoverySnapshot
 from axis.application.storage import DeviceRegistry
 from axis.web.cache import DeviceViewCache
@@ -257,6 +267,57 @@ class _AcapCatalog:
             await asyncio.sleep(ACAP_SCAN_INTERVAL)
 
 
+class _FirmwareCatalog:
+    """Scan local firmware files without blocking the event loop."""
+
+    def __init__(self, registry: DeviceRegistry) -> None:
+        self.registry = registry
+        self.folder: str | None = None
+        self.initialized = False
+        self.result: dict[str, Any] = {"images": [], "errors": [], "error": ""}
+        self.pending: asyncio.Task[dict[str, Any]] | None = None
+
+    async def scan(self) -> dict[str, Any]:
+        for _ in range(2):
+            if self.pending is None or self.pending.done():
+                self.pending = asyncio.create_task(self._scan())
+            result = await asyncio.shield(self.pending)
+            if result["folder"] == self.registry.web_firmware_folder():
+                return result
+        msg = "Firmware folder changed during scanning. Try again."
+        raise OperationError(msg, kind=ErrorKind.CONFLICT)
+
+    async def _scan(self) -> dict[str, Any]:
+        folder = self.registry.web_firmware_folder()
+        try:
+            result = await asyncio.to_thread(scan_firmware_folder, folder)
+        except FirmwareCatalogError as exc:
+            LOGGER.warning("Firmware catalog scan failed: %s", exc)
+            result = {"images": [], "errors": [], "error": str(exc)}
+        else:
+            result["error"] = ""
+        if self.registry.web_firmware_folder() != folder:
+            self.initialized = False
+        else:
+            self.folder = folder
+            self.result = result
+            self.initialized = True
+        return {"folder": folder, **result}
+
+    async def read(self) -> dict[str, Any]:
+        if not self.initialized or self.folder != self.registry.web_firmware_folder():
+            return await self.scan()
+        return {"folder": self.folder, **self.result}
+
+    async def run(self) -> None:
+        while True:
+            try:
+                await self.scan()
+            except StorageError, OperationError:
+                LOGGER.warning("Firmware catalog could not read server settings.")
+            await asyncio.sleep(ACAP_SCAN_INTERVAL)
+
+
 class _StartupDiscovery:
     """Share the initial scan with authenticated pages without sharing their sessions."""
 
@@ -383,11 +444,13 @@ def _server_settings(
     selected: list[str] | None,
     interfaces: list[NetworkInterface],
     acap_folder: str | None,
+    firmware_folder: str | None,
 ) -> dict[str, object]:
     known = {item.name for item in interfaces}
     return {
         "selected": selected,
         "acap_folder": acap_folder,
+        "firmware_folder": firmware_folder,
         "interfaces": [
             {
                 "name": item.name,
@@ -440,12 +503,15 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
             registry.web_discovery_interfaces(),
             network_interfaces(),
             registry.web_acap_folder(),
+            registry.web_firmware_folder(),
         )
     selected = message.get("interfaces")
     folder = message.get("acap_folder")
+    firmware_folder = message.get("firmware_folder")
     update_interfaces = "interfaces" in message
     update_folder = "acap_folder" in message
-    if not (update_interfaces or update_folder) or (
+    update_firmware_folder = "firmware_folder" in message
+    if not (update_interfaces or update_folder or update_firmware_folder) or (
         selected is not None
         and (
             not isinstance(selected, list)
@@ -460,21 +526,26 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
     available.update(registry.web_discovery_interfaces() or [])
     if selected is not None and not set(selected) <= available:
         raise ValueError
-    if update_folder and folder is not None:
+    for update, path, label in (
+        (update_folder, folder, "ACAP"),
+        (update_firmware_folder, firmware_folder, "Firmware"),
+    ):
+        if not update or path is None:
+            continue
         if (
-            not isinstance(folder, str)
-            or not folder.strip()
-            or not Path(folder).is_absolute()
+            not isinstance(path, str)
+            or not path.strip()
+            or not Path(path).is_absolute()
         ):
             raise ValueError
         try:
-            if not Path(folder).is_dir():
-                msg = "ACAP folder does not exist or is not a directory."
+            if not Path(path).is_dir():
+                msg = f"{label} folder does not exist or is not a directory."
                 raise OperationError(msg, kind=ErrorKind.VALIDATION)
-            with os.scandir(folder):
+            with os.scandir(path):
                 pass
         except OSError as exc:
-            msg = "Cannot read ACAP folder; check its path and permissions."
+            msg = f"Cannot read {label} folder; check its path and permissions."
             raise OperationError(
                 msg,
                 kind=ErrorKind.VALIDATION,
@@ -484,9 +555,14 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
         folder,
         update_interfaces=update_interfaces,
         update_acap_folder=update_folder,
+        firmware_folder=firmware_folder,
+        update_firmware_folder=update_firmware_folder,
     )
     return _server_settings(
-        registry.web_discovery_interfaces(), interfaces, registry.web_acap_folder()
+        registry.web_discovery_interfaces(),
+        interfaces,
+        registry.web_acap_folder(),
+        registry.web_firmware_folder(),
     )
 
 
@@ -626,6 +702,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     catalog: _AcapCatalog | None = None,
     cache: DeviceViewCache | None = None,
     reads: _DeviceReadCoordinator | None = None,
+    firmware_catalog: _FirmwareCatalog | None = None,
 ) -> object:
     view_cache = cache or DeviceViewCache(registry.path)
     read_coordinator = reads or _DeviceReadCoordinator()
@@ -670,6 +747,36 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         return _configure_server(registry, message)
     if command == "server/browse-folders":
         return await asyncio.to_thread(_browse_folders, message.get("path"))
+    if command in ("firmware/catalog", "firmware/scan"):
+        if firmware_catalog is None:
+            raise ValueError
+        firmware_result = (
+            await firmware_catalog.scan()
+            if command == "firmware/scan"
+            else await firmware_catalog.read()
+        )
+        cached = await asyncio.to_thread(view_cache.read)
+        matches: dict[str, list[dict[str, object]]] = {}
+        for record in registry.load().values():
+            saved = cached["devices"].get(record.serial, {}).get("health", {})
+            health = saved.get("data", {})
+            information = health.get("device_information") or {}
+            hardware_id = information.get("hardware_id", "")
+            model = health.get("model") or record.model
+            matches[record.serial] = []
+            for entry in firmware_result["images"]:
+                image = FirmwareImage(
+                    **{
+                        **entry,
+                        "products": tuple(
+                            FirmwareProduct(**p) for p in entry["products"]
+                        ),
+                    }
+                )
+                reason = match_image(image, model, hardware_id)
+                if reason:
+                    matches[record.serial].append({"image": entry, "reason": reason})
+        return {**firmware_result, "matches": matches}
     if command in (
         "acap/catalog",
         "acap/scan",
@@ -1172,13 +1279,22 @@ async def _respond(
     catalog: _AcapCatalog | None = None,
     cache: DeviceViewCache | None = None,
     reads: _DeviceReadCoordinator | None = None,
+    firmware_catalog: _FirmwareCatalog | None = None,
 ) -> None:
     request_id = message["id"]
     is_discovery = message.get("type") == "devices/discover"
     try:
         async with asyncio.timeout(COMMAND_TIMEOUT):
             result = await _execute(
-                socket, registry, message, discovered, startup, catalog, cache, reads
+                socket,
+                registry,
+                message,
+                discovered,
+                startup,
+                catalog,
+                cache,
+                reads,
+                firmware_catalog,
             )
     except StorageError as err:
         response = {"id": request_id, "error": {"code": "storage", "message": str(err)}}
@@ -1309,6 +1425,35 @@ def _snapshot_acap(
         raise PackageError(msg) from exc
 
 
+def _snapshot_firmware(
+    folder: str, filename: str, digest: str, snapshot: IO[bytes]
+) -> FirmwareImage:
+    """Copy and re-inspect the reviewed image in a private temporary file."""
+    try:
+        with open_image(folder, filename) as source:
+            info = os.fstat(source.fileno())
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_IMAGE_SIZE:
+                msg = "Firmware must be a non-empty regular file up to 1 GiB."
+                raise FirmwareCatalogError(msg)
+            size = 0
+            while chunk := source.read(262144):
+                size += len(chunk)
+                if size > MAX_IMAGE_SIZE:
+                    msg = "Firmware exceeds the 1 GiB size limit."
+                    raise FirmwareCatalogError(msg)
+                snapshot.write(chunk)
+        snapshot.seek(0)
+        image = inspect_image(snapshot, filename)
+        if image.digest != digest:
+            msg = "Firmware changed. Refresh before upgrading."
+            raise FirmwareCatalogError(msg)
+        snapshot.seek(0)
+        return image
+    except OSError as exc:
+        msg = "Cannot read the firmware; check folder permissions."
+        raise FirmwareCatalogError(msg) from exc
+
+
 def create_app(  # noqa: C901
     registry: DeviceRegistry,
     token: str,
@@ -1325,14 +1470,17 @@ def create_app(  # noqa: C901
     sockets: set[web.WebSocketResponse] = set()
     upload_lock = asyncio.Lock()
     catalog = _AcapCatalog(registry)
+    firmware_catalog = _FirmwareCatalog(registry)
     view_cache = DeviceViewCache(registry.path)
     read_coordinator = _DeviceReadCoordinator()
     initial: _StartupDiscovery | None = None
     catalog_task: asyncio.Task[None] | None = None
+    firmware_catalog_task: asyncio.Task[None] | None = None
 
     async def start_catalog(application: web.Application) -> None:
-        nonlocal catalog_task
+        nonlocal catalog_task, firmware_catalog_task
         catalog_task = asyncio.create_task(catalog.run())
+        firmware_catalog_task = asyncio.create_task(firmware_catalog.run())
 
     async def stop_catalog(application: web.Application) -> None:
         if catalog_task is not None:
@@ -1341,6 +1489,12 @@ def create_app(  # noqa: C901
         if catalog.pending is not None and not catalog.pending.done():
             catalog.pending.cancel()
             await asyncio.gather(catalog.pending, return_exceptions=True)
+        if firmware_catalog_task is not None:
+            firmware_catalog_task.cancel()
+            await asyncio.gather(firmware_catalog_task, return_exceptions=True)
+        if firmware_catalog.pending is not None and not firmware_catalog.pending.done():
+            firmware_catalog.pending.cancel()
+            await asyncio.gather(firmware_catalog.pending, return_exceptions=True)
 
     app.on_startup.append(start_catalog)
     app.on_cleanup.append(stop_catalog)
@@ -1586,6 +1740,100 @@ def create_app(  # noqa: C901
             except OSError, TimeoutError:
                 return web.json_response(
                     {"error": {"message": "Could not receive the firmware file."}},
+                    status=400,
+                )
+            except OperationError as exc:
+                return web.json_response(
+                    {
+                        "error": {
+                            "message": str(exc),
+                            "outcome_unknown": exc.outcome_unknown,
+                            "device_code": exc.device_code,
+                        }
+                    },
+                    status=400,
+                )
+        return web.json_response({"result": None})
+
+    async def catalog_firmware(request: web.Request) -> web.Response:
+        supplied = request.headers.get("X-Axis-Token", "")
+        if (
+            request.headers.get("Origin") != origin
+            or not supplied.isascii()
+            or not secrets.compare_digest(supplied, token)
+        ):
+            raise web.HTTPForbidden
+        try:
+            data = await request.json()
+            if not isinstance(data, dict):
+                raise ValueError
+            device_id, filename, digest = (
+                data.get("device"),
+                data.get("filename"),
+                data.get("digest"),
+            )
+            options = data.get("options")
+            if (
+                not isinstance(device_id, str)
+                or not device_id
+                or not isinstance(filename, str)
+                or not filename
+                or not isinstance(digest, str)
+                or not re.fullmatch(r"[a-f0-9]{64}", digest)
+                or data.get("confirmed") is not True
+                or not isinstance(options, dict)
+                or not isinstance(options.get("previous"), dict)
+                or options.get("factory_default_mode") not in ("none", "soft", "hard")
+                or options.get("auto_commit")
+                not in ("never", "boot", "started", "default")
+                or not isinstance(options.get("auto_rollback"), str)
+            ):
+                raise ValueError
+            folder = registry.web_firmware_folder()
+            if folder is None:
+                msg = "No firmware folder is configured."
+                raise FirmwareCatalogError(msg)
+            record = registry.resolve(device_id)
+        except (ValueError, StorageError, FirmwareCatalogError) as exc:
+            return web.json_response(
+                {"error": {"message": str(exc) or "Invalid catalog request."}},
+                status=400,
+            )
+        if upload_lock.locked():
+            return web.json_response(
+                {"error": {"message": "Another upload is in progress."}}, status=409
+            )
+        async with upload_lock:
+            try:
+                with TemporaryFile() as snapshot:
+                    image = await asyncio.to_thread(
+                        _snapshot_firmware, folder, filename, digest, snapshot
+                    )
+                    if registry.web_firmware_folder() != folder:
+                        msg = "Firmware folder changed. Refresh before upgrading."
+                        raise FirmwareCatalogError(msg)
+
+                    async def upgrade() -> None:
+                        await asyncio.to_thread(view_cache.remove_device, record.serial)
+                        await operations.upgrade_firmware(
+                            record,
+                            snapshot,
+                            options["previous"],
+                            factory_default_mode=options["factory_default_mode"],
+                            auto_commit=options["auto_commit"],
+                            auto_rollback=options["auto_rollback"],
+                            confirmed=True,
+                            reviewed_image=image,
+                        )
+
+                    await read_coordinator.mutate(
+                        record.serial, upgrade, exclusive=True
+                    )
+            except (StorageError, FirmwareCatalogError) as exc:
+                return web.json_response({"error": {"message": str(exc)}}, status=400)
+            except OSError:
+                return web.json_response(
+                    {"error": {"message": "Cannot prepare firmware for upload."}},
                     status=400,
                 )
             except OperationError as exc:
@@ -1911,6 +2159,7 @@ def create_app(  # noqa: C901
                         catalog,
                         view_cache,
                         read_coordinator,
+                        firmware_catalog,
                     ),
                     name=str(message["id"]),
                 )
@@ -1935,6 +2184,7 @@ def create_app(  # noqa: C901
     app.router.add_get("/api/websocket", websocket)
     app.router.add_post("/api/application-upload", upload_application)
     app.router.add_post("/api/firmware-upload", upload_firmware)
+    app.router.add_post("/api/firmware-catalog-upgrade", catalog_firmware)
     app.router.add_post("/api/application-update", catalog_application)
     app.router.add_post("/api/application-replace", catalog_application)
     app.router.add_post("/api/application-catalog-install", catalog_application)

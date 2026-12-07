@@ -17,6 +17,7 @@ import pytest
 from axis.application import operations
 from axis.application.acap_catalog import Package
 from axis.application.errors import ErrorKind, OperationError
+from axis.application.firmware_catalog import FirmwareImage, FirmwareProduct
 from axis.application.records import ConnectionSettings, DeviceRecord
 from axis.errors import (
     Forbidden,
@@ -232,6 +233,40 @@ async def test_firmware_upgrade_and_unknown_outcome(
     with pytest.raises(OperationError, match="outcome is unknown") as raised:
         await operations.upgrade_firmware(record, image, previous, confirmed=True)
     assert raised.value.outcome_unknown
+
+
+async def test_catalog_upgrade_checks_live_hardware(
+    record: DeviceRecord, device: MagicMock, firmware_handler
+) -> None:
+    """Do not send a catalog image when the live hardware no longer matches."""
+    image = FirmwareImage(
+        "P_1_2.bin",
+        "a" * 64,
+        10,
+        "1.2",
+        (FirmwareProduct("P", "ABC"),),
+        (),
+        (),
+        "archive",
+    )
+    device.vapix.product_number = "P"
+    device.vapix.basic_device_info.initialized = True
+    device.vapix.basic_device_info.__getitem__.return_value.hardware_id = "XYZ"
+    previous = operations._firmware_review(firmware_handler.status.return_value, "")
+    with pytest.raises(OperationError, match="no longer matches"):
+        await operations.upgrade_firmware(
+            record,
+            BytesIO(b"firmware"),
+            previous,
+            reviewed_image=image,
+            confirmed=True,
+        )
+    firmware_handler.upgrade.assert_not_awaited()
+    device.vapix.basic_device_info.__getitem__.return_value.hardware_id = "ABC"
+    await operations.upgrade_firmware(
+        record, BytesIO(b"firmware"), previous, reviewed_image=image, confirmed=True
+    )
+    firmware_handler.upgrade.assert_awaited_once()
 
 
 async def test_firmware_preflight_requires_identity_and_support(

@@ -29,6 +29,7 @@ from axis.web.cache import DeviceViewCache
 from axis.web.network import NetworkInterface
 
 from tests.application.test_acap_catalog import create_package
+from tests.application.test_firmware_catalog import create_archive
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Awaitable, Callable
@@ -1810,6 +1811,295 @@ async def test_acap_updates_require_auth_confirmation_and_unchanged_file(
     assert response.status == 400
     assert replace_app.await_count == 1
     await socket.close()
+
+
+async def test_firmware_catalog_upgrade_uses_reviewed_snapshot(
+    client: TestClient,
+    registry: DeviceRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Require confirmation and unchanged bytes before the device operation."""
+    path = tmp_path / "P_1_2.bin"
+    path.write_bytes(b"firmware")
+    saved = registry.resolve("SERIAL")
+    saved.model = "P"
+    registry.upsert(saved)
+    socket = await connect(client)
+    result = await command(
+        socket, type="server/configure", firmware_folder=str(tmp_path)
+    )
+    assert result["result"]["firmware_folder"] == str(tmp_path)
+    result = await command(socket, type="firmware/scan")
+    image = result["result"]["images"][0]
+    assert result["result"]["matches"]["SERIAL"][0]["reason"] == "filename"
+    body = {
+        "device": "SERIAL",
+        "filename": path.name,
+        "digest": image["digest"],
+        "confirmed": True,
+        "options": {
+            "previous": {},
+            "factory_default_mode": "none",
+            "auto_commit": "default",
+            "auto_rollback": "default",
+        },
+    }
+    upgrade = AsyncMock()
+    monkeypatch.setattr(server.operations, "upgrade_firmware", upgrade)
+    headers = {**HEADERS, "X-Axis-Token": TOKEN}
+    response = await client.post(
+        "/api/firmware-catalog-upgrade", json=body, headers=HEADERS
+    )
+    assert response.status == 403
+    response = await client.post(
+        "/api/firmware-catalog-upgrade",
+        json={**body, "confirmed": False},
+        headers=headers,
+    )
+    assert response.status == 400
+    response = await client.post(
+        "/api/firmware-catalog-upgrade", json=body, headers=headers
+    )
+    assert response.status == 200
+    assert upgrade.await_args.kwargs["reviewed_image"].digest == image["digest"]
+    path.write_bytes(b"changed")
+    response = await client.post(
+        "/api/firmware-catalog-upgrade", json=body, headers=headers
+    )
+    assert response.status == 400
+    assert "changed" in (await response.json())["error"]["message"]
+    assert upgrade.await_count == 1
+    await socket.close()
+
+
+async def test_firmware_catalog_handles_changed_folder_and_scan_errors(
+    registry: DeviceRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report inaccessible folders and avoid caching results for changed settings."""
+    catalog = server._FirmwareCatalog(registry)
+    registry.update_web_settings(
+        None,
+        None,
+        firmware_folder=str(tmp_path / "missing"),
+        update_firmware_folder=True,
+    )
+    assert "Cannot read" in (await catalog.read())["error"]
+    assert "Cannot read" in (await catalog.read())["error"]
+    monkeypatch.setattr(
+        registry,
+        "web_firmware_folder",
+        MagicMock(side_effect=["a", "b", "c", "d", "e", "f"]),
+    )
+    with pytest.raises(OperationError, match="changed during scanning"):
+        await catalog.scan()
+    assert not catalog.initialized
+
+
+async def test_firmware_catalog_command_requires_catalog(
+    registry: DeviceRegistry,
+) -> None:
+    """Do not execute the command without its server catalog service."""
+    with pytest.raises(ValueError, match=r"^$"):
+        await server._execute(MagicMock(), registry, {"type": "firmware/catalog"}, {})
+
+
+async def test_firmware_catalog_wire_response(
+    client: TestClient, wire_results: dict[str, object]
+) -> None:
+    """Keep the empty catalog response aligned with the shared wire fixture."""
+    socket = await connect(client)
+    assert (await command(socket, type="firmware/catalog"))["result"] == wire_results[
+        "firmware/catalog"
+    ]
+    await socket.close()
+
+
+async def test_firmware_catalog_filters_known_hardware_mismatches(
+    client: TestClient,
+    registry: DeviceRegistry,
+    tmp_path: Path,
+    wire_results: dict[str, object],
+) -> None:
+    """Use cached hardware IDs to avoid showing a known conflicting image."""
+    for hardware in ("ABC", "DEF"):
+        create_archive(
+            tmp_path / f"{hardware}.bin",
+            "w:gz",
+            {"Release": "1.2", "Products": [{"ProdNbr": "M1", "HardwareID": hardware}]},
+        )
+    registry.update_web_settings(
+        None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
+    )
+    information = dict(wire_results["device/health"]["device_information"])
+    information["serial_number"] = "SERIAL"
+    information["hardware_id"] = "ABC"
+    DeviceViewCache(registry.path).write_view(
+        "SERIAL",
+        "health",
+        {
+            "serial": "SERIAL",
+            "product": "Camera",
+            "model": "M1",
+            "firmware_version": "1.0",
+            "observed_at": "2026-01-01T00:00:00+00:00",
+            "device_information": information,
+        },
+        1,
+    )
+    socket = await connect(client)
+    result = (await command(socket, type="firmware/scan"))["result"]
+    assert [item["image"]["filename"] for item in result["matches"]["SERIAL"]] == [
+        "ABC.bin"
+    ]
+    await socket.close()
+
+
+async def test_firmware_catalog_stops_pending_scan_on_shutdown(
+    aiohttp_client: Callable[..., Any],
+    registry: DeviceRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Cancel a still-running scan when the web application shuts down."""
+    started = asyncio.Event()
+
+    async def hold(_catalog: server._FirmwareCatalog) -> dict[str, Any]:
+        started.set()
+        await asyncio.Event().wait()
+        return {}
+
+    monkeypatch.setattr(server._FirmwareCatalog, "_scan", hold)
+    client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
+    await asyncio.wait_for(started.wait(), 2)
+    await client.close()
+
+
+async def test_firmware_catalog_background_reports_storage_failure(
+    registry: DeviceRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An invalid registry does not silently stop background scanning."""
+    catalog = server._FirmwareCatalog(registry)
+    monkeypatch.setattr(
+        catalog, "scan", AsyncMock(side_effect=StorageError("bad settings"))
+    )
+    task = asyncio.create_task(catalog.run())
+    await asyncio.sleep(0)
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert "could not read server settings" in caplog.text
+
+
+def test_firmware_snapshot_limits_and_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reject invalid or growing files and report snapshot I/O errors."""
+    path = tmp_path / "P_1_2.bin"
+    path.write_bytes(b"123")
+    with path.open("rb") as source:
+        image = server.inspect_image(source, path.name)
+    path.write_bytes(b"")
+    with (
+        BytesIO() as snapshot,
+        pytest.raises(server.FirmwareCatalogError, match="non-empty"),
+    ):
+        server._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+    path.write_bytes(b"123")
+    monkeypatch.setattr(server, "MAX_IMAGE_SIZE", 2)
+    monkeypatch.setattr(
+        server.os,
+        "fstat",
+        MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
+    )
+    with (
+        BytesIO() as snapshot,
+        pytest.raises(server.FirmwareCatalogError, match="exceeds"),
+    ):
+        server._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+    monkeypatch.setattr(
+        server, "open_image", MagicMock(side_effect=OSError("private path"))
+    )
+    with (
+        BytesIO() as snapshot,
+        pytest.raises(server.FirmwareCatalogError, match="check folder permissions"),
+    ):
+        server._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+
+
+async def test_catalog_firmware_write_failures_and_exclusivity(
+    client: TestClient,
+    registry: DeviceRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reject missing folders, changed settings, concurrent writes and uncertain results."""
+    path = tmp_path / "P_1_2.bin"
+    path.write_bytes(b"firmware")
+    with path.open("rb") as source:
+        image = server.inspect_image(source, path.name)
+    body = {
+        "device": "SERIAL",
+        "filename": path.name,
+        "digest": image.digest,
+        "confirmed": True,
+        "options": {
+            "previous": {},
+            "factory_default_mode": "none",
+            "auto_commit": "default",
+            "auto_rollback": "default",
+        },
+    }
+    headers = {**HEADERS, "X-Axis-Token": TOKEN}
+    endpoint = "/api/firmware-catalog-upgrade"
+    response = await client.post(endpoint, json=[], headers=headers)
+    assert response.status == 400
+    response = await client.post(endpoint, json=body, headers=headers)
+    assert "No firmware folder" in (await response.json())["error"]["message"]
+    registry.update_web_settings(
+        None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
+    )
+    original = server._snapshot_firmware
+
+    def snapshot(*args: Any) -> Any:
+        result = original(*args)
+        registry.update_web_settings(
+            None, None, firmware_folder=None, update_firmware_folder=True
+        )
+        return result
+
+    monkeypatch.setattr(server, "_snapshot_firmware", snapshot)
+    response = await client.post(endpoint, json=body, headers=headers)
+    assert "folder changed" in (await response.json())["error"]["message"]
+    registry.update_web_settings(
+        None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
+    )
+    monkeypatch.setattr(server, "_snapshot_firmware", original)
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def hold(*args: object, **kwargs: object) -> None:
+        started.set()
+        await release.wait()
+        msg = "Outcome unknown."
+        raise OperationError(msg, outcome_unknown=True)
+
+    monkeypatch.setattr(server.operations, "upgrade_firmware", hold)
+    first = asyncio.create_task(client.post(endpoint, json=body, headers=headers))
+    try:
+        await asyncio.wait_for(started.wait(), 2)
+        response = await client.post(endpoint, json=body, headers=headers)
+        assert response.status == 409
+    finally:
+        release.set()
+        response = await first
+    assert (await response.json())["error"]["outcome_unknown"] is True
+    monkeypatch.setattr(
+        server, "_snapshot_firmware", MagicMock(side_effect=OSError("private path"))
+    )
+    response = await client.post(endpoint, json=body, headers=headers)
+    assert (await response.json())["error"][
+        "message"
+    ] == "Cannot prepare firmware for upload."
 
 
 async def test_catalog_write_validates_requests_and_serializes_uploads(

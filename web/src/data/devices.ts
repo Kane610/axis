@@ -20,6 +20,27 @@ export type FirmwareOptions = {
   auto_commit: "never" | "boot" | "started" | "default";
   auto_rollback: string;
 };
+export type FirmwareImage = {
+  filename: string;
+  digest: string;
+  size: number;
+  version: string;
+  products: { model: string; hardware_id: string }[];
+  hardware_ids: string[];
+  upgradeable_from: string[];
+  source: "archive" | "legacy" | "filename";
+};
+export type FirmwareMatch = {
+  image: FirmwareImage;
+  reason: "metadata" | "model" | "hardware" | "filename";
+};
+export type FirmwareCatalog = {
+  folder: string | null;
+  images: FirmwareImage[];
+  errors: { filename: string; message: string }[];
+  error: string;
+  matches: Record<string, FirmwareMatch[]>;
+};
 
 export type Discovery = {
   firmware: string;
@@ -80,6 +101,7 @@ export type ConfiguredDevice = { device: Device; connection_changed: boolean };
 export type ServerSettings = {
   selected: string[] | null;
   acap_folder: string | null;
+  firmware_folder: string | null;
   interfaces: {
     name: string;
     label: string;

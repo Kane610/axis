@@ -640,9 +640,9 @@ export class DeviceViewsView {
         @axis-cancel=${this.interfaces.closeFirmwareUpgrade}
         .content=${html`
           <p>
-            Upload a firmware .bin file up to 1024 MB (1 GiB) for
-            ${deviceName(device)} (${device.serial}). Administrator credentials
-            are required.
+            Choose a server image or upload a firmware .bin file up to 1024 MB
+            (1 GiB) for ${deviceName(device)} (${device.serial}). Administrator
+            credentials are required.
           </p>
           <p role="alert">
             Starting an upgrade removes the previous firmware even if the
@@ -651,6 +651,32 @@ export class DeviceViewsView {
             reset also resets network settings.
           </p>
           ${!enabled && !state.firmwarePending ? html`<p class="error" role="alert">Firmware status is not fresh, the device is disconnected, or the active firmware needs to be committed. Close this dialog and refresh the interface before upgrading.</p>` : nothing}
+          <h3>Suggested server images</h3>
+          <p>
+            These suggestions use saved device information and unverified image
+            metadata. Signatures and compatibility are not verified; the device
+            must validate the image.
+          </p>
+          ${
+            this.interfaces.firmwareMatches(device.serial).length
+              ? this.interfaces
+                  .firmwareMatches(device.serial)
+                  .map(
+                    ({ image, reason }) => html`
+                      <axis-button
+                        ?disabled=${!enabled}
+                        @click=${() => this.interfaces.update({ firmwareImage: image, firmwareFile: null, firmwareFileError: "" })}
+                        >Select ${image.filename} —
+                        ${image.version || "unknown version"} (${reason}
+                        hint)</axis-button
+                      >
+                    `,
+                  )
+              : html`<p>
+                  No unverified suggestions available. Configure or scan a
+                  firmware folder in server settings.
+                </p>`
+          }
           <h3>Choose a firmware file</h3>
           <div
             class="installation-drop"
@@ -680,6 +706,7 @@ export class DeviceViewsView {
               if (!event.dataTransfer?.files.length) {
                 this.interfaces.update({
                   firmwareFile: null,
+                  firmwareImage: null,
                   firmwareFileError: "Drop one firmware file.",
                 });
                 return;
@@ -711,17 +738,18 @@ export class DeviceViewsView {
           <section class="firmware-selection" aria-label="Selected firmware">
             <h3>Selected firmware</h3>
             <p role="status">
-              ${state.firmwareFile ? html`<strong>Selected:</strong> ${state.firmwareFile.name}` : "No firmware file selected."}
+              ${state.firmwareImage ? html`<strong>Selected:</strong> ${state.firmwareImage.filename} — ${state.firmwareImage.version || "unknown version"}` : state.firmwareFile ? html`<strong>Selected:</strong> ${state.firmwareFile.name}` : "No firmware file selected."}
             </p>
             ${
-              state.firmwareFile
+              state.firmwareFile || state.firmwareImage
                 ? html`<p>
-                      Source: Uploaded file. The device checks the firmware file
-                      and compatibility.
+                      Source:
+                      ${state.firmwareImage ? "Server folder; match and signature are unverified." : "Uploaded file."}
+                      The device checks the firmware file and compatibility.
                     </p>
                     <axis-button
                       ?disabled=${!enabled}
-                      @click=${() => this.interfaces.update({ firmwareFile: null, firmwareFileError: "" })}
+                      @click=${() => this.interfaces.update({ firmwareFile: null, firmwareImage: null, firmwareFileError: "" })}
                       >Change selection</axis-button
                     >`
                 : nothing
@@ -781,7 +809,7 @@ export class DeviceViewsView {
             <axis-button
               variant="brand"
               .busy=${state.firmwarePending}
-              ?disabled=${!enabled || !state.firmwareFile}
+              ?disabled=${!enabled || (!state.firmwareFile && !state.firmwareImage)}
               @click=${() => {
                 this.interfaces.update({ firmwareConfirm: "upgrade" });
                 void this.interfaces.firmwareWrite(device.serial);
