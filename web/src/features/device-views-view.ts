@@ -522,6 +522,7 @@ export class DeviceViewsView {
       </p>`;
     const state = this.interfaces.state;
     const status = value.status;
+    const legacy = status.active_firmware_part === null;
     const enabled =
       connected &&
       !state.firmwarePending &&
@@ -536,36 +537,46 @@ export class DeviceViewsView {
       <dl>
         <dt>Active firmware</dt>
         <dd>${status.active_firmware_version}</dd>
-        <dt>Active part</dt>
-        <dd>${status.active_firmware_part}</dd>
-        <dt>Previous firmware</dt>
-        <dd>${status.inactive_firmware_version ?? "Not reported"}</dd>
-        <dt>Committed</dt>
-        <dd>
-          ${status.is_committed === null ? "Not reported" : status.is_committed ? "Yes" : "No"}
-        </dd>
-        <dt>Pending commit</dt>
-        <dd>${status.pending_commit ?? "Not reported"}</dd>
-        <dt>Rollback time at last read</dt>
-        <dd>
-          ${status.time_to_rollback === null ? "Not reported" : `${status.time_to_rollback} seconds`}
-        </dd>
-        <dt>Last upgrade</dt>
-        <dd>${status.last_upgrade_at ?? "Not reported"}</dd>
-        <dt>Supported API versions</dt>
-        <dd>${value.versions.join(", ") || "None reported"}</dd>
+        ${
+          !legacy
+            ? html`
+                <dt>Active part</dt>
+                <dd>${status.active_firmware_part}</dd>
+                <dt>Previous firmware</dt>
+                <dd>${status.inactive_firmware_version ?? "Not reported"}</dd>
+                <dt>Committed</dt>
+                <dd>
+                  ${status.is_committed === null ? "Not reported" : status.is_committed ? "Yes" : "No"}
+                </dd>
+                <dt>Pending commit</dt>
+                <dd>${status.pending_commit ?? "Not reported"}</dd>
+                <dt>Rollback time at last read</dt>
+                <dd>
+                  ${status.time_to_rollback === null ? "Not reported" : `${status.time_to_rollback} seconds`}
+                </dd>
+                <dt>Last upgrade</dt>
+                <dd>${status.last_upgrade_at ?? "Not reported"}</dd>
+                <dt>Supported API versions</dt>
+                <dd>${value.versions.join(", ") || "None reported"}</dd>
+              `
+            : nothing
+        }
       </dl>
       <p>
         Firmware actions require administrator access. Refresh status before
         making changes.
       </p>
-      <div class="actions">
-        ${action("Commit firmware", "commit", status.is_committed === false)}
-        ${action("Rollback firmware", "rollback", status.inactive_firmware_version !== null)}
-        ${action("Purge previous firmware", "purge", status.inactive_firmware_version !== null && status.is_committed === true)}
-        ${action("Stop automatic rollback", "stop_auto", status.time_to_rollback !== null)}
-        ${action("Factory default", "factory_default", true)}
-      </div>
+      ${
+        !legacy
+          ? html`<div class="actions">
+              ${action("Commit firmware", "commit", status.is_committed === false)}
+              ${action("Rollback firmware", "rollback", status.inactive_firmware_version !== null)}
+              ${action("Purge previous firmware", "purge", status.inactive_firmware_version !== null && status.is_committed === true)}
+              ${action("Stop automatic rollback", "stop_auto", status.time_to_rollback !== null)}
+              ${action("Factory default", "factory_default", true)}
+            </div>`
+          : nothing
+      }
       <axis-button
         class="firmware-upgrade-trigger"
         ?disabled=${!enabled || status.is_committed === false}
@@ -622,6 +633,8 @@ export class DeviceViewsView {
     const info = this.views
       .data(device.serial)
       .interfaceResults?.get("firmware_management");
+    const legacy =
+      isFirmwareInfo(info) && info.status.active_firmware_part === null;
     const enabled =
       connected &&
       !state.firmwarePending &&
@@ -645,10 +658,14 @@ export class DeviceViewsView {
             credentials are required.
           </p>
           <p role="alert">
-            Starting an upgrade removes the previous firmware even if the
-            upgrade fails. The device reboots. Downgrades require a hard factory
-            default. Soft and hard resets remove or reset applications; a hard
-            reset also resets network settings.
+            ${
+              legacy
+                ? "The device reboots after upgrading. A hard reset also resets network settings and applications."
+                : html`Starting an upgrade removes the previous firmware even if
+                  the upgrade fails. The device reboots. Downgrades require a
+                  hard factory default. Soft and hard resets remove or reset
+                  applications; a hard reset also resets network settings.`
+            }
           </p>
           ${!enabled && !state.firmwarePending ? html`<p class="error" role="alert">Firmware status is not fresh, the device is disconnected, or the active firmware needs to be committed. Close this dialog and refresh the interface before upgrading.</p>` : nothing}
           <h3>Suggested server images</h3>
@@ -768,41 +785,46 @@ export class DeviceViewsView {
               }}
             >
               <option value="none">Preserve settings</option>
-              <option value="soft">Soft reset</option>
+              <option value="soft" ?disabled=${legacy}>Soft reset</option>
               <option value="hard">Hard reset</option>
             </select>
           </label>
-          <label
-            >Automatic commit
-            <select
-              ?disabled=${!enabled}
-              .value=${state.firmwareCommit}
-              @change=${(event: Event) => {
-                const value = (event.currentTarget as HTMLSelectElement).value;
-                if (
-                  value === "default" ||
-                  value === "never" ||
-                  value === "boot" ||
-                  value === "started"
-                )
-                  this.interfaces.update({ firmwareCommit: value });
-              }}
-            >
-              <option value="default">Default</option>
-              <option value="never">Never</option>
-              <option value="boot">On boot</option>
-              <option value="started">After startup</option>
-            </select>
-          </label>
-          <label
-            >Automatic rollback (default, never, or minutes)
-            <input
-              type="text"
-              .value=${state.firmwareRollback}
-              ?disabled=${!enabled}
-              @input=${(event: Event) => this.interfaces.update({ firmwareRollback: (event.currentTarget as HTMLInputElement).value, firmwareFileError: "" })}
-            />
-          </label>
+          ${
+            !legacy
+              ? html`<label
+                    >Automatic commit
+                    <select
+                      ?disabled=${!enabled}
+                      .value=${state.firmwareCommit}
+                      @change=${(event: Event) => {
+                        const value = (event.currentTarget as HTMLSelectElement)
+                          .value;
+                        if (
+                          value === "default" ||
+                          value === "never" ||
+                          value === "boot" ||
+                          value === "started"
+                        )
+                          this.interfaces.update({ firmwareCommit: value });
+                      }}
+                    >
+                      <option value="default">Default</option>
+                      <option value="never">Never</option>
+                      <option value="boot">On boot</option>
+                      <option value="started">After startup</option>
+                    </select>
+                  </label>
+                  <label
+                    >Automatic rollback (default, never, or minutes)
+                    <input
+                      type="text"
+                      .value=${state.firmwareRollback}
+                      ?disabled=${!enabled}
+                      @input=${(event: Event) => this.interfaces.update({ firmwareRollback: (event.currentTarget as HTMLInputElement).value, firmwareFileError: "" })}
+                    />
+                  </label>`
+              : nothing
+          }
           ${state.firmwareFileError ? html`<p class="error" role="alert">${state.firmwareFileError}</p>` : nothing}
           ${state.firmwarePending ? html`<p role="status">Uploading firmware and requesting upgrade…</p>` : nothing}
           <div class="actions">
@@ -1066,18 +1088,20 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
     }
     const { apis, interfaces } = this.views.data(device.serial);
     const sortedInterfaces = sortByName(interfaces ?? [], (item) => item.name);
-    const supportedInterfaces = sortedInterfaces.filter(
-      (item) => item.supported,
+    const availableInterfaces = sortedInterfaces.filter(
+      (item) => item.supported || item.name === "firmware_management",
     );
     const unsupportedInterfaces = sortedInterfaces.filter(
-      (item) => !item.supported,
+      (item) => !item.supported && item.name !== "firmware_management",
     );
     const renderInterface = (item: DeviceInterface) => {
       const destination = interfaceView(item.name);
       const details = [
-        `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
+        item.name === "firmware_management" && !item.supported
+          ? "Legacy upgrades available; modern firmware controls are not advertised."
+          : `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
         `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
-        `${destination ? `Opens ${deviceViewLabel(destination)}` : item.name === "io_port_management" ? "Opens port controls" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
+        `${destination ? `Opens ${deviceViewLabel(destination)}` : item.name === "firmware_management" ? "Opens firmware upgrades" : item.name === "io_port_management" ? "Opens port controls" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
       ];
       return html`<li>
         <axis-button
@@ -1087,7 +1111,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
           class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
           .pressed=${this.interfaces.state.selected === item.name}
           .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}
-          ?disabled=${!connected || !item.supported || this.interfaces.state.restartPending}
+          ?disabled=${!connected || (!item.supported && item.name !== "firmware_management") || this.interfaces.state.restartPending}
           @click=${() => this.interfaces.show(device.serial, item.name)}
         >
           <span class="application-info">
@@ -1183,11 +1207,11 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             : nothing
         }
         ${
-          this.host.view() === "Interfaces" && supportedInterfaces.length
+          this.host.view() === "Interfaces" && availableInterfaces.length
             ? html`<axis-button-list
                 .eventContext=${this.host.eventContext}
                 .label=${"Interfaces"}
-                .items=${supportedInterfaces.map(renderInterface)}
+                .items=${availableInterfaces.map(renderInterface)}
               ></axis-button-list>`
             : nothing
         }

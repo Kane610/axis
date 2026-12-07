@@ -9,6 +9,7 @@ import type {
   FirmwareUpdateProgress,
 } from "../src/data/devices";
 import { FirmwareUpdatesController } from "../src/features/firmware-updates";
+import wireResults from "./fixtures/websocket.json";
 
 const image = (version: string): FirmwareImage => ({
   filename: `P_${version.replaceAll(".", "_")}.bin`,
@@ -166,6 +167,28 @@ test("individual review ignores bulk inclusion; invalid limits and failed prefli
       ([command]) => command === "firmware/updates-start",
     ),
   ).toBe(false);
+  controller.close();
+});
+
+test("legacy batch review preserves the verified version and null modern metadata", async () => {
+  const { controller, request } = setup();
+  await controller.show();
+  request.mockResolvedValueOnce(wireResults["device/firmware"]);
+  await controller.prepare(["A"]);
+  expect(controller.review?.[0]?.previous).toEqual({
+    active_firmware_version: "6.50",
+    active_firmware_part: null,
+    inactive_firmware_version: null,
+    is_committed: null,
+    pending_commit: null,
+    last_upgrade_at: null,
+  });
+  request.mockResolvedValueOnce(empty);
+  await controller.confirm();
+  expect(request).toHaveBeenCalledWith(
+    "firmware/updates-start",
+    expect.objectContaining({ confirmed: true, concurrency: 1 }),
+  );
   controller.close();
 });
 

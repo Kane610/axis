@@ -2,7 +2,7 @@ import type { AxisConnection } from "./connection";
 
 export type FirmwareStatus = {
   active_firmware_version: string;
-  active_firmware_part: string;
+  active_firmware_part: string | null;
   inactive_firmware_version: string | null;
   is_committed: boolean | null;
   pending_commit: string | null;

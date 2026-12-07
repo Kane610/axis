@@ -153,6 +153,14 @@ and that the device validates the image. Server-selected files are snapshotted
 and their reviewed digest and live device identity are checked before writing.
 Firmware files are never persisted in the view cache.
 
+On legacy devices, firmware reads return the verified installed version with
+`active_firmware_part: null`, all other modern-only status fields null, and no
+supported modern API versions. Hide modern-only status and action controls.
+Allow upgrades with preserved settings or a hard reset; disable soft reset and
+hide automatic commit/rollback options. Keep unconfirmed individual upload
+outcomes visible. Updates verifies the serial and target version without
+requiring legacy devices to report a modern commit state.
+
 The **Updates** button beside Server settings opens a separate batch modal.
 Default to devices with known newer matching firmware and preselect their
 highest known newer version. Show all registered devices on request; unknown

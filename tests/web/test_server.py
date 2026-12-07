@@ -431,6 +431,33 @@ async def test_firmware_commands_require_confirmation(
     action.assert_awaited_once()
 
 
+async def test_legacy_firmware_wire_response(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    wire_results: dict[str, object],
+) -> None:
+    """Keep actual legacy status reads aligned with the nullable frontend contract."""
+    device = MagicMock()
+    device.config.password = ""
+    device.vapix.basic_device_info.update = AsyncMock(return_value=False)
+    device.vapix.params.property_handler.update = AsyncMock(return_value=True)
+    device.vapix.params.brand_handler.update = AsyncMock(return_value=True)
+    device.vapix.serial_number = "SERIAL"
+    device.vapix.firmware_version = "6.50"
+    device.vapix.api_discovery.update = AsyncMock(return_value=False)
+
+    @asynccontextmanager
+    async def open_device(_settings: ConnectionSettings) -> AsyncIterator[MagicMock]:
+        yield device
+
+    monkeypatch.setattr(server.operations, "_device", open_device)
+    socket = await connect(client)
+    assert (await command(socket, type="device/firmware", device="SERIAL"))[
+        "result"
+    ] == wire_results["device/firmware"]
+    await socket.close()
+
+
 async def test_firmware_upload_security_and_contents(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -97,6 +97,18 @@
       "supported": true
     }
   ],
+  "device/firmware": {
+    "status": {
+      "active_firmware_version": "6.50",
+      "active_firmware_part": null,
+      "inactive_firmware_version": null,
+      "is_committed": null,
+      "pending_commit": null,
+      "time_to_rollback": null,
+      "last_upgrade_at": null
+    },
+    "versions": []
+  },
   "firmware/catalog": {
     "folder": null,
     "images": [],

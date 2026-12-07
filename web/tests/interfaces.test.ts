@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { DeviceViews } from "../src/controllers/device-views";
 import { AxisConnection } from "../src/data/connection";
 import { InterfacesController } from "../src/features/interfaces";
+import wireResults from "./fixtures/websocket.json";
 
 function setup(view: "Interfaces" | "APIs" = "Interfaces") {
   const views = new DeviceViews(vi.fn());
@@ -25,7 +26,7 @@ function setup(view: "Interfaces" | "APIs" = "Interfaces") {
     invalidate: vi.fn(),
   };
   const controller = new InterfacesController(connection, views, host);
-  return { controller, views, request, host };
+  return { connection, controller, views, request, host };
 }
 
 test("closing a pending result keeps its read and reopening reuses the result", async () => {
@@ -174,6 +175,36 @@ test("firmware actions require fresh reviewed status and refresh after an uncert
   controller.update({ firmwareConfirm: "rollback" });
   await controller.firmwareWrite("A");
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("legacy status can be reviewed and uploaded without modern commit metadata", async () => {
+  const { controller, connection, request } = setup();
+  const info = wireResults["device/firmware"];
+  request.mockResolvedValue(info);
+  const upload = vi
+    .spyOn(connection, "upgradeFirmware")
+    .mockRejectedValue(new Error("Legacy result unconfirmed"));
+  await controller.show("A", "firmware_management");
+  controller.openFirmwareUpgrade();
+  controller.update({
+    firmwareFile: new File(["firmware"], "upgrade.bin"),
+    firmwareConfirm: "upgrade",
+  });
+  await controller.firmwareWrite("A");
+  expect(upload).toHaveBeenCalledOnce();
+  expect(upload.mock.calls[0]?.[2]).toMatchObject({
+    previous: {
+      active_firmware_version: "6.50",
+      active_firmware_part: null,
+      is_committed: null,
+    },
+    auto_commit: "default",
+    auto_rollback: "default",
+    factory_default_mode: "none",
+  });
+  expect(controller.state.firmwareMessage).toBe("Legacy result unconfirmed");
+  expect(controller.state.firmwareFailed).toBe(true);
+  controller.close();
 });
 
 test("API entry points keep their parent view and share interface results", async () => {

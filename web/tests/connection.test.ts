@@ -276,6 +276,11 @@ test("sends the read commands and accepts the shared server responses", async ()
 
   const device = "SERIAL";
   await check(
+    connection.callWS("device/firmware", { device }),
+    { type: "device/firmware", device },
+    wireResults["device/firmware"],
+  );
+  await check(
     connection.callWS("firmware/updates", {}),
     { type: "firmware/updates" },
     wireResults["firmware/updates"],

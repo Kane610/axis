@@ -7452,6 +7452,90 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
   await respond(page, requests[3], { status, versions: ["1.4"] });
 });
 
+test("legacy firmware hides unsupported controls and uploads with default legacy options", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: false },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const info = {
+    status: {
+      active_firmware_version: "6.50",
+      active_firmware_part: null,
+      inactive_firmware_version: null,
+      is_committed: null,
+      pending_commit: null,
+      time_to_rollback: null,
+      last_upgrade_at: null,
+    },
+    versions: [],
+  };
+  await respond(page, requests[2], info);
+  const details = interfaceDetails(page);
+  await expect(details.getByText("6.50", { exact: true })).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Commit firmware" }),
+  ).toHaveCount(0);
+  await expect(
+    details.getByRole("button", { name: "Factory default", exact: true }),
+  ).toHaveCount(0);
+  await details.getByRole("button", { name: "Upgrade firmware" }).click();
+  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  await expect(upgrade.getByLabel("Automatic commit")).toHaveCount(0);
+  await expect(upgrade.getByLabel(/Automatic rollback/)).toHaveCount(0);
+  await expect(
+    upgrade.getByLabel("Factory default mode").locator('option[value="soft"]'),
+  ).toBeDisabled();
+  await expect(upgrade.getByRole("alert")).not.toContainText(
+    "removes the previous firmware",
+  );
+  await upgrade.locator('input[type="file"]').setInputFiles({
+    name: "upgrade.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("firmware"),
+  });
+  const uploads = [];
+  await page.route("**/api/firmware-upload", async (route) => {
+    uploads.push(
+      JSON.parse(
+        decodeURIComponent(
+          route.request().headers()["x-axis-firmware-options"],
+        ),
+      ),
+    );
+    await route.fulfill({
+      status: 400,
+      json: {
+        error: { message: "Legacy result unconfirmed", outcome_unknown: true },
+      },
+    });
+  });
+  await upgrade.getByRole("button", { name: "Confirm upgrade" }).click();
+  await expect.poll(() => uploads.length).toBe(1);
+  expect(uploads[0]).toMatchObject({
+    previous: { active_firmware_version: "6.50", active_firmware_part: null },
+    factory_default_mode: "none",
+    auto_commit: "default",
+    auto_rollback: "default",
+  });
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], info);
+  await expect(
+    details.getByText("Legacy result unconfirmed", { exact: true }),
+  ).toBeVisible();
+  expect(uploads).toHaveLength(1);
+});
+
 test("firmware upgrade uses a separate confirmed upload dialog", async ({
   page,
 }) => {

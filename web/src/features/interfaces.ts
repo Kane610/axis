@@ -45,7 +45,8 @@ export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
   const status = value.status as Record<string, unknown>;
   return (
     typeof status.active_firmware_version === "string" &&
-    typeof status.active_firmware_part === "string" &&
+    (status.active_firmware_part === null ||
+      typeof status.active_firmware_part === "string") &&
     ["inactive_firmware_version", "pending_commit", "last_upgrade_at"].every(
       (key) => status[key] === null || typeof status[key] === "string",
     ) &&
