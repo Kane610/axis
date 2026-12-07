@@ -33,6 +33,15 @@ export type FirmwareImage = {
 export type FirmwareMatch = {
   image: FirmwareImage;
   reason: "metadata" | "model" | "hardware" | "filename";
+  comparison: "newer" | "unknown";
+};
+export type LastKnownDevice = {
+  model: string;
+  firmware_version: string;
+  hardware_id: string;
+  observed_at: string;
+  source: "device" | "discovery" | "registry";
+  refresh_error: string;
 };
 export type FirmwareCatalog = {
   folder: string | null;
@@ -40,6 +49,7 @@ export type FirmwareCatalog = {
   errors: { filename: string; message: string }[];
   error: string;
   matches: Record<string, FirmwareMatch[]>;
+  devices: Record<string, LastKnownDevice>;
 };
 
 export type Discovery = {
@@ -212,6 +222,7 @@ export type CachedDeviceViews = {
   apis?: CachedView<DeviceApi[]>;
   applications?: CachedView<CachedApplicationSummary[]>;
   health?: CachedView<Omit<Health, "target">>;
+  identity?: CachedView<Omit<Health, "target">>;
   interfaces?: CachedView<DeviceInterface[]>;
   policy?: CachedView<boolean>;
   updates?: CachedView<CachedApplicationUpdate[]>;

@@ -144,7 +144,9 @@ another write. Disable closing the upgrade dialog during the upload and return
 focus to the upgrade action when it closes. A server firmware folder can be
 configured and rescanned in Server settings. Show unverified suggestions based
 on saved device identity and image metadata or filename in the device list and
-upgrade dialog. Explain that neither compatibility nor signatures are verified
+upgrade dialog. Exclude known older or equal releases; label unorderable versions
+separately. Show last-known device information and startup refresh failures without
+claiming retained fields were all observed at the most recent check. Explain that neither compatibility nor signatures are verified
 and that the device validates the image. Server-selected files are snapshotted
 and their reviewed digest and live device identity are checked before writing.
 Firmware files are never persisted in the view cache.
@@ -242,6 +244,9 @@ The persisted view sections are:
   product full name, number, short name, type and variant, serial number, SoC,
   SoC serial number, and web URL (text only). It is null for older-device
   fallback results. Older cache entries without this record remain readable.
+- `identity`: last verified serial and useful identity fields, retained when
+  other views are invalidated. Missing or unknown fields in a later read retain
+  their prior values, which may predate the most recent check.
 - `apis`: ID, name, version, status, a reviewed HTTP(S) documentation link, and
   optional `interface_name` identifying the existing library handler. Older
   entries without this binding remain readable.
@@ -265,15 +270,20 @@ successful live read into a failure.
 
 ### Invalidation and errors
 
-- Delete a device's persisted cache when the device is removed or its
-  connection target changes. An alias-only change keeps it.
+- Delete a device's persisted cache when the device is removed. Connection
+  changes invalidate views but retain last-known identity; alias-only changes
+  keep the cache.
 - A verified identity or firmware change invalidates affected cached data.
 - After a device restart or an application-changing action, keep affected
   content visible, mark it yellow, and refresh it. Do the same when a write
   outcome is uncertain, and show the error.
 - Provide a confirmed **Clear cached data** action in Server settings. It
-  removes saved view data, not devices, credentials, or application packages.
+  removes saved view data including last-known identity, not devices,
+  credentials, or application packages. It stops queued startup reads and
+  prevents in-flight startup reads from repopulating the cache.
   Open views may retain their in-memory content until closed or refreshed.
+- At server startup, attempt a bounded device-information refresh for every
+  registered device. Report failures while keeping prior verified identity.
 - A missing cache is normal on first use. If it is unreadable, corrupt, or in
   an unsupported format, report that saved data is unavailable and continue
   with live reads. Do not silently overwrite an unsupported format.

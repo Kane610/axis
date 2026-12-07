@@ -123,8 +123,12 @@ another port.
 The local registry stores device credentials as plaintext in owner-only files.
 
 The web application uses an authenticated local WebSocket. Device details
-shown in the saved list are not a live health check; open a saved device to
-contact it. Saved and discovered devices appear in a single vertical list,
+shown in the saved list are not a live health check. At server startup, the
+server attempts a device-information read for every registered device using
+its saved credentials; open a saved device to refresh it again. The last known
+verified identity and firmware are retained when a device is offline or other
+views are invalidated. Partial reads retain previously known fields, so some
+details may be older than the last check. Saved and discovered devices appear in a single vertical list,
 with an address and MAC address when available. Discovered rows also show the
 advertised model when available. Saved rows use an alias, discovered name, or
 model as their label, falling back to the serial number, but never append a
@@ -145,7 +149,10 @@ server-side firmware folder under **Server settings → Firmware images**.
 The folder is scanned automatically and can be rescanned there. The saved
 device list and upgrade dialog show suggestions based on image metadata or
 filenames and saved device model and hardware information; this information may
-be stale. Older images may use an undocumented header as a hint. These matches
+be stale. Images with known versions older than or equal to the last known
+installed version are omitted; images whose versions cannot be compared are
+labeled separately. Clearing saved view data also removes the last-known
+identity. Older images may use an undocumented header as a hint. These matches
 and image signatures are **not verified** and do not establish compatibility.
 The device must validate the firmware. Server files are copied into a private
 temporary snapshot and checked against the reviewed digest before upgrading;

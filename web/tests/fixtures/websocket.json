@@ -102,7 +102,17 @@
     "images": [],
     "errors": [],
     "error": "",
-    "matches": { "SERIAL": [] }
+    "matches": { "SERIAL": [] },
+    "devices": {
+      "SERIAL": {
+        "model": "",
+        "firmware_version": "",
+        "hardware_id": "",
+        "observed_at": "2026-01-01T00:00:00+00:00",
+        "source": "discovery",
+        "refresh_error": ""
+      }
+    }
   },
   "device/read": {
     "state": "on"

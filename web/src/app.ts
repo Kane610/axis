@@ -401,14 +401,25 @@ class AxisApp extends LitElement {
     { protocol: string; ports: Map<string, string> }
   >();
   private cacheChannel: BroadcastChannel | null = null;
-  private readonly connection = new AxisConnection((status) =>
-    this.connectionChanged(status),
+  private identityUpdateTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly connection = new AxisConnection(
+    (status) => this.connectionChanged(status),
+    () => {
+      clearTimeout(this.identityUpdateTimer);
+      this.identityUpdateTimer = setTimeout(
+        () => void this.serverSettings.loadFirmwareCatalog(),
+        150,
+      );
+    },
   );
 
   private readonly serverSettings = new ServerSettingsController(
     this,
     this.connection,
-    () => this.broadcastCacheMessage({ type: "cache-cleared" }),
+    () => {
+      this.broadcastCacheMessage({ type: "cache-cleared" });
+      void this.serverSettings.loadFirmwareCatalog();
+    },
   );
 
   private readonly applications: ApplicationsController =
@@ -539,6 +550,7 @@ class AxisApp extends LitElement {
     const message = event.data;
     if (!isCacheCoordinationMessage(message)) return;
     if (message.type === "cache-cleared") {
+      void this.serverSettings.loadFirmwareCatalog();
       for (const device of this.devices) {
         this.deviceViews.invalidateCache(device.serial);
         this.markDeviceViewsStale(device.serial);
@@ -552,6 +564,7 @@ class AxisApp extends LitElement {
     }
     if (!this.devices.some((device) => device.serial === message.serial))
       return;
+    void this.serverSettings.loadFirmwareCatalog();
     this.deviceViews.invalidateCache(message.serial);
     this.markDeviceViewsStale(message.serial);
     this.refreshActiveDeviceView(message.serial);
@@ -677,6 +690,7 @@ class AxisApp extends LitElement {
       return;
     }
     this.applications.disconnect(status);
+    clearTimeout(this.identityUpdateTimer);
     this.serverSettings.clearFirmwareCatalog();
     ++this.refreshId;
     this.deviceViews.markStale();

@@ -232,7 +232,10 @@ export class AxisConnection {
   private pending = new Map<number, Pending>();
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly onStatus: (status: ConnectionStatus) => void) {}
+  constructor(
+    private readonly onStatus: (status: ConnectionStatus) => void,
+    private readonly onIdentityUpdated: () => void = () => {},
+  ) {}
 
   connect(token: string): void {
     this.disconnect();
@@ -253,6 +256,10 @@ export class AxisConnection {
       if (message.type === "ready") {
         this.connected = true;
         this.onStatus("connected");
+        return;
+      }
+      if (message.type === "device/identity-updated") {
+        this.onIdentityUpdated();
         return;
       }
       if (message.id === undefined) return;

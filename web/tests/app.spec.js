@@ -47,6 +47,7 @@ async function openApp(
     errors: [],
     error: "",
     matches: {},
+    devices: {},
   },
 ) {
   const requests = [];
@@ -7155,7 +7156,28 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
     images: [image],
     errors: [],
     error: "",
-    matches: { A: [{ image, reason: "filename" }], B: [] },
+    matches: {
+      A: [
+        { image, reason: "filename", comparison: "newer" },
+        {
+          image: { ...image, filename: "P_unknown.bin", version: "" },
+          reason: "filename",
+          comparison: "unknown",
+        },
+      ],
+      B: [],
+    },
+    devices: {
+      A: {
+        model: "P",
+        firmware_version: "12.0",
+        hardware_id: "ABC",
+        observed_at: "2026-01-01",
+        source: "device",
+        refresh_error:
+          "Startup device information refresh failed; showing last saved data.",
+      },
+    },
   };
   const { requests } = await openApp(
     page,
@@ -7174,7 +7196,17 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
     firmwareCatalog,
   );
   await expect(
-    page.getByText("Unverified firmware suggestions: P_13_1.bin (13.1)"),
+    page.getByText("Unverified newer firmware: P_13_1.bin (13.1)"),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Last known firmware: 12.0.*hardware ABC/),
+  ).toBeVisible();
+  await expect(page.getByText(/some details may be older/)).toBeVisible();
+  await expect(
+    page.getByText(/unknown version comparison: P_unknown.bin/),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/Startup device information refresh failed/),
   ).toBeVisible();
   await select(page, "A", requests, 1);
   await respond(page, requests[0], health("Camera"));

@@ -90,6 +90,7 @@ test("firmware catalog ignores stale replies and clears on disconnect", async ()
     errors: [],
     error: "",
     matches: {},
+    devices: {},
   };
   request.mockReturnValueOnce(old.promise);
   const pending = controller.loadFirmwareCatalog();

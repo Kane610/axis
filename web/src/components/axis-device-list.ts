@@ -159,8 +159,25 @@ export class AxisDeviceList extends LitElement {
                   .eventContext=${this}
                   .label=${"Devices"}
                   .items=${[
-                    ...sortByName(this.devices, deviceName).map(
-                      (device) => html`
+                    ...sortByName(this.devices, deviceName).map((device) => {
+                      const saved =
+                        this.firmwareCatalog?.devices[device.serial];
+                      const matches =
+                        this.firmwareCatalog?.matches[device.serial] ?? [];
+                      const newer = matches.filter(
+                        (match) => match.comparison === "newer",
+                      );
+                      const unknown = matches.filter(
+                        (match) => match.comparison === "unknown",
+                      );
+                      const filenames = (items: typeof matches) =>
+                        items
+                          .map(
+                            ({ image }) =>
+                              `${image.filename} (${image.version || "unknown version"})`,
+                          )
+                          .join(", ");
+                      return html`
                         <li>
                           <axis-button
                             variant=${device.serial === this.selected ? "brand" : "neutral"}
@@ -175,11 +192,14 @@ export class AxisDeviceList extends LitElement {
                               device.discovery?.macaddress ||
                                 macKey(device.serial)?.match(/../g)?.join(":"),
                             )}
-                            ${(this.firmwareCatalog?.matches[device.serial] ?? []).length ? html`<span class="device-meta">Unverified firmware suggestions: ${this.firmwareCatalog?.matches[device.serial].map(({ image }) => `${image.filename} (${image.version || "unknown version"})`).join(", ")}</span>` : nothing}
+                            ${saved ? html`<span class="device-meta">Last known firmware: ${saved.firmware_version || "Not reported"}${saved.model ? ` — ${saved.model}` : ""}${saved.hardware_id ? ` — hardware ${saved.hardware_id}` : ""}${saved.observed_at ? ` — last checked ${saved.observed_at}; some details may be older` : ""} (${saved.source})</span>` : nothing}
+                            ${newer.length ? html`<span class="device-meta">Unverified newer firmware: ${filenames(newer)}</span>` : nothing}
+                            ${unknown.length ? html`<span class="device-meta">Unverified firmware with unknown version comparison: ${filenames(unknown)}</span>` : nothing}
+                            ${saved?.refresh_error ? html`<span class="device-meta warning">${saved.refresh_error}</span>` : nothing}
                           </axis-button>
                         </li>
-                      `,
-                    ),
+                      `;
+                    }),
                     ...sortByName(
                       discovered,
                       (device) => device.name || device.host,

@@ -662,13 +662,13 @@ export class DeviceViewsView {
               ? this.interfaces
                   .firmwareMatches(device.serial)
                   .map(
-                    ({ image, reason }) => html`
+                    ({ image, reason, comparison }) => html`
                       <axis-button
                         ?disabled=${!enabled}
                         @click=${() => this.interfaces.update({ firmwareImage: image, firmwareFile: null, firmwareFileError: "" })}
                         >Select ${image.filename} —
-                        ${image.version || "unknown version"} (${reason}
-                        hint)</axis-button
+                        ${image.version || "unknown version"} (${reason} hint;
+                        ${comparison === "newer" ? "newer than last known" : "version comparison unknown"})</axis-button
                       >
                     `,
                   )

@@ -291,3 +291,22 @@ def match_image(image: FirmwareImage, model: str, hardware_id: str) -> str | Non
     return (
         "filename" if model and match and match.group(1).casefold() == model else None
     )
+
+
+def compare_version(
+    candidate: str, installed: str
+) -> Literal["newer", "not_newer", "unknown"]:
+    """Compare numeric firmware versions without guessing about other formats."""
+    candidate, installed = candidate.strip(), installed.strip()
+    if not all(
+        re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", value) for value in (candidate, installed)
+    ):
+        return "unknown"
+    left = tuple(int(part) for part in candidate.split("."))
+    right = tuple(int(part) for part in installed.split("."))
+    length = max(len(left), len(right))
+    return (
+        "newer"
+        if left + (0,) * (length - len(left)) > right + (0,) * (length - len(right))
+        else "not_newer"
+    )

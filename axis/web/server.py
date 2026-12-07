@@ -36,6 +36,7 @@ from axis.application.firmware_catalog import (
     FirmwareCatalogError,
     FirmwareImage,
     FirmwareProduct,
+    compare_version,
     inspect_image,
     match_image,
     open_image,
@@ -59,6 +60,7 @@ BROWSER_RECONNECT_WAIT = 3.0
 STARTUP_DISCOVERY_MAX_AGE = 15.0
 ACAP_SCAN_INTERVAL = 300
 MAX_FOLDER_ENTRIES = 10000
+STARTUP_DEVICE_READ_CONCURRENCY = 4
 
 
 @dataclass(frozen=True)
@@ -703,6 +705,8 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     cache: DeviceViewCache | None = None,
     reads: _DeviceReadCoordinator | None = None,
     firmware_catalog: _FirmwareCatalog | None = None,
+    startup_errors: dict[str, str] | None = None,
+    startup_cancel: asyncio.Event | None = None,
 ) -> object:
     view_cache = cache or DeviceViewCache(registry.path)
     read_coordinator = reads or _DeviceReadCoordinator()
@@ -737,6 +741,10 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     if command == "server/cache-clear":
         if message.get("confirmed") is not True:
             raise ValueError
+        if startup_cancel is not None:
+            startup_cancel.set()
+        if startup_errors is not None:
+            startup_errors.clear()
 
         async def clear_cache() -> None:
             await asyncio.to_thread(view_cache.clear)
@@ -757,12 +765,36 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         )
         cached = await asyncio.to_thread(view_cache.read)
         matches: dict[str, list[dict[str, object]]] = {}
+        devices: dict[str, dict[str, str]] = {}
         for record in registry.load().values():
-            saved = cached["devices"].get(record.serial, {}).get("health", {})
+            views = cached["devices"].get(record.serial, {})
+            saved = views.get("identity", views.get("health", {}))
             health = saved.get("data", {})
+            if health.get("serial") != record.serial:
+                health = {}
             information = health.get("device_information") or {}
             hardware_id = information.get("hardware_id", "")
-            model = health.get("model") or record.model
+            model = (
+                health.get("model")
+                or record.model
+                or (record.discovery.model if record.discovery else "")
+            )
+            installed = health.get("firmware_version") or (
+                record.discovery.firmware if record.discovery else ""
+            )
+            devices[record.serial] = {
+                "model": model,
+                "firmware_version": installed,
+                "hardware_id": hardware_id,
+                "observed_at": health.get("observed_at")
+                or (record.discovery.last_seen.isoformat() if record.discovery else ""),
+                "source": "device"
+                if health
+                else "discovery"
+                if record.discovery
+                else "registry",
+                "refresh_error": (startup_errors or {}).get(record.serial, ""),
+            }
             matches[record.serial] = []
             for entry in firmware_result["images"]:
                 image = FirmwareImage(
@@ -776,9 +808,12 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
                     source=entry["source"],
                 )
                 reason = match_image(image, model, hardware_id)
-                if reason:
-                    matches[record.serial].append({"image": entry, "reason": reason})
-        return {**firmware_result, "matches": matches}
+                comparison = compare_version(image.version, installed)
+                if reason and comparison != "not_newer":
+                    matches[record.serial].append(
+                        {"image": entry, "reason": reason, "comparison": comparison}
+                    )
+        return {**firmware_result, "matches": matches, "devices": devices}
     if command in (
         "acap/catalog",
         "acap/scan",
@@ -881,7 +916,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             serial = configure_result["device"]["serial"]
             await read_coordinator.invalidate(serial)
             try:
-                await asyncio.to_thread(view_cache.remove_device, serial)
+                await asyncio.to_thread(view_cache.invalidate_device, serial)
             except StorageError as err:
                 return _WebResult(
                     configure_result,
@@ -906,7 +941,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
 
         async def mutate_device() -> object:
             if command == "device/firmware-action":
-                await asyncio.to_thread(view_cache.remove_device, record.serial)
+                await asyncio.to_thread(view_cache.invalidate_device, record.serial)
             return await _saved_operation(registry, command, message, record=record)
 
         return await read_coordinator.mutate(
@@ -972,6 +1007,12 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
                         read_coordinator.invalidate_locked(
                             record.serial, (record.serial, command, *identity)
                         )
+                    if (
+                        startup_errors is not None
+                        and isinstance(new_health, dict)
+                        and new_health.get("serial") == record.serial
+                    ):
+                        startup_errors.pop(record.serial, None)
                 return await _save_view_cache(view_cache, record.serial, view, result)
 
             save_result_callback = save_result
@@ -1282,6 +1323,8 @@ async def _respond(
     cache: DeviceViewCache | None = None,
     reads: _DeviceReadCoordinator | None = None,
     firmware_catalog: _FirmwareCatalog | None = None,
+    startup_errors: dict[str, str] | None = None,
+    startup_cancel: asyncio.Event | None = None,
 ) -> None:
     request_id = message["id"]
     is_discovery = message.get("type") == "devices/discover"
@@ -1297,6 +1340,8 @@ async def _respond(
                 cache,
                 reads,
                 firmware_catalog,
+                startup_errors,
+                startup_cancel,
             )
     except StorageError as err:
         response = {"id": request_id, "error": {"code": "storage", "message": str(err)}}
@@ -1463,6 +1508,7 @@ def create_app(  # noqa: C901
     client_connected: Event | None = None,
     *,
     startup_discovery: bool = False,
+    startup_device_refresh: bool = False,
 ) -> web.Application:
     """Create a loopback-only web application."""
     app = web.Application(client_max_size=MAX_MESSAGE_SIZE)
@@ -1470,6 +1516,7 @@ def create_app(  # noqa: C901
     origin = f"http://{authority}"
 
     sockets: set[web.WebSocketResponse] = set()
+    authenticated: set[web.WebSocketResponse] = set()
     upload_lock = asyncio.Lock()
     catalog = _AcapCatalog(registry)
     firmware_catalog = _FirmwareCatalog(registry)
@@ -1478,6 +1525,62 @@ def create_app(  # noqa: C901
     initial: _StartupDiscovery | None = None
     catalog_task: asyncio.Task[None] | None = None
     firmware_catalog_task: asyncio.Task[None] | None = None
+    startup_read_task: asyncio.Task[None] | None = None
+    startup_errors: dict[str, str] = {}
+    startup_cancel = asyncio.Event()
+
+    async def notify_identity() -> None:
+        for socket in tuple(authenticated):
+            try:
+                await socket.send_json({"type": "device/identity-updated"})
+            except ConnectionError:
+                LOGGER.debug("Web client disconnected before an identity update.")
+
+    async def refresh_startup_devices() -> None:
+        try:
+            serials = list(registry.load())
+        except StorageError:
+            LOGGER.warning("Could not read registered devices for startup refresh.")
+            return
+        queue: asyncio.Queue[str] = asyncio.Queue()
+        for serial in serials:
+            queue.put_nowait(serial)
+
+        async def worker() -> None:
+            while not queue.empty() and not startup_cancel.is_set():
+                serial = queue.get_nowait()
+                try:
+                    result = await _execute(
+                        web.WebSocketResponse(),
+                        registry,
+                        {"type": "device/health", "device": serial},
+                        {},
+                        cache=view_cache,
+                        reads=read_coordinator,
+                        startup_errors=startup_errors,
+                    )
+                    if isinstance(result, _WebResult):
+                        raise StorageError(result.cache_warning)
+                    if not isinstance(result, dict) or result.get("serial") != serial:
+                        msg = "Connected device identity differs from the saved target."
+                        raise OperationError(msg, kind=ErrorKind.CONFLICT)
+                except StorageError, OperationError, TimeoutError:
+                    if not startup_cancel.is_set():
+                        startup_errors[serial] = (
+                            "Startup device information refresh failed; showing last saved data."
+                        )
+                        LOGGER.warning(
+                            "Startup device information refresh failed for %s.", serial
+                        )
+                if not startup_cancel.is_set():
+                    await notify_identity()
+
+        await asyncio.gather(
+            *(
+                worker()
+                for _ in range(min(len(serials), STARTUP_DEVICE_READ_CONCURRENCY))
+            )
+        )
 
     async def start_catalog(application: web.Application) -> None:
         nonlocal catalog_task, firmware_catalog_task
@@ -1500,6 +1603,19 @@ def create_app(  # noqa: C901
 
     app.on_startup.append(start_catalog)
     app.on_cleanup.append(stop_catalog)
+
+    async def start_device_refresh(application: web.Application) -> None:
+        nonlocal startup_read_task
+        startup_read_task = asyncio.create_task(refresh_startup_devices())
+
+    async def stop_device_refresh(application: web.Application) -> None:
+        if startup_read_task is not None:
+            startup_read_task.cancel()
+            await asyncio.gather(startup_read_task, return_exceptions=True)
+
+    if startup_device_refresh:
+        app.on_startup.append(start_device_refresh)
+        app.on_cleanup.append(stop_device_refresh)
 
     async def start_discovery(application: web.Application) -> None:
         nonlocal initial
@@ -1714,7 +1830,9 @@ def create_app(  # noqa: C901
                     await asyncio.to_thread(firmware.seek, 0)
 
                     async def upgrade() -> None:
-                        await asyncio.to_thread(view_cache.remove_device, record.serial)
+                        await asyncio.to_thread(
+                            view_cache.invalidate_device, record.serial
+                        )
                         await operations.upgrade_firmware(
                             record,
                             firmware,
@@ -1816,7 +1934,9 @@ def create_app(  # noqa: C901
                         raise FirmwareCatalogError(msg)
 
                     async def upgrade() -> None:
-                        await asyncio.to_thread(view_cache.remove_device, record.serial)
+                        await asyncio.to_thread(
+                            view_cache.invalidate_device, record.serial
+                        )
                         await operations.upgrade_firmware(
                             record,
                             snapshot,
@@ -2118,6 +2238,7 @@ def create_app(  # noqa: C901
                 await socket.close(code=1008, message=b"Authentication required")
                 return socket
             await socket.send_json({"type": "ready", "version": 1})
+            authenticated.add(socket)
             if client_connected is not None:
                 client_connected.set()
             async for incoming in socket:
@@ -2162,6 +2283,8 @@ def create_app(  # noqa: C901
                         view_cache,
                         read_coordinator,
                         firmware_catalog,
+                        startup_errors,
+                        startup_cancel,
                     ),
                     name=str(message["id"]),
                 )
@@ -2173,6 +2296,7 @@ def create_app(  # noqa: C901
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             sockets.discard(socket)
+            authenticated.discard(socket)
         return socket
 
     async def shutdown(application: web.Application) -> None:
@@ -2223,7 +2347,14 @@ def run_server(config_path: Path, port: int) -> None:
         ).start()
 
     web.run_app(
-        create_app(registry, token, port, client_connected, startup_discovery=True),
+        create_app(
+            registry,
+            token,
+            port,
+            client_connected,
+            startup_discovery=True,
+            startup_device_refresh=True,
+        ),
         host="127.0.0.1",
         port=port,
         print=on_listening,

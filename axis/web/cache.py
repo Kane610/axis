@@ -29,7 +29,15 @@ SCHEMA_VERSION = 1
 MAX_CACHE_SIZE = 8 * 1024 * 1024
 MAX_ENTRIES = 5000
 MAX_TEXT_LENGTH = 2048
-_VIEWS = {"health", "apis", "interfaces", "applications", "policy", "updates"}
+_VIEWS = {
+    "health",
+    "identity",
+    "apis",
+    "interfaces",
+    "applications",
+    "policy",
+    "updates",
+}
 _DEVICE_INFORMATION_FIELDS = {
     "architecture",
     "brand",
@@ -111,10 +119,36 @@ def _documentation_link(value: object) -> str:
     return link
 
 
+def _merge_identity(
+    previous: dict[str, Any], current: dict[str, Any]
+) -> dict[str, Any]:
+    """Keep earlier useful values when a verified read omits identity details."""
+    unknown = {"", "unknown", "<unknown>", "none", "n/a"}
+    merged = dict(current)
+    for key in ("product", "model", "firmware_version"):
+        if current[key].strip().casefold() in unknown and previous.get(key):
+            merged[key] = previous[key]
+    old_information = previous.get("device_information")
+    information = current.get("device_information")
+    if isinstance(old_information, dict):
+        if information is None:
+            merged["device_information"] = old_information
+        elif isinstance(information, dict):
+            merged["device_information"] = {
+                key: (
+                    old_information.get(key, value)
+                    if value.strip().casefold() in unknown
+                    else value
+                )
+                for key, value in information.items()
+            }
+    return merged
+
+
 def _sanitize_view(
     view: str, value: object, serial: str, *, allow_extra: bool = False
 ) -> object:
-    if view == "health":
+    if view in {"health", "identity"}:
         keys = {"serial", "product", "model", "firmware_version", "observed_at"}
         if isinstance(value, dict) and "device_information" in value:
             keys.add("device_information")
@@ -142,6 +176,8 @@ def _sanitize_view(
                 if information is not None
                 else None
             )
+        if view == "identity" and result["serial"] != serial:
+            _fail("Device identity cache does not match the saved serial.")
         return result
     if view == "apis":
         api_result: list[dict[str, object]] = []
@@ -356,17 +392,48 @@ class DeviceViewCache:
         with self._locked():
             snapshot = self._read()
             if view == "health" and isinstance(clean, dict):
-                previous = snapshot["devices"].get(serial, {}).get("health")
+                views = snapshot["devices"].setdefault(serial, {})
+                previous = views.get("health")
                 if previous is not None and any(
                     previous["data"][key] != clean[key]
                     for key in ("serial", "product", "model", "firmware_version")
                 ):
-                    snapshot["devices"][serial] = {}
+                    snapshot["devices"][serial] = {
+                        key: value for key, value in views.items() if key == "identity"
+                    }
+                if clean["serial"] == serial:
+                    prior = (
+                        snapshot["devices"][serial].get("identity", {}).get("data", {})
+                    )
+                    identity = _merge_identity(prior, clean)
+                    snapshot["devices"][serial]["identity"] = {
+                        "refreshed_at": refreshed_at,
+                        "data": identity,
+                    }
             snapshot["devices"].setdefault(serial, {})[view] = {
                 "refreshed_at": refreshed_at,
                 "data": clean,
             }
             self._write(snapshot)
+
+    def invalidate_device(self, serial: str) -> None:
+        """Discard device views but retain last-known verified identity."""
+        if not isinstance(serial, str) or not serial:
+            _fail("Invalid device view cache identity.")
+        with self._locked():
+            snapshot = self._read()
+            views = snapshot["devices"].get(serial)
+            if views is not None:
+                identity = views.get("identity")
+                if identity is None:
+                    health = views.get("health")
+                    if health and health["data"]["serial"] == serial:
+                        identity = health
+                if identity is None:
+                    snapshot["devices"].pop(serial)
+                else:
+                    snapshot["devices"][serial] = {"identity": identity}
+                self._write(snapshot)
 
     def remove_device(self, serial: str) -> None:
         """Remove one device's saved view data without changing other entries."""

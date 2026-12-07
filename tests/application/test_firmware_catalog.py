@@ -24,6 +24,24 @@ def create_archive(path: Path, mode: Literal["w:gz", "w:zst"], info: object) -> 
         archive.addfile(member, BytesIO(data))
 
 
+@pytest.mark.parametrize(
+    ("candidate", "installed", "expected"),
+    [
+        ("12.10", "12.9", "newer"),
+        ("12.9", "12.10", "not_newer"),
+        ("12.1.0", "12.1", "not_newer"),
+        ("12.1.1", "12.1", "newer"),
+        (" 12.2 ", "12.1", "newer"),
+        ("12.2-beta", "12.1", "unknown"),
+        ("", "12.1", "unknown"),
+        ("12.2", "unknown", "unknown"),
+    ],
+)
+def test_compare_version(candidate: str, installed: str, expected: str) -> None:
+    """Compare numeric components, not strings or unrecognized releases."""
+    assert catalog.compare_version(candidate, installed) == expected
+
+
 @pytest.mark.parametrize("mode", ["w:gz", "w:zst"])
 def test_archived_images_match_embedded_models_and_hardware(
     tmp_path: Path, mode: Literal["w:gz", "w:zst"]
