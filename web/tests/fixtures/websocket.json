@@ -132,6 +132,26 @@
     "concurrency": 1,
     "server_time": 1796670000000
   },
+  "firmware/updates-changed": {
+    "revision": 3,
+    "server_time": 1796670000000,
+    "concurrency": 1,
+    "jobs": [
+      {
+        "id": "update-1",
+        "device": "SERIAL",
+        "filename": "P_2_0.bin",
+        "version": "2.0",
+        "previous_version": "1.0",
+        "stage": "uploading",
+        "started_at": 1796670000000,
+        "finished_at": null,
+        "message": "",
+        "responded_at": null,
+        "upload_message": ""
+      }
+    ]
+  },
   "device/read": {
     "state": "on"
   }

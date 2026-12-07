@@ -22,6 +22,7 @@ import { FirmwareUpdatesController } from "./features/firmware-updates";
 import {
   firmwareUpdatesStyles,
   renderFirmwareUpdates,
+  updateGraphic,
 } from "./features/firmware-updates-view";
 import { ApplicationsController } from "./features/applications";
 import {
@@ -276,6 +277,11 @@ class AxisApp extends LitElement {
       .updates-trigger:not(:disabled) {
         cursor: pointer;
       }
+      .updates-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--axis-space-2);
+      }
       .dialog-controls button:not(:disabled):hover,
       .server-settings-trigger:not(:disabled):hover,
       .updates-trigger:not(:disabled):hover {
@@ -423,6 +429,7 @@ class AxisApp extends LitElement {
         150,
       );
     },
+    (progress) => this.firmwareUpdates.progressChanged(progress),
   );
 
   private readonly serverSettings = new ServerSettingsController(
@@ -1579,10 +1586,13 @@ class AxisApp extends LitElement {
           <button
             type="button"
             class="updates-trigger"
+            aria-label="Updates"
+            aria-description=${this.firmwareUpdates.progressLabel}
+            title=${this.firmwareUpdates.progressLabel}
             ?disabled=${!connected || this.saving}
             @click=${this.firmwareUpdates.show}
           >
-            Updates
+            ${updateGraphic(this.firmwareUpdates.indicator)} Updates
           </button>
           <button
             type="button"

@@ -55,6 +55,21 @@ beforeEach(() => {
   vi.stubGlobal("location", { host: "axis.test" });
 });
 
+test("delivers firmware progress notifications without an open pane or pending command", () => {
+  const changed = vi.fn();
+  const connection = new AxisConnection(vi.fn(), vi.fn(), changed);
+  connection.connect("token");
+  const socket = MockSocket.instances.at(-1)!;
+  socket.open();
+  socket.message({ type: "ready" });
+  socket.message({
+    type: "firmware/updates-changed",
+    result: wireResults["firmware/updates-changed"],
+  });
+  expect(changed).toHaveBeenCalledWith(wireResults["firmware/updates-changed"]);
+  connection.disconnect();
+});
+
 test.each(["disconnect", "timeout"])(
   "warns that a restart outcome is unknown on %s",
   async (interruption) => {

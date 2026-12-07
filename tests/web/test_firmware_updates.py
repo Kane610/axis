@@ -372,3 +372,53 @@ async def test_progress_notifications_tolerate_a_disconnected_client(
     await asyncio.wait_for(notified.wait(), 1)
     release.set()
     await socket.close()
+
+
+async def test_progress_notification_matches_shared_job_contract(
+    aiohttp_client: Callable[..., Any],
+    registry: DeviceRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    wire_results: dict[str, Any],
+) -> None:
+    """Deliver live job progress without a polling command or exposed credentials."""
+    clients = []
+
+    async def client_factory(app: object) -> Any:
+        client = await aiohttp_client(app)
+        clients.append(client)
+        return client
+
+    socket, request, began, release = await setup_batch(
+        client_factory, registry, tmp_path, monkeypatch
+    )
+    observer = await connect(clients[0])
+    await command(socket, **request)
+    await asyncio.wait_for(began.wait(), 1)
+    async with asyncio.timeout(1):
+        while True:
+            response = await observer.receive_json()
+            if (
+                response.get("type") == "firmware/updates-changed"
+                and response["result"]["jobs"][0]["stage"] == "uploading"
+            ):
+                break
+    result = response["result"]
+    expected = wire_results["firmware/updates-changed"]
+    actual_job = result["jobs"][0]
+    assert result == {
+        **expected,
+        "revision": result["revision"],
+        "server_time": result["server_time"],
+        "jobs": [
+            {
+                **expected["jobs"][0],
+                "id": actual_job["id"],
+                "started_at": actual_job["started_at"],
+            }
+        ],
+    }
+    assert "private-password" not in str(response)
+    release.set()
+    await observer.close()
+    await socket.close()

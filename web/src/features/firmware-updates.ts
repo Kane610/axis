@@ -18,7 +18,7 @@ type UpdatesHost = {
   focusTrigger(): void;
 };
 
-const terminal = new Set([
+export const terminal = new Set<FirmwareUpdateJob["stage"]>([
   "updated",
   "awaiting_commit",
   "failed",
@@ -63,7 +63,79 @@ export class FirmwareUpdatesController {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private clockOffset = 0;
   private uncertain = false;
-  private polling = false;
+  private progressRead: Promise<void> | null = null;
+  private revision = -1;
+  private selection = false;
+  private acknowledged = "";
+
+  get batchKey(): string {
+    return this.progress?.jobs.map((job) => job.id).join(",") ?? "";
+  }
+  get batchView(): boolean {
+    return Boolean(this.batchKey) && (this.running || !this.selection);
+  }
+  get finished(): number {
+    return (
+      this.progress?.jobs.filter((job) => terminal.has(job.stage)).length ?? 0
+    );
+  }
+  get indicator():
+    | "idle"
+    | "running"
+    | "completed"
+    | "failed"
+    | "attention"
+    | "skipped"
+    | "unavailable" {
+    if (!this.connected || this.uncertain) return "unavailable";
+    if (this.running) return "running";
+    const jobs = this.progress?.jobs ?? [];
+    if (!jobs.length || this.acknowledged === this.batchKey) return "idle";
+    const attempted = jobs.filter((job) => job.stage !== "skipped");
+    if (!attempted.length) return "skipped";
+    if (attempted.every((job) => job.stage === "updated")) return "completed";
+    if (attempted.every((job) => job.stage === "failed")) return "failed";
+    return "attention";
+  }
+  get progressLabel(): string {
+    const count = this.progress?.jobs.length ?? 0;
+    return this.indicator === "running"
+      ? `Updates: ${this.finished} of ${count} finished`
+      : `Updates: ${this.indicator === "idle" ? "no unacknowledged results" : this.indicator === "unavailable" ? "status unavailable" : this.indicator === "attention" ? "attention needed" : this.indicator}`;
+  }
+  get canRecheck(): boolean {
+    return (
+      this.progress?.jobs.some(
+        (job) => job.stage === "unknown" || job.stage === "awaiting_commit",
+      ) ?? false
+    );
+  }
+  get duration(): string {
+    const jobs = this.progress?.jobs ?? [];
+    const starts = jobs.flatMap((job) =>
+      job.started_at === null ? [] : [job.started_at],
+    );
+    const ends = jobs.flatMap((job) =>
+      job.finished_at === null ? [] : [job.finished_at],
+    );
+    return starts.length && ends.length
+      ? this.formatElapsed(Math.max(...ends) - Math.min(...starts))
+      : "00:00";
+  }
+  count(stage: FirmwareUpdateJob["stage"]): number {
+    return this.progress?.jobs.filter((job) => job.stage === stage).length ?? 0;
+  }
+  registered(serial: string): Device | undefined {
+    return this.host.devices().find((device) => device.serial === serial);
+  }
+  back = (): void => {
+    if (this.running) return;
+    this.acknowledged = this.batchKey;
+    this.selection = true;
+    this.error = "";
+    void this.refresh();
+    this.change();
+  };
 
   constructor(
     private readonly host: UpdatesHost,
@@ -78,8 +150,7 @@ export class FirmwareUpdatesController {
           this.showAll ||
           this.matches(device.serial).some(
             (match) => match.comparison === "newer",
-          ) ||
-          this.job(device.serial) !== undefined,
+          ),
       );
   }
 
@@ -126,9 +197,6 @@ export class FirmwareUpdatesController {
       )?.image ?? null
     );
   }
-  job(serial: string): FirmwareUpdateJob | undefined {
-    return this.progress?.jobs.find((job) => job.device === serial);
-  }
   name(serial: string): string {
     const device = this.host
       .devices()
@@ -137,13 +205,12 @@ export class FirmwareUpdatesController {
   }
   elapsed(job: FirmwareUpdateJob): string {
     if (job.started_at === null) return "Not started";
-    const seconds = Math.max(
-      0,
-      Math.floor(
-        ((job.finished_at ?? Date.now() + this.clockOffset) - job.started_at) /
-          1000,
-      ),
+    return this.formatElapsed(
+      (job.finished_at ?? Date.now() + this.clockOffset) - job.started_at,
     );
+  }
+  private formatElapsed(milliseconds: number): string {
+    const seconds = Math.max(0, Math.floor(milliseconds / 1000));
     return `${Math.floor(seconds / 60)
       .toString()
       .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
@@ -164,8 +231,6 @@ export class FirmwareUpdatesController {
     if (this.pending) return;
     this.open = false;
     this.review = null;
-    ++this.generation;
-    clearTimeout(this.timer);
     this.change();
     this.host.focusTrigger();
   };
@@ -176,7 +241,8 @@ export class FirmwareUpdatesController {
     ++this.generation;
     clearTimeout(this.timer);
     this.review = null;
-    if (connected && this.open) void this.refresh();
+    this.revision = -1;
+    if (connected) void this.refresh();
     this.change();
   }
 
@@ -200,8 +266,15 @@ export class FirmwareUpdatesController {
   };
 
   private accept(progress: FirmwareUpdateProgress): void {
+    if (progress.revision < this.revision) return;
     const wasRunning = this.running;
+    const key = this.batchKey;
     this.progress = progress;
+    this.revision = progress.revision;
+    if (key !== this.batchKey) {
+      this.selection = false;
+      this.acknowledged = "";
+    }
     this.clockOffset = progress.server_time - Date.now();
     this.progressError = "";
     this.uncertain = false;
@@ -209,23 +282,43 @@ export class FirmwareUpdatesController {
     this.change();
   }
 
-  private loadProgress = async (): Promise<void> => {
-    if (this.polling || !this.open || !this.connected) return;
-    this.polling = true;
+  progressChanged = (progress: FirmwareUpdateProgress): void => {
+    if (!this.connected) return;
+    this.accept(progress);
+    this.schedule();
+  };
+
+  private schedule(): void {
+    clearTimeout(this.timer);
+    if (this.connected && (this.open || this.running || this.uncertain))
+      this.timer = setTimeout(() => void this.loadProgress(), 1000);
+  }
+
+  private loadProgress = (): Promise<void> => {
+    if (!this.connected) return Promise.resolve();
+    if (this.progressRead) return this.progressRead;
+    const reading = this.readProgress().finally(() => {
+      this.progressRead = null;
+    });
+    this.progressRead = reading;
+    return reading;
+  };
+
+  private readProgress = async (): Promise<void> => {
+    if (!this.connected) return;
     const generation = this.generation;
+    const revision = this.revision;
     clearTimeout(this.timer);
     try {
       const progress = await this.connection.callWS("firmware/updates", {});
       if (generation === this.generation) this.accept(progress);
     } catch (error) {
-      if (generation === this.generation) {
+      if (generation === this.generation && revision === this.revision) {
         this.progressError = (error as Error).message;
         this.uncertain = true;
       }
     } finally {
-      this.polling = false;
-      if (this.open && this.connected)
-        this.timer = setTimeout(() => void this.loadProgress(), 1000);
+      this.schedule();
       this.change();
     }
   };
@@ -350,6 +443,30 @@ export class FirmwareUpdatesController {
       if (generation === this.generation) this.error = (error as Error).message;
     } finally {
       this.pending = false;
+      this.change();
+    }
+  };
+
+  recheck = async (): Promise<void> => {
+    if (!this.connected || this.pending || this.running || this.uncertain)
+      return;
+    this.pending = true;
+    this.error = "";
+    const generation = ++this.generation;
+    try {
+      const progress = await this.connection.callWS(
+        "firmware/updates-recheck",
+        {},
+      );
+      if (generation === this.generation) this.accept(progress);
+    } catch (error) {
+      if (generation === this.generation) {
+        this.error = (error as Error).message;
+        this.uncertain = true;
+      }
+    } finally {
+      this.pending = false;
+      this.schedule();
       this.change();
     }
   };

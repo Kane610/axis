@@ -56,6 +56,7 @@ export type FirmwareUpdateStage =
   | "checking"
   | "uploading"
   | "waiting"
+  | "responding"
   | "verifying"
   | "updated"
   | "awaiting_commit"
@@ -67,15 +68,19 @@ export type FirmwareUpdateJob = {
   device: string;
   filename: string;
   version: string;
+  previous_version: string | null;
   stage: FirmwareUpdateStage;
   started_at: number | null;
   finished_at: number | null;
   message: string;
+  upload_message: string;
+  responded_at: number | null;
 };
 export type FirmwareUpdateProgress = {
   jobs: FirmwareUpdateJob[];
   concurrency: number;
   server_time: number;
+  revision: number;
 };
 export type FirmwareUpdateSelection = {
   device: string;

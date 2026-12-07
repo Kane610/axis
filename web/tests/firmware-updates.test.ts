@@ -34,6 +34,7 @@ const info: FirmwareInfo = {
   versions: ["1.4"],
 };
 const empty: FirmwareUpdateProgress = {
+  revision: 0,
   jobs: [],
   concurrency: 1,
   server_time: 10000,
@@ -199,11 +200,14 @@ test("progress survives closing, freezes completed timers, and supports skipping
     id: "job",
     device: "A",
     version: "12.10",
+    previous_version: "12.0",
     filename: image("12.10").filename,
     stage: "queued",
     started_at: null,
     finished_at: null,
     message: "",
+    upload_message: "",
+    responded_at: null,
   };
   request.mockResolvedValueOnce({ ...empty, jobs: [job] });
   await controller.refresh();
@@ -285,11 +289,14 @@ test("an older progress response cannot overwrite a just-submitted batch", async
         id: "new",
         device: "A",
         version: "12.10",
+        previous_version: "12.0",
         filename: image("12.10").filename,
         stage: "queued",
         started_at: null,
         finished_at: null,
         message: "",
+        upload_message: "",
+        responded_at: null,
       },
     ],
   };
@@ -316,4 +323,150 @@ test("disposing during a progress read does not restart polling", async () => {
   resolve(empty);
   await refreshing;
   expect(vi.getTimerCount()).toBe(0);
+});
+
+function progressJob(
+  stage: FirmwareUpdateJob["stage"],
+  id = "job",
+): FirmwareUpdateJob {
+  return {
+    id,
+    stage,
+    device: "A",
+    version: "12.10",
+    previous_version: "12.0",
+    filename: "P_12_10.bin",
+    started_at: 1000,
+    finished_at: ["queued", "waiting", "responding", "verifying"].includes(
+      stage,
+    )
+      ? null
+      : 62000,
+    message: "",
+    upload_message: "",
+    responded_at: null,
+  };
+}
+
+test.each([
+  [["waiting"], "running"],
+  [["updated"], "completed"],
+  [["failed", "skipped"], "failed"],
+  [["updated", "failed"], "attention"],
+  [["unknown"], "attention"],
+  [["awaiting_commit"], "attention"],
+  [["skipped"], "skipped"],
+] as const)("summarizes batch %s as %s", async (stages, indicator) => {
+  const { controller } = setup();
+  await controller.show();
+  controller.progressChanged({
+    ...empty,
+    revision: 1,
+    jobs: stages.map((stage, index) => progressJob(stage, String(index))),
+  });
+  expect(controller.indicator).toBe(indicator);
+  expect(controller.batchView).toBe(true);
+  controller.connectionChanged(false);
+  expect(controller.indicator).toBe("unavailable");
+  controller.dispose();
+});
+
+test("closed panes keep polling; pushed responses win over older reads and completion persists", async () => {
+  const { controller, request } = setup();
+  await controller.show();
+  const running = { ...empty, revision: 1, jobs: [progressJob("waiting")] };
+  request.mockResolvedValue(running);
+  controller.progressChanged(running);
+  controller.close();
+  const before = request.mock.calls.length;
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(request.mock.calls.length).toBeGreaterThan(before);
+  const complete = { ...running, revision: 3, jobs: [progressJob("updated")] };
+  controller.progressChanged(complete);
+  controller.progressChanged({ ...running, revision: 2 });
+  expect(controller.indicator).toBe("completed");
+  expect(controller.duration).toBe("01:01");
+  expect(controller.progressLabel).toBe("Updates: completed");
+  expect(controller.open).toBe(false);
+  request.mockResolvedValue(complete);
+  await controller.show();
+  expect(controller.batchView).toBe(true);
+  controller.back();
+  expect(controller.batchView).toBe(false);
+  expect(controller.indicator).toBe("idle");
+  controller.dispose();
+});
+
+test("rechecks unresolved outcomes using reads only and surfaces failed submissions", async () => {
+  const { controller, request } = setup();
+  await controller.show();
+  controller.progressChanged({
+    ...empty,
+    revision: 1,
+    jobs: [progressJob("unknown")],
+  });
+  expect(controller.canRecheck).toBe(true);
+  request.mockResolvedValueOnce({
+    ...empty,
+    revision: 2,
+    jobs: [progressJob("verifying")],
+  });
+  await controller.recheck();
+  expect(request).toHaveBeenLastCalledWith("firmware/updates-recheck", {});
+  expect(controller.running).toBe(true);
+  await controller.recheck();
+  expect(
+    request.mock.calls.filter(
+      ([command]) => command === "firmware/updates-recheck",
+    ),
+  ).toHaveLength(1);
+  controller.progressChanged({
+    ...empty,
+    revision: 3,
+    jobs: [progressJob("unknown")],
+  });
+  request.mockRejectedValueOnce(new Error("Cannot verify now"));
+  await controller.recheck();
+  expect(controller.error).toBe("Cannot verify now");
+  expect(controller.indicator).toBe("unavailable");
+  expect(
+    request.mock.calls.some(
+      ([command]) => command === "firmware/updates-start",
+    ),
+  ).toBe(false);
+  controller.dispose();
+});
+
+test("a stale failed poll cannot replace a newer notification with unavailable status", async () => {
+  const { controller, request } = setup();
+  await controller.show();
+  let reject!: (error: Error) => void;
+  request.mockReturnValueOnce(
+    new Promise((_, fail) => {
+      reject = fail;
+    }),
+  );
+  const refreshing = controller.refresh();
+  controller.progressChanged({
+    ...empty,
+    revision: 1,
+    jobs: [progressJob("updated")],
+  });
+  reject(new Error("Old request failed"));
+  await refreshing;
+  expect(controller.indicator).toBe("completed");
+  expect(controller.progressError).toBe("");
+  request.mockImplementationOnce(() => {
+    throw new Error("Read failed");
+  });
+  await controller.refresh();
+  expect(controller.indicator).toBe("unavailable");
+  request.mockResolvedValueOnce({
+    ...empty,
+    revision: 1,
+    jobs: [progressJob("updated")],
+  });
+  await controller.refresh();
+  expect(controller.indicator).toBe("completed");
+  controller.dispose();
 });

@@ -83,6 +83,10 @@ type Commands = {
     args: { job: string | null };
     result: FirmwareUpdateProgress;
   };
+  "firmware/updates-recheck": {
+    args: Record<string, never>;
+    result: FirmwareUpdateProgress;
+  };
   "devices/save": { args: SaveDevice; result: string };
   "devices/test-connection": { args: DeviceConnection; result: string };
   "device/test-connection": {
@@ -253,6 +257,9 @@ export class AxisConnection {
   constructor(
     private readonly onStatus: (status: ConnectionStatus) => void,
     private readonly onIdentityUpdated: () => void = () => {},
+    private readonly onFirmwareUpdates: (
+      progress: FirmwareUpdateProgress,
+    ) => void = () => {},
   ) {}
 
   connect(token: string): void {
@@ -278,6 +285,10 @@ export class AxisConnection {
       }
       if (message.type === "device/identity-updated") {
         this.onIdentityUpdated();
+        return;
+      }
+      if (message.type === "firmware/updates-changed") {
+        this.onFirmwareUpdates(message.result as FirmwareUpdateProgress);
         return;
       }
       if (message.id === undefined) return;

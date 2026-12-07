@@ -174,14 +174,36 @@ device/image choices, uses live firmware status, and warns about simultaneous
 outages. Batches use no factory reset and the device's default automatic
 commit/rollback policy; custom options remain in the existing upgrade dialog.
 
+Starting a batch replaces selection/review with a focused execution view.
+Render only the batch's jobs, independently of registration or catalog
+filtering. Keep device metadata compact, show the version transition, and put a
+fixed-size state graphic before the status label and right-aligned elapsed
+timer. Hide terminal timers without shifting the graphic or row layout; retain
+durations, filenames, response times, and technical messages in expandable
+details. Respect reduced motion and do not invent percentage progress.
+
 The server owns batch execution independently of browser requests. Keep
-progress across modal closure and socket reconnects, and poll while the modal
-is open. Never retry a submission automatically after a lost response. Block
+progress across modal closure and socket reconnects. Subscribe to authenticated,
+revision-ordered progress notifications at application scope and use one-second
+fallback polling while the pane is open, a batch is running, or status is
+uncertain. Never retry a submission automatically after a lost response. Block
 new submissions until server progress can be read again. Use server timestamps
-to render per-device elapsed time; exclude queue waiting and freeze terminal
-timers. Preserve stages for checking, uploading, waiting, verification,
-updated, awaiting commit, failed, uncertain, and skipped jobs. Do not invent
-percentage progress.
+to render per-device elapsed time and exclude queue waiting. Preserve checking,
+uploading, waiting, responding, verifying, updated, awaiting-commit, failed,
+unverified, and skipped states. A device response is not proof of installation.
+
+The Updates button retains a fixed-width state graphic when the pane is closed:
+animated for running/queued work, green for all attempted updates succeeding,
+red for all attempts definitively failing, amber for mixed/awaiting/unverified
+results, and neutral for all skipped. Disconnection or failed progress reads
+show status unavailable, not a stale success/failure indicator. Keep accessible
+status descriptions and tooltips; do not rely on color alone.
+
+When all jobs finish, show a bottom summary with counts and batch wall-clock
+duration, not summed parallel durations. Keep results visible until the user
+chooses Back to available updates, which also acknowledges the button indicator.
+Check unresolved devices repeats verification only, never uploads. Catalog
+refreshes must not inject selection warnings into execution or result rows.
 
 Only queued jobs can be excluded or stopped. Hold same-device write exclusion
 through verification, revalidate registration/image/status before sending a

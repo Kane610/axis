@@ -198,8 +198,14 @@ device's automatic commit/rollback defaults. Use the existing per-device
 upgrade dialog for custom reset or commit/rollback options.
 
 The server owns each batch, so closing the dialog or reconnecting a browser
-does not stop it. Each row shows its stage and elapsed execution time (queue
-waiting time is excluded). Queued devices can be excluded individually;
+does not stop it. Once started, Updates shows only the batch's devices, version
+transitions, state graphics, and active elapsed timers (queue waiting time is
+excluded). Finished timers disappear; Details retains durations, filenames, and
+diagnostic messages. A bottom summary reports result counts and batch duration.
+**Back to available updates** returns to selection and acknowledges the result.
+The Updates button shows running, successful, failed, mixed/unverified, skipped,
+or unavailable status even while the dialog is closed. Queued devices can be
+excluded individually;
 **Stop remaining queue** skips all unstarted jobs without cancelling started
 upgrades. A successful upload alone does not mean success: the server waits up
 to ten minutes for the saved serial and target firmware, and reports

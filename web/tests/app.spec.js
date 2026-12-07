@@ -49,7 +49,12 @@ async function openApp(
     matches: {},
     devices: {},
   },
-  firmwareProgress = { jobs: [], concurrency: 1, server_time: Date.now() },
+  firmwareProgress = {
+    jobs: [],
+    concurrency: 1,
+    server_time: Date.now(),
+    revision: 0,
+  },
 ) {
   const requests = [];
   const cacheRequests = [];
@@ -126,16 +131,20 @@ async function openApp(
         );
       } else if (message.type === "firmware/updates-start") {
         firmwareBatchRequests.push(message);
+        firmwareProgress.revision = (firmwareProgress.revision ?? 0) + 1;
         firmwareProgress.concurrency = message.concurrency;
         firmwareProgress.jobs = message.devices.map((item, index) => ({
           id: `job-${index}`,
           device: item.device,
           filename: item.filename,
           version: "13.1",
+          previous_version: item.previous.active_firmware_version,
           stage: "queued",
           started_at: null,
           finished_at: null,
           message: "",
+          upload_message: "",
+          responded_at: null,
         }));
         socket.send(
           JSON.stringify({
@@ -144,6 +153,7 @@ async function openApp(
           }),
         );
       } else if (message.type === "firmware/updates-skip") {
+        firmwareProgress.revision = (firmwareProgress.revision ?? 0) + 1;
         for (const job of firmwareProgress.jobs) {
           if (
             job.stage === "queued" &&
@@ -7215,8 +7225,13 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
       C: [{ image, reason: "filename", comparison: "unknown" }],
     },
   };
-  const progress = { jobs: [], concurrency: 1, server_time: Date.now() };
-  const { requests, firmwareBatchRequests } = await openApp(
+  const progress = {
+    jobs: [],
+    concurrency: 1,
+    server_time: Date.now(),
+    revision: 0,
+  };
+  const { requests, firmwareBatchRequests, sockets } = await openApp(
     page,
     [
       ...devices,
@@ -7293,19 +7308,46 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
     concurrency: 2,
     devices: [{ device: "A" }, { device: "B" }],
   });
+  await expect(row("Camera C")).toHaveCount(0);
+  await expect(dialog.getByLabel("Show all devices")).toHaveCount(0);
+  await expect(dialog.getByLabel("Update mode", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
   progress.jobs[0].stage = "waiting";
   progress.jobs[0].started_at = Date.now() - 65000;
   await expect(row("Camera A").getByRole("status")).toContainText(
-    /Waiting for device\s*·\s*01:/,
+    "Waiting for device",
+  );
+  await expect(row("Camera A").locator(".firmware-update-timer")).toHaveText(
+    /01:/,
   );
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(
     page.getByRole("button", { name: "Updates", exact: true }),
   ).toBeFocused();
+  await expect(
+    page.locator(".updates-trigger .firmware-state"),
+  ).toHaveAttribute("data-state", "running");
+  await select(page, "B", requests, 3);
+  await respond(page, requests[2], health("Camera"));
+  await page
+    .getByRole("dialog", { name: "Camera B" })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  progress.jobs[0].stage = "responding";
+  progress.jobs[0].responded_at = Date.now();
+  progress.revision += 1;
+  sockets[0].send(
+    JSON.stringify({
+      type: "firmware/updates-changed",
+      result: { ...progress, server_time: Date.now() },
+    }),
+  );
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   await expect(row("Camera A").getByRole("status")).toContainText(
-    "Waiting for device",
+    "Device responding",
   );
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
@@ -7319,14 +7361,85 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   await expect(row("Camera B").getByRole("status")).toContainText("Skipped");
   progress.jobs[0].stage = "updated";
   progress.jobs[0].finished_at = progress.jobs[0].started_at + 70000;
-  await expect(row("Camera A").getByRole("status")).toContainText(
-    "Updated · 01:10",
-  );
-  await page.waitForTimeout(1100);
-  await expect(row("Camera A").getByRole("status")).toContainText(
-    "Updated · 01:10",
-  );
+  await expect(row("Camera A").getByRole("status")).toContainText("Updated");
+  await expect(row("Camera A").locator(".firmware-update-timer")).toBeEmpty();
+  await expect(
+    dialog.getByRole("region", { name: "Update summary" }),
+  ).toContainText("1 updated");
+  await expect(dialog).not.toContainText("No newer or unknown-comparison");
+  await row("Camera A").getByText("Details", { exact: true }).click();
+  await expect(row("Camera A")).toContainText("Elapsed time: 01:10");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(
+    page.locator(".updates-trigger .firmware-state"),
+  ).toHaveAttribute("data-state", "completed");
+  expect(firmwareBatchRequests).toHaveLength(1);
 });
+
+for (const [resultStages, indicator] of [
+  [["failed", "failed"], "failed"],
+  [["updated", "unknown"], "attention"],
+  [["awaiting_commit"], "attention"],
+  [["skipped"], "skipped"],
+]) {
+  test(`Updates background indicator represents ${resultStages.join(" and ")}`, async ({
+    page,
+  }) => {
+    const progress = {
+      jobs: resultStages.map((stage, index) => ({
+        id: `result-${index}`,
+        device: devices[index].serial,
+        filename: "P_13_1.bin",
+        previous_version: "12.0",
+        version: "13.1",
+        stage,
+        started_at: stage === "skipped" ? null : Date.now() - 30000,
+        finished_at: Date.now(),
+        responded_at: null,
+        message: "Result details",
+        upload_message: "",
+      })),
+      concurrency: 2,
+      server_time: Date.now(),
+      revision: 1,
+    };
+    const { sockets, firmwareBatchRequests } = await openApp(
+      page,
+      devices,
+      undefined,
+      false,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      {},
+      "",
+      undefined,
+      progress,
+    );
+    const trigger = page.getByRole("button", { name: "Updates", exact: true });
+    const graphic = page.locator(".updates-trigger .firmware-state");
+    await expect(graphic).toHaveAttribute("data-state", indicator);
+    const initial = await graphic.boundingBox();
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Updates", exact: true });
+    await expect(
+      dialog.getByRole("region", { name: "Update summary" }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("combobox")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(graphic).toHaveAttribute("data-state", indicator);
+    sockets[0].close({ code: 1001, reason: "Reconnect" });
+    await expect(graphic).toHaveAttribute("data-state", "unavailable");
+    const disconnected = await graphic.boundingBox();
+    expect(disconnected?.width).toBe(initial?.width);
+    expect(disconnected?.height).toBe(initial?.height);
+    expect(firmwareBatchRequests).toHaveLength(0);
+  });
+}
 
 test("selects an unverified server firmware suggestion for a confirmed upgrade", async ({
   page,
