@@ -367,3 +367,54 @@ async def test_upgrade_multipart(aiohttp_mock_server, firmware_management):
         "autoRollback": "10",
     }
     assert received[1][2] == b"firmware"
+
+
+@pytest.mark.parametrize("factory_default", [False, True])
+async def test_legacy_upgrade_multipart(
+    aiohttp_mock_server, firmware_management, factory_default
+):
+    """Send only a binary part and the documented legacy reset query once."""
+    calls = []
+
+    async def handler(request):
+        calls.append(request)
+        assert dict(request.query) == {
+            "type": "factorydefault" if factory_default else "normal"
+        }
+        reader = await request.multipart()
+        parts = [
+            (part.name, part.headers["Content-Type"], await part.read())
+            async for part in reader
+        ]
+        assert parts == [("file", "application/octet-stream", b"firmware")]
+        return web.Response(body=b"<html>Device response</html>")
+
+    await aiohttp_mock_server(
+        "/axis-cgi/firmwareupgrade.cgi", handler=handler, device=firmware_management
+    )
+    assert (
+        await firmware_management.upgrade_legacy(
+            BytesIO(b"firmware"), factory_default=factory_default
+        )
+        == b"<html>Device response</html>"
+    )
+    assert len(calls) == 1
+
+
+async def test_legacy_upgrade_does_not_retry_authentication(
+    aiohttp_mock_server, firmware_management
+):
+    """Legacy streaming writes share the no-Basic-retry upload transport."""
+    calls = []
+
+    async def handler(request):
+        calls.append(request)
+        await request.read()
+        return web.Response(status=401)
+
+    await aiohttp_mock_server(
+        "/axis-cgi/firmwareupgrade.cgi", handler=handler, device=firmware_management
+    )
+    with pytest.raises(Unauthorized):
+        await firmware_management.upgrade_legacy(BytesIO(b"firmware"))
+    assert len(calls) == 1

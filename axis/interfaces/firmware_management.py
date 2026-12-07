@@ -96,3 +96,26 @@ class FirmwareManagementHandler(ApiHandler[ApiItem]):
         )
         response = await self.vapix.upload_multipart(PATH, data, request_timeout=1800)
         return UpgradeResponse.decode(response).data
+
+    async def upgrade_legacy(
+        self, firmware: IO[bytes], *, factory_default: bool = False
+    ) -> bytes:
+        """Upload once using VAPIX system settings' firmwareupgrade.cgi.
+
+        The legacy API does not specify a structured success response. Returned
+        bytes are not proof of an upgrade; verify the installed version afterward.
+        https://developer.axis.com/vapix/network-video/system-settings/#axis-os-upgrade
+        """
+        data = FormData()
+        data.add_field(
+            "file",
+            firmware,
+            filename="firmware.bin",
+            content_type="application/octet-stream",
+        )
+        return await self.vapix.upload_multipart(
+            "/axis-cgi/firmwareupgrade.cgi",
+            data,
+            params={"type": "factorydefault" if factory_default else "normal"},
+            request_timeout=1800,
+        )

@@ -197,3 +197,37 @@ async def test_verification_does_not_accept_a_mismatching_device_read(
     monkeypatch.setattr(updates.operations, "read_health", read)
     assert await updates.verify_update(item) == good
     assert read.await_count == 2
+
+
+@pytest.mark.parametrize("modern_after_upgrade", [False, True])
+async def test_legacy_upgrade_verification(
+    monkeypatch: pytest.MonkeyPatch, modern_after_upgrade: bool
+) -> None:
+    """Legacy targets finish after read-back; newly modern targets retain commit checks."""
+    item = job()
+    item.previous = {
+        "active_firmware_version": "1.0",
+        "active_firmware_part": None,
+    }
+    health = HealthSnapshot(
+        "2.0", "P", datetime.now(UTC), "Camera", "SERIAL", item.record.summary()
+    )
+    monkeypatch.setattr(
+        updates.operations,
+        "read_firmware",
+        AsyncMock(
+            return_value={
+                "status": {
+                    "active_firmware_version": "2.0",
+                    "active_firmware_part": "part" if modern_after_upgrade else None,
+                    "is_committed": None,
+                    "pending_commit": None,
+                }
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        updates.operations, "read_health", AsyncMock(return_value=health)
+    )
+    assert await updates.verify_update(item) == health
+    assert item.stage == ("awaiting_commit" if modern_after_upgrade else "updated")

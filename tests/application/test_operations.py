@@ -164,6 +164,7 @@ def firmware_handler(record: DeviceRecord, device: MagicMock):
     )
     handler.supported_versions = AsyncMock(return_value=["1.4"])
     handler.upgrade = AsyncMock(return_value="13")
+    handler.upgrade_legacy = AsyncMock(return_value=b"<html>Uploading</html>")
     for action in ("commit", "rollback", "purge", "stop_auto", "factory_default"):
         setattr(handler, action, AsyncMock())
     return handler
@@ -233,6 +234,7 @@ async def test_firmware_upgrade_and_unknown_outcome(
     with pytest.raises(OperationError, match="outcome is unknown") as raised:
         await operations.upgrade_firmware(record, image, previous, confirmed=True)
     assert raised.value.outcome_unknown
+    firmware_handler.upgrade_legacy.assert_not_awaited()
 
 
 async def test_catalog_upgrade_checks_live_hardware(
@@ -272,7 +274,7 @@ async def test_catalog_upgrade_checks_live_hardware(
 async def test_firmware_preflight_requires_identity_and_support(
     record: DeviceRecord, device: MagicMock, firmware_handler
 ) -> None:
-    """Never read or write firmware on a different or unsupported device."""
+    """Never read a different device or offer modern actions on a legacy one."""
     device.vapix.serial_number = "OTHER"
     with pytest.raises(OperationError, match="identity differs"):
         await operations.read_firmware(record)
@@ -280,8 +282,99 @@ async def test_firmware_preflight_requires_identity_and_support(
     device.vapix.serial_number = record.serial
     firmware_handler.supported = False
     with pytest.raises(OperationError, match="unavailable"):
-        await operations.read_firmware(record)
+        await operations.firmware_action(record, "commit", {}, confirmed=True)
     firmware_handler.status.assert_not_awaited()
+
+
+@pytest.mark.parametrize("discovered", [False, True])
+async def test_legacy_firmware_read_and_upgrade(
+    record: DeviceRecord, device: MagicMock, firmware_handler, discovered: bool
+) -> None:
+    """Review legacy identity, upload once, and never assume HTML confirms success."""
+    device.vapix.basic_device_info.update.return_value = False
+    device.vapix.api_discovery.update.return_value = discovered
+    firmware_handler.supported = False
+    result = await operations.read_firmware(record)
+    previous = result["status"].copy()
+    assert previous.pop("time_to_rollback") is None
+    assert previous["active_firmware_version"] == "12.1"
+    assert previous["active_firmware_part"] is None
+    assert previous["is_committed"] is None
+    assert result["versions"] == []
+    device.vapix.params.property_handler.update.assert_awaited_once()
+    firmware_handler.status.assert_not_awaited()
+    firmware_handler.supported_versions.assert_not_awaited()
+    image = BytesIO(b"firmware")
+    with pytest.raises(OperationError, match="result is unconfirmed") as caught:
+        await operations.upgrade_firmware(
+            record, image, previous, factory_default_mode="hard", confirmed=True
+        )
+    assert caught.value.outcome_unknown
+    firmware_handler.upgrade_legacy.assert_awaited_once_with(
+        image, factory_default=True
+    )
+    firmware_handler.upgrade.assert_not_awaited()
+
+
+@pytest.mark.parametrize("version", ["", "unknown", "n/a"])
+async def test_legacy_firmware_requires_known_version(
+    record: DeviceRecord, device: MagicMock, firmware_handler, version: str
+) -> None:
+    """Missing installed firmware cannot become a reviewed legacy upgrade."""
+    firmware_handler.supported = False
+    device.vapix.firmware_version = version
+    with pytest.raises(OperationError, match="installed firmware version"):
+        await operations.read_firmware(record)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"factory_default_mode": "soft"},
+        {"auto_commit": "never"},
+        {"auto_rollback": "10"},
+    ],
+)
+async def test_legacy_upgrade_rejects_modern_options_and_stale_reviews(
+    record: DeviceRecord, device: MagicMock, firmware_handler, options
+) -> None:
+    """Do not ignore unsupported options or an installed-version/protocol change."""
+    firmware_handler.supported = False
+    previous = (await operations.read_firmware(record))["status"]
+    previous.pop("time_to_rollback")
+    with pytest.raises(OperationError, match="Legacy upgrades support"):
+        await operations.upgrade_firmware(
+            record, BytesIO(b"firmware"), previous, **options, confirmed=True
+        )
+    device.vapix.firmware_version = "12.2"
+    with pytest.raises(OperationError, match="status changed"):
+        await operations.upgrade_firmware(
+            record, BytesIO(b"firmware"), previous, confirmed=True
+        )
+    firmware_handler.supported = True
+    with pytest.raises(OperationError, match="status changed"):
+        await operations.upgrade_firmware(
+            record, BytesIO(b"firmware"), previous, confirmed=True
+        )
+    firmware_handler.upgrade_legacy.assert_not_awaited()
+    firmware_handler.upgrade.assert_not_awaited()
+
+
+async def test_legacy_upgrade_timeout_is_not_retried(
+    record: DeviceRecord, firmware_handler
+) -> None:
+    """An uncertain legacy upload never falls through to another firmware write."""
+    firmware_handler.supported = False
+    previous = (await operations.read_firmware(record))["status"]
+    previous.pop("time_to_rollback")
+    firmware_handler.upgrade_legacy.side_effect = TimeoutError()
+    with pytest.raises(OperationError) as caught:
+        await operations.upgrade_firmware(
+            record, BytesIO(b"firmware"), previous, confirmed=True
+        )
+    assert caught.value.outcome_unknown
+    firmware_handler.upgrade_legacy.assert_awaited_once()
+    firmware_handler.upgrade.assert_not_awaited()
 
 
 async def test_upgrade_rejects_uncommitted_and_invalid_options(

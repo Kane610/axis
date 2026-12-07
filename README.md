@@ -91,6 +91,11 @@ subsequent reboot or upgrade completed. See the
 [VAPIX firmware management API](https://developer.axis.com/vapix/network-video/firmware-management-api/)
 for device-side consequences and supported options.
 
+For older devices, `upgrade_legacy()` sends one binary stream to
+`firmwareupgrade.cgi`, preserving settings unless `factory_default=True`.
+It returns the unstructured response bytes, not a confirmed firmware version.
+See the [VAPIX legacy upgrade API](https://developer.axis.com/vapix/network-video/system-settings/#axis-os-upgrade).
+
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
@@ -167,6 +172,15 @@ previous configuration but not application data. Factory defaults and upgrades
 with reset options may remove or reset applications; a hard reset also resets
 network settings. The device may reboot or become unreachable. If an outcome
 is unknown, check the device before retrying.
+
+Devices without modern firmware management use the legacy upgrade endpoint,
+selected before any write. Their installed version comes from verified device
+identity; modern status fields, commit/rollback actions, and automatic
+commit/rollback options are unavailable. Legacy upgrades support preserving
+settings or a hard factory reset, not a soft reset. A legacy upload response
+does not confirm success: individual uploads report an unconfirmed outcome,
+while Updates verifies the saved serial and target version by read-back.
+Failed or uncertain modern writes never fall back to a legacy write.
 
 Open **Updates** beside **Server settings** to manage firmware across registered
 devices. The initial list shows known newer matches; **Show all devices** also

@@ -47,7 +47,10 @@ async def verify_update(job: FirmwareUpdate) -> HealthSnapshot:
                     ):
                         job.stage = (
                             "updated"
-                            if status.get("is_committed") is True
+                            if (
+                                status.get("active_firmware_part", "") is None
+                                or status.get("is_committed") is True
+                            )
                             and status.get("pending_commit") is None
                             else "awaiting_commit"
                         )

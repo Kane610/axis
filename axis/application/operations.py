@@ -1445,17 +1445,37 @@ async def restart_device(record: DeviceRecord, *, confirmed: bool = False) -> No
             raise failure from None
 
 
-async def _firmware_preflight(device: AxisDevice, record: DeviceRecord) -> None:
+async def _firmware_preflight(
+    device: AxisDevice, record: DeviceRecord, *, allow_legacy: bool = False
+) -> bool:
     await _identity(device)
     if device.vapix.serial_number.strip() != record.serial:
         msg = "Connected device identity differs from the saved target."
         raise OperationError(msg, kind=ErrorKind.CONFLICT)
-    if (
-        not await device.vapix.api_discovery.update()
-        or not device.vapix.firmware_management.supported
-    ):
+    modern = (
+        await device.vapix.api_discovery.update()
+        and device.vapix.firmware_management.supported
+    )
+    if not modern and not allow_legacy:
         msg = "Firmware management is unavailable on this device."
         raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+    return modern
+
+
+def _legacy_firmware_status(device: AxisDevice) -> dict[str, object]:
+    version = _text(device.vapix.firmware_version, device.config.password).strip()
+    if not version or version.lower() in {"unknown", "<unknown>", "none", "n/a"}:
+        msg = "The device did not report its installed firmware version."
+        raise OperationError(msg, kind=ErrorKind.RESPONSE)
+    return {
+        "active_firmware_version": version,
+        "active_firmware_part": None,
+        "inactive_firmware_version": None,
+        "is_committed": None,
+        "pending_commit": None,
+        "time_to_rollback": None,
+        "last_upgrade_at": None,
+    }
 
 
 def _firmware_review(status: FirmwareStatus, password: str) -> dict[str, object]:
@@ -1465,10 +1485,16 @@ def _firmware_review(status: FirmwareStatus, password: str) -> dict[str, object]
 
 
 async def read_firmware(record: DeviceRecord) -> dict[str, object]:
-    """Read firmware status and supported API versions from the verified device."""
+    """Read modern status, or installed version with null legacy-only unknowns.
+
+    A null active_firmware_part identifies the legacy upgrade API. Legacy
+    devices have no modern status, API versions, or commit/rollback controls.
+    """
     async with _device(record.config) as device:
         async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
-            await _firmware_preflight(device, record)
+            modern = await _firmware_preflight(device, record, allow_legacy=True)
+            if not modern:
+                return {"status": _legacy_firmware_status(device), "versions": []}
             handler = device.vapix.firmware_management
             status = await handler.status()
             versions = await handler.supported_versions()
@@ -1577,7 +1603,7 @@ async def upgrade_firmware(
         raise OperationError(str(exc), kind=ErrorKind.VALIDATION) from None
     async with _device(record.config) as device:
         async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
-            await _firmware_preflight(device, record)
+            modern = await _firmware_preflight(device, record, allow_legacy=True)
             if reviewed_image is not None:
                 basic = device.vapix.basic_device_info
                 hardware_id = basic["0"].hardware_id if basic.initialized else ""
@@ -1586,19 +1612,40 @@ async def upgrade_firmware(
                 ):
                     msg = "Firmware no longer matches this device. Refresh before upgrading."
                     raise OperationError(msg, kind=ErrorKind.CONFLICT)
-            status = await _check_firmware_review(device, previous)
-            if status.is_committed is False:
-                msg = "Commit the active firmware before upgrading."
-                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            if modern:
+                status = await _check_firmware_review(device, previous)
+                if status.is_committed is False:
+                    msg = "Commit the active firmware before upgrading."
+                    raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            else:
+                reviewed = _legacy_firmware_status(device)
+                reviewed.pop("time_to_rollback")
+                if reviewed != previous:
+                    msg = "Firmware status changed. Refresh before trying again."
+                    raise OperationError(msg, kind=ErrorKind.CONFLICT)
+                if (
+                    factory_default_mode == "soft"
+                    or auto_commit != "default"
+                    or auto_rollback != "default"
+                ):
+                    msg = "Legacy upgrades support only preserve settings or hard reset, without automatic commit/rollback options."
+                    raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         try:
-            return await device.vapix.firmware_management.upgrade(
-                firmware,
-                factory_default_mode=factory_default_mode,
-                auto_commit=auto_commit,
-                auto_rollback=auto_rollback,
-            )
+            if not modern:
+                await device.vapix.firmware_management.upgrade_legacy(
+                    firmware, factory_default=factory_default_mode == "hard"
+                )
+            else:
+                return await device.vapix.firmware_management.upgrade(
+                    firmware,
+                    factory_default_mode=factory_default_mode,
+                    auto_commit=auto_commit,
+                    auto_rollback=auto_rollback,
+                )
         except Exception as exc:  # noqa: BLE001 - write outcome can be uncertain
             raise _firmware_failure(exc) from None
+        msg = "Legacy firmware upload sent. The result is unconfirmed; verify the installed version before retrying."
+        raise OperationError(msg, kind=ErrorKind.RESPONSE, outcome_unknown=True)
 
 
 async def parameters(record: DeviceRecord) -> object:
