@@ -143,6 +143,9 @@ as metadata, omitting the version when none is known. The version is the last
 known value, not a live health check; firmware suggestions remain in Updates
 and the upgrade dialog rather than adding advisory lines to the device list.
 
+Interface inspection errors identify the failing model decoder and source line
+when available, without including device parameter values.
+
 In a saved device's **Interfaces** view, **Restart device** requires explicit
 confirmation and administrator credentials. The server verifies the saved
 serial and uses firmware management when advertised, otherwise `restart.cgi`.

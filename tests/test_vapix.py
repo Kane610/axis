@@ -341,6 +341,28 @@ async def test_inspect_interfaces_only_probes_running_applications(
     assert states["object_analytics"].probe_succeeded is should_probe
 
 
+async def test_inspect_interfaces_identifies_parameter_decoder(
+    mock_vapix_request, vapix: Vapix
+) -> None:
+    """Identify a failing group decoder without exposing response values."""
+    mock_vapix_request(
+        ParamRequest,
+        content=b"root.Properties.API.HTTP.Version=3\nroot.Properties.Firmware.Version=private-device-data",
+    )
+    vapix.interfaces = MagicMock(return_value={"params": vapix.params})
+    with pytest.raises(InterfaceInspectionError) as raised:
+        await vapix.inspect_interfaces(refresh_discovery=False, probe=True)
+    error = raised.value
+    assert error.interface == "params"
+    assert isinstance(error.cause, KeyError)
+    assert error.decoder is not None
+    name, line = error.decoder.split(":")
+    assert name == "PropertyParam.decode"
+    assert int(line) > 0
+    assert "private-device-data" not in str(error)
+    assert "private-device-data" not in error.decoder
+
+
 async def test_initialize(http_route_mock, mock_vapix_request, vapix: Vapix):
     """Initialize discovery, fallback, and application handlers in startup order."""
     mock_vapix_request(

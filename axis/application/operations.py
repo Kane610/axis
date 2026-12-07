@@ -975,9 +975,10 @@ async def list_interfaces(record: DeviceRecord) -> list[dict[str, object]]:
         except InterfaceInspectionError as exc:
             cause = exc.cause
             failure = _failure(cause)
-            msg = (
-                f"Could not inspect interface {exc.interface} ({type(cause).__name__})."
-            )
+            detail = type(cause).__name__
+            if exc.decoder:
+                detail += f" in {exc.decoder}"
+            msg = f"Could not inspect interface {exc.interface} ({detail})."
             raise OperationError(msg, kind=failure.kind) from None
         return [_row(state, device.config.password) for state in states.values()]
 

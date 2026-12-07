@@ -78,6 +78,13 @@ class InterfaceInspectionError(AxisException):
         """Store the name of the interface that could not be inspected."""
         self.interface = interface
         self.cause = cause
+        self.decoder: str | None = None
+        traceback = cause.__traceback__
+        while traceback is not None:
+            frame = traceback.tb_frame
+            if frame.f_globals.get("__name__", "").startswith("axis.models."):
+                self.decoder = f"{frame.f_code.co_qualname}:{traceback.tb_lineno}"
+            traceback = traceback.tb_next
         super().__init__(interface)
 
 

@@ -2923,16 +2923,18 @@ async def test_install_explains_device_errors(record, device, code, detail):
     upload.assert_awaited_once()
 
 
+@pytest.mark.parametrize("decoder", [None, "PropertyParam.decode:210"])
 async def test_interface_failure_identifies_probe_without_leaking_response(
-    record: DeviceRecord, device: MagicMock
+    record: DeviceRecord, device: MagicMock, decoder: str | None
 ) -> None:
     """Report the failed handler and error type, but not device data."""
-    device.vapix.inspect_interfaces.side_effect = InterfaceInspectionError(
-        "light_control", KeyError("private-device-data")
-    )
+    error = InterfaceInspectionError("light_control", KeyError("private-device-data"))
+    error.decoder = decoder
+    device.vapix.inspect_interfaces.side_effect = error
     with pytest.raises(OperationError) as raised:
         await operations.list_interfaces(record)
-    assert str(raised.value) == "Could not inspect interface light_control (KeyError)."
+    detail = f"KeyError in {decoder}" if decoder else "KeyError"
+    assert str(raised.value) == f"Could not inspect interface light_control ({detail})."
     assert raised.value.kind == ErrorKind.OPERATION
     assert "private-device-data" not in str(raised.value)
 
