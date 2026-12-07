@@ -766,12 +766,14 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             matches[record.serial] = []
             for entry in firmware_result["images"]:
                 image = FirmwareImage(
-                    **{
-                        **entry,
-                        "products": tuple(
-                            FirmwareProduct(**p) for p in entry["products"]
-                        ),
-                    }
+                    filename=entry["filename"],
+                    digest=entry["digest"],
+                    size=entry["size"],
+                    version=entry["version"],
+                    products=tuple(FirmwareProduct(**p) for p in entry["products"]),
+                    hardware_ids=tuple(entry["hardware_ids"]),
+                    upgradeable_from=tuple(entry["upgradeable_from"]),
+                    source=entry["source"],
                 )
                 reason = match_image(image, model, hardware_id)
                 if reason:
