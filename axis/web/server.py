@@ -42,6 +42,11 @@ from axis.application.firmware_catalog import (
     open_image,
     scan_folder as scan_firmware_folder,
 )
+from axis.application.firmware_updates import (
+    FirmwareUpdate,
+    FirmwareUpdates,
+    verify_update,
+)
 from axis.application.records import ConnectionSettings, DeviceRecord, DiscoverySnapshot
 from axis.application.storage import DeviceRegistry
 from axis.web.cache import DeviceViewCache
@@ -50,7 +55,7 @@ from axis.web.network import NetworkInterface, network_interfaces
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 LOGGER = logging.getLogger(__name__)
-MAX_MESSAGE_SIZE = 16384
+MAX_MESSAGE_SIZE = 1024 * 1024
 MAX_APPLICATION_PACKAGE_SIZE = 1024 * 1024 * 1024
 MAX_APPLICATION_LICENSE_SIZE = 1024 * 1024
 APPLICATION_UPLOAD_TIMEOUT = 1800
@@ -695,6 +700,19 @@ async def _connect_discovered(
     return record.serial
 
 
+def _firmware_image(entry: dict[str, Any]) -> FirmwareImage:
+    return FirmwareImage(
+        filename=entry["filename"],
+        digest=entry["digest"],
+        size=entry["size"],
+        version=entry["version"],
+        products=tuple(FirmwareProduct(**product) for product in entry["products"]),
+        hardware_ids=tuple(entry["hardware_ids"]),
+        upgradeable_from=tuple(entry["upgradeable_from"]),
+        source=entry["source"],
+    )
+
+
 async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     socket: web.WebSocketResponse,
     registry: DeviceRegistry,
@@ -707,10 +725,72 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     firmware_catalog: _FirmwareCatalog | None = None,
     startup_errors: dict[str, str] | None = None,
     startup_cancel: asyncio.Event | None = None,
+    firmware_updates: FirmwareUpdates | None = None,
 ) -> object:
     view_cache = cache or DeviceViewCache(registry.path)
     read_coordinator = reads or _DeviceReadCoordinator()
     command = message.get("type")
+    if command in (
+        "firmware/updates",
+        "firmware/updates-start",
+        "firmware/updates-skip",
+    ):
+        if firmware_updates is None:
+            raise ValueError
+        if command == "firmware/updates":
+            return firmware_updates.read()
+        if command == "firmware/updates-skip":
+            identifier = message.get("job")
+            if identifier is not None and not isinstance(identifier, str):
+                raise ValueError
+            return firmware_updates.skip(identifier)
+        if message.get("confirmed") is not True:
+            raise ValueError
+        selected = message.get("devices")
+        concurrency = message.get("concurrency")
+        if (
+            not isinstance(selected, list)
+            or not selected
+            or len(selected) > 1000
+            or type(concurrency) is not int
+        ):
+            raise ValueError
+        catalog_result = await _execute(
+            socket,
+            registry,
+            {"type": "firmware/catalog"},
+            discovered,
+            firmware_catalog=firmware_catalog,
+            cache=view_cache,
+        )
+        if not isinstance(catalog_result, dict):
+            raise ValueError
+        jobs = []
+        for item in selected:
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("device"), str)
+                or not isinstance(item.get("previous"), dict)
+            ):
+                raise ValueError
+            record = registry.resolve(item["device"])
+            device_matches = catalog_result["matches"].get(record.serial, [])
+            entry = next(
+                (
+                    match["image"]
+                    for match in device_matches
+                    if match["image"]["filename"] == item.get("filename")
+                    and match["image"]["digest"] == item.get("digest")
+                ),
+                None,
+            )
+            if entry is None:
+                msg = "Selected firmware is no longer available for this device. Refresh updates."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            jobs.append(
+                FirmwareUpdate(record, _firmware_image(entry), dict(item["previous"]))
+            )
+        return firmware_updates.start(jobs, concurrency)
     if command == "devices/list":
         records = registry.load()
         result = [
@@ -797,16 +877,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             }
             matches[record.serial] = []
             for entry in firmware_result["images"]:
-                image = FirmwareImage(
-                    filename=entry["filename"],
-                    digest=entry["digest"],
-                    size=entry["size"],
-                    version=entry["version"],
-                    products=tuple(FirmwareProduct(**p) for p in entry["products"]),
-                    hardware_ids=tuple(entry["hardware_ids"]),
-                    upgradeable_from=tuple(entry["upgradeable_from"]),
-                    source=entry["source"],
-                )
+                image = _firmware_image(entry)
                 reason = match_image(image, model, hardware_id)
                 comparison = compare_version(image.version, installed)
                 if reason and comparison != "not_newer":
@@ -1325,6 +1396,7 @@ async def _respond(
     firmware_catalog: _FirmwareCatalog | None = None,
     startup_errors: dict[str, str] | None = None,
     startup_cancel: asyncio.Event | None = None,
+    firmware_updates: FirmwareUpdates | None = None,
 ) -> None:
     request_id = message["id"]
     is_discovery = message.get("type") == "devices/discover"
@@ -1342,6 +1414,7 @@ async def _respond(
                 firmware_catalog,
                 startup_errors,
                 startup_cancel,
+                firmware_updates,
             )
     except StorageError as err:
         response = {"id": request_id, "error": {"code": "storage", "message": str(err)}}
@@ -1528,6 +1601,79 @@ def create_app(  # noqa: C901
     startup_read_task: asyncio.Task[None] | None = None
     startup_errors: dict[str, str] = {}
     startup_cancel = asyncio.Event()
+
+    async def execute_update(job: FirmwareUpdate) -> None:
+        folder = registry.web_firmware_folder()
+        if folder is None:
+            msg = "No firmware folder is configured."
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+
+        async def upgrade_and_verify() -> object:
+            try:
+                with TemporaryFile() as snapshot:
+                    image = await asyncio.to_thread(
+                        _snapshot_firmware,
+                        folder,
+                        job.image.filename,
+                        job.image.digest,
+                        snapshot,
+                    )
+                    current = registry.resolve(job.record.serial)
+                    if (
+                        current != job.record
+                        or registry.web_firmware_folder() != folder
+                    ):
+                        msg = "Device or firmware settings changed. Review the update again."
+                        raise OperationError(msg, kind=ErrorKind.CONFLICT)
+                    await asyncio.to_thread(
+                        view_cache.invalidate_device, job.record.serial
+                    )
+                    job.stage = "uploading"
+                    try:
+                        async with asyncio.timeout(APPLICATION_UPLOAD_TIMEOUT):
+                            await operations.upgrade_firmware(
+                                job.record,
+                                snapshot,
+                                job.previous,
+                                confirmed=True,
+                                reviewed_image=image,
+                            )
+                    except TimeoutError:
+                        job.message = (
+                            "Upload timed out; checking the device without retrying."
+                        )
+                    except OperationError as exc:
+                        if not exc.outcome_unknown:
+                            raise
+                        job.message = "Upload outcome unknown; checking the device without retrying."
+                    return await verify_update(job)
+            except (StorageError, FirmwareCatalogError, OSError) as exc:
+                msg = f"Cannot prepare the update: {exc}"
+                raise OperationError(msg, kind=ErrorKind.VALIDATION) from None
+
+        await read_coordinator.mutate(
+            job.record.serial, upgrade_and_verify, exclusive=True
+        )
+        try:
+            refreshed = await _execute(
+                web.WebSocketResponse(),
+                registry,
+                {"type": "device/health", "device": job.record.serial},
+                {},
+                cache=view_cache,
+                reads=read_coordinator,
+            )
+            if isinstance(refreshed, _WebResult):
+                job.message += f" {refreshed.cache_warning}"
+        except OperationError, StorageError, TimeoutError:
+            job.message += " Could not refresh saved device information."
+            LOGGER.warning(
+                "Could not refresh device information after updating %s.",
+                job.record.serial,
+            )
+        await notify_identity()
+
+    firmware_updates = FirmwareUpdates(execute_update)
 
     async def notify_identity() -> None:
         for socket in tuple(authenticated):
@@ -2285,6 +2431,7 @@ def create_app(  # noqa: C901
                         firmware_catalog,
                         startup_errors,
                         startup_cancel,
+                        firmware_updates,
                     ),
                     name=str(message["id"]),
                 )
@@ -2300,6 +2447,7 @@ def create_app(  # noqa: C901
         return socket
 
     async def shutdown(application: web.Application) -> None:
+        await firmware_updates.close()
         if client_connected is not None:
             client_connected.set()
         for socket in tuple(sockets):
