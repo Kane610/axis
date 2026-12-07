@@ -28,11 +28,9 @@ export function macKey(value: string | undefined): string | undefined {
 function deviceLabel(
   name: string,
   host: string,
-  mac?: string,
-  model?: string,
+  details: string,
   discovered = false,
 ) {
-  const details = [name ? host : "", mac, model].filter(Boolean).join(" — ");
   return html`
     <span class="device-info">
       <span class="device-heading">
@@ -42,6 +40,16 @@ function deviceLabel(
       ${details ? html`<span class="device-meta">${details}</span>` : nothing}
     </span>
   `;
+}
+
+export function deviceDetails(device: Device, firmware?: string): string {
+  const mac =
+    device.discovery?.macaddress ||
+    macKey(device.serial)?.match(/../g)?.join(":") ||
+    device.serial;
+  return [device.host, mac, firmware || device.discovery?.firmware]
+    .filter(Boolean)
+    .join(" - ");
 }
 
 function isSavedDevice(
@@ -162,21 +170,6 @@ export class AxisDeviceList extends LitElement {
                     ...sortByName(this.devices, deviceName).map((device) => {
                       const saved =
                         this.firmwareCatalog?.devices[device.serial];
-                      const matches =
-                        this.firmwareCatalog?.matches[device.serial] ?? [];
-                      const newer = matches.filter(
-                        (match) => match.comparison === "newer",
-                      );
-                      const unknown = matches.filter(
-                        (match) => match.comparison === "unknown",
-                      );
-                      const filenames = (items: typeof matches) =>
-                        items
-                          .map(
-                            ({ image }) =>
-                              `${image.filename} (${image.version || "unknown version"})`,
-                          )
-                          .join(", ");
                       return html`
                         <li>
                           <axis-button
@@ -189,13 +182,8 @@ export class AxisDeviceList extends LitElement {
                             ${deviceLabel(
                               deviceName(device),
                               device.host,
-                              device.discovery?.macaddress ||
-                                macKey(device.serial)?.match(/../g)?.join(":"),
+                              deviceDetails(device, saved?.firmware_version),
                             )}
-                            ${saved ? html`<span class="device-meta">Last known firmware: ${saved.firmware_version || "Not reported"}${saved.model ? ` — ${saved.model}` : ""}${saved.hardware_id ? ` — hardware ${saved.hardware_id}` : ""}${saved.observed_at ? ` — last checked ${saved.observed_at}; some details may be older` : ""} (${saved.source})</span>` : nothing}
-                            ${newer.length ? html`<span class="device-meta">Unverified newer firmware: ${filenames(newer)}</span>` : nothing}
-                            ${unknown.length ? html`<span class="device-meta">Unverified firmware with unknown version comparison: ${filenames(unknown)}</span>` : nothing}
-                            ${saved?.refresh_error ? html`<span class="device-meta warning">${saved.refresh_error}</span>` : nothing}
                           </axis-button>
                         </li>
                       `;
@@ -211,7 +199,7 @@ export class AxisDeviceList extends LitElement {
                             ?disabled=${!this.connected}
                             @click=${() => this.dispatchEvent(new CustomEvent("axis-register", { detail: device }))}
                           >
-                            ${deviceLabel(device.name, device.host, device.macaddress, device.model, true)}
+                            ${deviceLabel(device.name, device.host, [device.name ? device.host : "", device.macaddress, device.model].filter(Boolean).join(" — "), true)}
                           </axis-button>
                         </li>
                       `,

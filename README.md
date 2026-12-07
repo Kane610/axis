@@ -133,6 +133,10 @@ with an address and MAC address when available. Discovered rows also show the
 advertised model when available. Saved rows use an alias, discovered name, or
 model as their label, falling back to the serial number, but never append a
 separate model field. A reported serial mismatch is displayed as a warning.
+Saved device rows and Updates rows show only `IP/host - MAC/serial - current version`
+as metadata, omitting the version when none is known. The version is the last
+known value, not a live health check; firmware suggestions remain in Updates
+and the upgrade dialog rather than adding advisory lines to the device list.
 
 In a saved device's **Interfaces** view, **Restart device** requires explicit
 confirmation and administrator credentials. The server verifies the saved
@@ -146,8 +150,8 @@ commit, rollback, purge, automatic rollback, and factory defaults. These
 operations require administrator credentials and explicit confirmation.
 Choose a local `.bin` image (up to 1 GiB) for upgrades, or configure a
 server-side firmware folder under **Server settings → Firmware images**.
-The folder is scanned automatically and can be rescanned there. The saved
-device list and upgrade dialog show suggestions based on image metadata or
+The folder is scanned automatically and can be rescanned there. The
+Updates view and upgrade dialog show suggestions based on image metadata or
 filenames and saved device model and hardware information; this information may
 be stale. Images with known versions older than or equal to the last known
 installed version are omitted; images whose versions cannot be compared are

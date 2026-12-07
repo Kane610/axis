@@ -1,4 +1,5 @@
 import { css, html, nothing } from "lit";
+import { deviceDetails } from "../components/axis-device-list";
 import type { FirmwareUpdateStage } from "../data/devices";
 import type { FirmwareUpdatesController } from "./firmware-updates";
 
@@ -246,13 +247,9 @@ export function renderFirmwareUpdates(
                           aria-label=${updates.name(serial)}
                         >
                           <h3>${updates.name(serial)}</h3>
-                          <p>${serial} — ${device.host}</p>
                           <p>
-                            Last known firmware:
-                            ${saved?.firmware_version || "Not reported"}${saved?.model ? ` — ${saved.model}` : ""}${saved?.hardware_id ? ` — hardware ${saved.hardware_id}` : ""}.
-                            Saved information may be out of date.
+                            ${deviceDetails(device, saved?.firmware_version)}
                           </p>
-                          ${saved?.refresh_error ? html`<p role="status">${saved.refresh_error}</p>` : nothing}
                           <div class="firmware-update-controls">
                             <label
                               ><input

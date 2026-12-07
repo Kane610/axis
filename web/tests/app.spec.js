@@ -811,10 +811,10 @@ test("discovers automatically and shows distinct discovered tiles in the saved d
   await expect(discoveredButton).toBeEnabled();
   await expect(saved).toBeEnabled();
   await expect(saved).toHaveAccessibleName(
-    "Camera A camera-a — 00:40:8c:01:02:04",
+    "Camera A camera-a - 00:40:8c:01:02:04",
   );
   const secondSaved = list.getByRole("button", {
-    name: "Camera B M3115 Lobby camera-b",
+    name: "Camera B M3115 Lobby camera-b - B",
     exact: true,
   });
   await expect(secondSaved).toBeVisible();
@@ -7199,7 +7199,16 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
     images: [image],
     errors: [],
     error: "",
-    devices: {},
+    devices: {
+      A: {
+        firmware_version: "12.0",
+        model: "P",
+        hardware_id: "ABC",
+        observed_at: "2026-01-01",
+        source: "device",
+        refresh_error: "Refresh failed",
+      },
+    },
     matches: {
       A: [{ image, reason: "filename", comparison: "newer" }],
       B: [{ image, reason: "filename", comparison: "newer" }],
@@ -7231,6 +7240,12 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   const dialog = page.getByRole("dialog", { name: "Updates", exact: true });
   const row = (name) => dialog.getByRole("region", { name });
   await expect(row("Camera A")).toBeVisible();
+  await expect(
+    row("Camera A").getByText("camera-a - A - 12.0", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    row("Camera A").getByText(/Saved information|Refresh failed|hardware ABC/),
+  ).toHaveCount(0);
   await expect(row("Camera B")).toBeVisible();
   await expect(row("Camera C")).toHaveCount(0);
   await dialog.getByLabel("Show all devices").check();
@@ -7356,7 +7371,13 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
   };
   const { requests } = await openApp(
     page,
-    undefined,
+    [
+      {
+        ...devices[0],
+        discovery: { macaddress: "00:40:8c:01:02:03", firmware: "11.0" },
+      },
+      devices[1],
+    ],
     undefined,
     false,
     undefined,
@@ -7370,19 +7391,17 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
     "",
     firmwareCatalog,
   );
-  await expect(
-    page.getByText("Unverified newer firmware: P_13_1.bin (13.1)"),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/Last known firmware: 12.0.*hardware ABC/),
-  ).toBeVisible();
-  await expect(page.getByText(/some details may be older/)).toBeVisible();
-  await expect(
-    page.getByText(/unknown version comparison: P_unknown.bin/),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/Startup device information refresh failed/),
-  ).toBeVisible();
+  const savedRow = page
+    .getByRole("list", { name: "Devices", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: "Camera A" });
+  await expect(savedRow.locator(".device-meta")).toHaveText(
+    "camera-a - 00:40:8c:01:02:03 - 12.0",
+  );
+  await expect(savedRow.locator(".device-meta")).toHaveCount(1);
+  await expect(savedRow).not.toContainText(
+    /Unverified|Last known|last checked|refresh failed/i,
+  );
   await select(page, "A", requests, 1);
   await respond(page, requests[0], health("Camera"));
   const device = page.getByRole("dialog", { name: "Camera A" });

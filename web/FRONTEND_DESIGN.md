@@ -143,10 +143,12 @@ unreachable, keep the operation outcome visible and require a fresh read before
 another write. Disable closing the upgrade dialog during the upload and return
 focus to the upgrade action when it closes. A server firmware folder can be
 configured and rescanned in Server settings. Show unverified suggestions based
-on saved device identity and image metadata or filename in the device list and
+on saved device identity and image metadata or filename in Updates and the
 upgrade dialog. Exclude known older or equal releases; label unorderable versions
-separately. Show last-known device information and startup refresh failures without
-claiming retained fields were all observed at the most recent check. Explain that neither compatibility nor signatures are verified
+separately. Keep saved-device and Updates row metadata to
+`IP/host - MAC/serial - current version`, omitting an unknown version. Do not
+append model, hardware, timestamps, refresh advisories, or suggestions to these
+metadata lines. Explain that neither compatibility nor signatures are verified
 and that the device validates the image. Server-selected files are snapshotted
 and their reviewed digest and live device identity are checked before writing.
 Firmware files are never persisted in the view cache.
