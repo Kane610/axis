@@ -78,6 +78,18 @@ if TYPE_CHECKING:
     from axis.interfaces.vapix import Vapix
 
 
+async def test_http_probe_is_bounded_and_does_not_follow_redirects(axis_device):
+    """Any HTTP response proves reachability, not device identity or upgrade success."""
+    vapix = axis_device.vapix
+    vapix._perform_request = AsyncMock(return_value=(503, {}, b""))
+    await vapix.probe()
+    kwargs = vapix._perform_request.await_args.kwargs
+    assert kwargs["method"] == "head"
+    assert kwargs["url"] == axis_device.config.url + "/"
+    assert kwargs["request_timeout"] == 2
+    assert kwargs["allow_redirects"] is False
+
+
 @pytest.fixture
 async def http_route_mock(
     http_route_mock_factory,

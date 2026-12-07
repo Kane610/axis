@@ -124,7 +124,13 @@ async def connect(client: TestClient) -> ClientWebSocketResponse:
 async def command(socket: ClientWebSocketResponse, **message: object) -> dict[str, Any]:
     """Send one command and return its response."""
     await socket.send_json({"id": 1, **message})
-    return await socket.receive_json()
+    while True:
+        result = await socket.receive_json()
+        if result.get("type") not in {
+            "firmware/updates-changed",
+            "device/identity-updated",
+        }:
+            return result
 
 
 async def test_device_read_coordinator_shares_matching_inflight_reads() -> None:

@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
+from aiohttp import web
 import pytest
 
 from axis.application.errors import OperationError, StorageError
@@ -48,6 +49,7 @@ async def setup_batch(
     monkeypatch.setattr(
         server.operations, "read_health", AsyncMock(return_value=health)
     )
+    monkeypatch.setattr(server.operations, "probe_device", AsyncMock())
     monkeypatch.setattr(
         server.operations,
         "read_firmware",
@@ -190,7 +192,6 @@ async def test_batch_rejects_unreviewed_requests(
         "write-rejected",
         "write-unknown",
         "cache-warning",
-        "refresh-failure",
     ],
 )
 async def test_batch_execution_preserves_safety_and_reports_failures(
@@ -203,8 +204,8 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
     """Revalidate queued targets, never retry writes, and report persistence errors."""
     queues: list[FirmwareUpdates] = []
 
-    def create(execute: Callable[..., Any]) -> FirmwareUpdates:
-        queue = FirmwareUpdates(execute)
+    def create(execute: Callable[..., Any], **kwargs: Any) -> FirmwareUpdates:
+        queue = FirmwareUpdates(execute, **kwargs)
         queues.append(queue)
         return queue
 
@@ -244,13 +245,6 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
             "write_view",
             MagicMock(side_effect=StorageError("cache unavailable")),
         )
-    elif case == "refresh-failure":
-        health = await server.operations.read_health(record)
-        monkeypatch.setattr(
-            server.operations,
-            "read_health",
-            AsyncMock(side_effect=[health, OperationError("offline")]),
-        )
     if case in {
         "missing-folder",
         "changed-settings",
@@ -265,8 +259,6 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
         assert item.stage == "updated"
         if case == "cache-warning":
             assert "may not survive" in item.message
-        if case == "refresh-failure":
-            assert "Could not refresh" in item.message
     await socket.close()
 
 
@@ -307,3 +299,76 @@ async def test_batch_refuses_an_invalid_internal_catalog(
             {},
             firmware_updates=FirmwareUpdates(AsyncMock()),
         )
+
+
+async def test_recheck_only_reads_and_revalidates_saved_target(
+    aiohttp_client: Callable[..., Any],
+    registry: DeviceRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Unresolved results can be checked again without reading an image or uploading."""
+    queues = []
+
+    def create(execute: Callable[..., Any], **kwargs: Any) -> FirmwareUpdates:
+        queue = FirmwareUpdates(execute, **kwargs)
+        queues.append(queue)
+        return queue
+
+    monkeypatch.setattr(server, "FirmwareUpdates", create)
+    socket, request, _began, _release = await setup_batch(
+        aiohttp_client, registry, tmp_path, monkeypatch
+    )
+    queue = queues[0]
+    record = registry.resolve("SERIAL")
+    with (tmp_path / "P_2_0.bin").open("rb") as source:
+        image = server.inspect_image(source, "P_2_0.bin")
+    item = FirmwareUpdate(
+        record, image, request["devices"][0]["previous"], stage="unknown"
+    )
+    item.on_change = queue.changed
+    queue.jobs = [item]
+    upload = AsyncMock()
+    monkeypatch.setattr(server.operations, "upgrade_firmware", upload)
+    result = await command(socket, type="firmware/updates-recheck")
+    assert result["result"]["jobs"][0]["stage"] == "waiting"
+    await queue.task
+    assert item.stage == "updated"
+    upload.assert_not_awaited()
+    changed = registry.resolve("SERIAL")
+    changed.alias = "different"
+    registry.upsert(changed)
+    item.stage = "unknown"
+    await command(socket, type="firmware/updates-recheck")
+    await queue.task
+    assert item.stage == "unknown"
+    assert "settings changed" in item.message
+    upload.assert_not_awaited()
+    await socket.close()
+
+
+async def test_progress_notifications_tolerate_a_disconnected_client(
+    aiohttp_client: Callable[..., Any],
+    registry: DeviceRegistry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Progress delivery failure does not interrupt server-owned execution."""
+    socket, request, began, release = await setup_batch(
+        aiohttp_client, registry, tmp_path, monkeypatch
+    )
+    original = web.WebSocketResponse.send_json
+    notified = asyncio.Event()
+
+    async def send(self: web.WebSocketResponse, data: Any, **kwargs: Any) -> None:
+        if data.get("type") == "firmware/updates-changed":
+            notified.set()
+            raise ConnectionError
+        await original(self, data, **kwargs)
+
+    monkeypatch.setattr(web.WebSocketResponse, "send_json", send)
+    await command(socket, **request)
+    await asyncio.wait_for(began.wait(), 1)
+    await asyncio.wait_for(notified.wait(), 1)
+    release.set()
+    await socket.close()

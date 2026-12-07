@@ -734,11 +734,14 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         "firmware/updates",
         "firmware/updates-start",
         "firmware/updates-skip",
+        "firmware/updates-recheck",
     ):
         if firmware_updates is None:
             raise ValueError
         if command == "firmware/updates":
             return firmware_updates.read()
+        if command == "firmware/updates-recheck":
+            return firmware_updates.recheck()
         if command == "firmware/updates-skip":
             identifier = message.get("job")
             if identifier is not None and not isinstance(identifier, str):
@@ -1601,6 +1604,35 @@ def create_app(  # noqa: C901
     startup_read_task: asyncio.Task[None] | None = None
     startup_errors: dict[str, str] = {}
     startup_cancel = asyncio.Event()
+    progress_changed = asyncio.Event()
+    progress_task: asyncio.Task[None] | None = None
+
+    async def verify_and_cache(job: FirmwareUpdate) -> None:
+        if registry.resolve(job.record.serial) != job.record:
+            msg = (
+                "Device settings changed. Restore the reviewed target before verifying."
+            )
+            raise OperationError(msg, kind=ErrorKind.CONFLICT, outcome_unknown=True)
+        health = await verify_update(job)
+        try:
+            await asyncio.to_thread(
+                view_cache.write_view,
+                job.record.serial,
+                "health",
+                operations.normalize_payload(health),
+                datetime.now(UTC).timestamp() * 1000,
+            )
+        except StorageError:
+            job.message += " Saved device information may not survive a server restart."
+            LOGGER.warning(
+                "Could not cache verified firmware for %s.", job.record.serial
+            )
+        await notify_identity()
+
+    async def recheck_update(job: FirmwareUpdate) -> None:
+        await read_coordinator.mutate(
+            job.record.serial, lambda: verify_and_cache(job), exclusive=True
+        )
 
     async def execute_update(job: FirmwareUpdate) -> None:
         folder = registry.web_firmware_folder()
@@ -1635,7 +1667,7 @@ def create_app(  # noqa: C901
                     await asyncio.to_thread(
                         view_cache.invalidate_device, job.record.serial
                     )
-                    job.stage = "uploading"
+                    job.update("uploading")
                     try:
                         async with asyncio.timeout(APPLICATION_UPLOAD_TIMEOUT):
                             await operations.upgrade_firmware(
@@ -1646,14 +1678,14 @@ def create_app(  # noqa: C901
                                 reviewed_image=image,
                             )
                     except TimeoutError:
-                        job.message = (
-                            "Upload timed out; checking the device without retrying."
-                        )
+                        job.message = "Upload response timed out."
                     except OperationError as exc:
                         if not exc.outcome_unknown:
                             raise
-                        job.message = "Upload outcome unknown; checking the device without retrying."
-                    return await verify_update(job)
+                        job.message = str(exc)
+                    job.upload_message = job.message
+                    await verify_and_cache(job)
+                    return None
             except (StorageError, FirmwareCatalogError, OSError) as exc:
                 msg = f"Cannot prepare the update: {exc}"
                 raise OperationError(msg, kind=ErrorKind.VALIDATION) from None
@@ -1661,26 +1693,25 @@ def create_app(  # noqa: C901
         await read_coordinator.mutate(
             job.record.serial, upgrade_and_verify, exclusive=True
         )
-        try:
-            refreshed = await _execute(
-                web.WebSocketResponse(),
-                registry,
-                {"type": "device/health", "device": job.record.serial},
-                {},
-                cache=view_cache,
-                reads=read_coordinator,
-            )
-            if isinstance(refreshed, _WebResult):
-                job.message += f" {refreshed.cache_warning}"
-        except OperationError, StorageError, TimeoutError:
-            job.message += " Could not refresh saved device information."
-            LOGGER.warning(
-                "Could not refresh device information after updating %s.",
-                job.record.serial,
-            )
-        await notify_identity()
 
-    firmware_updates = FirmwareUpdates(execute_update)
+    firmware_updates = FirmwareUpdates(
+        execute_update, verify=recheck_update, on_change=progress_changed.set
+    )
+
+    async def notify_progress() -> None:
+        while True:
+            await progress_changed.wait()
+            progress_changed.clear()
+            result = firmware_updates.read()
+            for socket in tuple(authenticated):
+                try:
+                    await socket.send_json(
+                        {"type": "firmware/updates-changed", "result": result}
+                    )
+                except ConnectionError:
+                    LOGGER.debug(
+                        "Web client disconnected before an update notification."
+                    )
 
     async def notify_identity() -> None:
         for socket in tuple(authenticated):
@@ -1736,11 +1767,15 @@ def create_app(  # noqa: C901
         )
 
     async def start_catalog(application: web.Application) -> None:
-        nonlocal catalog_task, firmware_catalog_task
+        nonlocal catalog_task, firmware_catalog_task, progress_task
         catalog_task = asyncio.create_task(catalog.run())
         firmware_catalog_task = asyncio.create_task(firmware_catalog.run())
+        progress_task = asyncio.create_task(notify_progress())
 
     async def stop_catalog(application: web.Application) -> None:
+        if progress_task is not None:
+            progress_task.cancel()
+            await asyncio.gather(progress_task, return_exceptions=True)
         if catalog_task is not None:
             catalog_task.cancel()
             await asyncio.gather(catalog_task, return_exceptions=True)

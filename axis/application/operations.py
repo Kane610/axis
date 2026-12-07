@@ -96,6 +96,7 @@ __all__ = [
     "normalize_payload",
     "parameters",
     "prepare_account_change",
+    "probe_device",
     "read_architecture",
     "read_firmware",
     "read_health",
@@ -307,6 +308,12 @@ async def read_health(record: DeviceRecord) -> HealthSnapshot:
             serial=_text(device.vapix.serial_number, password),
             target=target,
         )
+
+
+async def probe_device(record: DeviceRecord) -> None:
+    """Check HTTP reachability only; a response does not verify identity or firmware."""
+    async with _device(record.config) as device:
+        await device.vapix.probe()
 
 
 async def read_architecture(record: DeviceRecord) -> str:

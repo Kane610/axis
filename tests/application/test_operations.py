@@ -178,6 +178,20 @@ async def test_read_firmware(record: DeviceRecord, firmware_handler) -> None:
     firmware_handler.status.assert_awaited_once()
 
 
+async def test_probe_device_only_checks_reachability(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """A pong does not read identity or turn a transport failure into success."""
+    device.vapix.probe = AsyncMock()
+    await operations.probe_device(record)
+    device.vapix.probe.assert_awaited_once()
+    device.vapix.basic_device_info.update.assert_not_awaited()
+    device.vapix.probe.side_effect = TimeoutError()
+    with pytest.raises(OperationError) as caught:
+        await operations.probe_device(record)
+    assert caught.value.kind == ErrorKind.TIMEOUT
+
+
 async def test_firmware_requires_confirmation_and_matching_review(
     record: DeviceRecord, firmware_handler
 ) -> None:

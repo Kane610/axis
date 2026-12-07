@@ -127,6 +127,7 @@
     }
   },
   "firmware/updates": {
+    "revision": 0,
     "jobs": [],
     "concurrency": 1,
     "server_time": 1796670000000

@@ -208,6 +208,15 @@ never automatically retried. Keep the local server running: job history is
 memory-only, and server restart neither restores nor resumes a batch. A batch
 can include up to 1,000 distinct devices.
 
+After upload, read-only HTTP probes run about every two seconds with a
+two-second timeout. Any HTTP response establishes reachability, not identity or
+upgrade success. The server immediately publishes device-response and
+verification stages to authenticated browsers, then verifies the saved serial
+and target version with separately bounded reads. Successful verification
+refreshes saved identity without a redundant device read.
+**Check unresolved devices** repeats verification for unconfirmed or
+awaiting-commit results; it never uploads firmware again.
+
 Select **Applications** in the device navigation (or **applications** in
 Interfaces) for an overview of installed apps, their status, version, signature,
 and confidently assessed updates. Select an app to see its vendor, license,

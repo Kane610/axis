@@ -583,6 +583,19 @@ class Vapix:
             response_content = await response.read()
             return response.status, dict(response.headers), response_content
 
+    async def probe(self) -> None:
+        """Check for an HTTP response without redirects or claiming device identity."""
+        await self._perform_request(
+            method="head",
+            url=self.device.config.url + "/",
+            content=None,
+            data=None,
+            headers=None,
+            params=None,
+            request_timeout=2,
+            allow_redirects=False,
+        )
+
     async def upload_multipart(
         self,
         path: str,
