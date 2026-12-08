@@ -4,9 +4,27 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from axis.models.parameters.param_cgi import ParamResponse
+from axis.models.parameters.ptz import PtzParam
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.ptz import PtzParameterHandler
+
+
+def test_ptz_group_without_camera(caplog: pytest.LogCaptureFixture) -> None:
+    """Non-camera PTZ parameters must not create a fictitious camera or raise."""
+    data = ParamResponse.decode(b"root.PTZ.NbrOfSerPorts=0").data
+    assert PtzParam.decode_to_dict([data["PTZ"]]) == {}
+    assert "no PTZ camera data was loaded" in caplog.text
+
+
+def test_incomplete_ptz_camera_still_fails() -> None:
+    """Do not hide malformed camera settings behind the non-camera guard."""
+    data = ParamResponse.decode(b"root.PTZ.CameraDefault=1").data
+    with pytest.raises(KeyError, match="NbrOfSerPorts"):
+        PtzParam.decode_to_dict([data["PTZ"]])
+
 
 PTZ_RESPONSE = """root.PTZ.BoaProtPTZOperator=password
 root.PTZ.CameraDefault=1

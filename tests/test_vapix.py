@@ -363,6 +363,18 @@ async def test_inspect_interfaces_identifies_parameter_decoder(
     assert "private-device-data" not in error.decoder
 
 
+async def test_inspect_interfaces_accepts_ptz_group_without_camera(
+    mock_vapix_request, vapix: Vapix
+) -> None:
+    """Keep raw parameter inspection available without inventing camera settings."""
+    mock_vapix_request(ParamRequest, content=b"root.PTZ.NbrOfSerPorts=0")
+    vapix.interfaces = MagicMock(return_value={"params": vapix.params})
+    states = await vapix.inspect_interfaces(refresh_discovery=False, probe=True)
+    assert states["params"].probe_succeeded
+    assert states["params"].items == 1
+    assert len(vapix.params.ptz_handler) == 0
+
+
 async def test_initialize(http_route_mock, mock_vapix_request, vapix: Vapix):
     """Initialize discovery, fallback, and application handlers in startup order."""
     mock_vapix_request(

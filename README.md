@@ -145,6 +145,8 @@ and the upgrade dialog rather than adding advisory lines to the device list.
 
 Interface inspection errors identify the failing model decoder and source line
 when available, without including device parameter values.
+PTZ parameter groups without a default camera produce no camera entries and log
+a warning rather than preventing inspection of the other interfaces.
 
 In a saved device's **Interfaces** view, **Restart device** requires explicit
 confirmation and administrator credentials. The server verifies the saved
