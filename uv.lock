@@ -274,7 +274,7 @@ requires-dist = [
     { name = "types-xmltodict", marker = "extra == 'requirements-test'", specifier = "==1.0.1.20260518" },
     { name = "uv", marker = "extra == 'requirements-dev'", specifier = "==0.13.13" },
     { name = "xmltodict", specifier = ">=1.0.5" },
-    { name = "xmltodict", marker = "extra == 'requirements'", specifier = "==1.0.5" },
+    { name = "xmltodict", marker = "extra == 'requirements'", specifier = "==1.0.6" },
     { name = "zeroconf", specifier = ">=0.154.0" },
     { name = "zeroconf", marker = "extra == 'requirements'", specifier = ">=0.154.0" },
 ]
@@ -1159,11 +1159,11 @@ wheels = [
 
 [[package]]
 name = "xmltodict"
-version = "1.0.5"
+version = "1.0.6"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/86/6a/57bc16c832df331a7dd87d2bbd27ef177237fe09a47e1c73824fd05e9095/xmltodict-1.0.5.tar.gz", hash = "sha256:e5f147e905b9566c4b13d7e2fac0c86bf5d53e052103861488c3f19c561ccd08", size = 29292, upload-time = "2026-12-02T07:16:41.304Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/98/bb/9756e227d7e4c42e113a0b478da37e6d71993e91c361bc028aecb536f35b/xmltodict-1.0.6.tar.gz", hash = "sha256:396182a5be302c02b50e7bc0f82bc08e12b82c351454318813cc4f1ce2a61c39", size = 33747, upload-time = "2026-12-04T17:00:02.896Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/47/9b98185e95cc80345075498294ea77b65f7650521e71448b5c538b7810a7/xmltodict-1.0.5-py3-none-any.whl", hash = "sha256:d6d5bf02920d0ccb2ad94d5649fd93a4d2e121cb75cc2a03b5debd4091a80223", size = 13862, upload-time = "2026-12-02T07:16:39.933Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/f4/5dc2f6d0c555fe6552af35395fb94bc71bcd9b2e9b833e2675a32aed3294/xmltodict-1.0.6-py3-none-any.whl", hash = "sha256:5f589176a225584a0f8332ccf58af15d6188339ab1b8700e49ec7b08ba34c29e", size = 14917, upload-time = "2026-12-04T17:00:01.813Z" },
 ]
 
 [[package]]
