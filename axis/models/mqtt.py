@@ -7,6 +7,7 @@ from typing import Any, Literal, NotRequired, Self, TypedDict
 import orjson
 
 from .api import CONTEXT, ApiRequest, ApiResponse, BytesResponse
+from .events.event import select_source
 
 API_VERSION = "1.0"
 
@@ -129,6 +130,7 @@ def mqtt_json_to_event(msg: bytes | bytearray | memoryview | str) -> dict[str, A
     """Map an Axis MQTT event message to the event fields used by Event.decode."""
     message = orjson.loads(msg)
     topic = source = source_idx = data_type = data_value = ""
+    values: dict[str, Any] = {}
 
     if "topic" in message:
         topic = message["topic"].replace("onvif", "tns1").replace("axis", "tnsaxis")
@@ -136,8 +138,9 @@ def mqtt_json_to_event(msg: bytes | bytearray | memoryview | str) -> dict[str, A
     msg_message = message.get("message", {})
     if isinstance(msg_message, dict):
         if source_dict := msg_message.get("source"):
-            source, source_idx = next(iter(source_dict.items()))
+            source, source_idx = select_source(topic, source_dict)
         if data_dict := msg_message.get("data"):
+            values = data_dict
             data_type, data_value = next(iter(data_dict.items()))
             if "active" in data_dict:
                 data_type, data_value = "active", data_dict["active"]
@@ -148,6 +151,7 @@ def mqtt_json_to_event(msg: bytes | bytearray | memoryview | str) -> dict[str, A
         "source_idx": source_idx,
         "type": data_type,
         "value": data_value,
+        "values": values,
     }
 
 

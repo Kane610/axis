@@ -27,6 +27,8 @@ from .models.events.event import (
     EVENT_TOPIC,
     EVENT_TYPE,
     EVENT_VALUE,
+    EVENT_VALUES,
+    select_source,
 )
 from .rtsp import Signal, State
 
@@ -113,7 +115,7 @@ def _parse_ws_notification(notification: dict[str, Any]) -> dict[str, Any]:
     source_dict = message.get("source") or {}
     data_dict = message.get("data") or {}
 
-    source, source_idx = next(iter(source_dict.items()), ("", ""))
+    source, source_idx = select_source(topic, source_dict)
     data_type, data_value = next(iter(data_dict.items()), ("", ""))
     if "active" in data_dict:
         data_type, data_value = "active", data_dict["active"]
@@ -124,6 +126,7 @@ def _parse_ws_notification(notification: dict[str, Any]) -> dict[str, Any]:
         EVENT_SOURCE_IDX: str(source_idx),
         EVENT_TYPE: data_type,
         EVENT_VALUE: str(data_value),
+        EVENT_VALUES: data_dict,
     }
 
 
