@@ -20,6 +20,7 @@ from axis.models.event import (
 from axis.models.events.event import (
     Event as PackageEvent,
     EventTopic as PackageEventTopic,
+    select_source,
 )
 
 from .event_fixtures import (
@@ -405,6 +406,28 @@ def test_decode_event_with_several_sources_and_values() -> None:
         "CO2": "501",
         "PM2.5": "0.800000",
     }
+
+
+def test_source_preference_only_applies_to_air_quality_alarm() -> None:
+    """Verify other topics with several source items keep using the first item."""
+    source = {"sensor_name": "D6310", "source": "CO2"}
+    assert select_source(EventTopic.AIR_QUALITY_ALARM, source) == ("source", "CO2")
+    assert select_source(EventTopic.AIR_QUALITY_ALARM, {"sensor_name": "D6310"}) == (
+        "sensor_name",
+        "D6310",
+    )
+    assert select_source(EventTopic.AIR_QUALITY_VAPING, source) == (
+        "sensor_name",
+        "D6310",
+    )
+
+    event = Event.decode(
+        AIR_QUALITY_ALARM_INIT.replace(
+            b"AirQualityMonitor/Alarm", b"AirQualityMonitor/Vaping"
+        )
+    )
+    assert event.source == "sensor_name"
+    assert event.id == "D6310"
 
 
 def test_unknown_event_operation():

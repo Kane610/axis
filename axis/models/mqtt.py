@@ -138,7 +138,7 @@ def mqtt_json_to_event(msg: bytes | bytearray | memoryview | str) -> dict[str, A
     msg_message = message.get("message", {})
     if isinstance(msg_message, dict):
         if source_dict := msg_message.get("source"):
-            source, source_idx = select_source(source_dict)
+            source, source_idx = select_source(topic, source_dict)
         if data_dict := msg_message.get("data"):
             values = data_dict
             data_type, data_value = next(iter(data_dict.items()))

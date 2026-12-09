@@ -115,7 +115,7 @@ def _parse_ws_notification(notification: dict[str, Any]) -> dict[str, Any]:
     source_dict = message.get("source") or {}
     data_dict = message.get("data") or {}
 
-    source, source_idx = select_source(source_dict)
+    source, source_idx = select_source(topic, source_dict)
     data_type, data_value = next(iter(data_dict.items()), ("", ""))
     if "active" in data_dict:
         data_type, data_value = "active", data_dict["active"]

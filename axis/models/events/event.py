@@ -78,9 +78,6 @@ EVENT_TYPE = "type"
 EVENT_VALUE = "value"
 EVENT_VALUES = "values"
 
-# Preferred source item when an event reports more than one
-PREFERRED_SOURCE = "source"
-
 NOTIFICATION_MESSAGE = ("MetadataStream", "Event", "NotificationMessage")
 MESSAGE = (*NOTIFICATION_MESSAGE, "Message", "Message")
 TOPIC = (*NOTIFICATION_MESSAGE, "Topic", "#text")
@@ -121,10 +118,17 @@ def extract_name_value(
     return item.get("Name", ""), item.get("Value", "")
 
 
-def select_source(source: dict[str, Any]) -> tuple[str, Any]:
+def preferred_source(topic: str) -> str | None:
+    """Return the source item identifying events of topics with several sources."""
+    if topic == EventTopic.AIR_QUALITY_ALARM:
+        return "source"
+    return None
+
+
+def select_source(topic: str, source: dict[str, Any]) -> tuple[str, Any]:
     """Return the preferred or first source name and value of a JSON event."""
-    if PREFERRED_SOURCE in source:
-        return PREFERRED_SOURCE, source[PREFERRED_SOURCE]
+    if (prefer := preferred_source(topic)) is not None and prefer in source:
+        return prefer, source[prefer]
     return next(iter(source.items()), ("", ""))
 
 
@@ -237,7 +241,7 @@ class Event:
 
         source = source_idx = ""
         if match := traverse(raw, SOURCE):
-            source, source_idx = extract_name_value(match, PREFERRED_SOURCE)
+            source, source_idx = extract_name_value(match, preferred_source(topic))
 
         data_type = data_value = ""
         values = {}
