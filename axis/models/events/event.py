@@ -24,6 +24,10 @@ class EventOperation(enum.StrEnum):
 class EventTopic(enum.StrEnum):
     """Known Axis and ONVIF event topics normalized by this package."""
 
+    AIR_QUALITY_ALARM = "tnsaxis:AirQualityMonitor/Alarm"
+    AIR_QUALITY_MASKING = "tnsaxis:AirQualityMonitor/Masking"
+    AIR_QUALITY_METADATA = "tnsaxis:AirQualityMonitor/Metadata"
+    AIR_QUALITY_VAPING = "tnsaxis:AirQualityMonitor/Vaping"
     AUDIO_CLASSIFICATION = "tnsaxis:AudioClassification"
     DAY_NIGHT_VISION = "tns1:VideoSource/tnsaxis:DayNightVision"
     FENCE_GUARD = "tnsaxis:CameraApplicationPlatform/FenceGuard"
@@ -72,6 +76,10 @@ EVENT_SOURCE_IDX = "source_idx"
 EVENT_TOPIC = "topic"
 EVENT_TYPE = "type"
 EVENT_VALUE = "value"
+EVENT_VALUES = "values"
+
+# Preferred source item when an event reports more than one
+PREFERRED_SOURCE = "source"
 
 NOTIFICATION_MESSAGE = ("MetadataStream", "Event", "NotificationMessage")
 MESSAGE = (*NOTIFICATION_MESSAGE, "Message", "Message")
@@ -113,6 +121,23 @@ def extract_name_value(
     return item.get("Name", ""), item.get("Value", "")
 
 
+def select_source(source: dict[str, Any]) -> tuple[str, Any]:
+    """Return the preferred or first source name and value of a JSON event."""
+    if PREFERRED_SOURCE in source:
+        return PREFERRED_SOURCE, source[PREFERRED_SOURCE]
+    return next(iter(source.items()), ("", ""))
+
+
+def extract_values(
+    data: dict[str, list[dict[str, str]] | dict[str, str]],
+) -> dict[str, str]:
+    """Read all SimpleItem names and values."""
+    items = data.get("SimpleItem", [])
+    if isinstance(items, dict):
+        items = [items]
+    return {item.get("Name", ""): item.get("Value", "") for item in items}
+
+
 def is_tripped(value: object, topic_base: EventTopic, event_type: object) -> bool:
     """Return True for active states or non-empty stateless values, else False."""
     if (expected_state := TOPIC_TO_STATE.get(topic_base)) is not None:
@@ -147,6 +172,11 @@ class Event:
     topic: str
     topic_base: EventTopic
     data: dict[str, Any]
+
+    @property
+    def values(self) -> dict[str, str]:
+        """Return all data items, for events that report several values."""
+        return {str(k): str(v) for k, v in (self.data.get(EVENT_VALUES) or {}).items()}
 
     @classmethod
     def decode(cls, data: bytes | dict[str, Any]) -> Self:
@@ -207,11 +237,13 @@ class Event:
 
         source = source_idx = ""
         if match := traverse(raw, SOURCE):
-            source, source_idx = extract_name_value(match)
+            source, source_idx = extract_name_value(match, PREFERRED_SOURCE)
 
         data_type = data_value = ""
+        values = {}
         if match := traverse(raw, DATA):
             data_type, data_value = extract_name_value(match, "active")
+            values = extract_values(match)
 
         return cls._decode_from_dict(
             {
@@ -221,5 +253,6 @@ class Event:
                 EVENT_SOURCE_IDX: source_idx,
                 EVENT_TYPE: data_type,
                 EVENT_VALUE: data_value,
+                EVENT_VALUES: values,
             }
         )

@@ -23,6 +23,8 @@ from axis.models.events.event import (
 )
 
 from .event_fixtures import (
+    AIR_QUALITY_ALARM_INIT,
+    AIR_QUALITY_METADATA,
     AUDIO_INIT,
     DAYNIGHT_INIT,
     FENCE_GUARD_INIT,
@@ -295,6 +297,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "0",
                 "type": "state",
                 "value": "0",
+                "values": {"state": "0"},
             },
         ),
         (
@@ -306,6 +309,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "0",
                 "type": "state",
                 "value": "1",
+                "values": {"state": "1"},
             },
         ),
         (
@@ -317,6 +321,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "topic": "tns1:RuleEngine/MotionRegionDetector/Motion",
                 "type": "State",
                 "value": "0",
+                "values": {"State": "0"},
             },
         ),
         (
@@ -328,6 +333,12 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "topic": "tnsaxis:Storage/Alert",
                 "type": "overall_health",
                 "value": "-3",
+                "values": {
+                    "overall_health": "-3",
+                    "alert": "0",
+                    "wear": "-3",
+                    "temperature": "-3",
+                },
             },
         ),
         (
@@ -339,6 +350,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "",
                 "type": "active",
                 "value": "0",
+                "values": {"active": "0"},
             },
         ),
         (
@@ -350,6 +362,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "",
                 "type": "active",
                 "value": "1",
+                "values": {"active": "1"},
             },
         ),
         (
@@ -361,6 +374,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "",
                 "type": "active",
                 "value": "1",
+                "values": {"classTypes": "human", "active": "1", "objectId": "234232"},
             },
         ),
     ],
@@ -370,6 +384,27 @@ def test_parse_event_xml(input: bytes, expected: dict):
     with patch.object(Event, "_decode_from_dict") as mock_decode_from_dict:
         assert Event.decode(input)
         assert mock_decode_from_dict.call_args[0][0] == expected
+
+
+def test_decode_event_with_several_sources_and_values() -> None:
+    """Verify air quality events keep the source item and all data values."""
+    alarm = Event.decode(AIR_QUALITY_ALARM_INIT)
+    assert alarm.topic_base == EventTopic.AIR_QUALITY_ALARM
+    assert alarm.source == "source"
+    assert alarm.id == "CO2"
+    assert alarm.is_tripped is False
+
+    metadata = Event.decode(AIR_QUALITY_METADATA)
+    assert metadata.topic_base == EventTopic.AIR_QUALITY_METADATA
+    assert metadata.operation == EventOperation.UNKNOWN
+    assert metadata.id == "D6310"
+    assert metadata.values == {
+        "Humidex": "20",
+        "Humidity": "30.879999",
+        "Temperature": "21.084999",
+        "CO2": "501",
+        "PM2.5": "0.800000",
+    }
 
 
 def test_unknown_event_operation():
@@ -509,6 +544,8 @@ def test_extract_name_value_with_prefer():
     name, value = extract_name_value(data, prefer="nonexistent")
     assert name == "State"
     assert value == "0"
+
+    assert extract_name_value(data) == ("State", "0")
 
 
 def test_event_manager_debug_logging(caplog) -> None:
