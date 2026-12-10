@@ -23,6 +23,7 @@ from .basic_device_info import BasicDeviceInfoHandler
 from .events.event_instances import EventInstanceHandler
 from .firmware_management import FirmwareManagementHandler
 from .light_control import LightHandler
+from .light_control_cgi import LegacyLightHandler
 from .mqtt import MqttClientHandler
 from .parameters.param_cgi import Params
 from .pir_sensor_configuration import PirSensorConfigurationHandler
@@ -139,6 +140,7 @@ class Vapix:
         self.view_areas = ViewAreaHandler(self)
 
         self.port_cgi = Ports(self)
+        self.light_control_cgi = LegacyLightHandler(self)
         self.ptz = PtzControl(self)
         self.restart_cgi = RestartHandler(self)
         self.virtual_input = VirtualInputHandler(self)

@@ -235,6 +235,7 @@ async def test_property_handler(
     assert properties.image_rotation == "0,180"
     # assert params[f"{PROPERTIES}.LEDControl.LEDControl"] == "yes"
     assert properties.light_control is True
+    assert properties.legacy_light_control is False
     # assert params[f"{PROPERTIES}.LightControl.LightControlAvailable"] == "yes"
     # assert params[f"{PROPERTIES}.LocalStorage.AutoRepair"] == "yes"
     # assert params[f"{PROPERTIES}.LocalStorage.ContinuousRecording"] == "yes"
@@ -267,6 +268,21 @@ async def test_property_handler_without_architecture(
     )
     await property_handler.update()
     assert property_handler["0"].system_architecture == ""
+
+
+async def test_property_handler_legacy_light_control(
+    aiohttp_mock_server, property_handler: PropertyParameterHandler
+) -> None:
+    """Detect light control on firmware without the Light Control API."""
+    await _setup_param_route(
+        aiohttp_mock_server,
+        property_handler,
+        PROPERTY_5_20_M7001_RESPONSE
+        + "root.Properties.LightControl.LightControl=yes\n",
+    )
+    await property_handler.update()
+    assert property_handler["0"].light_control is False
+    assert property_handler["0"].legacy_light_control is True
 
 
 @pytest.mark.parametrize(
