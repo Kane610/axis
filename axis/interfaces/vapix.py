@@ -232,12 +232,12 @@ class Vapix:
         """Discover device APIs, load fallback parameters, and initialize applications."""
         await self.initialize_api_discovery()
         await self.initialize_param_cgi(preload_data=False)
-        await self.verify_credentials()
+        await self._verify_credentials()
         if "Companion" in self.product_full_name:
             self.device.config.is_companion = True
         await self.initialize_applications()
 
-    async def verify_credentials(self) -> None:
+    async def _verify_credentials(self) -> None:
         """Raise Unauthorized if no device information was readable with the credentials.
 
         API discovery can answer without authentication, and handlers skip
