@@ -271,7 +271,7 @@ requires-dist = [
     { name = "tomlkit", marker = "extra == 'requirements-test'", specifier = "==0.15.3" },
     { name = "ty", marker = "extra == 'requirements-test'", specifier = "==1.2.0" },
     { name = "types-psutil", marker = "extra == 'requirements-test'", specifier = "==7.2.2.20261122" },
-    { name = "types-xmltodict", marker = "extra == 'requirements-test'", specifier = "==1.0.1.20260518" },
+    { name = "types-xmltodict", marker = "extra == 'requirements-test'", specifier = "==1.0.1.20261206" },
     { name = "uv", marker = "extra == 'requirements-dev'", specifier = "==0.13.13" },
     { name = "xmltodict", specifier = ">=1.0.5" },
     { name = "xmltodict", marker = "extra == 'requirements'", specifier = "==1.0.6" },
@@ -1079,11 +1079,11 @@ wheels = [
 
 [[package]]
 name = "types-xmltodict"
-version = "1.0.1.20260518"
+version = "1.0.1.20261206"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/8f/b8/5c43e147eec89125e3f56670c86bc6ba8ea4d0c4cb738a77b3f46940e50d/types_xmltodict-1.0.1.20260518.tar.gz", hash = "sha256:b9d0b364dc47508b4c9040635a94c28f5472f9ab588f6c864ae4c96823bccb33", size = 8890, upload-time = "2026-05-18T06:03:00.296Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/94/85/8e235a6d4969e1fbca05dcdacad858b60d3ad4b024000e7154abc0008fd4/types_xmltodict-1.0.1.20261206.tar.gz", hash = "sha256:e0a6a52af53900b53a1ca593bba19cf0a74b1f75681f9b18d3381f09a248093a", size = 9286, upload-time = "2026-12-06T09:35:42.82Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f6/5d/e0eee00dd3c7299c1f5ae7ef596409c51dba4af93cfaf05ea7d27f4afc7d/types_xmltodict-1.0.1.20260518-py3-none-any.whl", hash = "sha256:b396dd53afbd8b034014922b95333f10d12515566a6a08282d39fdb1a3a529b9", size = 8377, upload-time = "2026-05-18T06:02:59.076Z" },
+    { url = "https://files.pythonhosted.org/packages/1f/23/fe2dc0f02eba3d9c32c8b503d8323e7ebe1b4247f6ab3920ea4cb948c362/types_xmltodict-1.0.1.20261206-py3-none-any.whl", hash = "sha256:4e600cc56410de9411c5cde504d40d2db1f607b84f5f4470aff536d582f0f198", size = 8661, upload-time = "2026-12-06T09:35:41.984Z" },
 ]
 
 [[package]]
