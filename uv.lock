@@ -202,7 +202,7 @@ wheels = [
 
 [[package]]
 name = "axis"
-version = "75"
+version = "76"
 source = { editable = "." }
 dependencies = [
     { name = "aiohttp" },
