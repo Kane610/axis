@@ -575,6 +575,51 @@ async def test_initialize_api_discovery_unauthorized(http_route_mock, vapix: Vap
     assert len(vapix.stream_profiles) == 0
 
 
+def _mock_public_api_discovery(http_route_mock) -> None:
+    """Answer API discovery without credentials and reject everything else."""
+    http_route_mock.post("/axis-cgi/apidiscovery.cgi").respond(
+        json=API_DISCOVERY_RESPONSE,
+    )
+    http_route_mock.post(
+        "",
+        path__in=(
+            "/axis-cgi/basicdeviceinfo.cgi",
+            "/axis-cgi/io/portmanagement.cgi",
+            "/axis-cgi/lightcontrol.cgi",
+            "/axis-cgi/mqtt/client.cgi",
+            "/axis-cgi/param.cgi",
+            "/axis-cgi/streamprofile.cgi",
+            "/axis-cgi/viewarea/info.cgi",
+        ),
+    ).respond(status_code=401)
+
+
+@pytest.mark.parametrize("code", [401, 403])
+async def test_initialize_rejected_credentials(
+    http_route_mock, vapix: Vapix, code: int
+):
+    """Raise Unauthorized when only public APIs could be read."""
+    _mock_public_api_discovery(http_route_mock)
+    http_route_mock.get("/axis-cgi/usergroup.cgi").respond(status_code=code)
+
+    with pytest.raises(Unauthorized):
+        await vapix.initialize()
+
+
+@pytest.mark.parametrize(("code", "text"), [(200, "viewer\nviewer"), (404, "")])
+async def test_initialize_accepted_credentials_without_device_information(
+    http_route_mock, vapix: Vapix, code: int, text: str
+):
+    """Keep going when the account is valid or the user group API is missing."""
+    _mock_public_api_discovery(http_route_mock)
+    http_route_mock.get("/axis-cgi/usergroup.cgi").respond(status_code=code, text=text)
+    http_route_mock.post("/axis-cgi/applications/list.cgi").respond(status_code=401)
+
+    await vapix.initialize()
+
+    assert vapix.serial_number == ""
+
+
 async def test_initialize_api_discovery_unsupported(http_route_mock, vapix: Vapix):
     """Continue initialization when the API discovery endpoint is unavailable."""
     http_route_mock.post("/axis-cgi/apidiscovery.cgi").side_effect = PathNotFound
