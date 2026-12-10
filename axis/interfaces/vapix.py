@@ -7,7 +7,15 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import aiohttp
 
-from ..errors import AxisException, RequestError, ResponseError, raise_error
+from ..errors import (
+    AxisException,
+    Forbidden,
+    PathNotFound,
+    RequestError,
+    ResponseError,
+    Unauthorized,
+    raise_error,
+)
 from ..models.configuration import AuthScheme
 from ..models.pwdgrp_cgi import SecondaryGroup
 from .api_discovery import ApiDiscoveryHandler
@@ -224,9 +232,30 @@ class Vapix:
         """Discover device APIs, load fallback parameters, and initialize applications."""
         await self.initialize_api_discovery()
         await self.initialize_param_cgi(preload_data=False)
+        await self._verify_credentials()
         if "Companion" in self.product_full_name:
             self.device.config.is_companion = True
         await self.initialize_applications()
+
+    async def _verify_credentials(self) -> None:
+        """Raise Unauthorized if no device information was readable with the credentials.
+
+        API discovery can answer without authentication, and handlers skip
+        APIs the account is not allowed to use. Every account can read its own
+        user groups. Newer devices answer with 403 once failed logins trigger
+        brute force protection.
+        """
+        if (
+            self.basic_device_info.initialized
+            or self.params.property_handler.initialized
+        ):
+            return
+        try:
+            await self.user_groups.get_user_groups()
+        except PathNotFound:
+            return
+        except Forbidden as err:
+            raise Unauthorized(*err.args) from err
 
     async def initialize_api_discovery(self) -> None:
         """Read advertised APIs and initialize handlers in the discovery phase."""
