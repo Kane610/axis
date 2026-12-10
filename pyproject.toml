@@ -54,7 +54,7 @@ requirements-test = [
     "tomlkit==0.15.3",
     "ty==1.2.0",
     "types-psutil==7.2.2.20261122",
-    "types-xmltodict==1.0.1.20260518",
+    "types-xmltodict==1.0.1.20261206",
 ]
 requirements-dev = [
     "prek==0.6.0",
