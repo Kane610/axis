@@ -28,6 +28,7 @@ from .applications.motion_guard import MotionGuardHandler
 from .applications.object_analytics import ObjectAnalyticsHandler
 from .applications.vmd4 import Vmd4Handler
 from .basic_device_info import BasicDeviceInfoHandler
+from .device_configuration.device_configuration import DeviceConfiguration
 from .events.event_instances import EventInstanceHandler
 from .firmware_management import FirmwareManagementHandler
 from .light_control import LightHandler
@@ -141,6 +142,7 @@ class Vapix:
         self.user_groups = UserGroups(self)
 
         self.api_discovery: ApiDiscoveryHandler = ApiDiscoveryHandler(self)
+        self.device_configuration = DeviceConfiguration(self)
         self.params: Params = Params(self)
 
         self.basic_device_info = BasicDeviceInfoHandler(self)
