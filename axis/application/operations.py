@@ -107,6 +107,7 @@ __all__ = [
     "read_port_states",
     "restart_device",
     "set_managed_port",
+    "set_mdnssd_setting",
     "set_pir_sensitivity",
     "set_port_configuration",
     "set_port_state",
@@ -1021,6 +1022,59 @@ async def read_interface(
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         payload = normalize_payload(dict(handler.items()), device.config.password)
         return _traverse(payload, path) if path else payload
+
+
+async def set_mdnssd_setting(
+    record: DeviceRecord,
+    field: str,
+    previous: dict[str, object],
+    value: object,
+    *,
+    confirmed: bool = False,
+) -> None:
+    """Change one reviewed mDNS-SD setting on the verified device."""
+    if (
+        confirmed is not True
+        or not isinstance(previous, dict)
+        or set(previous) != {"enabled", "friendly_name"}
+        or type(previous["enabled"]) is not bool
+        or not isinstance(previous["friendly_name"], str)
+        or not (
+            (field == "enabled" and type(value) is bool)
+            or (field == "friendly_name" and isinstance(value, str))
+        )
+    ):
+        msg = "mDNS-SD changes require valid settings and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _identity(device)
+            if device.vapix.serial_number.strip() != record.serial:
+                msg = "Connected device identity differs from the saved target."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            handler = device.vapix.device_configuration.mdnssd_handler
+            await handler.refresh()
+            current = handler["0"]
+            if previous != {
+                "enabled": current.enabled,
+                "friendly_name": current.friendly_name,
+            }:
+                msg = "mDNS-SD settings changed. Refresh before trying again."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        try:
+            async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
+                if field == "enabled" and isinstance(value, bool):
+                    await handler.set_enabled(value)
+                elif isinstance(value, str):
+                    await handler.set_friendly_name(value)
+        except Exception as exc:  # noqa: BLE001 - write outcome can be uncertain
+            failure = _failure(exc, outcome_unknown=True)
+            if failure.outcome_unknown:
+                msg = "mDNS-SD change outcome is unknown. Refresh before trying again."
+                raise OperationError(
+                    msg, kind=failure.kind, outcome_unknown=True
+                ) from None
+            raise failure from None
 
 
 async def set_pir_sensitivity(

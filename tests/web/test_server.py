@@ -666,6 +666,72 @@ async def test_pir_sensitivity_command_requires_valid_arguments(
     assert write.await_args.kwargs == {"confirmed": True}
 
 
+async def test_mdnssd_setting_command(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, object]
+) -> None:
+    """Route confirmed mDNS-SD changes through the saved-device operation."""
+    write = AsyncMock()
+    monkeypatch.setattr(server.operations, "set_mdnssd_setting", write)
+    socket = await connect(client)
+    args = {
+        "field": "friendly_name",
+        "previous": {"enabled": True, "friendly_name": "Camera"},
+        "value": "Front door",
+        "confirmed": True,
+    }
+    for override in ({"confirmed": False}, {"field": 1}, {"previous": []}):
+        result = await command(
+            socket, type="device/mdnssd-setting", device="SERIAL", **(args | override)
+        )
+        assert result["error"]["code"] == "validation"
+    write.assert_not_awaited()
+    result = await command(
+        socket, type="device/mdnssd-setting", device="SERIAL", **args
+    )
+    assert result == {"id": 1, "result": wire_results["device/mdnssd-setting"]}
+    assert write.await_args.args[1:] == (
+        "friendly_name",
+        {"enabled": True, "friendly_name": "Camera"},
+        "Front door",
+    )
+    assert write.await_args.kwargs == {"confirmed": True}
+    await socket.close()
+
+
+async def test_mdnssd_writes_exclude_other_device_writes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Prevent simultaneous web writes from passing the same reviewed snapshot."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def write(*args, **kwargs):
+        started.set()
+        await release.wait()
+
+    monkeypatch.setattr(server.operations, "set_mdnssd_setting", write)
+    first = await connect(client)
+    second = await connect(client)
+    args = {
+        "type": "device/mdnssd-setting",
+        "device": "SERIAL",
+        "field": "enabled",
+        "previous": {"enabled": True, "friendly_name": "Camera"},
+        "value": False,
+        "confirmed": True,
+    }
+    task = asyncio.create_task(command(first, **args))
+    try:
+        await started.wait()
+        result = await command(second, **args)
+        assert result["error"]["code"] == "conflict"
+    finally:
+        release.set()
+        await task
+        await first.close()
+        await second.close()
+
+
 async def test_port_configuration_command_requires_valid_arguments(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
