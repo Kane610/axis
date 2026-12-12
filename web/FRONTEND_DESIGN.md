@@ -81,8 +81,8 @@ Device Configuration interfaces use their own discovery catalog. If
 authentication or permission prevents discovery, show availability as unknown
 and allow a read or retry; do not label it unsupported. Show readable names for
 Device Configuration interfaces, with their source and version when known.
-Group Basic Device Info's CGI device-information action and Device Configuration
-anonymous-access action under one heading, keeping their support, version,
+Show Basic Device Info's CGI device-information action and Device Configuration
+anonymous-access action as separate flat buttons, keeping their support, version,
 destination, and errors independent. If their support differs, show each action
 in its appropriate section. Internal interface identifiers remain unchanged.
 Configuration results use the same details modal.

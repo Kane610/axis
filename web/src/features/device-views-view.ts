@@ -9,7 +9,6 @@ import {
 } from "../controllers/device-views";
 import {
   interfaceView,
-  interfaceDisplayName,
   interfacePresentation,
   isFirmwareInfo,
   mdnsSdSettings,
@@ -183,18 +182,6 @@ export const deviceViewsStyles = css`
   }
   .unsupported-interfaces {
     margin-block-start: var(--axis-space-3);
-  }
-  .interface-family-name {
-    display: block;
-    font-weight: 600;
-    margin-block-end: var(--axis-space-2);
-  }
-  .interface-family-items {
-    display: grid;
-    gap: var(--axis-space-2);
-    list-style: none;
-    margin: 0;
-    padding: 0;
   }
 `;
 
@@ -953,7 +940,7 @@ export class DeviceViewsView {
       .data(device.serial)
       .interfaces?.find((item) => item.name === name);
     const displayName = name
-      ? interfaceDisplayName(name, interfaceItem?.configuration_api_id)
+      ? interfacePresentation(name, interfaceItem?.configuration_api_id).title
       : "";
     const pending = name
       ? this.views.pending(device.serial, this.interfaces.readKey(name))
@@ -1226,12 +1213,11 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
         item.availability !== "unknown" &&
         item.name !== "firmware_management",
     );
-    const renderInterface = (item: DeviceInterface, inFamily = false) => {
+    const renderInterface = (item: DeviceInterface) => {
       const presentation = interfacePresentation(
         item.name,
         item.configuration_api_id,
       );
-      const label = interfaceDisplayName(item.name, item.configuration_api_id);
       const destination = interfaceView(item.name);
       const unknown = item.availability === "unknown";
       const availability = unknown
@@ -1248,6 +1234,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
           ? "Legacy upgrades available; modern firmware controls are not advertised."
           : presentation.source
             ? [
+                presentation.description,
                 presentation.source,
                 item.api_version ? `v${item.api_version}` : "",
                 availability,
@@ -1262,7 +1249,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
       return html`<li>
         <axis-button
           data-interface=${item.name}
-          aria-label=${label}
+          aria-label=${presentation.title}
           title=${details.join(". ")}
           class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
           .pressed=${this.interfaces.state.selected === item.name}
@@ -1272,7 +1259,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
         >
           <span class="application-info">
             <span class="view-label">
-              ${inFamily ? presentation.variant : presentation.title}
+              ${presentation.title}
               ${
                 destination
                   ? nothing
@@ -1287,32 +1274,6 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
           </span>
         </axis-button>
       </li>`;
-    };
-    const renderInterfaces = (items: DeviceInterface[]) => {
-      const basic = items
-        .filter((item) =>
-          [
-            "basic_device_info",
-            "device_configuration.basic_device_info",
-          ].includes(item.name),
-        )
-        .sort((a, b) =>
-          a.name === b.name ? 0 : a.name === "basic_device_info" ? -1 : 1,
-        );
-      let renderedBasic = false;
-      return items.flatMap((item) => {
-        if (!basic.includes(item)) return [renderInterface(item)];
-        if (renderedBasic) return [];
-        renderedBasic = true;
-        return [
-          html`<li>
-            <span class="interface-family-name">Basic Device Info</span>
-            <ul class="interface-family-items" aria-label="Basic Device Info">
-              ${basic.map((entry) => renderInterface(entry, true))}
-            </ul>
-          </li>`,
-        ];
-      });
     };
     return html`
       <axis-card>
@@ -1393,7 +1354,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             ? html`<axis-button-list
                 .eventContext=${this.host.eventContext}
                 .label=${"Interfaces"}
-                .items=${renderInterfaces(availableInterfaces)}
+                .items=${availableInterfaces.map(renderInterface)}
               ></axis-button-list>`
             : nothing
         }
@@ -1406,7 +1367,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
                 <axis-button-list
                   .eventContext=${this.host.eventContext}
                   .label=${"Unsupported interfaces"}
-                  .items=${renderInterfaces(unsupportedInterfaces)}
+                  .items=${unsupportedInterfaces.map(renderInterface)}
                 ></axis-button-list>
               </details>`
             : nothing

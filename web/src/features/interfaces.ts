@@ -35,17 +35,17 @@ export function interfaceView(name: string): DeviceView | null {
 export function interfacePresentation(
   name: string,
   configurationApiId?: string,
-): { title: string; variant?: string; source?: string } {
+): { title: string; description?: string; source?: string } {
   if (name === "basic_device_info")
     return {
       title: "Basic Device Info",
-      variant: "Device information",
+      description: "Device information",
       source: "CGI",
     };
   if (name === "device_configuration.basic_device_info")
     return {
-      title: "Basic Device Info",
-      variant: "Anonymous access",
+      title: "Basic Device Info configuration",
+      description: "Anonymous access (read-only)",
       source: "Device Configuration",
     };
   if (name === "device_configuration.mdnssd")
@@ -62,14 +62,6 @@ export function interfacePresentation(
     return { title: title || name, source: "Device Configuration" };
   }
   return { title: name };
-}
-
-export function interfaceDisplayName(
-  name: string,
-  configurationApiId?: string,
-): string {
-  const { title, variant } = interfacePresentation(name, configurationApiId);
-  return variant ? `${title}: ${variant}` : title;
 }
 
 export function isFirmwareInfo(value: unknown): value is FirmwareInfo {

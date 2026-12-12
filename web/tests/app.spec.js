@@ -5951,7 +5951,7 @@ test("basic_device_info opens Device information and shares cached data, refresh
     .filter({ hasText: "Device information" })
     .locator(".busy-outline rect");
   const shortcut = dialog.getByRole("button", {
-    name: "Basic Device Info: Device information",
+    name: "Basic Device Info",
     exact: true,
   });
   await interfaces.click();
@@ -6464,13 +6464,13 @@ test("configuration interface with unknown availability can be retried", async (
       probe_succeeded: false,
     },
   ]);
-  const label = "Basic Device Info: Anonymous access";
+  const label = "Basic Device Info configuration";
   const entry = dialog.getByRole("button", { name: label, exact: true });
   await expect(entry).toBeEnabled();
   await expect(
     dialog.locator(`axis-button[data-interface="${name}"]`),
   ).toContainText(
-    "Device Configuration · Availability unknown; discovery permission denied",
+    "Anonymous access (read-only) · Device Configuration · Availability unknown; discovery permission denied",
   );
   await expect(entry).not.toHaveAttribute("title", /v\d/);
   await expect(entry).toHaveAttribute(
@@ -6502,7 +6502,7 @@ test("configuration interface with unknown availability can be retried", async (
   await expect(entry).toBeFocused();
 });
 
-test("basic device info variants share a heading but retain separate actions and support", async ({
+test("basic device info interfaces are flat and retain separate actions and support", async ({
   page,
 }) => {
   const { requests } = await openApp(page);
@@ -6536,23 +6536,28 @@ test("basic device info variants share a heading but retain separate actions and
       supported: true,
     },
   ]);
-  const group = dialog
-    .getByRole("list", { name: "Interfaces", exact: true })
-    .getByRole("list", { name: "Basic Device Info" });
-  const information = group.getByRole("button", {
-    name: "Basic Device Info: Device information",
+  const list = dialog.getByRole("list", { name: "Interfaces", exact: true });
+  const information = list.getByRole("button", {
+    name: "Basic Device Info",
+    exact: true,
   });
-  const anonymous = group.getByRole("button", {
-    name: "Basic Device Info: Anonymous access",
+  const anonymous = list.getByRole("button", {
+    name: "Basic Device Info configuration",
+    exact: true,
   });
   await expect(
-    group.locator('axis-button[data-interface="basic_device_info"]'),
-  ).toContainText("CGI · v1.1 · Supported");
-  await expect(
-    group.locator(
-      'axis-button[data-interface="device_configuration.basic_device_info"]',
+    list.locator(
+      ':scope > li > axis-button[data-interface="basic_device_info"]',
     ),
-  ).toContainText("Device Configuration · v2.0.0 · Supported");
+  ).toContainText("Device information · CGI · v1.1 · Supported");
+  await expect(
+    list.locator(
+      ':scope > li > axis-button[data-interface="device_configuration.basic_device_info"]',
+    ),
+  ).toContainText(
+    "Anonymous access (read-only) · Device Configuration · v2.0.0 · Supported",
+  );
+  await expect(list.locator("ul")).toHaveCount(0);
   await expect(
     dialog.locator(
       'axis-button[data-interface="device_configuration.future_feature"]',
@@ -6589,7 +6594,7 @@ test("basic device info variants share a heading but retain separate actions and
   await unsupported.locator("summary").click();
   await expect(
     unsupported.getByRole("button", {
-      name: "Basic Device Info: Anonymous access",
+      name: "Basic Device Info configuration",
     }),
   ).toBeDisabled();
 });
