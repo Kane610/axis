@@ -6490,6 +6490,42 @@ test("configuration interface with unknown availability can be retried", async (
   );
 });
 
+test("mDNS-SD configuration opens as read-only interface details", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  const name = "device_configuration.mdnssd";
+  await respond(page, requests[1], [
+    {
+      name,
+      supported: true,
+      availability: "supported",
+      configuration_api_id: "mdnssd",
+      api_version: "2.0.0",
+      initialized: true,
+      items: 1,
+      listed: true,
+      probe_attempted: true,
+      probe_succeeded: true,
+    },
+  ]);
+  await dialog.getByRole("button", { name, exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({ type: "device/read", name });
+  await respond(page, requests[2], {
+    0: { id: "0", enabled: true, friendly_name: "Camera" },
+  });
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"friendly_name": "Camera"',
+  );
+  await expect(interfaceDetails(page)).toContainText("Read-only");
+});
+
 test("interface list refresh drops results for unavailable interfaces", async ({
   page,
 }) => {
