@@ -5951,7 +5951,7 @@ test("basic_device_info opens Device information and shares cached data, refresh
     .filter({ hasText: "Device information" })
     .locator(".busy-outline rect");
   const shortcut = dialog.getByRole("button", {
-    name: "basic_device_info",
+    name: "Basic Device Info: Device information",
     exact: true,
   });
   await interfaces.click();
@@ -6464,8 +6464,15 @@ test("configuration interface with unknown availability can be retried", async (
       probe_succeeded: false,
     },
   ]);
-  const entry = dialog.getByRole("button", { name, exact: true });
+  const label = "Basic Device Info: Anonymous access";
+  const entry = dialog.getByRole("button", { name: label, exact: true });
   await expect(entry).toBeEnabled();
+  await expect(
+    dialog.locator(`axis-button[data-interface="${name}"]`),
+  ).toContainText(
+    "Device Configuration · Availability unknown; discovery permission denied",
+  );
+  await expect(entry).not.toHaveAttribute("title", /v\d/);
   await expect(entry).toHaveAttribute(
     "title",
     /Availability unknown; discovery permission denied.*API: basic-device-info.*Advertisement unknown/,
@@ -6480,14 +6487,111 @@ test("configuration interface with unknown availability can be retried", async (
   await expect(interfaceDetails(page).getByRole("alert")).toHaveText(
     "Permission denied",
   );
+  await expect(interfaceDetails(page)).toHaveAccessibleName(
+    `Interface: ${label}`,
+  );
   await interfaceDetails(page)
-    .getByRole("button", { name: `Retry ${name}` })
+    .getByRole("button", { name: `Retry ${label}` })
     .click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], { 0: { allow_anonymous: false } });
   await expect(interfaceDetails(page).locator("pre")).toContainText(
     '"allow_anonymous": false',
   );
+  await closeInterfaceDetails(page);
+  await expect(entry).toBeFocused();
+});
+
+test("basic device info variants share a heading but retain separate actions and support", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const interfaces = dialog.getByRole("button", {
+    name: "Interfaces",
+    exact: true,
+  });
+  await interfaces.click();
+  await expect.poll(() => requests.length).toBe(2);
+  const cgi = {
+    name: "basic_device_info",
+    supported: true,
+    api_id: "basic-device-info",
+    api_version: "1.1",
+  };
+  const configuration = {
+    name: "device_configuration.basic_device_info",
+    supported: true,
+    configuration_api_id: "basic-device-info",
+    api_version: "2.0.0",
+  };
+  await respond(page, requests[1], [
+    configuration,
+    cgi,
+    {
+      name: "device_configuration.future_feature",
+      configuration_api_id: "future-feature",
+      supported: true,
+    },
+  ]);
+  const group = dialog
+    .getByRole("list", { name: "Interfaces", exact: true })
+    .getByRole("list", { name: "Basic Device Info" });
+  const information = group.getByRole("button", {
+    name: "Basic Device Info: Device information",
+  });
+  const anonymous = group.getByRole("button", {
+    name: "Basic Device Info: Anonymous access",
+  });
+  await expect(
+    group.locator('axis-button[data-interface="basic_device_info"]'),
+  ).toContainText("CGI · v1.1 · Supported");
+  await expect(
+    group.locator(
+      'axis-button[data-interface="device_configuration.basic_device_info"]',
+    ),
+  ).toContainText("Device Configuration · v2.0.0 · Supported");
+  await expect(
+    dialog.locator(
+      'axis-button[data-interface="device_configuration.future_feature"]',
+    ),
+  ).toContainText("Device Configuration · Supported");
+  await anonymous.click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({
+    type: "device/read",
+    name: configuration.name,
+  });
+  await respond(page, requests[2], { 0: { allow_anonymous: true } });
+  await closeInterfaceDetails(page);
+  await expect(anonymous).toBeFocused();
+  await information.click();
+  await expect(
+    dialog.getByRole("heading", { name: "Device information" }),
+  ).toBeVisible();
+  expect(requests).toHaveLength(3);
+
+  await interfaces.click();
+  await expect.poll(() => requests.length).toBe(3);
+  await interfaces.click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], [
+    cgi,
+    { ...configuration, supported: false },
+  ]);
+  await expect(information).toBeEnabled();
+  const unsupported = dialog.locator("details.unsupported-interfaces");
+  await expect(unsupported.locator("summary")).toHaveText(
+    "Unsupported interfaces (1)",
+  );
+  await unsupported.locator("summary").click();
+  await expect(
+    unsupported.getByRole("button", {
+      name: "Basic Device Info: Anonymous access",
+    }),
+  ).toBeDisabled();
 });
 
 test("mDNS-SD settings can be edited one property at a time", async ({
@@ -6514,13 +6618,18 @@ test("mDNS-SD settings can be edited one property at a time", async ({
       probe_succeeded: true,
     },
   ]);
-  await dialog.getByRole("button", { name, exact: true }).click();
+  const entry = dialog.getByRole("button", { name: "mDNS-SD", exact: true });
+  await expect(
+    dialog.locator(`axis-button[data-interface="${name}"]`),
+  ).toContainText("Device Configuration · v2.0.0 · Supported");
+  await entry.click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({ type: "device/read", name });
   await respond(page, requests[2], {
     0: { id: "0", enabled: true, friendly_name: "Camera" },
   });
   const details = interfaceDetails(page);
+  await expect(details).toHaveAccessibleName("Interface: mDNS-SD");
   await expect(details).toContainText("Camera");
   await details.getByRole("button", { name: "Edit friendly name" }).click();
   await details.getByLabel("Friendly name").fill("Front door");

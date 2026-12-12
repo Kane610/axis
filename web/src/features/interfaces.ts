@@ -32,6 +32,46 @@ export function interfaceView(name: string): DeviceView | null {
   return name === "basic_device_info" ? "Health" : null;
 }
 
+export function interfacePresentation(
+  name: string,
+  configurationApiId?: string,
+): { title: string; variant?: string; source?: string } {
+  if (name === "basic_device_info")
+    return {
+      title: "Basic Device Info",
+      variant: "Device information",
+      source: "CGI",
+    };
+  if (name === "device_configuration.basic_device_info")
+    return {
+      title: "Basic Device Info",
+      variant: "Anonymous access",
+      source: "Device Configuration",
+    };
+  if (name === "device_configuration.mdnssd")
+    return { title: "mDNS-SD", source: "Device Configuration" };
+  if (name === "device_configuration")
+    return { title: "Device Configuration APIs" };
+  if (configurationApiId || name.startsWith("device_configuration.")) {
+    const id = configurationApiId || name.slice("device_configuration.".length);
+    const title = id
+      .split(/[-_.]+/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
+    return { title: title || name, source: "Device Configuration" };
+  }
+  return { title: name };
+}
+
+export function interfaceDisplayName(
+  name: string,
+  configurationApiId?: string,
+): string {
+  const { title, variant } = interfacePresentation(name, configurationApiId);
+  return variant ? `${title}: ${variant}` : title;
+}
+
 export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
   if (
     !value ||

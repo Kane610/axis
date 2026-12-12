@@ -73,14 +73,19 @@ Show supported interfaces in an alphabetical, full-width button list. Keep
 unsupported interfaces disabled in a collapsed section at the bottom, also
 sorted alphabetically. Supported interfaces remain visible even if found only by
 probing or prior initialization rather than advertised. Include
-support, advertised API ID/version, initialization, reported item count,
+support, API ID/version from the inspection snapshot, initialization, reported item count,
 advertisement, and probe details from the interface inspection snapshot. These
 describe that inspection, not the freshness of a later interface-data read. Provide the same details as an
 accessible button description, while keeping the interface name as its label.
 Device Configuration interfaces use their own discovery catalog. If
 authentication or permission prevents discovery, show availability as unknown
-and allow a read or retry; do not label it unsupported. Configuration results
-use the same details modal.
+and allow a read or retry; do not label it unsupported. Show readable names for
+Device Configuration interfaces, with their source and version when known.
+Group Basic Device Info's CGI device-information action and Device Configuration
+anonymous-access action under one heading, keeping their support, version,
+destination, and errors independent. If their support differs, show each action
+in its appropriate section. Internal interface identifiers remain unchanged.
+Configuration results use the same details modal.
 
 Regular interface buttons open a details modal rather than inline JSON.
 Keep the list visible behind it, preserve each interface's read status, and return
