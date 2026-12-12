@@ -102,6 +102,7 @@ __all__ = [
     "probe_device",
     "read_architecture",
     "read_configuration_documentation",
+    "read_configuration_resource",
     "read_firmware",
     "read_health",
     "read_interface",
@@ -389,6 +390,31 @@ async def read_configuration_documentation(
             msg = "Documentation contains sensitive data and cannot be returned intact."
             raise OperationError(msg, kind=ErrorKind.RESPONSE)
         return _row(docs, device.config.password)
+
+
+async def read_configuration_resource(
+    record: DeviceRecord, api_id: str, major_version: str, kind: str
+) -> object:
+    """Read one advertised resource, redacting sensitive REST configuration."""
+    async with _device(record.config) as device:
+        content = await device.vapix.device_configuration.resource(
+            api_id, major_version, kind
+        )
+        password = device.config.password
+        if kind != "rest_api":
+            if _redact_text(content, password) != content:
+                msg = "Documentation contains sensitive data and cannot be returned intact."
+                raise OperationError(msg, kind=ErrorKind.RESPONSE)
+            return content
+        try:
+            payload: object = orjson.loads(content)
+        except orjson.JSONDecodeError as err:
+            msg = "Invalid device configuration REST response."
+            raise OperationError(msg, kind=ErrorKind.RESPONSE) from err
+        if isinstance(payload, dict) and payload.get("status") == "error":
+            msg = "Device configuration REST read failed."
+            raise OperationError(msg, kind=ErrorKind.RESPONSE)
+        return normalize_payload(payload, password)
 
 
 async def application_support(record: DeviceRecord) -> dict[str, object]:

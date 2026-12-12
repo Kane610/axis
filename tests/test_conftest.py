@@ -15,6 +15,7 @@ from axis.models.device_configuration.basic_device_info import (
     SetAllowAnonymousRequest,
 )
 from axis.models.device_configuration.device_configuration import (
+    GetConfigurationRestRequest,
     GetDocumentationRequest,
 )
 from axis.models.device_configuration.mdnssd import (
@@ -401,6 +402,7 @@ class TestMockApiRequestFixture:
         dynamic_requests = {
             GetAllowAnonymousRequest: GetAllowAnonymousRequest(root),
             GetBasicDeviceInfoRequest: GetBasicDeviceInfoRequest(root),
+            GetConfigurationRestRequest: GetConfigurationRestRequest(root),
             GetDocumentationRequest: GetDocumentationRequest(
                 "/config/discover/apis/basic-device-info/v2/model.json"
             ),

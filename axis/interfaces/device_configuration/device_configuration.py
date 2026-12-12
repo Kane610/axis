@@ -8,6 +8,7 @@ from ...models.api_discovery import ApiId
 from ...models.device_configuration.device_configuration import (
     DeviceConfigurationApi,
     GetApisRequest,
+    GetConfigurationRestRequest,
     GetDocumentationRequest,
 )
 from ..api_handler import ApiHandler
@@ -100,6 +101,32 @@ class DeviceConfiguration(ApiHandler[DeviceConfigurationApi]):
             model=documents[1],
             rest_openapi=documents[2],
         )
+
+    async def resource(self, api_id: str, major_version: str, kind: str) -> str:
+        """Read one freshly advertised REST root or documentation resource."""
+        if kind not in {"rest_api", "doc", "model", "rest_openapi"}:
+            msg = "Unknown device configuration resource"
+            raise ValueError(msg)
+        response = await self.vapix.api_request_no_redirect(GetApisRequest())
+        api = response.data.get(f"{api_id}/{major_version}")
+        if api is None:
+            msg = "Device configuration API version not advertised"
+            raise PathNotFound(msg)
+        path = getattr(api, kind)
+        if not path:
+            msg = "Device configuration resource not advertised"
+            raise PathNotFound(msg)
+        request = (
+            GetConfigurationRestRequest(path)
+            if kind == "rest_api"
+            else GetDocumentationRequest(path)
+        )
+        content = await self.vapix.api_request_no_redirect(request)
+        try:
+            return content.data.decode("utf-8")
+        except UnicodeDecodeError as err:
+            msg = "Device configuration resource is not UTF-8"
+            raise ResponseError(msg) from err
 
     def interfaces(self) -> dict[str, DeviceConfigurationHandler[Any]]:
         """Return the configuration handlers without contacting the device."""

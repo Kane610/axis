@@ -364,6 +364,23 @@ export const readInterface = (
   name: string,
 ) => connection.callWS("device/read", { device, name });
 
+export type ConfigurationResource =
+  "rest_api" | "doc" | "model" | "rest_openapi";
+
+export const readConfigurationResource = (
+  connection: AxisConnection,
+  device: string,
+  api_id: string,
+  version: string,
+  resource: ConfigurationResource,
+) =>
+  connection.callWS("device/configuration-resource", {
+    device,
+    api_id,
+    version,
+    resource,
+  });
+
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
 

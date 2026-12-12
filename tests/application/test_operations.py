@@ -2021,6 +2021,40 @@ async def test_read_configuration_documentation(
     assert error.value.kind == ErrorKind.RESPONSE
 
 
+async def test_read_configuration_resource(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Preserve documentation and redact sensitive fields in REST responses."""
+    resource = device.vapix.device_configuration.resource = AsyncMock(
+        return_value='{"properties":{"password":{"type":"string"}}}'
+    )
+    docs = await operations.read_configuration_resource(record, "mdnssd", "v2", "model")
+    assert docs == '{"properties":{"password":{"type":"string"}}}'
+    resource.assert_awaited_once_with("mdnssd", "v2", "model")
+    resource.return_value = json.dumps(
+        {
+            "data": {
+                "enabled": True,
+                "password": "hidden",
+                "text": record.config.password,
+            }
+        }
+    )
+    result = await operations.read_configuration_resource(
+        record, "mdnssd", "v2", "rest_api"
+    )
+    assert result == {"data": {"enabled": True, "text": "[redacted]"}}
+    resource.return_value = record.config.password
+    with pytest.raises(OperationError, match="cannot be returned intact"):
+        await operations.read_configuration_resource(record, "mdnssd", "v2", "doc")
+    resource.return_value = "not json"
+    with pytest.raises(OperationError, match=r"Invalid.*REST"):
+        await operations.read_configuration_resource(record, "mdnssd", "v2", "rest_api")
+    resource.return_value = '{"status":"error"}'
+    with pytest.raises(OperationError, match="REST read failed"):
+        await operations.read_configuration_resource(record, "mdnssd", "v2", "rest_api")
+
+
 async def test_list_interfaces(record: DeviceRecord, device: MagicMock) -> None:
     """Interface support comes directly from inspect_interfaces, not heuristics."""
     device.vapix.inspect_interfaces.return_value = {

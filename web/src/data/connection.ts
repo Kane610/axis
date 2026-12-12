@@ -25,6 +25,7 @@ import type {
   FirmwareUpdateSelection,
   SaveDevice,
   ServerSettings,
+  ConfigurationResource,
 } from "./devices";
 
 export class ApplicationWriteError extends Error {
@@ -121,6 +122,15 @@ type Commands = {
   "device/apis": { args: { device: string }; result: DeviceApi[] };
   "device/interfaces": { args: { device: string }; result: DeviceInterface[] };
   "device/read": { args: { device: string; name: string }; result: unknown };
+  "device/configuration-resource": {
+    args: {
+      device: string;
+      api_id: string;
+      version: string;
+      resource: ConfigurationResource;
+    };
+    result: unknown;
+  };
   "device/mdnssd-setting": {
     args: {
       device: string;

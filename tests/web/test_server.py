@@ -3170,6 +3170,31 @@ async def test_read_configuration_interface(
     await socket.close()
 
 
+async def test_read_configuration_resource(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dispatch only valid resource selectors for saved devices."""
+    read = AsyncMock(return_value={"status": "success"})
+    monkeypatch.setattr(server.operations, "read_configuration_resource", read)
+    socket = await connect(client)
+    args = {
+        "device": "SERIAL",
+        "api_id": "mdnssd",
+        "version": "v2",
+        "resource": "rest_api",
+    }
+    assert await command(socket, type="device/configuration-resource", **args) == {
+        "id": 1,
+        "result": {"status": "success"},
+    }
+    assert read.await_args.args[1:] == ("mdnssd", "v2", "rest_api")
+    args["resource"] = "/config/rest/other"
+    result = await command(socket, type="device/configuration-resource", **args)
+    assert "error" in result
+    assert read.await_count == 1
+    await socket.close()
+
+
 async def test_concurrent_health_requests_share_one_device_read(
     client: TestClient,
     registry: DeviceRegistry,

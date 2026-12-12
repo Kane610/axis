@@ -1071,6 +1071,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         "device/apis",
         "device/interfaces",
         "device/read",
+        "device/configuration-resource",
         "device/firmware",
         "device/port-states",
         "device/applications",
@@ -1087,6 +1088,8 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             if not isinstance(name, str) or not name:
                 raise ValueError
             identity = (name,)
+        elif command == "device/configuration-resource":
+            identity = _configuration_resource_identity(message)
 
         async def read_device() -> object:
             return await _saved_operation(registry, command, message, record=record)
@@ -1141,6 +1144,24 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             save_result_callback,
         )
     return await _saved_operation(registry, command, message)
+
+
+def _configuration_resource_identity(message: dict[str, Any]) -> tuple[str, str, str]:
+    api_id, version, resource = (
+        message.get("api_id"),
+        message.get("version"),
+        message.get("resource"),
+    )
+    if (
+        not isinstance(api_id, str)
+        or not api_id
+        or not isinstance(version, str)
+        or not version
+        or not isinstance(resource, str)
+        or resource not in ("rest_api", "doc", "model", "rest_openapi")
+    ):
+        raise ValueError
+    return api_id, version, resource
 
 
 def _cache_view(command: object) -> str | None:
@@ -1231,6 +1252,7 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
             "device/apis",
             "device/interfaces",
             "device/read",
+            "device/configuration-resource",
             "device/restart",
             "device/firmware",
             "device/firmware-action",
@@ -1254,6 +1276,13 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
         raise ValueError
     if record is None:
         record = registry.resolve(identifier)
+    if command == "device/configuration-resource":
+        config_api_id, config_version, resource = _configuration_resource_identity(
+            message
+        )
+        return await operations.read_configuration_resource(
+            record, config_api_id, config_version, resource
+        )
     if command == "device/firmware":
         return await operations.read_firmware(record)
     if command == "device/firmware-action":

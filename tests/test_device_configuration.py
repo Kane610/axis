@@ -74,6 +74,70 @@ async def test_fetch_documentation_without_configuration_reads(
     )
 
 
+@pytest.mark.parametrize("kind", ["rest_api", "doc", "model", "rest_openapi"])
+async def test_fetch_single_advertised_resource(kind, axis_device, http_route_mock):
+    """Fetch only the selected advertised resource after fresh discovery."""
+    data = documented_catalog()
+    http_route_mock.get("/config/discover/apis").respond(json=data)
+    entries = data["basic-device-info"]["v2"]
+    resource = http_route_mock.get(entries[kind]).respond(text='{"value":true}')
+    result = await axis_device.vapix.device_configuration.resource(
+        "basic-device-info", "v2", kind
+    )
+    assert result == '{"value":true}'
+    assert resource.call_count == 1
+    assert len(http_route_mock.calls) == 2
+    assert [call.request.method for call in http_route_mock.calls] == ["GET", "GET"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "path"),
+    [
+        ("rest_api", "https://example.com/secret"),
+        ("rest_api", "/config/rest/../discover/apis"),
+        ("rest_api", "/config/rest/x?secret=1"),
+        ("doc", "/config/rest/x"),
+    ],
+)
+async def test_single_resource_rejects_unsafe_paths(
+    kind, path, axis_device, http_route_mock
+):
+    """Never follow an unsafe path, including a REST path outside its subtree."""
+    data = documented_catalog()
+    data["basic-device-info"]["v2"][kind] = path
+    http_route_mock.get("/config/discover/apis").respond(json=data)
+    with pytest.raises(ResponseError, match="path"):
+        await axis_device.vapix.device_configuration.resource(
+            "basic-device-info", "v2", kind
+        )
+    assert len(http_route_mock.calls) == 1
+
+
+async def test_single_resource_errors(axis_device, http_route_mock):
+    """Missing resources, bad encodings, redirects, and invalid kinds fail explicitly."""
+    handler = axis_device.vapix.device_configuration
+    data = documented_catalog()
+    http_route_mock.get("/config/discover/apis").respond(json=data)
+    with pytest.raises(ValueError, match="Unknown"):
+        await handler.resource("basic-device-info", "v2", "invalid")
+    assert not http_route_mock.calls
+    with pytest.raises(PathNotFound, match="version"):
+        await handler.resource("basic-device-info", "v1", "doc")
+    del data["basic-device-info"]["v2"]["model"]
+    http_route_mock.get("/config/discover/apis").respond(json=data)
+    with pytest.raises(PathNotFound, match="resource"):
+        await handler.resource("basic-device-info", "v2", "model")
+    path = data["basic-device-info"]["v2"]["rest_api"]
+    route = http_route_mock.get(path).respond(content=b"\xff")
+    with pytest.raises(ResponseError, match="UTF-8"):
+        await handler.resource("basic-device-info", "v2", "rest_api")
+    route.respond(status_code=302, headers={"Location": "/other"})
+    other = http_route_mock.get("/other").respond(text="should not load")
+    with pytest.raises(ResponseError, match="redirect"):
+        await handler.resource("basic-device-info", "v2", "rest_api")
+    assert not other.called
+
+
 @pytest.mark.parametrize(
     "path",
     [

@@ -1,6 +1,7 @@
 import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
+  readConfigurationResource,
   readFirmware,
   readPortStates,
   restartDevice,
@@ -18,6 +19,7 @@ import {
   type FirmwareOptions,
   type ManagedPortSnapshot,
   type MdnsSdSettings,
+  type ConfigurationResource,
 } from "../data/devices";
 import type {
   DeviceViews,
@@ -205,6 +207,12 @@ type InterfacesState = {
   configurationSearch: string;
   configurationRaw: boolean;
   configurationApiRaw: boolean;
+  configurationResource: {
+    kind: ConfigurationResource;
+    pending: boolean;
+    result?: unknown;
+    error?: string;
+  } | null;
   restartConfirming: boolean;
   restartPending: boolean;
   restartMessage: string;
@@ -263,6 +271,7 @@ type InterfacesHost = {
 export class InterfacesController {
   private portActionGeneration = 0;
   private firmwareActionGeneration = 0;
+  private configurationResourceGeneration = 0;
 
   readonly state: InterfacesState = {
     selected: null,
@@ -273,6 +282,7 @@ export class InterfacesController {
     configurationSearch: "",
     configurationRaw: false,
     configurationApiRaw: false,
+    configurationResource: null,
     restartConfirming: false,
     restartPending: false,
     restartMessage: "",
@@ -321,6 +331,8 @@ export class InterfacesController {
       this.state.configurationSearch = "";
       this.state.configurationRaw = false;
       this.state.configurationApiRaw = false;
+      this.state.configurationResource = null;
+      this.configurationResourceGeneration++;
       this.state.mdnsEdit = null;
       this.state.mdnsMessage = "";
       this.state.pirEdit = null;
@@ -485,12 +497,22 @@ export class InterfacesController {
   };
 
   openConfigurationApi = (id: string): void => {
-    this.update({ configurationApi: id, configurationApiRaw: false });
+    this.configurationResourceGeneration++;
+    this.update({
+      configurationApi: id,
+      configurationApiRaw: false,
+      configurationResource: null,
+    });
   };
 
   closeConfigurationApi = (): void => {
     const id = this.state.configurationApi;
-    this.update({ configurationApi: null, configurationApiRaw: false });
+    this.configurationResourceGeneration++;
+    this.update({
+      configurationApi: null,
+      configurationApiRaw: false,
+      configurationResource: null,
+    });
     void this.host.updateComplete().then(() => {
       const root = this.host.root();
       const button = Array.from(
@@ -506,6 +528,38 @@ export class InterfacesController {
       )?.focus();
     });
   };
+
+  async readConfigurationResource(
+    serial: string,
+    apiId: string,
+    version: string,
+    kind: ConfigurationResource,
+  ): Promise<void> {
+    const generation = ++this.configurationResourceGeneration;
+    this.update({ configurationResource: { kind, pending: true } });
+    try {
+      const result = await readConfigurationResource(
+        this.connection,
+        serial,
+        apiId,
+        version,
+        kind,
+      );
+      if (generation === this.configurationResourceGeneration)
+        this.update({
+          configurationResource: { kind, pending: false, result },
+        });
+    } catch (error) {
+      if (generation === this.configurationResourceGeneration)
+        this.update({
+          configurationResource: {
+            kind,
+            pending: false,
+            error: (error as Error).message,
+          },
+        });
+    }
+  }
 
   show = async (
     serial: string,

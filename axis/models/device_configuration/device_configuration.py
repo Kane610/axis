@@ -151,14 +151,34 @@ class GetDocumentationRequest(ApiRequest[BytesResponse]):
 
     def __post_init__(self) -> None:
         """Reject external, encoded, and traversal paths."""
-        prefix = "/config/discover/apis/"
-        if (
-            not self.document_path.startswith(prefix)
-            or not re.fullmatch(r"/[A-Za-z0-9._~/-]+", self.document_path)
-            or any(
-                part in {"", ".", ".."} for part in self.document_path[1:].split("/")
-            )
-        ):
-            msg = "Invalid device configuration documentation path"
-            raise ResponseError(msg)
+        _validate_resource_path(
+            self.document_path, "/config/discover/apis/", "documentation"
+        )
         self.path = self.document_path
+
+
+def _validate_resource_path(path: str, prefix: str, kind: str) -> None:
+    """Keep advertised resource paths within their expected device subtree."""
+    if (
+        not path.startswith(prefix)
+        or not re.fullmatch(r"/[A-Za-z0-9._~/-]+", path)
+        or any(part in {"", ".", ".."} for part in path[1:].split("/"))
+    ):
+        msg = f"Invalid device configuration {kind} path"
+        raise ResponseError(msg)
+
+
+@dataclass
+class GetConfigurationRestRequest(ApiRequest[BytesResponse]):
+    """Read an advertised Device Configuration REST root from the same device."""
+
+    method = "get"
+    content_type = "application/json"
+    response_type = BytesResponse
+    supports_companion_param = False
+    resource_path: str
+
+    def __post_init__(self) -> None:
+        """Reject external, encoded, and traversal paths."""
+        _validate_resource_path(self.resource_path, "/config/rest/", "REST resource")
+        self.path = self.resource_path

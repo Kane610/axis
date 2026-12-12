@@ -6579,6 +6579,86 @@ test("configuration catalog shows API details and raw results without extra read
   expect(requests).toHaveLength(7);
 });
 
+test("configuration resources can be fetched individually and handle stale responses", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "device_configuration", supported: true },
+  ]);
+  await dialog
+    .getByRole("button", { name: "Device Configuration APIs" })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    "mdnssd/v2": {
+      api_id: "mdnssd",
+      major_version: "v2",
+      rest_api: "/config/rest/mdnssd/v2",
+      doc: "/config/discover/apis/mdnssd/v2/doc.md",
+      model: "/config/discover/apis/mdnssd/v2/model.json",
+      rest_openapi: "/config/discover/apis/mdnssd/v2/openapi.json",
+    },
+    "other/v1": { api_id: "other", major_version: "v1" },
+  });
+  const details = interfaceDetails(page);
+  await details.getByRole("button", { name: /mDNS-SD v2/ }).click();
+  const api = page.getByRole("dialog", { name: "API: mDNS-SD (v2)" });
+  let requestCount = 3;
+  for (const [label, resource, result] of [
+    ["REST API", "rest_api", { status: "success", data: { enabled: true } }],
+    ["Documentation", "doc", "# mDNS-SD"],
+    ["Model", "model", '{"properties":{}}'],
+    ["OpenAPI", "rest_openapi", '{"openapi":"3.0.0"}'],
+  ]) {
+    await api.getByRole("button", { name: `Fetch ${label}` }).click();
+    requestCount++;
+    await expect.poll(() => requests.length).toBe(requestCount);
+    const request = requests.at(-1);
+    expect(request).toMatchObject({
+      type: "device/configuration-resource",
+      api_id: "mdnssd",
+      version: "v2",
+      resource,
+    });
+    await expect(api.getByRole("status")).toHaveText("Reading from device…");
+    await respond(page, request, result);
+    await expect(
+      api.getByRole("region", { name: "Fetched resource" }),
+    ).toContainText(typeof result === "string" ? result : '"enabled": true');
+  }
+  await api.getByRole("button", { name: "Fetch Model" }).click();
+  await expect.poll(() => requests.length).toBe(8);
+  await respond(page, requests[7], undefined, {
+    code: "connection",
+    message: "Model unavailable",
+  });
+  await expect(api.getByRole("alert")).toHaveText("Model unavailable");
+  await api.getByRole("button", { name: "Fetch Documentation" }).click();
+  await expect.poll(() => requests.length).toBe(9);
+  await api.getByRole("button", { name: "Fetch OpenAPI" }).click();
+  await expect.poll(() => requests.length).toBe(10);
+  await respond(page, requests[9], "new result");
+  await respond(page, requests[8], "stale result");
+  await expect(
+    api.getByRole("region", { name: "Fetched resource" }),
+  ).toContainText("new result");
+  await expect(api).not.toContainText("stale result");
+  await api.getByRole("button", { name: "Fetch REST API" }).click();
+  await expect.poll(() => requests.length).toBe(11);
+  await api.getByRole("button", { name: "Close" }).click();
+  await details.getByRole("button", { name: /Other v1/ }).click();
+  const other = page.getByRole("dialog", { name: "API: Other (v1)" });
+  await respond(page, requests[10], { stale: true });
+  await expect(other).not.toContainText("stale");
+  await expect(other.getByRole("button", { name: /Fetch/ })).toHaveCount(0);
+});
+
 test("configuration interface with unknown availability can be retried", async ({
   page,
 }) => {

@@ -7,6 +7,7 @@ import {
   type DeviceViews,
   type StatusView,
 } from "../controllers/device-views";
+import type { ConfigurationResource } from "../data/devices";
 import {
   configurationApiName,
   interfaceView,
@@ -394,28 +395,76 @@ function renderConfigurationApiDetails(
   value: Record<string, unknown>,
   showRaw: boolean,
   toggleRaw: () => void,
+  connected: boolean,
+  resource: {
+    kind: ConfigurationResource;
+    pending: boolean;
+    result?: unknown;
+    error?: string;
+  } | null,
+  read: (kind: ConfigurationResource) => void,
 ) {
-  const fields: [string, string][] = [
+  const fields: [string, string, ConfigurationResource?][] = [
     ["API ID", "api_id"],
     ["Major version", "major_version"],
     ["Version", "version"],
     ["State", "state"],
-    ["REST API", "rest_api"],
-    ["Documentation", "doc"],
-    ["Model", "model"],
-    ["OpenAPI", "rest_openapi"],
+    ["REST API", "rest_api", "rest_api"],
+    ["Documentation", "doc", "doc"],
+    ["Model", "model", "model"],
+    ["OpenAPI", "rest_openapi", "rest_openapi"],
   ];
   return html`
-    <p>Discovery details from the last interface read.</p>
+    <p>
+      Discovery details from the last interface read. Fetching checks the
+      device's current advertised paths.
+    </p>
     <dl>
       ${fields.map(
-        ([label, key]) =>
+        ([label, key, kind]) =>
           html`<dt>${label}</dt>
             <dd>
               ${typeof value[key] === "string" && value[key] ? value[key] : "Not reported"}
+              ${
+                kind && typeof value[key] === "string" && value[key]
+                  ? html`<div>
+                      <axis-button
+                        ?disabled=${!connected}
+                        .busy=${resource?.pending && resource.kind === kind}
+                        @click=${() => read(kind)}
+                        >Fetch ${label}</axis-button
+                      >
+                    </div>`
+                  : nothing
+              }
             </dd>`,
       )}
     </dl>
+    ${
+      resource
+        ? html`<section aria-label="Fetched resource">
+            <h3>${fields.find(([, , kind]) => kind === resource.kind)?.[0]}</h3>
+            ${
+              resource.pending
+                ? html`<p role="status">Reading from device…</p>`
+                : resource.error
+                  ? html`<p class="error" role="alert">${resource.error}</p>`
+                  : html`
+                      ${
+                        resource.kind === "rest_api"
+                          ? html`<p>
+                              Last fetched REST data; sensitive fields may be
+                              omitted.
+                            </p>`
+                          : nothing
+                      }
+                      <pre>
+${typeof resource.result === "string" ? resource.result : JSON.stringify(resource.result, null, 2)}</pre>
+                    `
+            }
+          </section>`
+        : nothing
+    }
     <div class="actions">
       <axis-button .expanded=${showRaw} @click=${toggleRaw}
         >${showRaw ? "Hide raw data" : "Show raw data"}</axis-button
@@ -1358,6 +1407,15 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
                     configurationApiRaw:
                       !this.interfaces.state.configurationApiRaw,
                   }),
+                connected,
+                this.interfaces.state.configurationResource,
+                (kind) =>
+                  void this.interfaces.readConfigurationResource(
+                    device.serial,
+                    configurationEntry.api_id,
+                    configurationEntry.major_version,
+                    kind,
+                  ),
               )
             : html`<p>This API is no longer reported.</p>`
         }
