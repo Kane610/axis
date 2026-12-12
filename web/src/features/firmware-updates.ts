@@ -143,7 +143,11 @@ export class FirmwareUpdatesController {
     private readonly host: UpdatesHost,
     private readonly connection: AxisConnection,
   ) {
-    this.online = new OnlineFirmwareController(connection, () => this.change());
+    this.online = new OnlineFirmwareController(
+      connection,
+      () => this.change(),
+      () => this.host.refreshCatalog(),
+    );
   }
 
   get devices(): Device[] {

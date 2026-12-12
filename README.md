@@ -168,6 +168,20 @@ Manual attempts for the same model are coalesced within one minute; model
 listings are cached for a day. Clearing saved device-view data also clears online
 results. These checks do not download firmware images or install updates.
 
+For a newer online release, **Download firmware** saves the pinned version to the
+configured **Firmware images** folder. Downloads continue when the pane or browser
+closes; progress and failures appear in Updates and the device firmware view.
+The server allows two downloads at a time, shares identical model downloads,
+bounds images to 1 GiB, and uses the existing catalog inspection and matching rules
+before publishing a complete file. Embedded version and device metadata are checked
+when available; older, unrecognized formats retain explicitly unverified filename
+hints. It never replaces an existing file. This is not signature verification or an
+upgrade-path recommendation.
+After downloading, select the local image and review the normal upgrade action;
+nothing is installed automatically. Clearing saved views or stopping the server
+cancels unfinished downloads and removes temporary files; completed files remain.
+Download progress is kept for the server lifetime, not across server restarts.
+
 In a saved device's **Interfaces** view, **Restart device** requires explicit
 confirmation and administrator credentials. The server verifies the saved
 serial and uses firmware management when advertised, otherwise `restart.cgi`.

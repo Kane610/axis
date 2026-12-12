@@ -126,7 +126,8 @@ async function openApp(
         );
       } else if (
         message.type === "firmware/online" ||
-        message.type === "firmware/check-online"
+        message.type === "firmware/check-online" ||
+        message.type === "firmware/download"
       ) {
         onlineRequests.push(message);
         socket.send(JSON.stringify({ id: message.id, result: onlineFirmware }));
@@ -7362,6 +7363,125 @@ test("online firmware discovery survives closing Updates and never enables an on
   await expect(
     details.getByRole("region", { name: "Online firmware" }),
   ).toContainText("No newer release");
+});
+
+test("online firmware downloads survive closing Updates and only enable reviewed local upgrades", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const firmwareCatalog = {
+    folder: "/firmware",
+    images: [],
+    errors: [],
+    error: "",
+    matches: {},
+    devices: {},
+  };
+  const { onlineFirmware, onlineRequests, firmwareBatchRequests } =
+    await openApp(
+      page,
+      devices,
+      undefined,
+      false,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      "",
+      firmwareCatalog,
+    );
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "1.84.4",
+    url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+    checked_at: 100,
+    attempted_at: 100,
+    error: "",
+    comparison: "newer",
+    download: null,
+  };
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const updates = page.getByRole("dialog", { name: "Updates", exact: true });
+  const row = updates.getByRole("region", { name: "Camera A", exact: true });
+  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  await expect(
+    row.getByRole("button", { name: "Download firmware", exact: true }),
+  ).toBeDisabled();
+  await expect(row).toContainText(
+    "Choose a firmware folder in Server settings",
+  );
+  onlineFirmware.folder = "/firmware";
+  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  onlineFirmware.devices.A.download = {
+    version: "1.84.4",
+    stage: "failed",
+    filename: "",
+    received: 0,
+    total: null,
+    error: "Repository unavailable",
+  };
+  await row
+    .getByRole("button", { name: "Download firmware", exact: true })
+    .click();
+  await expect(row.getByRole("alert")).toHaveText("Repository unavailable");
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/download",
+    device: "A",
+    version: "1.84.4",
+  });
+  onlineFirmware.devices.A.download = {
+    ...onlineFirmware.devices.A.download,
+    stage: "downloading",
+    error: "",
+    received: 1048576,
+    total: 2097152,
+  };
+  await row
+    .getByRole("button", { name: "Retry download", exact: true })
+    .click();
+  await expect(
+    row.getByRole("progressbar", { name: "Firmware download" }),
+  ).toHaveAttribute("value", "1048576");
+  await expect(
+    row.getByRole("button", { name: "Download firmware", exact: true }),
+  ).toBeDisabled();
+  await updates.getByRole("button", { name: "Close", exact: true }).click();
+  const image = {
+    filename: "A9161_1_84_4.bin",
+    digest: "a".repeat(64),
+    size: 2097152,
+    version: "1.84.4",
+    products: [{ model: "A9161", hardware_id: "" }],
+    hardware_ids: [],
+    upgradeable_from: [],
+    source: "archive",
+  };
+  firmwareCatalog.images = [image];
+  firmwareCatalog.matches.A = [{ image, comparison: "newer", reason: "model" }];
+  onlineFirmware.devices.A.download = {
+    ...onlineFirmware.devices.A.download,
+    stage: "downloaded",
+    filename: image.filename,
+    received: image.size,
+  };
+  const reads = onlineRequests.length;
+  await expect.poll(() => onlineRequests.length).toBeGreaterThan(reads);
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  await expect(row).toContainText("Downloaded · A9161_1_84_4.bin");
+  await expect(
+    row.getByRole("button", { name: "Download firmware", exact: true }),
+  ).toBeEnabled();
+  await expect(row.getByRole("combobox")).toBeEnabled();
+  await row.getByRole("combobox").selectOption(image.filename);
+  await expect(
+    row.getByRole("button", { name: "Update Camera A", exact: true }),
+  ).toBeEnabled();
+  expect(firmwareBatchRequests).toHaveLength(0);
 });
 
 test("Updates reviews parallel selection, preserves progress on reopen, and excludes queued devices", async ({

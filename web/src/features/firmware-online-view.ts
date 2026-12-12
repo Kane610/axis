@@ -7,6 +7,9 @@ export function renderOnlineFirmware(
   connected: boolean,
 ) {
   const result = online.result?.devices[serial];
+  const download = result?.download;
+  const downloading =
+    download?.stage === "queued" || download?.stage === "downloading";
   return html`<section aria-label="Online firmware">
     <p>
       Latest published: ${result?.version || "Not checked"}
@@ -21,6 +24,34 @@ export function renderOnlineFirmware(
       >Check online</axis-button
     >
     ${result?.url ? html`<a href=${result.url} target="_blank" rel="noopener noreferrer">Open release folder</a>` : nothing}
+    ${
+      result?.comparison === "newer" && result.version
+        ? html`
+            <axis-button
+              ?disabled=${!connected || online.pending || !online.result?.folder || downloading}
+              @click=${() => online.download(serial, result.version)}
+              >${download?.stage === "failed" ? "Retry download" : "Download firmware"}</axis-button
+            >
+            ${!online.result?.folder ? html`<p>Choose a firmware folder in Server settings to download.</p>` : nothing}
+          `
+        : nothing
+    }
+    ${
+      downloading
+        ? html`<p role="status">
+              ${download.stage === "queued" ? "Download queued" : "Downloading firmware"}
+              · ${Math.floor(download.received / 1048576)}
+              MB${download.total ? ` / ${Math.ceil(download.total / 1048576)} MB` : ""}
+            </p>
+            <progress
+              aria-label="Firmware download"
+              value=${download.total ? download.received : nothing}
+              max=${download.total || 1}
+            ></progress>`
+        : nothing
+    }
+    ${download?.stage === "downloaded" ? html`<p role="status">Downloaded · ${download.filename}</p>` : nothing}
+    ${download?.error ? html`<p role="alert">${download.error}</p>` : nothing}
     ${online.result?.checking ? html`<p role="status">Checking online…</p>` : nothing}
   </section>`;
 }

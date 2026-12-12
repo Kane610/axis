@@ -12,6 +12,7 @@ export class OnlineFirmwareController {
   constructor(
     private readonly connection: AxisConnection,
     private readonly change: () => void,
+    private readonly downloaded?: () => Promise<void>,
   ) {}
 
   connectionChanged(connected: boolean): void {
@@ -33,10 +34,20 @@ export class OnlineFirmwareController {
     this.change();
   }
 
-  load = (): Promise<void> => this.request(false);
-  check = (device?: string): Promise<void> => this.request(true, device);
+  load = (): Promise<void> =>
+    this.request(() => this.connection.callWS("firmware/online", {}));
+  check = (device?: string): Promise<void> =>
+    this.request(() =>
+      this.connection.callWS("firmware/check-online", device ? { device } : {}),
+    );
+  download = (device: string, version: string): Promise<void> =>
+    this.request(() =>
+      this.connection.callWS("firmware/download", { device, version }),
+    );
 
-  private async request(check: boolean, device?: string): Promise<void> {
+  private async request(
+    operation: () => Promise<OnlineFirmwareSnapshot>,
+  ): Promise<void> {
     if (!this.connected || this.pending) return;
     const generation = this.generation;
     clearTimeout(this.timer);
@@ -44,13 +55,19 @@ export class OnlineFirmwareController {
     this.error = "";
     this.change();
     try {
-      const result = check
-        ? await this.connection.callWS(
-            "firmware/check-online",
-            device ? { device } : {},
-          )
-        : await this.connection.callWS("firmware/online", {});
-      if (generation === this.generation) this.result = result;
+      const result = await operation();
+      if (generation === this.generation) {
+        const completed = Object.entries(result.devices).some(
+          ([serial, device]) =>
+            device.download?.stage === "downloaded" &&
+            (this.result?.folder !== result.folder ||
+              this.result?.devices[serial]?.download?.stage !== "downloaded" ||
+              this.result?.devices[serial]?.download?.filename !==
+                device.download.filename),
+        );
+        this.result = result;
+        if (completed) await this.downloaded?.();
+      }
     } catch (error) {
       if (generation === this.generation) this.error = (error as Error).message;
     } finally {
@@ -59,7 +76,15 @@ export class OnlineFirmwareController {
         if (this.connected)
           this.timer = setTimeout(
             () => void this.load(),
-            this.result?.checking && !this.error ? 1000 : 60000,
+            !this.error &&
+              (this.result?.checking ||
+                Object.values(this.result?.devices ?? {}).some(
+                  (device) =>
+                    device.download?.stage === "queued" ||
+                    device.download?.stage === "downloading",
+                ))
+              ? 1000
+              : 60000,
           );
         this.change();
       }

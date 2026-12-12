@@ -26,7 +26,13 @@ def image(tmp_path):
 
 
 async def repository(
-    aiohttp_client, monkeypatch, body, status=200, content_type=None, chunked=False
+    aiohttp_client,
+    monkeypatch,
+    body,
+    status=200,
+    content_type=None,
+    chunked=False,
+    truncated=False,
 ):
     """Serve a fixed release directory and capture unauthenticated image requests."""
     requests = []
@@ -45,12 +51,16 @@ async def repository(
             await response.write(body)
             await response.write_eof()
             return response
-        return web.Response(
+        response = web.Response(
             body=body,
             status=status,
             content_type=content_type,
             headers={"Location": "/latest/A9161.bin"},
         )
+        if truncated:
+            response.headers["Content-Length"] = str(len(body) + 1)
+            response.force_close()
+        return response
 
     app = web.Application()
     app.router.add_get("/A9161/1_84_4/", listing)
@@ -149,6 +159,7 @@ async def test_invalid_release_is_rejected_before_network_access(changes):
         "size",
         "stream_size",
         "malformed",
+        "truncated",
         "version",
         "model",
         "hardware",
@@ -183,6 +194,7 @@ async def test_failed_downloads_never_publish_partial_or_wrong_images(
         status=302 if failure == "redirect" else 404 if failure == "http" else 200,
         content_type="text/html" if failure == "html" else None,
         chunked=failure == "stream_size",
+        truncated=failure == "truncated",
     )
     folder = tmp_path / "firmware"
     folder.mkdir()

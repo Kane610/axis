@@ -76,6 +76,10 @@ type Commands = {
     args: { device?: string };
     result: OnlineFirmwareSnapshot;
   };
+  "firmware/download": {
+    args: { device: string; version: string };
+    result: OnlineFirmwareSnapshot;
+  };
   "firmware/scan": { args: Record<string, never>; result: FirmwareCatalog };
   "firmware/updates": {
     args: Record<string, never>;

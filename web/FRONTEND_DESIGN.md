@@ -185,6 +185,13 @@ status reads are bounded to once a minute and make no external requests.
 Server settings exposes an opt-in daily check, off by default. Do not download
 or install images automatically.
 
+Offer Download firmware for a newer published release when a firmware folder is
+configured. Send only the device and reviewed version, never a remote URL or
+destination filename. Show server-owned byte progress, completion, and retryable
+failures in the shared online view. Poll once a second while downloads are queued
+or active, including when panes are closed. Refresh the local catalog on completion,
+but leave installation and per-device selection to the existing reviewed flow.
+
 Starting a batch replaces selection/review with a focused execution view.
 Render only the batch's jobs, independently of registration or catalog
 filtering. Keep device metadata compact, show the version transition, and put a

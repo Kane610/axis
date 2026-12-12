@@ -258,7 +258,7 @@ export type CachedApplicationUpdate = {
 
 export type CachedDeviceViews = {
   firmware_online?: CachedView<
-    Omit<OnlineFirmwareResult, "installed" | "comparison">
+    Omit<OnlineFirmwareResult, "installed" | "comparison" | "download">
   >;
   apis?: CachedView<DeviceApi[]>;
   applications?: CachedView<CachedApplicationSummary[]>;
@@ -571,9 +571,19 @@ export type OnlineFirmwareResult = {
   attempted_at: number | null;
   error: string;
   comparison: "newer" | "not_newer" | "unknown";
+  download: FirmwareDownload | null;
+};
+export type FirmwareDownload = {
+  version: string;
+  stage: "queued" | "downloading" | "downloaded" | "failed";
+  filename: string;
+  received: number;
+  total: number | null;
+  error: string;
 };
 export type OnlineFirmwareSnapshot = {
   devices: Record<string, OnlineFirmwareResult>;
   checking: boolean;
   error: string;
+  folder: string | null;
 };
