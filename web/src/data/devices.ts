@@ -290,6 +290,9 @@ export type ApplicationSupport = {
 export type DeviceInterface = {
   api_id: string;
   api_version: string;
+  availability?: "supported" | "unsupported" | "unknown";
+  configuration_api_id?: string;
+  discovery_error?: "authentication" | "permission" | null;
   initialized: boolean;
   items: number;
   listed: boolean;

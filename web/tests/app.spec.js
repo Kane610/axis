@@ -6438,6 +6438,58 @@ test("unsupported interfaces are collapsed below supported interfaces", async ({
   await expect(dialog.getByRole("button", { name: "probed" })).toBeVisible();
 });
 
+test("configuration interface with unknown availability can be retried", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  const name = "device_configuration.basic_device_info";
+  await respond(page, requests[1], [
+    {
+      name,
+      supported: false,
+      availability: "unknown",
+      discovery_error: "permission",
+      configuration_api_id: "basic-device-info",
+      api_id: "",
+      api_version: "",
+      initialized: false,
+      items: 0,
+      listed: false,
+      probe_attempted: false,
+      probe_succeeded: false,
+    },
+  ]);
+  const entry = dialog.getByRole("button", { name, exact: true });
+  await expect(entry).toBeEnabled();
+  await expect(entry).toHaveAttribute(
+    "title",
+    /Availability unknown; discovery permission denied.*API: basic-device-info.*Advertisement unknown/,
+  );
+  await entry.click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({ type: "device/read", name });
+  await respond(page, requests[2], undefined, {
+    code: "permission",
+    message: "Permission denied",
+  });
+  await expect(interfaceDetails(page).getByRole("alert")).toHaveText(
+    "Permission denied",
+  );
+  await interfaceDetails(page)
+    .getByRole("button", { name: `Retry ${name}` })
+    .click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], { 0: { allow_anonymous: false } });
+  await expect(interfaceDetails(page).locator("pre")).toContainText(
+    '"allow_anonymous": false',
+  );
+});
+
 test("interface list refresh drops results for unavailable interfaces", async ({
   page,
 }) => {

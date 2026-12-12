@@ -77,6 +77,10 @@ support, advertised API ID/version, initialization, reported item count,
 advertisement, and probe details from the interface inspection snapshot. These
 describe that inspection, not the freshness of a later interface-data read. Provide the same details as an
 accessible button description, while keeping the interface name as its label.
+Device Configuration interfaces use their own discovery catalog. If
+authentication or permission prevents discovery, show availability as unknown
+and allow a read or retry; do not label it unsupported. Configuration results
+are read-only and use the same details modal.
 
 Regular interface buttons open a details modal rather than inline JSON.
 Keep the list visible behind it, preserve each interface's read status, and return

@@ -3822,15 +3822,15 @@ ${JSON.stringify(r.get(i),null,2)}</pre>`:p}
           .health=${this.views.data(t.serial).health??null}
           .loading=${this.host.loading()==="view"}
         ></axis-device-health>
-      `}let{apis:i,interfaces:s}=this.views.data(t.serial),n=x(s??[],l=>l.name),r=n.filter(l=>l.supported||l.name==="firmware_management"),c=n.filter(l=>!l.supported&&l.name!=="firmware_management"),d=l=>{let h=tt(l.name),u=[l.name==="firmware_management"&&!l.supported?"Legacy upgrades available; modern firmware controls are not advertised.":`${l.supported?"Supported":"Unsupported"} \u2014 API: ${l.api_id||"Not reported"} \u2014 Version ${l.api_version||"Unknown"}`,`${l.initialized?"Initialized":"Not initialized"} \u2014 ${l.items??"Unknown"} items \u2014 ${l.listed?"Advertised":"Not advertised"}`,`${h?`Opens ${Ce(h)}`:l.name==="firmware_management"?"Opens firmware upgrades":l.name==="io_port_management"?"Opens port controls":"Opens read-only details"} \u2014 ${l.probe_attempted?l.probe_succeeded?"Probe succeeded":"Probe failed":"Not probed"}`];return o`<li>
+      `}let{apis:i,interfaces:s}=this.views.data(t.serial),n=x(s??[],l=>l.name),r=n.filter(l=>l.supported||l.availability==="unknown"||l.name==="firmware_management"),c=n.filter(l=>!l.supported&&l.availability!=="unknown"&&l.name!=="firmware_management"),d=l=>{let h=tt(l.name),u=l.availability==="unknown",g=u?l.discovery_error==="authentication"?"Availability unknown; authentication required":l.discovery_error==="permission"?"Availability unknown; discovery permission denied":"Availability unknown":l.supported?"Supported":"Unsupported",m=[l.name==="firmware_management"&&!l.supported?"Legacy upgrades available; modern firmware controls are not advertised.":`${g} \u2014 API: ${l.configuration_api_id||l.api_id||"Not reported"} \u2014 Version ${l.api_version||"Unknown"}`,`${l.initialized?"Initialized":"Not initialized"} \u2014 ${l.items??"Unknown"} items \u2014 ${u?"Advertisement unknown":l.listed?"Advertised":"Not advertised"}`,`${h?`Opens ${Ce(h)}`:l.name==="firmware_management"?"Opens firmware upgrades":l.name==="io_port_management"?"Opens port controls":"Opens read-only details"} \u2014 ${l.probe_attempted?l.probe_succeeded?"Probe succeeded":"Probe failed":"Not probed"}`];return o`<li>
         <axis-button
           data-interface=${l.name}
           aria-label=${l.name}
-          title=${u.join(". ")}
+          title=${m.join(". ")}
           class=${l.name==="applications"?"application-trigger":l.name==="api_discovery"?"api-trigger":""}
           .pressed=${this.interfaces.state.selected===l.name}
           .busy=${this.views.pending(t.serial,this.interfaces.readKey(l.name))}
-          ?disabled=${!e||!l.supported&&l.name!=="firmware_management"||this.interfaces.state.restartPending}
+          ?disabled=${!e||!l.supported&&!u&&l.name!=="firmware_management"||this.interfaces.state.restartPending}
           @click=${()=>this.interfaces.show(t.serial,l.name)}
         >
           <span class="application-info">
@@ -3842,7 +3842,7 @@ ${JSON.stringify(r.get(i),null,2)}</pre>`:p}
                       .refreshedAt=${this.views.resultRefresh(t.serial,l.name)?.refreshedAt??null}
                     ></axis-view-status>`}
             </span>
-            ${u.map(g=>o`<span class="application-meta">${g}</span>`)}
+            ${m.map(v=>o`<span class="application-meta">${v}</span>`)}
           </span>
         </axis-button>
       </li>`};return o`

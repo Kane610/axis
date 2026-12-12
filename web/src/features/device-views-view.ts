@@ -1093,18 +1093,34 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
     const { apis, interfaces } = this.views.data(device.serial);
     const sortedInterfaces = sortByName(interfaces ?? [], (item) => item.name);
     const availableInterfaces = sortedInterfaces.filter(
-      (item) => item.supported || item.name === "firmware_management",
+      (item) =>
+        item.supported ||
+        item.availability === "unknown" ||
+        item.name === "firmware_management",
     );
     const unsupportedInterfaces = sortedInterfaces.filter(
-      (item) => !item.supported && item.name !== "firmware_management",
+      (item) =>
+        !item.supported &&
+        item.availability !== "unknown" &&
+        item.name !== "firmware_management",
     );
     const renderInterface = (item: DeviceInterface) => {
       const destination = interfaceView(item.name);
+      const unknown = item.availability === "unknown";
+      const availability = unknown
+        ? item.discovery_error === "authentication"
+          ? "Availability unknown; authentication required"
+          : item.discovery_error === "permission"
+            ? "Availability unknown; discovery permission denied"
+            : "Availability unknown"
+        : item.supported
+          ? "Supported"
+          : "Unsupported";
       const details = [
         item.name === "firmware_management" && !item.supported
           ? "Legacy upgrades available; modern firmware controls are not advertised."
-          : `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
-        `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
+          : `${availability} — API: ${item.configuration_api_id || item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
+        `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${unknown ? "Advertisement unknown" : item.listed ? "Advertised" : "Not advertised"}`,
         `${destination ? `Opens ${deviceViewLabel(destination)}` : item.name === "firmware_management" ? "Opens firmware upgrades" : item.name === "io_port_management" ? "Opens port controls" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
       ];
       return html`<li>
@@ -1115,7 +1131,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
           class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
           .pressed=${this.interfaces.state.selected === item.name}
           .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}
-          ?disabled=${!connected || (!item.supported && item.name !== "firmware_management") || this.interfaces.state.restartPending}
+          ?disabled=${!connected || (!item.supported && !unknown && item.name !== "firmware_management") || this.interfaces.state.restartPending}
           @click=${() => this.interfaces.show(device.serial, item.name)}
         >
           <span class="application-info">

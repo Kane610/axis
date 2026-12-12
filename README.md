@@ -825,9 +825,14 @@ axis devices alias front-door --device B8A44F123456
 axis api list --device front-door --json
 axis api interfaces --device front-door
 axis api read basic_device_info --device front-door --json
+axis api read device_configuration.basic_device_info --device front-door --json
 axis events listen --device front-door --stream-mode auto --json
 axis --config /private/devices.toml devices list
 ```
+
+The configuration interface reads the Device Configuration API's
+`allow_anonymous` setting; `basic_device_info` reads the separate CGI identity
+API. The web Interfaces view provides the same read-only configuration access.
 
 Use `axis` and choose **Manage saved devices**, then **add**, for hidden password
 entry. After **discover** in the same launcher session, **add** offers the
