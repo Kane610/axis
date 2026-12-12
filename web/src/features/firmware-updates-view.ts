@@ -278,6 +278,9 @@ function renderReview(updates: FirmwareUpdatesController) {
 
 function renderSelection(updates: FirmwareUpdatesController) {
   const disabled = updates.locked;
+  const failed = Object.values(updates.online.result?.devices ?? {}).filter(
+    (device) => device.error,
+  ).length;
   return html`
     <p>
       Update registered devices from the server firmware folder. Administrator
@@ -285,6 +288,7 @@ function renderSelection(updates: FirmwareUpdatesController) {
     </p>
     ${updates.catalog?.error ? html`<p class="error" role="alert">${updates.catalog.error}</p>` : nothing}
     ${!updates.catalog?.folder ? html`<p>Configure a firmware folder in Server settings to find available images.</p>` : nothing}
+    ${failed ? html`<p role="alert">Online checks failed for ${failed} device${failed === 1 ? "" : "s"}. Enable Show all devices for details.</p>` : nothing}
     <div class="firmware-update-controls">
       <label
         ><input
@@ -301,6 +305,13 @@ function renderSelection(updates: FirmwareUpdatesController) {
         @click=${updates.refresh}
         >Refresh updates</axis-button
       >
+      <axis-button
+        ?disabled=${!updates.connected || updates.online.pending || updates.online.result?.checking}
+        @click=${() => updates.online.check()}
+        >Check online</axis-button
+      >
+      ${updates.online.result?.checking ? html`<p role="status">Checking online…</p>` : nothing}
+      ${updates.online.error || updates.online.result?.error ? html`<p role="alert">${updates.online.error || updates.online.result?.error}</p>` : nothing}
       <axis-button
         ?disabled=${disabled}
         @click=${() => updates.selectEligible(true)}
@@ -388,6 +399,7 @@ function renderSelection(updates: FirmwareUpdatesController) {
               <p>
                 ${deviceDetails(device, updates.catalog?.devices[serial]?.firmware_version)}
               </p>
+              ${renderOnlineFirmware(updates.online, serial, updates.connected)}
               <div class="firmware-update-controls">
                 <label
                   ><input
@@ -415,7 +427,7 @@ function renderSelection(updates: FirmwareUpdatesController) {
                   >Update ${updates.name(serial)}</axis-button
                 >
               </div>
-              ${!updates.matches(serial).length ? html`<p>No newer or unknown-comparison matching firmware is available.</p>` : nothing}
+              ${!updates.matches(serial).length ? html`<p>No matching local firmware image is available.</p>` : nothing}
             </section>`;
           })
         : html`<p>
@@ -451,3 +463,4 @@ export function renderFirmwareUpdates(
     }
   ></axis-dialog>`;
 }
+import { renderOnlineFirmware } from "./firmware-online-view";

@@ -29,6 +29,7 @@ export function renderServerSettings(settings: ServerSettingsController) {
           "Discovery network interfaces",
           "ACAP packages",
           "Firmware images",
+          "Online firmware checks",
           "Saved device-view data",
         ] as const,
         (group) => group,
@@ -57,6 +58,24 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
         snapshot
           ? html`
               <form @submit=${settings.saveServerSettings}>
+                ${
+                  settings.state.group === "Online firmware checks"
+                    ? html`
+                        <p>
+                          Look for published firmware on the public Axis
+                          repositories. Images are not downloaded or installed.
+                        </p>
+                        <label
+                          ><input
+                            type="checkbox"
+                            .checked=${settings.state.firmwareDaily}
+                            ?disabled=${settings.state.pending}
+                            @change=${(event: Event) => settings.update({ firmwareDaily: (event.target as HTMLInputElement).checked })}
+                          />Check automatically once daily</label
+                        >
+                      `
+                    : nothing
+                }
                 ${
                   settings.state.group === "Discovery network interfaces"
                     ? html`

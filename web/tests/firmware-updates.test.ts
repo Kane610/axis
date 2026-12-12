@@ -56,6 +56,8 @@ function setup() {
   const connection = new AxisConnection(vi.fn());
   const request = vi.spyOn(connection, "callWS");
   request.mockImplementation(async (command) => {
+    if (command === "firmware/online")
+      return { devices: {}, checking: false, error: "" };
     if (command === "device/firmware") return info;
     return empty;
   });
@@ -89,6 +91,25 @@ function setup() {
 afterEach(() => {
   vi.clearAllTimers();
   vi.useRealTimers();
+});
+
+test("online-only newer releases appear without becoming installable", async () => {
+  const { controller, catalog } = setup();
+  await controller.show();
+  catalog.matches = {};
+  controller.online.result = {
+    ...wireResults["firmware/online"],
+    devices: {
+      A: {
+        ...wireResults["firmware/online"].devices.SERIAL,
+        comparison: "newer",
+      },
+    },
+  };
+  expect(controller.devices.map((device) => device.serial)).toEqual(["A"]);
+  expect(controller.selected).toEqual([]);
+  expect(controller.image("A")).toBeNull();
+  controller.dispose();
 });
 
 test("defaults to newest known versions and allows explicit unknown selection and opt-out", async () => {

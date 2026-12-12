@@ -174,6 +174,17 @@ device/image choices, uses live firmware status, and warns about simultaneous
 outages. Batches use no factory reset and the device's default automatic
 commit/rollback policy; custom options remain in the existing upgrade dialog.
 
+Online discovery stays separate from local installation: Check online runs
+server-owned metadata reads, and Latest published is never presented as a
+verified recommendation. Show devices with newer online or local firmware;
+online-only results cannot enable image selection or upgrade actions. Keep
+per-device cached versions, successful check timestamps, stale/error state, and
+release-folder links in Updates selection and the individual firmware view.
+Read cached server status while checks run even if Updates is closed; idle
+status reads are bounded to once a minute and make no external requests.
+Server settings exposes an opt-in daily check, off by default. Do not download
+or install images automatically.
+
 Starting a batch replaces selection/review with a focused execution view.
 Render only the batch's jobs, independently of registration or catalog
 filtering. Keep device metadata compact, show the version transition, and put a

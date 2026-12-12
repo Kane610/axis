@@ -15,6 +15,7 @@ export type SettingsGroup =
   | "Discovery network interfaces"
   | "ACAP packages"
   | "Firmware images"
+  | "Online firmware checks"
   | "Saved device-view data";
 
 type SettingsState = {
@@ -26,6 +27,7 @@ type SettingsState = {
   cacheClearConfirming: boolean;
   cacheClearSucceeded: boolean;
   automatic: boolean;
+  firmwareDaily: boolean;
   selection: string[];
   folder: string;
   folderBrowserOpen: boolean;
@@ -52,6 +54,7 @@ export class ServerSettingsController {
     cacheClearConfirming: false,
     cacheClearSucceeded: false,
     automatic: true,
+    firmwareDaily: false,
     selection: [],
     folder: "",
     folderBrowserOpen: false,
@@ -124,6 +127,7 @@ export class ServerSettingsController {
 
   private draft(settings: ServerSettings) {
     return {
+      firmwareDaily: settings.firmware_daily ?? false,
       folder: settings.acap_folder ?? "",
       automatic: settings.selected === null,
       selection:
@@ -250,7 +254,8 @@ export class ServerSettingsController {
       !settings ||
       (group !== "Discovery network interfaces" &&
         group !== "ACAP packages" &&
-        group !== "Firmware images")
+        group !== "Firmware images" &&
+        group !== "Online firmware checks")
     )
       return;
     if (
@@ -272,9 +277,11 @@ export class ServerSettingsController {
           ? {
               interfaces: this.state.automatic ? null : this.state.selection,
             }
-          : group === "ACAP packages"
-            ? { acap_folder: this.state.folder.trim() || null }
-            : { firmware_folder: this.state.folder.trim() || null }),
+          : group === "Online firmware checks"
+            ? { firmware_daily: this.state.firmwareDaily }
+            : group === "ACAP packages"
+              ? { acap_folder: this.state.folder.trim() || null }
+              : { firmware_folder: this.state.folder.trim() || null }),
       });
       if (request !== this.settingsRequest || !this.state.open) return;
       this.update({ settings: saved, pending: false });

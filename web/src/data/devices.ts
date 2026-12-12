@@ -149,6 +149,7 @@ export type ServerSettings = {
   selected: string[] | null;
   acap_folder: string | null;
   firmware_folder: string | null;
+  firmware_daily?: boolean;
   interfaces: {
     name: string;
     label: string;
@@ -256,6 +257,9 @@ export type CachedApplicationUpdate = {
 };
 
 export type CachedDeviceViews = {
+  firmware_online?: CachedView<
+    Omit<OnlineFirmwareResult, "installed" | "comparison">
+  >;
   apis?: CachedView<DeviceApi[]>;
   applications?: CachedView<CachedApplicationSummary[]>;
   health?: CachedView<Omit<Health, "target">>;
@@ -558,3 +562,18 @@ export const controlApplication = (
     status: app.status,
     confirmed: true,
   });
+export type OnlineFirmwareResult = {
+  model: string;
+  installed: string;
+  version: string;
+  url: string;
+  checked_at: number | null;
+  attempted_at: number | null;
+  error: string;
+  comparison: "newer" | "not_newer" | "unknown";
+};
+export type OnlineFirmwareSnapshot = {
+  devices: Record<string, OnlineFirmwareResult>;
+  checking: boolean;
+  error: string;
+};

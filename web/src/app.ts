@@ -424,10 +424,10 @@ class AxisApp extends LitElement {
     (status) => this.connectionChanged(status),
     () => {
       clearTimeout(this.identityUpdateTimer);
-      this.identityUpdateTimer = setTimeout(
-        () => void this.serverSettings.loadFirmwareCatalog(),
-        150,
-      );
+      this.identityUpdateTimer = setTimeout(() => {
+        void this.serverSettings.loadFirmwareCatalog();
+        void this.firmwareUpdates.online.load();
+      }, 150);
     },
     (progress) => this.firmwareUpdates.progressChanged(progress),
   );
@@ -436,6 +436,7 @@ class AxisApp extends LitElement {
     this,
     this.connection,
     () => {
+      this.firmwareUpdates.online.clear();
       this.broadcastCacheMessage({ type: "cache-cleared" });
       void this.serverSettings.loadFirmwareCatalog();
     },
@@ -527,6 +528,7 @@ class AxisApp extends LitElement {
     this.deviceViews,
     this.interfaces,
     {
+      online: this.firmwareUpdates.online,
       view: () => this.deviceView,
       loading: () => this.loading,
       showView: (serial, view, refresh) =>
@@ -586,6 +588,7 @@ class AxisApp extends LitElement {
     const message = event.data;
     if (!isCacheCoordinationMessage(message)) return;
     if (message.type === "cache-cleared") {
+      this.firmwareUpdates.online.clear();
       void this.serverSettings.loadFirmwareCatalog();
       for (const device of this.devices) {
         this.deviceViews.invalidateCache(device.serial);

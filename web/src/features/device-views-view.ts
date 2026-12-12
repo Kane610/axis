@@ -14,6 +14,8 @@ import {
 } from "./interfaces";
 import type { FirmwareAction } from "../data/devices";
 import { renderInterfaceItems } from "./interface-item-views";
+import type { OnlineFirmwareController } from "./firmware-online";
+import { renderOnlineFirmware } from "./firmware-online-view";
 
 export const deviceViewsStyles = css`
   .event-search {
@@ -502,6 +504,7 @@ function documentationUrl(value: string): URL | null {
 }
 
 type ViewHost = {
+  online: OnlineFirmwareController;
   view(): StatusView;
   loading(): "view" | "interface" | null;
   showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
@@ -562,6 +565,7 @@ export class DeviceViewsView {
             : nothing
         }
       </dl>
+      ${renderOnlineFirmware(this.host.online, device.serial, connected)}
       <p>
         Firmware actions require administrator access. Refresh status before
         making changes.

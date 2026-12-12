@@ -65,6 +65,8 @@ async function openApp(
   const sockets = [];
   const tokens = [];
   const firmwareBatchRequests = [];
+  const onlineRequests = [];
+  const onlineFirmware = { devices: {}, checking: false, error: "" };
   await page.route("http://axis.test/**", (route) => {
     const script = new URL(route.request().url()).pathname === "/app.js";
     return route.fulfill({
@@ -122,6 +124,12 @@ async function openApp(
         socket.send(
           JSON.stringify({ id: message.id, result: firmwareCatalog }),
         );
+      } else if (
+        message.type === "firmware/online" ||
+        message.type === "firmware/check-online"
+      ) {
+        onlineRequests.push(message);
+        socket.send(JSON.stringify({ id: message.id, result: onlineFirmware }));
       } else if (message.type === "firmware/updates") {
         socket.send(
           JSON.stringify({
@@ -225,6 +233,8 @@ async function openApp(
     catalogRequests,
     updateRequests,
     firmwareBatchRequests,
+    onlineRequests,
+    onlineFirmware,
   };
 }
 
@@ -1581,6 +1591,7 @@ test("server settings groups cancel drafts and save independently", async ({
     "ACAP packages",
     "Discovery network interfaces",
     "Firmware images",
+    "Online firmware checks",
     "Saved device-view data",
   ]);
   const packages = parent.getByRole("button", {
@@ -1589,7 +1600,7 @@ test("server settings groups cancel drafts and save independently", async ({
   });
   await expect(
     parent.getByRole("list", { name: "Server settings" }).getByRole("button"),
-  ).toHaveCount(4);
+  ).toHaveCount(5);
   await expect(parent.getByRole("textbox")).toHaveCount(0);
   await packages.click();
   const folder = page.getByRole("dialog", {
@@ -1659,6 +1670,39 @@ test("server settings groups cancel drafts and save independently", async ({
   await packages.click();
   await expect(folder.getByLabel("Server folder")).toHaveValue("/new");
   await folder.getByRole("button", { name: "Close", exact: true }).click();
+  const onlineButton = parent.getByRole("button", {
+    name: "Online firmware checks",
+    exact: true,
+  });
+  await onlineButton.click();
+  const online = page.getByRole("dialog", {
+    name: "Online firmware checks",
+    exact: true,
+  });
+  await expect(
+    online.getByLabel("Check automatically once daily"),
+  ).not.toBeChecked();
+  await online.getByLabel("Check automatically once daily").check();
+  await online.getByRole("button", { name: "Cancel", exact: true }).click();
+  await onlineButton.click();
+  await expect(
+    online.getByLabel("Check automatically once daily"),
+  ).not.toBeChecked();
+  await online.getByLabel("Check automatically once daily").check();
+  await online.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4]).toMatchObject({
+    type: "server/configure",
+    firmware_daily: true,
+  });
+  expect(requests[4]).not.toHaveProperty("interfaces");
+  expect(requests[4]).not.toHaveProperty("firmware_folder");
+  await respond(page, requests[4], { ...settings, firmware_daily: true });
+  await onlineButton.click();
+  await expect(
+    online.getByLabel("Check automatically once daily"),
+  ).toBeChecked();
+  await online.getByRole("button", { name: "Close", exact: true }).click();
   await parent.getByRole("button", { name: "Close", exact: true }).click();
   await expect(parent).not.toBeVisible();
   await expect(
@@ -7190,6 +7234,135 @@ for (const example of [
     );
   });
 }
+
+test("online check failures remain visible when no devices have known newer releases", async ({
+  page,
+}) => {
+  const { onlineFirmware } = await openApp(page);
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "",
+    url: "",
+    checked_at: null,
+    attempted_at: 100,
+    error: "Repository unavailable",
+    comparison: "unknown",
+  };
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const updates = page.getByRole("dialog", { name: "Updates", exact: true });
+  await expect(updates.getByRole("alert")).toHaveText(
+    "Online checks failed for 1 device. Enable Show all devices for details.",
+  );
+  await updates.getByLabel("Show all devices").check();
+  await expect(
+    updates
+      .getByRole("region", { name: "Camera A", exact: true })
+      .getByRole("alert"),
+  ).toHaveText("Repository unavailable");
+});
+
+test("online firmware discovery survives closing Updates and never enables an online-only image", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const {
+    requests,
+    onlineRequests,
+    onlineFirmware,
+    firmwareBatchRequests,
+    sockets,
+  } = await openApp(page);
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const updates = page.getByRole("dialog", { name: "Updates", exact: true });
+  onlineFirmware.checking = true;
+  await updates
+    .getByRole("button", { name: "Check online", exact: true })
+    .click();
+  await expect(updates.getByRole("status")).toHaveText("Checking online…");
+  await updates.getByRole("button", { name: "Close", exact: true }).click();
+  const reads = onlineRequests.filter(
+    (request) => request.type === "firmware/online",
+  ).length;
+  onlineFirmware.checking = false;
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "1.84.4",
+    url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+    checked_at: 100,
+    attempted_at: 100,
+    error: "",
+    comparison: "newer",
+  };
+  await expect
+    .poll(
+      () =>
+        onlineRequests.filter((request) => request.type === "firmware/online")
+          .length,
+    )
+    .toBeGreaterThan(reads);
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const row = updates.getByRole("region", { name: "Camera A", exact: true });
+  await expect(row.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Update Camera A", exact: true }),
+  ).toBeDisabled();
+  await expect(row.getByRole("combobox")).toBeDisabled();
+  await expect(
+    row.getByRole("link", { name: "Open release folder" }),
+  ).toHaveAttribute("href", onlineFirmware.devices.A.url);
+  const bounds = await row.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  onlineFirmware.devices.A.error = "Repository unavailable";
+  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  await expect(row.getByRole("alert")).toHaveText("Repository unavailable");
+  await expect(row.getByText(/Last checked:.*stale/)).toBeVisible();
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/check-online",
+    device: "A",
+  });
+  expect(firmwareBatchRequests).toHaveLength(0);
+  await updates.getByRole("button", { name: "Close", exact: true }).click();
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Controller"));
+  const device = page.getByRole("dialog", { name: "Camera A", exact: true });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    versions: [],
+    status: {
+      active_firmware_version: "1.84.3",
+      active_firmware_part: null,
+      inactive_firmware_version: null,
+      is_committed: null,
+      pending_commit: null,
+      time_to_rollback: null,
+      last_upgrade_at: null,
+    },
+  });
+  const details = interfaceDetails(page);
+  await expect(details.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  await details
+    .getByRole("button", { name: "Check online", exact: true })
+    .click();
+  expect(onlineRequests.at(-1)).toMatchObject({ device: "A" });
+  onlineFirmware.devices.A.installed = "1.84.4";
+  onlineFirmware.devices.A.comparison = "not_newer";
+  onlineFirmware.devices.A.error = "";
+  sockets[0].send(JSON.stringify({ type: "device/identity-updated" }));
+  await expect(
+    details.getByRole("region", { name: "Online firmware" }),
+  ).toContainText("No newer release");
+});
 
 test("Updates reviews parallel selection, preserves progress on reopen, and excludes queued devices", async ({
   page,

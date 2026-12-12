@@ -9,6 +9,7 @@ import type {
   FirmwareUpdateSelection,
 } from "../data/devices";
 import { deviceName } from "../device-name";
+import { OnlineFirmwareController } from "./firmware-online";
 
 type UpdatesHost = {
   requestUpdate(): void;
@@ -44,6 +45,7 @@ function newest(matches: FirmwareMatch[]): FirmwareImage | null {
 }
 
 export class FirmwareUpdatesController {
+  readonly online: OnlineFirmwareController;
   open = false;
   connected = false;
   showAll = false;
@@ -140,7 +142,9 @@ export class FirmwareUpdatesController {
   constructor(
     private readonly host: UpdatesHost,
     private readonly connection: AxisConnection,
-  ) {}
+  ) {
+    this.online = new OnlineFirmwareController(connection, () => this.change());
+  }
 
   get devices(): Device[] {
     return this.host
@@ -148,6 +152,7 @@ export class FirmwareUpdatesController {
       .filter(
         (device) =>
           this.showAll ||
+          this.online.result?.devices[device.serial]?.comparison === "newer" ||
           this.matches(device.serial).some(
             (match) => match.comparison === "newer",
           ),
@@ -236,6 +241,7 @@ export class FirmwareUpdatesController {
   };
 
   connectionChanged(connected: boolean): void {
+    this.online.connectionChanged(connected);
     this.connected = connected;
     this.uncertain = true;
     ++this.generation;
@@ -247,6 +253,7 @@ export class FirmwareUpdatesController {
   }
 
   dispose(): void {
+    this.online.dispose();
     this.open = false;
     this.connected = false;
     ++this.generation;
@@ -255,7 +262,11 @@ export class FirmwareUpdatesController {
 
   refresh = async (): Promise<void> => {
     if (!this.connected || this.pending) return;
-    await Promise.all([this.host.refreshCatalog(), this.loadProgress()]);
+    await Promise.all([
+      this.host.refreshCatalog(),
+      this.loadProgress(),
+      this.online.load(),
+    ]);
     for (const device of this.host.devices()) {
       if (!this.choices.has(device.serial)) {
         const image = newest(this.matches(device.serial));

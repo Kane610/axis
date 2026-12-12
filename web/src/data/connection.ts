@@ -1,4 +1,5 @@
 import type {
+  OnlineFirmwareSnapshot,
   ConfiguredDevice,
   Application,
   ApplicationAction,
@@ -60,12 +61,21 @@ type Commands = {
       interfaces?: string[] | null;
       acap_folder?: string | null;
       firmware_folder?: string | null;
+      firmware_daily?: boolean;
     };
     result: ServerSettings;
   };
   "acap/catalog": { args: Record<string, never>; result: AcapCatalog };
   "acap/scan": { args: Record<string, never>; result: AcapCatalog };
   "firmware/catalog": { args: Record<string, never>; result: FirmwareCatalog };
+  "firmware/online": {
+    args: Record<string, never>;
+    result: OnlineFirmwareSnapshot;
+  };
+  "firmware/check-online": {
+    args: { device?: string };
+    result: OnlineFirmwareSnapshot;
+  };
   "firmware/scan": { args: Record<string, never>; result: FirmwareCatalog };
   "firmware/updates": {
     args: Record<string, never>;
