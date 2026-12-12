@@ -7,6 +7,8 @@ from ...models.api import ApiItem
 from ..api_handler import ApiHandler
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from .device_configuration import DeviceConfiguration
 
 
@@ -20,6 +22,14 @@ class DeviceConfigurationHandler[ItemT: ApiItem](ApiHandler[ItemT]):
         """Associate the handler with its configuration discovery catalog."""
         self.configuration = configuration
         super().__init__(configuration.vapix)
+        self.data_fresh = False
+
+    async def _update(self) -> Sequence[str]:
+        """Mark cached data current only after a successful refresh."""
+        self.data_fresh = False
+        ids = await super()._update()
+        self.data_fresh = True
+        return ids
 
     @property
     def supported(self) -> bool:

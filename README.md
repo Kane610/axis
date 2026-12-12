@@ -127,6 +127,34 @@ The write uses the payload shown in the
 Its property payload differs from the general Device Configuration API example;
 device-side behavior and older-firmware PUT compatibility have not been verified.
 
+### mDNS-SD configuration
+
+The mDNS-SD Device Configuration API exposes its enabled state and friendly
+name, and can ask the device to discover services on its local network:
+
+```python
+config = device.vapix.device_configuration
+await config.refresh_discovery()
+mdns = config.mdnssd_handler
+if mdns.supported and await mdns.update():
+    print(mdns["0"].enabled, mdns["0"].friendly_name)
+    devices = await mdns.discover(["_axis-video._tcp"], scan_seconds=2)
+    for found in devices:
+        print(found.friendly_name, found.ipv4_address)
+```
+
+`get_enabled()` and `get_friendly_name()` read live values without changing
+the cache. `set_enabled()` and `set_friendly_name()` change device settings;
+disabling mDNS-SD may prevent network discovery of the device. These operations
+and discovery require administrator access. The discovery scan duration must
+be 1–15 seconds. Writes and discovery are sent once, without automatic Basic
+authentication retry; authenticate with a read first when using automatic
+authentication. A write invalidates `mdns.data_fresh` even if its outcome is
+uncertain. Refresh before deciding whether to retry.
+
+The Python API supports writes and discovery; the CLI and web interface expose
+the settings read-only. See the [mDNS-SD API documentation](https://developer.axis.com/vapix/device-configuration/mdns-sd-api/).
+
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
@@ -826,6 +854,7 @@ axis api list --device front-door --json
 axis api interfaces --device front-door
 axis api read basic_device_info --device front-door --json
 axis api read device_configuration.basic_device_info --device front-door --json
+axis api read device_configuration.mdnssd --device front-door --json
 axis events listen --device front-door --stream-mode auto --json
 axis --config /private/devices.toml devices list
 ```

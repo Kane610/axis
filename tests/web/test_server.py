@@ -3088,14 +3088,16 @@ async def test_health_and_api_reads(
     await socket.close()
 
 
+@pytest.mark.parametrize(
+    "name", ["device_configuration.basic_device_info", "device_configuration.mdnssd"]
+)
 async def test_read_configuration_interface(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:
     """Route the nested read-only interface name to shared operations."""
     read = AsyncMock(return_value={"0": {"allow_anonymous": True}})
     monkeypatch.setattr(server.operations, "read_interface", read)
     socket = await connect(client)
-    name = "device_configuration.basic_device_info"
     result = await command(socket, type="device/read", device="SERIAL", name=name)
     assert result == {"id": 1, "result": {"0": {"allow_anonymous": True}}}
     assert read.await_args.args[1] == name

@@ -556,9 +556,12 @@ class Vapix:
         return decoder.decode(bytes_data)
 
     async def api_request_once[ApiResponseT](
-        self, api_request: ApiRequest[ApiResponseT]
+        self,
+        api_request: ApiRequest[ApiResponseT],
+        *,
+        request_timeout: float = TIME_OUT,
     ) -> ApiResponseT:
-        """Send a write without redirects or automatic Basic authentication retries."""
+        """Send a request without redirects or automatic Basic authentication retries."""
         params = api_request.params or {}
         if self.device.config.is_companion and api_request.supports_companion_param:
             params["Axis-Orig-Sw"] = "true"
@@ -569,6 +572,7 @@ class Vapix:
             data=api_request.data,
             headers=api_request.headers,
             params=params,
+            request_timeout=request_timeout,
             allow_redirects=False,
         )
         if status >= 400:

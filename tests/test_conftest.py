@@ -14,6 +14,14 @@ from axis.models.device_configuration.basic_device_info import (
     GetBasicDeviceInfoRequest,
     SetAllowAnonymousRequest,
 )
+from axis.models.device_configuration.mdnssd import (
+    DiscoveryRequest,
+    GetEnabledRequest,
+    GetFriendlyNameRequest,
+    GetMdnsSdRequest,
+    SetEnabledRequest,
+    SetFriendlyNameRequest,
+)
 
 from tests.conftest import (
     MOCK_API_REQUEST_DIRECT_CONTENT_TYPES,
@@ -391,6 +399,14 @@ class TestMockApiRequestFixture:
             GetAllowAnonymousRequest: GetAllowAnonymousRequest(root),
             GetBasicDeviceInfoRequest: GetBasicDeviceInfoRequest(root),
             SetAllowAnonymousRequest: SetAllowAnonymousRequest(root, enabled=False),
+            DiscoveryRequest: DiscoveryRequest("/config/rest/mdnssd/v2", [], 1),
+            GetEnabledRequest: GetEnabledRequest("/config/rest/mdnssd/v2"),
+            GetFriendlyNameRequest: GetFriendlyNameRequest("/config/rest/mdnssd/v2"),
+            GetMdnsSdRequest: GetMdnsSdRequest("/config/rest/mdnssd/v2"),
+            SetEnabledRequest: SetEnabledRequest("/config/rest/mdnssd/v2", False),
+            SetFriendlyNameRequest: SetFriendlyNameRequest(
+                "/config/rest/mdnssd/v2", "Camera"
+            ),
         }
 
         for request_class in _iter_api_request_classes():

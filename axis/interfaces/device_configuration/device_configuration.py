@@ -10,6 +10,7 @@ from ...models.device_configuration.device_configuration import (
 from ..api_handler import ApiHandler
 from .basic_device_info import BasicDeviceInfoHandler
 from .device_configuration_handler import DeviceConfigurationHandler
+from .mdnssd import MdnsSdHandler
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -27,6 +28,7 @@ class DeviceConfiguration(ApiHandler[DeviceConfigurationApi]):
         super().__init__(vapix)
         self.discovery_fresh = False
         self.basic_device_info_handler = BasicDeviceInfoHandler(self)
+        self.mdnssd_handler = MdnsSdHandler(self)
 
     async def _api_request(self) -> dict[str, DeviceConfigurationApi]:
         """Fetch the current discovery catalog."""
@@ -36,7 +38,8 @@ class DeviceConfiguration(ApiHandler[DeviceConfigurationApi]):
     async def _update(self) -> Sequence[str]:
         """Replace the catalog after a successful read."""
         self.discovery_fresh = False
-        self.basic_device_info_handler.data_fresh = False
+        for handler in self.interfaces().values():
+            handler.data_fresh = False
         objects = await self._api_request()
         self._items = objects
         self.initialized = True

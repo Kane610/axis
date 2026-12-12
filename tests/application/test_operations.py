@@ -3018,6 +3018,31 @@ async def test_read_device_configuration_interface(
     assert await operations.read_interface(record, name, "0.allow_anonymous") is True
 
 
+async def test_read_mdnssd_configuration_interface(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Expose the mDNS-SD settings through the same shared read operation."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    axis_device.vapix.initialize = AsyncMock()
+    root = "/config/rest/mdnssd/v2"
+    http_route_mock.get("/config/discover/apis").respond(
+        json={
+            "mdnssd": {
+                "v2": {"rest_api": root, "state": "released", "version": "2.0.0"}
+            }
+        }
+    )
+    http_route_mock.get(root).respond(
+        json={"status": "success", "data": {"enabled": True, "friendlyName": "Camera"}}
+    )
+    assert await operations.read_interface(record, "device_configuration.mdnssd") == {
+        "0": {"id": "0", "enabled": True, "friendly_name": "Camera"}
+    }
+
+
 def test_configuration_handler_does_not_replace_cgi_api_binding(
     axis_device: AxisDevice,
 ) -> None:

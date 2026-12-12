@@ -224,9 +224,11 @@ def test_shared_reads(
     assert read.await_args.args[0].serial == "SERIAL"
 
 
-def test_read_configuration_interface(runtime: Runtime) -> None:
+@pytest.mark.parametrize(
+    "name", ["device_configuration.basic_device_info", "device_configuration.mdnssd"]
+)
+def test_read_configuration_interface(runtime: Runtime, name: str) -> None:
     """Pass the nested configuration name to the shared read operation."""
-    name = "device_configuration.basic_device_info"
     with patch.object(
         operations,
         "read_interface",
