@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from axis.application.errors import StorageError
+from axis.application.firmware_online import PublishedFirmware
 from axis.models.basic_device_info import DeviceInformation
 import axis.web.cache as cache_module
 from axis.web.cache import SCHEMA_VERSION, DeviceViewCache
@@ -33,6 +34,24 @@ def _health(serial: str = "SERIAL") -> dict[str, str]:
         "firmware_version": "1.0",
         "observed_at": "2026-01-01T00:00:00Z",
     }
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("url", "https://other.invalid/A9161/"),
+        ("url", "https://ftp.axis.com/pub/axis/software/PACS/../"),
+        ("url", "https://ftp.axis.com/pub/axis/software/PACS/A9161/extra/"),
+        ("checked_at", True),
+        ("attempted_at", -1),
+        ("checked_at", float("inf")),
+    ],
+)
+def test_online_cache_rejects_unreviewed_urls_and_times(cache, field, value):
+    """A cached result cannot redirect public checks or smuggle invalid timestamps."""
+    data = PublishedFirmware("A9161").public() | {field: value}
+    with pytest.raises(StorageError):
+        cache.write_view("SERIAL", "firmware_online", data, 100)
 
 
 def test_cache_retains_reported_health_identity(cache: DeviceViewCache) -> None:

@@ -50,6 +50,7 @@ from axis.application.firmware_updates import (
 from axis.application.records import ConnectionSettings, DeviceRecord, DiscoverySnapshot
 from axis.application.storage import DeviceRegistry
 from axis.web.cache import DeviceViewCache
+from axis.web.firmware_online import OnlineFirmwareChecks
 from axis.web.network import NetworkInterface, network_interfaces
 
 if TYPE_CHECKING:
@@ -452,12 +453,14 @@ def _server_settings(
     interfaces: list[NetworkInterface],
     acap_folder: str | None,
     firmware_folder: str | None,
+    firmware_daily: bool = False,
 ) -> dict[str, object]:
     known = {item.name for item in interfaces}
     return {
         "selected": selected,
         "acap_folder": acap_folder,
         "firmware_folder": firmware_folder,
+        "firmware_daily": firmware_daily,
         "interfaces": [
             {
                 "name": item.name,
@@ -511,6 +514,7 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
             network_interfaces(),
             registry.web_acap_folder(),
             registry.web_firmware_folder(),
+            registry.web_firmware_daily(),
         )
     selected = message.get("interfaces")
     folder = message.get("acap_folder")
@@ -518,7 +522,12 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
     update_interfaces = "interfaces" in message
     update_folder = "acap_folder" in message
     update_firmware_folder = "firmware_folder" in message
-    if not (update_interfaces or update_folder or update_firmware_folder) or (
+    update_daily = "firmware_daily" in message
+    if update_daily and type(message["firmware_daily"]) is not bool:
+        raise ValueError
+    if not (
+        update_interfaces or update_folder or update_firmware_folder or update_daily
+    ) or (
         selected is not None
         and (
             not isinstance(selected, list)
@@ -564,12 +573,14 @@ def _configure_server(registry: DeviceRegistry, message: dict[str, Any]) -> obje
         update_acap_folder=update_folder,
         firmware_folder=firmware_folder,
         update_firmware_folder=update_firmware_folder,
+        firmware_daily=message.get("firmware_daily"),
     )
     return _server_settings(
         registry.web_discovery_interfaces(),
         interfaces,
         registry.web_acap_folder(),
         registry.web_firmware_folder(),
+        registry.web_firmware_daily(),
     )
 
 
@@ -726,10 +737,22 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     startup_errors: dict[str, str] | None = None,
     startup_cancel: asyncio.Event | None = None,
     firmware_updates: FirmwareUpdates | None = None,
+    firmware_online: OnlineFirmwareChecks | None = None,
 ) -> object:
     view_cache = cache or DeviceViewCache(registry.path)
     read_coordinator = reads or _DeviceReadCoordinator()
     command = message.get("type")
+    if command in ("firmware/online", "firmware/check-online"):
+        if firmware_online is None:
+            raise ValueError
+        if command == "firmware/check-online":
+            identifier = message.get("device")
+            if identifier is not None and (
+                not isinstance(identifier, str) or not identifier
+            ):
+                raise ValueError
+            return await firmware_online.start(identifier)
+        return await firmware_online.read()
     if command in (
         "firmware/updates",
         "firmware/updates-start",
@@ -830,6 +853,8 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             startup_errors.clear()
 
         async def clear_cache() -> None:
+            if firmware_online is not None:
+                await firmware_online.clear()
             await asyncio.to_thread(view_cache.clear)
 
         await read_coordinator.clear(clear_cache)
@@ -1400,6 +1425,7 @@ async def _respond(
     startup_errors: dict[str, str] | None = None,
     startup_cancel: asyncio.Event | None = None,
     firmware_updates: FirmwareUpdates | None = None,
+    firmware_online: OnlineFirmwareChecks | None = None,
 ) -> None:
     request_id = message["id"]
     is_discovery = message.get("type") == "devices/discover"
@@ -1418,6 +1444,7 @@ async def _respond(
                 startup_errors,
                 startup_cancel,
                 firmware_updates,
+                firmware_online,
             )
     except StorageError as err:
         response = {"id": request_id, "error": {"code": "storage", "message": str(err)}}
@@ -1597,6 +1624,8 @@ def create_app(  # noqa: C901
     catalog = _AcapCatalog(registry)
     firmware_catalog = _FirmwareCatalog(registry)
     view_cache = DeviceViewCache(registry.path)
+    firmware_online = OnlineFirmwareChecks(registry, view_cache)
+    online_task: asyncio.Task[None] | None = None
     read_coordinator = _DeviceReadCoordinator()
     initial: _StartupDiscovery | None = None
     catalog_task: asyncio.Task[None] | None = None
@@ -1767,12 +1796,17 @@ def create_app(  # noqa: C901
         )
 
     async def start_catalog(application: web.Application) -> None:
-        nonlocal catalog_task, firmware_catalog_task, progress_task
+        nonlocal catalog_task, firmware_catalog_task, progress_task, online_task
         catalog_task = asyncio.create_task(catalog.run())
         firmware_catalog_task = asyncio.create_task(firmware_catalog.run())
         progress_task = asyncio.create_task(notify_progress())
+        online_task = asyncio.create_task(firmware_online.run())
 
     async def stop_catalog(application: web.Application) -> None:
+        if online_task is not None:
+            online_task.cancel()
+            await asyncio.gather(online_task, return_exceptions=True)
+        await firmware_online.clear()
         if progress_task is not None:
             progress_task.cancel()
             await asyncio.gather(progress_task, return_exceptions=True)
@@ -2474,6 +2508,7 @@ def create_app(  # noqa: C901
                         startup_errors,
                         startup_cancel,
                         firmware_updates,
+                        firmware_online,
                     ),
                     name=str(message["id"]),
                 )

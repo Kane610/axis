@@ -54,6 +54,29 @@ def raw_config(registry: DeviceRegistry) -> dict[str, Any]:
     return tomllib.loads(registry.path.read_text())
 
 
+def test_daily_firmware_setting_is_explicit_and_preserves_other_settings(registry):
+    """Online checks stay off unless enabled and cannot overwrite unrelated settings."""
+    assert registry.web_firmware_daily() is False
+    registry.update_web_settings(["en0"], None)
+    registry.update_web_settings(
+        None,
+        None,
+        update_interfaces=False,
+        update_acap_folder=False,
+        firmware_daily=True,
+    )
+    assert registry.web_firmware_daily() is True
+    assert registry.web_discovery_interfaces() == ["en0"]
+    with pytest.raises(StorageError):
+        registry.update_web_settings(None, None, firmware_daily="yes")
+    write_config(registry, {"web": {"firmware_daily": "yes"}})
+    with pytest.raises(StorageError):
+        registry.web_firmware_daily()
+    write_config(registry, {"web": []})
+    with pytest.raises(StorageError):
+        registry.web_firmware_daily()
+
+
 def test_web_access_token_is_private_stable_and_concurrent(
     registry: DeviceRegistry,
 ) -> None:

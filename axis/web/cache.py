@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from axis.application.errors import StorageError
+from axis.application.firmware_online import valid_folder_url
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -37,6 +38,7 @@ _VIEWS = {
     "applications",
     "policy",
     "updates",
+    "firmware_online",
 }
 _DEVICE_INFORMATION_FIELDS = {
     "architecture",
@@ -145,9 +147,32 @@ def _merge_identity(
     return merged
 
 
-def _sanitize_view(
+def _sanitize_view(  # noqa: PLR0911 - each cached view has a distinct validated shape
     view: str, value: object, serial: str, *, allow_extra: bool = False
 ) -> object:
+    if view == "firmware_online":
+        entry = _record(
+            value,
+            {"model", "version", "url", "checked_at", "attempted_at", "error"},
+            allow_extra=allow_extra,
+        )
+        online_result = {
+            key: _text(entry[key]) for key in ("model", "version", "url", "error")
+        }
+        if online_result["url"] and not valid_folder_url(online_result["url"]):
+            _fail("Invalid firmware repository URL.")
+        times: dict[str, object] = {}
+        for key in ("checked_at", "attempted_at"):
+            stamp = entry[key]
+            if stamp is not None and (
+                not isinstance(stamp, (int, float))
+                or isinstance(stamp, bool)
+                or not math.isfinite(stamp)
+                or stamp < 0
+            ):
+                _fail("Invalid firmware check timestamp.")
+            times[key] = stamp
+        return {**online_result, **times}
     if view in {"health", "identity"}:
         keys = {"serial", "product", "model", "firmware_version", "observed_at"}
         if isinstance(value, dict) and "device_information" in value:
@@ -399,7 +424,9 @@ class DeviceViewCache:
                     for key in ("serial", "product", "model", "firmware_version")
                 ):
                     snapshot["devices"][serial] = {
-                        key: value for key, value in views.items() if key == "identity"
+                        key: value
+                        for key, value in views.items()
+                        if key in {"identity", "firmware_online"}
                     }
                 if clean["serial"] == serial:
                     prior = (
@@ -429,10 +456,17 @@ class DeviceViewCache:
                     health = views.get("health")
                     if health and health["data"]["serial"] == serial:
                         identity = health
-                if identity is None:
-                    snapshot["devices"].pop(serial)
+                retained = {
+                    key: value
+                    for key, value in views.items()
+                    if key == "firmware_online"
+                }
+                if identity is not None:
+                    retained["identity"] = identity
+                if retained:
+                    snapshot["devices"][serial] = retained
                 else:
-                    snapshot["devices"][serial] = {"identity": identity}
+                    snapshot["devices"].pop(serial)
                 self._write(snapshot)
 
     def remove_device(self, serial: str) -> None:

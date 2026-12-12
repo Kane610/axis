@@ -1,4 +1,20 @@
 {
+  "firmware/online": {
+    "devices": {
+      "SERIAL": {
+        "model": "A9161",
+        "installed": "1.84.3",
+        "version": "1.84.4",
+        "url": "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+        "checked_at": 100,
+        "attempted_at": 100,
+        "error": "",
+        "comparison": "newer"
+      }
+    },
+    "checking": false,
+    "error": ""
+  },
   "devices/list": [
     {
       "alias": "Front",

@@ -148,6 +148,26 @@ when available, without including device parameter values.
 PTZ parameter groups without a default camera produce no camera entries and log
 a warning rather than preventing inspection of the other interfaces.
 
+**Check online** in Updates or a device's firmware view looks up its model in
+the public Axis MPQT and PACS repositories over HTTPS, then reads only
+`latest/ver.txt`. Results distinguish **Latest published** from locally available
+images; a newer online release alone never enables an upgrade. Release tracks,
+upgrade paths, hardware compatibility, and signatures are not verified by this
+check. **Open release folder** opens the matching repository directory.
+
+Checks run on the local server and continue after closing a browser. Devices
+sharing a model share the lookup. Successful versions, timestamps, and model
+folders are cached beside saved device views; failed attempts retain the last
+successful result as stale. Exact folder matching preserves product generations;
+missing or ambiguous models and network failures are reported explicitly.
+No device credentials, addresses, or serial numbers are sent to the repository.
+
+In Server settings, **Online firmware checks** can enable **Check automatically
+once daily** (off by default). The server checks for due models once a minute.
+Manual attempts for the same model are coalesced within one minute; model
+listings are cached for a day. Clearing saved device-view data also clears online
+results. These checks do not download firmware images or install updates.
+
 In a saved device's **Interfaces** view, **Restart device** requires explicit
 confirmation and administrator credentials. The server verifies the saved
 serial and uses firmware management when advertised, otherwise `restart.cgi`.

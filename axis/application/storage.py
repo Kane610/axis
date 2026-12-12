@@ -242,6 +242,16 @@ class DeviceRegistry:
             _fail("The firmware folder must be an absolute path.")
         return folder
 
+    def web_firmware_daily(self) -> bool:
+        """Return whether daily public firmware checks were explicitly enabled."""
+        section = self._read().get("web", {})
+        if not isinstance(section, dict):
+            _fail("The web settings section must be a TOML table.")
+        value = section.get("firmware_daily", False)
+        if type(value) is not bool:
+            _fail("Daily firmware checks must be enabled or disabled.")
+        return value
+
     def update_web_settings(
         self,
         selected: list[str] | None,
@@ -251,8 +261,11 @@ class DeviceRegistry:
         update_acap_folder: bool = True,
         firmware_folder: str | None = None,
         update_firmware_folder: bool = False,
+        firmware_daily: bool | None = None,
     ) -> None:
         """Atomically persist supplied discovery and catalog folder settings."""
+        if firmware_daily is not None and type(firmware_daily) is not bool:
+            _fail("Daily firmware checks must be enabled or disabled.")
         if (
             update_interfaces
             and selected is not None
@@ -305,6 +318,8 @@ class DeviceRegistry:
                     section.pop("firmware_folder", None)
                 else:
                     section["firmware_folder"] = firmware_folder
+            if firmware_daily is not None:
+                section["firmware_daily"] = firmware_daily
             self._write(data)
 
     def web_access_token(self) -> str:
