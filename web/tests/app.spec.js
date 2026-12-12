@@ -6900,6 +6900,124 @@ test("mDNS-SD settings can be edited one property at a time", async ({
   ).toBeDisabled();
 });
 
+test("mDNS-SD individual reads and confirmed device discovery", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 720 });
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "device_configuration.mdnssd", supported: true },
+  ]);
+  await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    0: { id: "0", enabled: true, friendly_name: "Camera" },
+  });
+  const details = interfaceDetails(page);
+  await details.getByRole("button", { name: "Read enabled state" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/mdnssd-property",
+    field: "enabled",
+  });
+  await respond(page, requests[3], false);
+  await expect(details).toContainText(
+    "Last individual read: enabled state: Disabled",
+  );
+  await details.getByRole("button", { name: "Read friendly name" }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], "Live camera");
+  await expect(details).toContainText(
+    "Last individual read: friendly name: Live camera",
+  );
+  const scan = details.getByRole("region", { name: "mDNS-SD discovery" });
+  await scan
+    .getByLabel("Service types (comma-separated)")
+    .fill("_http._tcp, _axis-video._tcp");
+  const duration = scan.getByLabel("Scan duration (seconds)");
+  await duration.fill("16");
+  await expect(
+    scan.getByRole("button", { name: "Review scan" }),
+  ).toBeDisabled();
+  await duration.fill("3");
+  await scan.getByRole("button", { name: "Review scan" }).click();
+  await expect(scan).toContainText("Confirm a 3-second scan");
+  expect(requests).toHaveLength(5);
+  await scan.getByRole("button", { name: "Cancel scan" }).click();
+  await scan.getByRole("button", { name: "Review scan" }).click();
+  await scan.getByRole("button", { name: "Confirm scan" }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  expect(requests[5]).toMatchObject({
+    type: "device/mdnssd-discover",
+    services: ["_http._tcp", "_axis-video._tcp"],
+    scan_seconds: 3,
+    confirmed: true,
+  });
+  await expect(scan.getByRole("status")).toContainText("scanning");
+  await expect(
+    scan.getByRole("button", { name: "Review scan" }),
+  ).toBeDisabled();
+  await respond(page, requests[5], [
+    {
+      friendly_name: "Door camera",
+      hostname: "door.local",
+      interface: "eth0",
+      ipv4_address: ["192.0.2.1"],
+      ipv6_address: ["fe80::1"],
+      device_services: [{ name: "_http._tcp", port: 80, txt: "key=value" }],
+    },
+  ]);
+  await expect(scan).toContainText("Door camera");
+  await expect(scan).toContainText("door.local");
+  await expect(scan).toContainText("192.0.2.1");
+  await expect(scan).toContainText("fe80::1");
+  await expect(scan).toContainText("_http._tcp");
+  await expect(scan).toContainText("key=value");
+  await expect
+    .poll(() =>
+      details
+        .locator(".dialog-content")
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    )
+    .toBe(true);
+  await scan.getByLabel("Service types (comma-separated)").fill("");
+  await scan.getByRole("button", { name: "Review scan" }).click();
+  await expect(scan).toContainText("empty service list");
+  await scan.getByRole("button", { name: "Confirm scan" }).click();
+  await expect.poll(() => requests.length).toBe(7);
+  expect(requests[6].services).toEqual([]);
+  await respond(page, requests[6], []);
+  await expect(scan).toContainText("No devices found.");
+  await scan.getByRole("button", { name: "Review scan" }).click();
+  await scan.getByRole("button", { name: "Confirm scan" }).click();
+  await expect.poll(() => requests.length).toBe(8);
+  await respond(page, requests[7], undefined, {
+    code: "timeout",
+    message: "mDNS-SD discovery outcome is unknown.",
+  });
+  await expect(scan.getByRole("alert")).toContainText("outcome is unknown");
+  await scan.getByRole("button", { name: "Review scan" }).click();
+  await scan.getByRole("button", { name: "Confirm scan" }).click();
+  await expect.poll(() => requests.length).toBe(9);
+  await closeInterfaceDetails(page);
+  await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
+  const reopened = interfaceDetails(page);
+  await expect(
+    reopened.getByRole("button", { name: "Review scan" }),
+  ).toBeDisabled();
+  await respond(page, requests[8], []);
+  await expect(
+    reopened.getByRole("button", { name: "Review scan" }),
+  ).toBeEnabled();
+  await expect(reopened).not.toContainText("No devices found.");
+  expect(requests).toHaveLength(9);
+});
+
 test("interface list refresh drops results for unavailable interfaces", async ({
   page,
 }) => {

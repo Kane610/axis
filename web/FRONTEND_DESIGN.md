@@ -108,6 +108,11 @@ mDNS-SD settings show the enabled state and friendly name. Each setting is
 edited and saved separately, with a warning before disabling discovery. Writes
 verify device identity and both reviewed settings, then refresh after success
 or failure. Editing requires a fresh read; unexpected responses remain JSON.
+Individual property reads show their last result separately from cached settings.
+Device-triggered discovery asks for service types and a 1–15 second duration,
+requires explicit confirmation, verifies device identity, and sends the scan
+once. Show returned addresses and services or an explicit error; an empty
+service list is sent as-is. Closing the view does not start another scan.
 I/O port management, legacy port.cgi, light control, and PIR sensor configuration
 show their reported fields in lists. PIR sensors with configurable sensitivity and
 a reported value can be edited between 0 and 1 using the action on the sensor

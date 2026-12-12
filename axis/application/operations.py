@@ -86,6 +86,7 @@ __all__ = [
     "apply_account_change",
     "change_account",
     "control_application",
+    "discover_mdnssd",
     "firmware_action",
     "health",
     "identify",
@@ -106,6 +107,7 @@ __all__ = [
     "read_firmware",
     "read_health",
     "read_interface",
+    "read_mdnssd_property",
     "read_port_states",
     "restart_device",
     "set_managed_port",
@@ -1066,6 +1068,61 @@ async def read_interface(
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         payload = normalize_payload(dict(handler.items()), device.config.password)
         return _traverse(payload, path) if path else payload
+
+
+async def read_mdnssd_property(record: DeviceRecord, field: str) -> object:
+    """Read one live mDNS-SD property without altering cached settings."""
+    if field not in ("enabled", "friendly_name"):
+        msg = "Unknown mDNS-SD property."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    async with _device(record.config) as device:
+        configuration = device.vapix.device_configuration
+        await configuration.refresh_discovery()
+        handler = configuration.mdnssd_handler
+        value = (
+            await handler.get_enabled()
+            if field == "enabled"
+            else await handler.get_friendly_name()
+        )
+        return normalize_payload(value, device.config.password)
+
+
+async def discover_mdnssd(
+    record: DeviceRecord,
+    services: list[str],
+    scan_seconds: int,
+    *,
+    confirmed: bool = False,
+) -> object:
+    """Ask the verified device to scan for the selected mDNS-SD services once."""
+    if (
+        confirmed is not True
+        or not isinstance(services, list)
+        or not all(isinstance(service, str) for service in services)
+        or type(scan_seconds) is not int
+        or not 1 <= scan_seconds <= 15
+    ):
+        msg = "mDNS-SD discovery requires valid services, duration and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _identity(device)
+            if device.vapix.serial_number.strip() != record.serial:
+                msg = "Connected device identity differs from the saved target."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            configuration = device.vapix.device_configuration
+            await configuration.refresh_discovery()
+        try:
+            result = await configuration.mdnssd_handler.discover(services, scan_seconds)
+        except Exception as exc:  # noqa: BLE001 - the scan may have started
+            failure = _failure(exc, outcome_unknown=True)
+            if failure.outcome_unknown:
+                msg = "mDNS-SD discovery outcome is unknown. Check the device before retrying."
+                raise OperationError(
+                    msg, kind=failure.kind, outcome_unknown=True
+                ) from None
+            raise failure from None
+        return normalize_payload(result, device.config.password)
 
 
 async def set_mdnssd_setting(

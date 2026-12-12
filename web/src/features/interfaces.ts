@@ -2,6 +2,8 @@ import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
   readConfigurationResource,
+  readMdnsSdProperty,
+  discoverMdnsSd,
   readFirmware,
   readPortStates,
   restartDevice,
@@ -20,6 +22,8 @@ import {
   type ManagedPortSnapshot,
   type MdnsSdSettings,
   type ConfigurationResource,
+  type MdnsSdProperty,
+  type MdnsSdDiscoveredDevice,
 } from "../data/devices";
 import type {
   DeviceViews,
@@ -226,6 +230,19 @@ type InterfacesState = {
   mdnsPending: boolean;
   mdnsMessage: string;
   mdnsFailed: boolean;
+  mdnsProperty: {
+    field: MdnsSdProperty;
+    pending: boolean;
+    value?: boolean | string;
+    error?: string;
+  } | null;
+  mdnsScanServices: string;
+  mdnsScanSeconds: string;
+  mdnsScanConfirming: boolean;
+  mdnsScanPending: boolean;
+  mdnsScanSerial: string | null;
+  mdnsScanError: string;
+  mdnsScanResults: MdnsSdDiscoveredDevice[] | null;
   pirEdit: {
     serial: string;
     id: string;
@@ -272,6 +289,8 @@ export class InterfacesController {
   private portActionGeneration = 0;
   private firmwareActionGeneration = 0;
   private configurationResourceGeneration = 0;
+  private mdnsReadGeneration = 0;
+  private mdnsScanGeneration = 0;
 
   readonly state: InterfacesState = {
     selected: null,
@@ -291,6 +310,14 @@ export class InterfacesController {
     mdnsPending: false,
     mdnsMessage: "",
     mdnsFailed: false,
+    mdnsProperty: null,
+    mdnsScanServices: "",
+    mdnsScanSeconds: "5",
+    mdnsScanConfirming: false,
+    mdnsScanPending: false,
+    mdnsScanSerial: null,
+    mdnsScanError: "",
+    mdnsScanResults: null,
     pirEdit: null,
     pirPending: false,
     pirMessage: "",
@@ -335,6 +362,14 @@ export class InterfacesController {
       this.configurationResourceGeneration++;
       this.state.mdnsEdit = null;
       this.state.mdnsMessage = "";
+      this.state.mdnsProperty = null;
+      this.state.mdnsScanServices = "";
+      this.state.mdnsScanSeconds = "5";
+      this.state.mdnsScanConfirming = false;
+      this.state.mdnsScanError = "";
+      this.state.mdnsScanResults = null;
+      this.mdnsReadGeneration++;
+      this.mdnsScanGeneration++;
       this.state.pirEdit = null;
       this.state.pirMessage = "";
       this.state.portEdit = null;
@@ -739,6 +774,70 @@ export class InterfacesController {
       this.views.invalidateResult(edit.serial, name);
       await this.read(edit.serial, name);
       this.update({ mdnsPending: false });
+    }
+  }
+
+  async readMdnsProperty(serial: string, field: MdnsSdProperty): Promise<void> {
+    const generation = ++this.mdnsReadGeneration;
+    this.update({ mdnsProperty: { field, pending: true } });
+    try {
+      const value = await readMdnsSdProperty(this.connection, serial, field);
+      if (
+        (field === "enabled" && typeof value !== "boolean") ||
+        (field === "friendly_name" && typeof value !== "string")
+      )
+        throw new Error("Invalid mDNS-SD property response.");
+      if (generation === this.mdnsReadGeneration)
+        this.update({ mdnsProperty: { field, pending: false, value } });
+    } catch (error) {
+      if (generation === this.mdnsReadGeneration)
+        this.update({
+          mdnsProperty: {
+            field,
+            pending: false,
+            error: (error as Error).message,
+          },
+        });
+    }
+  }
+
+  async scanMdns(serial: string): Promise<void> {
+    const seconds = Number(this.state.mdnsScanSeconds);
+    if (
+      this.state.mdnsScanPending ||
+      !this.state.mdnsScanConfirming ||
+      !/^\d+$/.test(this.state.mdnsScanSeconds) ||
+      !Number.isInteger(seconds) ||
+      seconds < 1 ||
+      seconds > 15
+    )
+      return;
+    const services = this.state.mdnsScanServices
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
+    const generation = ++this.mdnsScanGeneration;
+    this.update({
+      mdnsScanPending: true,
+      mdnsScanSerial: serial,
+      mdnsScanConfirming: false,
+      mdnsScanError: "",
+      mdnsScanResults: null,
+    });
+    try {
+      const results = await discoverMdnsSd(
+        this.connection,
+        serial,
+        services,
+        seconds,
+      );
+      if (generation === this.mdnsScanGeneration)
+        this.update({ mdnsScanResults: results });
+    } catch (error) {
+      if (generation === this.mdnsScanGeneration)
+        this.update({ mdnsScanError: (error as Error).message });
+    } finally {
+      this.update({ mdnsScanPending: false, mdnsScanSerial: null });
     }
   }
 

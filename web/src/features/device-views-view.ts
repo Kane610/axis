@@ -738,15 +738,50 @@ export class DeviceViewsView {
     const enabled =
       connected &&
       !state.mdnsPending &&
+      !state.mdnsScanPending &&
+      !state.mdnsScanConfirming &&
       this.views.resultStatus(device.serial, "device_configuration.mdnssd") ===
         "fresh";
+    const scanSeconds = Number(state.mdnsScanSeconds);
+    const validScan =
+      /^\d+$/.test(state.mdnsScanSeconds) &&
+      scanSeconds >= 1 &&
+      scanSeconds <= 15;
     return html`
+      <p>Settings from the last interface read:</p>
       <dl>
         <dt>mDNS-SD</dt>
         <dd>${settings.enabled ? "Enabled" : "Disabled"}</dd>
         <dt>Friendly name</dt>
         <dd>${settings.friendly_name}</dd>
       </dl>
+      <div class="actions">
+        <axis-button
+          ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending}
+          @click=${() => this.interfaces.readMdnsProperty(device.serial, "enabled")}
+          >Read enabled state</axis-button
+        >
+        <axis-button
+          ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending}
+          @click=${() => this.interfaces.readMdnsProperty(device.serial, "friendly_name")}
+          >Read friendly name</axis-button
+        >
+      </div>
+      ${
+        state.mdnsProperty
+          ? state.mdnsProperty.pending
+            ? html`<p role="status">Reading property from device…</p>`
+            : state.mdnsProperty.error
+              ? html`<p class="error" role="alert">
+                  ${state.mdnsProperty.error}
+                </p>`
+              : html`<p>
+                  Last individual read:
+                  ${state.mdnsProperty.field === "enabled" ? "enabled state" : "friendly name"}:
+                  ${typeof state.mdnsProperty.value === "boolean" ? (state.mdnsProperty.value ? "Enabled" : "Disabled") : state.mdnsProperty.value}
+                </p>`
+          : nothing
+      }
       ${
         edit
           ? html`
@@ -805,6 +840,123 @@ export class DeviceViewsView {
               >
             `
       }
+      <section aria-label="mDNS-SD discovery">
+        <h3>Discover network services</h3>
+        <p>
+          The device will scan its network; this does not change its settings.
+        </p>
+        <label>
+          Service types (comma-separated)
+          <input
+            type="text"
+            placeholder="_axis-video._tcp"
+            .value=${state.mdnsScanServices}
+            ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
+            @input=${(event: Event) => this.interfaces.update({ mdnsScanServices: (event.target as HTMLInputElement).value })}
+          />
+        </label>
+        <p>Leave blank to send an empty service list to the device.</p>
+        <label>
+          Scan duration (seconds)
+          <input
+            type="number"
+            min="1"
+            max="15"
+            step="1"
+            .value=${state.mdnsScanSeconds}
+            ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
+            @input=${(event: Event) => this.interfaces.update({ mdnsScanSeconds: (event.target as HTMLInputElement).value })}
+          />
+        </label>
+        ${
+          !validScan
+            ? html`<p>Enter a whole number from 1 to 15 seconds.</p>`
+            : nothing
+        }
+        ${
+          state.mdnsScanConfirming
+            ? html`<p>
+                  Confirm a ${scanSeconds}-second scan for
+                  ${state.mdnsScanServices.trim() || "an empty service list"}.
+                </p>
+                <div class="actions">
+                  <axis-button
+                    ?disabled=${!connected || state.mdnsScanPending}
+                    @click=${() => this.interfaces.scanMdns(device.serial)}
+                    >Confirm scan</axis-button
+                  >
+                  <axis-button
+                    @click=${() => this.interfaces.update({ mdnsScanConfirming: false })}
+                    >Cancel scan</axis-button
+                  >
+                </div>`
+            : html`<axis-button
+                ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending || !!edit || !validScan}
+                @click=${() => this.interfaces.update({ mdnsScanConfirming: true, mdnsScanError: "" })}
+                >Review scan</axis-button
+              >`
+        }
+        ${
+          state.mdnsScanPending
+            ? html`<p role="status">
+                ${state.mdnsScanSerial === device.serial ? "The device is scanning…" : "A scan on another device is still running…"}
+              </p>`
+            : nothing
+        }
+        ${
+          state.mdnsScanError
+            ? html`<p class="error" role="alert">${state.mdnsScanError}</p>`
+            : nothing
+        }
+        ${
+          state.mdnsScanResults
+            ? state.mdnsScanResults.length
+              ? html`<ul>
+                  ${state.mdnsScanResults.map(
+                    (item) =>
+                      html`<li>
+                        <h4>
+                          ${item.friendly_name || item.hostname || "Unnamed device"}
+                        </h4>
+                        <dl>
+                          <dt>Friendly name</dt>
+                          <dd>${item.friendly_name}</dd>
+                          <dt>Hostname</dt>
+                          <dd>${item.hostname}</dd>
+                          <dt>Interface</dt>
+                          <dd>${item.interface}</dd>
+                          <dt>IPv4 addresses</dt>
+                          <dd>${item.ipv4_address.join(", ") || "None"}</dd>
+                          <dt>IPv6 addresses</dt>
+                          <dd>${item.ipv6_address.join(", ") || "None"}</dd>
+                        </dl>
+                        <h5>Services</h5>
+                        ${
+                          item.device_services.length
+                            ? html`<ul>
+                                ${item.device_services.map(
+                                  (service) =>
+                                    html`<li>
+                                      <dl>
+                                        <dt>Name</dt>
+                                        <dd>${service.name}</dd>
+                                        <dt>Port</dt>
+                                        <dd>${service.port}</dd>
+                                        <dt>TXT</dt>
+                                        <dd>${service.txt}</dd>
+                                      </dl>
+                                    </li>`,
+                                )}
+                              </ul>`
+                            : html`<p>No services reported.</p>`
+                        }
+                      </li>`,
+                  )}
+                </ul>`
+              : html`<p>No devices found.</p>`
+            : nothing
+        }
+      </section>
     `;
   }
 
@@ -1196,7 +1348,7 @@ export class DeviceViewsView {
         .extraControls=${html`
           <axis-button
             .busy=${pending}
-            ?disabled=${!connected || pending || !name || this.interfaces.state.mdnsPending || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.firmwarePending}
+            ?disabled=${!connected || pending || !name || this.interfaces.state.mdnsPending || this.interfaces.state.mdnsScanPending || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.firmwarePending}
             @click=${() => name && this.interfaces.show(device.serial, name, true)}
             >Refresh interface</axis-button
           >

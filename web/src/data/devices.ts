@@ -122,6 +122,16 @@ export type DeviceConnection = {
   verify_ssl: boolean;
 };
 
+export type MdnsSdProperty = "enabled" | "friendly_name";
+export type MdnsSdDiscoveredDevice = {
+  device_services: { name: string; port: number; txt: string }[];
+  friendly_name: string;
+  hostname: string;
+  interface: string;
+  ipv4_address: string[];
+  ipv6_address: string[];
+};
+
 export type SaveDevice = DeviceConnection & { alias: string };
 
 export type DeviceSettings = { device: Device; username: string };
@@ -379,6 +389,25 @@ export const readConfigurationResource = (
     api_id,
     version,
     resource,
+  });
+
+export const readMdnsSdProperty = (
+  connection: AxisConnection,
+  device: string,
+  field: MdnsSdProperty,
+) => connection.callWS("device/mdnssd-property", { device, field });
+
+export const discoverMdnsSd = (
+  connection: AxisConnection,
+  device: string,
+  services: string[],
+  scan_seconds: number,
+) =>
+  connection.callWS("device/mdnssd-discover", {
+    device,
+    services,
+    scan_seconds,
+    confirmed: true,
   });
 
 export const restartDevice = (connection: AxisConnection, device: string) =>

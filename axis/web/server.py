@@ -1043,6 +1043,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         "device/restart",
         "device/firmware-action",
         "device/mdnssd-setting",
+        "device/mdnssd-discover",
         "device/pir-sensitivity-set",
         "device/port-configuration-set",
         "device/port-state-set",
@@ -1063,7 +1064,12 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         return await read_coordinator.mutate(
             record.serial,
             mutate_device,
-            exclusive=command in {"device/firmware-action", "device/mdnssd-setting"},
+            exclusive=command
+            in {
+                "device/firmware-action",
+                "device/mdnssd-setting",
+                "device/mdnssd-discover",
+            },
         )
     if isinstance(command, str) and command in {
         "device/health",
@@ -1072,6 +1078,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         "device/interfaces",
         "device/read",
         "device/configuration-resource",
+        "device/mdnssd-property",
         "device/firmware",
         "device/port-states",
         "device/applications",
@@ -1090,6 +1097,8 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             identity = (name,)
         elif command == "device/configuration-resource":
             identity = _configuration_resource_identity(message)
+        elif command == "device/mdnssd-property":
+            identity = (_mdnssd_property(message),)
 
         async def read_device() -> object:
             return await _saved_operation(registry, command, message, record=record)
@@ -1144,6 +1153,13 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             save_result_callback,
         )
     return await _saved_operation(registry, command, message)
+
+
+def _mdnssd_property(message: dict[str, Any]) -> str:
+    field = message.get("field")
+    if not isinstance(field, str) or field not in ("enabled", "friendly_name"):
+        raise ValueError
+    return field
 
 
 def _configuration_resource_identity(message: dict[str, Any]) -> tuple[str, str, str]:
@@ -1257,6 +1273,8 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
             "device/firmware",
             "device/firmware-action",
             "device/mdnssd-setting",
+            "device/mdnssd-discover",
+            "device/mdnssd-property",
             "device/pir-sensitivity-set",
             "device/port-configuration-set",
             "device/port-state-set",
@@ -1282,6 +1300,24 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
         )
         return await operations.read_configuration_resource(
             record, config_api_id, config_version, resource
+        )
+    if command == "device/mdnssd-property":
+        return await operations.read_mdnssd_property(record, _mdnssd_property(message))
+    if command == "device/mdnssd-discover":
+        services, seconds = message.get("services"), message.get("scan_seconds")
+        if (
+            not isinstance(services, list)
+            or not all(isinstance(service, str) for service in services)
+            or type(seconds) is not int
+            or not 1 <= seconds <= 15
+            or message.get("confirmed") is not True
+        ):
+            msg = (
+                "mDNS-SD discovery requires valid services, duration and confirmation."
+            )
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+        return await operations.discover_mdnssd(
+            record, services, seconds, confirmed=True
         )
     if command == "device/firmware":
         return await operations.read_firmware(record)
@@ -1571,6 +1607,8 @@ async def _respond(
                     if message.get("type") == "device/firmware-action"
                     else "mDNS-SD change outcome is unknown. Refresh before trying again."
                     if message.get("type") == "device/mdnssd-setting"
+                    else "mDNS-SD discovery outcome is unknown. Check the device before retrying."
+                    if message.get("type") == "device/mdnssd-discover"
                     else "PIR sensitivity change outcome is unknown. Refresh before trying again."
                     if message.get("type") == "device/pir-sensitivity-set"
                     else "Port configuration outcome is unknown. Refresh before trying again."
