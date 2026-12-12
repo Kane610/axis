@@ -32,6 +32,18 @@ export function interfaceView(name: string): DeviceView | null {
   return name === "basic_device_info" ? "Health" : null;
 }
 
+export function configurationApiName(id: string): string {
+  if (id === "mdnssd") return "mDNS-SD";
+  if (id === "basic-device-info") return "Basic Device Info";
+  return (
+    id
+      .split(/[-_.]+/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ") || id
+  );
+}
+
 export function interfacePresentation(
   name: string,
   configurationApiId?: string,
@@ -54,11 +66,7 @@ export function interfacePresentation(
     return { title: "Device Configuration APIs" };
   if (configurationApiId || name.startsWith("device_configuration.")) {
     const id = configurationApiId || name.slice("device_configuration.".length);
-    const title = id
-      .split(/[-_.]+/)
-      .filter(Boolean)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-      .join(" ");
+    const title = configurationApiName(id);
     return { title: title || name, source: "Device Configuration" };
   }
   return { title: name };
@@ -193,6 +201,10 @@ type InterfacesState = {
   detailsOpen: boolean;
   eventTopic: string | null;
   eventSearch: string;
+  configurationApi: string | null;
+  configurationSearch: string;
+  configurationRaw: boolean;
+  configurationApiRaw: boolean;
   restartConfirming: boolean;
   restartPending: boolean;
   restartMessage: string;
@@ -257,6 +269,10 @@ export class InterfacesController {
     detailsOpen: false,
     eventTopic: null,
     eventSearch: "",
+    configurationApi: null,
+    configurationSearch: "",
+    configurationRaw: false,
+    configurationApiRaw: false,
     restartConfirming: false,
     restartPending: false,
     restartMessage: "",
@@ -301,6 +317,10 @@ export class InterfacesController {
     ) {
       this.state.eventTopic = null;
       this.state.eventSearch = "";
+      this.state.configurationApi = null;
+      this.state.configurationSearch = "";
+      this.state.configurationRaw = false;
+      this.state.configurationApiRaw = false;
       this.state.mdnsEdit = null;
       this.state.mdnsMessage = "";
       this.state.pirEdit = null;
@@ -361,6 +381,16 @@ export class InterfacesController {
         active &&
           this.state.selected === "event_instances" &&
           this.state.eventTopic !== null,
+      );
+    this.host
+      .root()
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.configuration-api-details",
+      )
+      ?.syncOpen(
+        active &&
+          this.state.selected === "device_configuration" &&
+          this.state.configurationApi !== null,
       );
     this.host
       .root()
@@ -445,6 +475,29 @@ export class InterfacesController {
       const button = Array.from(
         root.querySelectorAll<HTMLElement>("axis-button[data-event-topic]"),
       ).find((item) => item.dataset.eventTopic === topic);
+      (
+        button ??
+        root.querySelector<HTMLElement>(
+          "axis-dialog.interface-details axis-button",
+        )
+      )?.focus();
+    });
+  };
+
+  openConfigurationApi = (id: string): void => {
+    this.update({ configurationApi: id, configurationApiRaw: false });
+  };
+
+  closeConfigurationApi = (): void => {
+    const id = this.state.configurationApi;
+    this.update({ configurationApi: null, configurationApiRaw: false });
+    void this.host.updateComplete().then(() => {
+      const root = this.host.root();
+      const button = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          "axis-button[data-configuration-api]",
+        ),
+      ).find((item) => item.dataset.configurationApi === id);
       (
         button ??
         root.querySelector<HTMLElement>(

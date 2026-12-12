@@ -86,6 +86,11 @@ anonymous-access action as separate flat buttons, keeping their support, version
 destination, and errors independent. If their support differs, show each action
 in its appropriate section. Internal interface identifiers remain unchanged.
 Configuration results use the same details modal.
+The Device Configuration catalog displays APIs as a searchable list; selecting an API
+opens its cached discovery details in a separate modal. Offer raw data for the
+catalog and each API without issuing additional reads. Keep unexpected catalog
+entries accessible through raw data and return focus to the selected API after
+closing its modal.
 
 Regular interface buttons open a details modal rather than inline JSON.
 Keep the list visible behind it, preserve each interface's read status, and return

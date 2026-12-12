@@ -6438,6 +6438,147 @@ test("unsupported interfaces are collapsed below supported interfaces", async ({
   await expect(dialog.getByRole("button", { name: "probed" })).toBeVisible();
 });
 
+test("configuration catalog shows API details and raw results without extra reads", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 720 });
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "device_configuration", supported: true },
+  ]);
+  await dialog
+    .getByRole("button", { name: "Device Configuration APIs", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({
+    type: "device/read",
+    name: "device_configuration",
+  });
+  const mdns = {
+    id: "mdnssd/v2",
+    api_id: "mdnssd",
+    major_version: "v2",
+    version: "2.0.1",
+    state: "released",
+    rest_api: "/config/rest/mdnssd/v2",
+    doc: "/config/discover/apis/mdnssd/v2/doc.md",
+    model: "/config/discover/apis/mdnssd/v2/model.json",
+    rest_openapi: "/config/discover/apis/mdnssd/v2/openapi.json",
+  };
+  await respond(page, requests[2], {
+    "mdnssd/v2": mdns,
+    "basic-device-info/v2": {
+      id: "basic-device-info/v2",
+      api_id: "basic-device-info",
+      major_version: "v2",
+      version: "2.0.0",
+      state: "released",
+    },
+    "future-feature/v1": {
+      id: "future-feature/v1",
+      api_id: "future-feature",
+      major_version: "v1",
+    },
+  });
+  const details = interfaceDetails(page);
+  const list = details.getByRole("list", { name: "Device Configuration APIs" });
+  await expect(list.locator("axis-button")).toHaveText([
+    "Basic Device Info v2 · 2.0.0 · released",
+    "Future Feature v1",
+    "mDNS-SD v2 · 2.0.1 · released",
+  ]);
+  const search = details.getByRole("searchbox", { name: "Search APIs" });
+  await search.fill("mdnssd");
+  await expect(search).toBeFocused();
+  await expect(list.locator("axis-button")).toHaveCount(1);
+  await search.fill("missing");
+  await expect(details.getByText("No matching APIs.")).toBeVisible();
+  await search.fill("");
+  const entry = list.getByRole("button", { name: /mDNS-SD v2/ });
+  await entry.click();
+  const api = page.getByRole("dialog", { name: "API: mDNS-SD (v2)" });
+  await expect(api).toContainText("/config/rest/mdnssd/v2");
+  await expect(api).toContainText("/config/discover/apis/mdnssd/v2/model.json");
+  await expect
+    .poll(() =>
+      api
+        .locator(".dialog-content")
+        .evaluate((element) => element.scrollWidth <= element.clientWidth),
+    )
+    .toBe(true);
+  await expect(api.locator("pre")).toHaveCount(0);
+  const rawApi = api.getByRole("button", { name: "Show raw data" });
+  await expect(rawApi).toHaveAttribute("aria-expanded", "false");
+  await rawApi.click();
+  await expect(api.locator("pre")).toContainText('"api_id": "mdnssd"');
+  await expect(
+    api.getByRole("button", { name: "Hide raw data" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(api).not.toBeVisible();
+  await expect(entry).toBeFocused();
+  await details.getByRole("button", { name: "Show raw data" }).click();
+  await expect(details.locator("pre")).toContainText('"mdnssd/v2"');
+  await expect(
+    details.getByText("Raw library result; sensitive fields may be omitted."),
+  ).toBeVisible();
+  await details.getByRole("button", { name: "Hide raw data" }).click();
+  await expect(details.locator("pre")).toHaveCount(0);
+  expect(requests).toHaveLength(3);
+
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await entry.click();
+  await respond(page, requests[3], {});
+  const missing = page.getByRole("dialog", { name: "API details" });
+  await expect(
+    missing.getByText("This API is no longer reported."),
+  ).toBeVisible();
+  await missing.getByRole("button", { name: "Close" }).click();
+  await expect(
+    details.getByText("No Device Configuration APIs reported."),
+  ).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Refresh interface" }),
+  ).toBeFocused();
+
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], { invalid: { unexpected: true } });
+  await expect(
+    details.getByText(
+      "Some API data could not be displayed; inspect the raw data.",
+    ),
+  ).toBeVisible();
+  await details.getByRole("button", { name: "Show raw data" }).click();
+  await expect(details.locator("pre")).toContainText('"unexpected": true');
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], undefined, {
+    code: "connection",
+    message: "Catalog unavailable",
+  });
+  await expect(details.getByRole("alert")).toHaveText("Catalog unavailable");
+  await expect(details.locator("pre")).toContainText('"unexpected": true');
+  await details
+    .getByRole("button", { name: "Retry Device Configuration APIs" })
+    .click();
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], ["unexpected"]);
+  await expect(details.locator("pre")).toContainText('"unexpected"');
+  await closeInterfaceDetails(page);
+  await dialog
+    .getByRole("button", { name: "Device Configuration APIs", exact: true })
+    .click();
+  await expect(details.locator("pre")).toHaveCount(0);
+  expect(requests).toHaveLength(7);
+});
+
 test("configuration interface with unknown availability can be retried", async ({
   page,
 }) => {

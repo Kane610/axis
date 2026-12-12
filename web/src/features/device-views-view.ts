@@ -8,6 +8,7 @@ import {
   type StatusView,
 } from "../controllers/device-views";
 import {
+  configurationApiName,
   interfaceView,
   interfacePresentation,
   isFirmwareInfo,
@@ -20,12 +21,14 @@ import type { OnlineFirmwareController } from "./firmware-online";
 import { renderOnlineFirmware } from "./firmware-online-view";
 
 export const deviceViewsStyles = css`
-  .event-search {
+  .event-search,
+  .configuration-search {
     display: grid;
     gap: var(--axis-space-1);
     margin-block: var(--axis-space-3);
   }
-  .event-search input {
+  .event-search input,
+  .configuration-search input {
     box-sizing: border-box;
     inline-size: 100%;
   }
@@ -267,6 +270,163 @@ function renderEventInstances(
         </li>`;
       })}
     ></axis-button-list>
+  `;
+}
+
+function isConfigurationApi(value: unknown): value is Record<
+  string,
+  unknown
+> & {
+  api_id: string;
+  major_version: string;
+} {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    "api_id" in value &&
+    typeof value.api_id === "string" &&
+    "major_version" in value &&
+    typeof value.major_version === "string"
+  );
+}
+
+function renderConfigurationApis(
+  value: unknown,
+  selected: string | null,
+  showRaw: boolean,
+  search: string,
+  open: (id: string) => void,
+  toggleRaw: () => void,
+  setSearch: (value: string) => void,
+  eventContext: HTMLElement,
+) {
+  const record =
+    value && typeof value === "object" && !Array.isArray(value) ? value : null;
+  const entries = record ? Object.entries(record) : [];
+  const valid = entries.flatMap(([id, api]) =>
+    isConfigurationApi(api) ? [{ id, api }] : [],
+  );
+  const query = search.trim().toLocaleLowerCase();
+  const matches = valid.filter(({ api }) =>
+    [
+      api.api_id,
+      configurationApiName(api.api_id),
+      api.major_version,
+      api.version,
+      api.state,
+    ].some(
+      (value) =>
+        typeof value === "string" && value.toLocaleLowerCase().includes(query),
+    ),
+  );
+  return html`
+    <p>Select an API to see its discovery details.</p>
+    ${
+      valid.length
+        ? html`<label class="configuration-search">
+            Search APIs
+            <input
+              type="search"
+              .value=${search}
+              @input=${(event: Event) => setSearch((event.target as HTMLInputElement).value)}
+            />
+          </label>`
+        : nothing
+    }
+    ${
+      !record || valid.length !== entries.length
+        ? html`<p>
+            Some API data could not be displayed; inspect the raw data.
+          </p>`
+        : nothing
+    }
+    ${
+      record && !entries.length
+        ? html`<p>No Device Configuration APIs reported.</p>`
+        : nothing
+    }
+    ${
+      valid.length && !matches.length ? html`<p>No matching APIs.</p>` : nothing
+    }
+    ${
+      matches.length
+        ? html`<axis-button-list
+            .eventContext=${eventContext}
+            .label=${"Device Configuration APIs"}
+            .items=${sortByName(matches, ({ api }) =>
+              configurationApiName(api.api_id),
+            ).map(
+              ({ id, api }) =>
+                html`<li>
+                  <axis-button
+                    data-configuration-api=${id}
+                    .pressed=${selected === id}
+                    @click=${() => open(id)}
+                  >
+                    <span class="application-info">
+                      <span>${configurationApiName(api.api_id)}</span>
+                      <span class="application-meta">
+                        ${api.major_version}${typeof api.version === "string" && api.version ? ` · ${api.version}` : ""}${typeof api.state === "string" && api.state ? ` · ${api.state}` : ""}
+                      </span>
+                    </span>
+                  </axis-button>
+                </li>`,
+            )}
+          ></axis-button-list>`
+        : nothing
+    }
+    <div class="actions">
+      <axis-button .expanded=${showRaw} @click=${toggleRaw}
+        >${showRaw ? "Hide raw data" : "Show raw data"}</axis-button
+      >
+    </div>
+    ${
+      showRaw
+        ? html`<p>Raw library result; sensitive fields may be omitted.</p>
+            <pre>${JSON.stringify(value, null, 2)}</pre>`
+        : nothing
+    }
+  `;
+}
+
+function renderConfigurationApiDetails(
+  value: Record<string, unknown>,
+  showRaw: boolean,
+  toggleRaw: () => void,
+) {
+  const fields: [string, string][] = [
+    ["API ID", "api_id"],
+    ["Major version", "major_version"],
+    ["Version", "version"],
+    ["State", "state"],
+    ["REST API", "rest_api"],
+    ["Documentation", "doc"],
+    ["Model", "model"],
+    ["OpenAPI", "rest_openapi"],
+  ];
+  return html`
+    <p>Discovery details from the last interface read.</p>
+    <dl>
+      ${fields.map(
+        ([label, key]) =>
+          html`<dt>${label}</dt>
+            <dd>
+              ${typeof value[key] === "string" && value[key] ? value[key] : "Not reported"}
+            </dd>`,
+      )}
+    </dl>
+    <div class="actions">
+      <axis-button .expanded=${showRaw} @click=${toggleRaw}
+        >${showRaw ? "Hide raw data" : "Show raw data"}</axis-button
+      >
+    </div>
+    ${
+      showRaw
+        ? html`<p>Raw library result; sensitive fields may be omitted.</p>
+            <pre>${JSON.stringify(value, null, 2)}</pre>`
+        : nothing
+    }
   `;
 }
 
@@ -961,13 +1121,25 @@ export class DeviceViewsView {
       ? Object.entries(events).find(([topic]) => topic === eventTopic)?.[1]
       : undefined;
     const eventLabel = eventTopic !== null ? eventTopicLabel(eventTopic) : null;
+    const configurationId = this.interfaces.state.configurationApi;
+    const catalog = results?.get("device_configuration");
+    const configurationValue =
+      configurationId !== null &&
+      catalog &&
+      typeof catalog === "object" &&
+      !Array.isArray(catalog)
+        ? Object.entries(catalog).find(([id]) => id === configurationId)?.[1]
+        : undefined;
+    const configurationEntry = isConfigurationApi(configurationValue)
+      ? configurationValue
+      : null;
     return html`
       <axis-dialog
         class="interface-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"interface-details-dialog"}
         .heading=${name ? `Interface: ${displayName}` : "Interface details"}
-        .covered=${(eventTopic !== null && name === "event_instances") || (this.interfaces.state.firmwareUpgradeOpen && name === "firmware_management")}
+        .covered=${(eventTopic !== null && name === "event_instances") || (configurationId !== null && name === "device_configuration") || (this.interfaces.state.firmwareUpgradeOpen && name === "firmware_management")}
         .autofocusClose=${true}
         .closeDisabled=${this.interfaces.state.firmwarePending}
         @axis-close=${this.interfaces.close}
@@ -1048,7 +1220,25 @@ export class DeviceViewsView {
               : nothing
           }
           ${
-            name && results?.has(name)
+            name === "device_configuration" && results?.has(name)
+              ? renderConfigurationApis(
+                  results.get(name),
+                  configurationId,
+                  this.interfaces.state.configurationRaw,
+                  this.interfaces.state.configurationSearch,
+                  this.interfaces.openConfigurationApi,
+                  () =>
+                    this.interfaces.update({
+                      configurationRaw: !this.interfaces.state.configurationRaw,
+                    }),
+                  (value) =>
+                    this.interfaces.update({ configurationSearch: value }),
+                  this.host.eventContext,
+                )
+              : nothing
+          }
+          ${
+            name && name !== "device_configuration" && results?.has(name)
               ? name === "firmware_management"
                 ? this.renderFirmware(device, connected, results.get(name))
                 : name === "device_configuration.mdnssd"
@@ -1149,6 +1339,28 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
               : nothing
           }
         `}
+      ></axis-dialog>
+      <axis-dialog
+        class="configuration-api-details"
+        .eventContext=${this.host.eventContext}
+        .dialogClass=${"configuration-api-details-dialog"}
+        .heading=${configurationEntry ? `API: ${configurationApiName(configurationEntry.api_id)} (${configurationEntry.major_version})` : "API details"}
+        .autofocusClose=${true}
+        @axis-close=${this.interfaces.closeConfigurationApi}
+        @axis-cancel=${this.interfaces.closeConfigurationApi}
+        .content=${
+          configurationEntry
+            ? renderConfigurationApiDetails(
+                configurationEntry,
+                this.interfaces.state.configurationApiRaw,
+                () =>
+                  this.interfaces.update({
+                    configurationApiRaw:
+                      !this.interfaces.state.configurationApiRaw,
+                  }),
+              )
+            : html`<p>This API is no longer reported.</p>`
+        }
       ></axis-dialog>
       ${this.renderFirmwareUpgrade(device, connected)}
       <axis-dialog
