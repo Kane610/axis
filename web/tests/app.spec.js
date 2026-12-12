@@ -6856,9 +6856,14 @@ test("mDNS-SD settings can be edited one property at a time", async ({
   });
   const details = interfaceDetails(page);
   await expect(details).toHaveAccessibleName("Interface: mDNS-SD");
-  await expect(details).toContainText("Camera");
-  await details.getByRole("button", { name: "Edit friendly name" }).click();
+  await expect(details.getByLabel("Enable mDNS-SD")).toBeChecked();
+  await expect(details.getByLabel("Friendly name")).toHaveValue("Camera");
+  await expect(
+    details.getByRole("button", { name: /Read |Edit / }),
+  ).toHaveCount(0);
   await details.getByLabel("Friendly name").fill("Front door");
+  await details.getByLabel("Enable mDNS-SD").uncheck();
+  await expect(details).toContainText("harder to discover");
   await details.getByRole("button", { name: "Save friendly name" }).click();
   await expect.poll(() => requests.length).toBe(4);
   expect(requests[3]).toMatchObject({
@@ -6873,9 +6878,8 @@ test("mDNS-SD settings can be edited one property at a time", async ({
   await respond(page, requests[4], {
     0: { id: "0", enabled: true, friendly_name: "Front door" },
   });
-  await expect(details).toContainText("Front door");
-  await details.getByRole("button", { name: "Edit enabled state" }).click();
-  await details.getByLabel("Enable mDNS-SD").uncheck();
+  await expect(details.getByLabel("Friendly name")).toHaveValue("Front door");
+  await expect(details.getByLabel("Enable mDNS-SD")).not.toBeChecked();
   await expect(details).toContainText("harder to discover");
   await details.getByRole("button", { name: "Save enabled state" }).click();
   await expect.poll(() => requests.length).toBe(6);
@@ -6895,14 +6899,95 @@ test("mDNS-SD settings can be edited one property at a time", async ({
     message: "Offline",
   });
   await expect(details.getByText("Permission denied")).toBeVisible();
-  await expect(
-    details.getByRole("button", { name: "Edit enabled state" }),
-  ).toBeDisabled();
+  await expect(details.getByLabel("Enable mDNS-SD")).toBeDisabled();
 });
 
-test("mDNS-SD individual reads and confirmed device discovery", async ({
+test("mDNS-SD retains drafts when the other setting changes during a save", async ({
   page,
 }) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "device_configuration.mdnssd", supported: true },
+  ]);
+  await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    0: { id: "0", enabled: true, friendly_name: "Camera" },
+  });
+  const details = interfaceDetails(page);
+  await details.getByLabel("Friendly name").fill("Front");
+  await details.getByLabel("Enable mDNS-SD").uncheck();
+  await details.getByRole("button", { name: "Save friendly name" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], {
+    0: { id: "0", enabled: false, friendly_name: "Front" },
+  });
+  await expect(details.getByRole("alert")).toContainText(
+    "Another unsaved change needs review",
+  );
+  await expect(
+    details.getByRole("button", { name: "Save enabled state" }),
+  ).toBeDisabled();
+  await details.getByRole("button", { name: "Discard changes" }).click();
+  await expect(details.getByLabel("Enable mDNS-SD")).not.toBeChecked();
+  await expect(details.getByLabel("Friendly name")).toHaveValue("Front");
+  expect(requests).toHaveLength(5);
+});
+
+test("mDNS-SD preserves a draft but blocks saving after a reconnect changes settings", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { requests, sockets, tokens } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "device_configuration.mdnssd", supported: true },
+  ]);
+  await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    0: { id: "0", enabled: true, friendly_name: "Camera" },
+  });
+  const details = interfaceDetails(page);
+  await details.getByLabel("Friendly name").fill("My draft");
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], {
+    0: { id: "0", enabled: true, friendly_name: "Camera" },
+  });
+  await expect(details.getByLabel("Friendly name")).toHaveValue("My draft");
+  sockets[0].close({ code: 1001 });
+  await page.clock.fastForward(2100);
+  await expect.poll(() => tokens.length).toBe(2);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], {
+    0: { id: "0", enabled: false, friendly_name: "Camera" },
+  });
+  await expect(details.getByLabel("Enable mDNS-SD")).not.toBeChecked();
+  await expect(details.getByLabel("Friendly name")).toHaveValue("My draft");
+  await expect(details.getByRole("alert")).toContainText(
+    "Settings changed since editing",
+  );
+  await expect(
+    details.getByRole("button", { name: "Save friendly name" }),
+  ).toBeDisabled();
+  await details.getByRole("button", { name: "Discard changes" }).click();
+  await expect(details.getByLabel("Friendly name")).toHaveValue("Camera");
+  expect(requests).toHaveLength(5);
+});
+
+test("mDNS-SD confirmed device discovery", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 });
   const { requests } = await openApp(page);
   await select(page, "A", requests, 1);
@@ -6919,22 +7004,6 @@ test("mDNS-SD individual reads and confirmed device discovery", async ({
     0: { id: "0", enabled: true, friendly_name: "Camera" },
   });
   const details = interfaceDetails(page);
-  await details.getByRole("button", { name: "Read enabled state" }).click();
-  await expect.poll(() => requests.length).toBe(4);
-  expect(requests[3]).toMatchObject({
-    type: "device/mdnssd-property",
-    field: "enabled",
-  });
-  await respond(page, requests[3], false);
-  await expect(details).toContainText(
-    "Last individual read: enabled state: Disabled",
-  );
-  await details.getByRole("button", { name: "Read friendly name" }).click();
-  await expect.poll(() => requests.length).toBe(5);
-  await respond(page, requests[4], "Live camera");
-  await expect(details).toContainText(
-    "Last individual read: friendly name: Live camera",
-  );
   const scan = details.getByRole("region", { name: "mDNS-SD discovery" });
   await scan
     .getByLabel("Service types (comma-separated)")
@@ -6947,12 +7016,12 @@ test("mDNS-SD individual reads and confirmed device discovery", async ({
   await duration.fill("3");
   await scan.getByRole("button", { name: "Review scan" }).click();
   await expect(scan).toContainText("Confirm a 3-second scan");
-  expect(requests).toHaveLength(5);
+  expect(requests).toHaveLength(3);
   await scan.getByRole("button", { name: "Cancel scan" }).click();
   await scan.getByRole("button", { name: "Review scan" }).click();
   await scan.getByRole("button", { name: "Confirm scan" }).click();
-  await expect.poll(() => requests.length).toBe(6);
-  expect(requests[5]).toMatchObject({
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
     type: "device/mdnssd-discover",
     services: ["_http._tcp", "_axis-video._tcp"],
     scan_seconds: 3,
@@ -6962,7 +7031,7 @@ test("mDNS-SD individual reads and confirmed device discovery", async ({
   await expect(
     scan.getByRole("button", { name: "Review scan" }),
   ).toBeDisabled();
-  await respond(page, requests[5], [
+  await respond(page, requests[3], [
     {
       friendly_name: "Door camera",
       hostname: "door.local",
@@ -6989,33 +7058,33 @@ test("mDNS-SD individual reads and confirmed device discovery", async ({
   await scan.getByRole("button", { name: "Review scan" }).click();
   await expect(scan).toContainText("empty service list");
   await scan.getByRole("button", { name: "Confirm scan" }).click();
-  await expect.poll(() => requests.length).toBe(7);
-  expect(requests[6].services).toEqual([]);
-  await respond(page, requests[6], []);
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4].services).toEqual([]);
+  await respond(page, requests[4], []);
   await expect(scan).toContainText("No devices found.");
   await scan.getByRole("button", { name: "Review scan" }).click();
   await scan.getByRole("button", { name: "Confirm scan" }).click();
-  await expect.poll(() => requests.length).toBe(8);
-  await respond(page, requests[7], undefined, {
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], undefined, {
     code: "timeout",
     message: "mDNS-SD discovery outcome is unknown.",
   });
   await expect(scan.getByRole("alert")).toContainText("outcome is unknown");
   await scan.getByRole("button", { name: "Review scan" }).click();
   await scan.getByRole("button", { name: "Confirm scan" }).click();
-  await expect.poll(() => requests.length).toBe(9);
+  await expect.poll(() => requests.length).toBe(7);
   await closeInterfaceDetails(page);
   await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
   const reopened = interfaceDetails(page);
   await expect(
     reopened.getByRole("button", { name: "Review scan" }),
   ).toBeDisabled();
-  await respond(page, requests[8], []);
+  await respond(page, requests[6], []);
   await expect(
     reopened.getByRole("button", { name: "Review scan" }),
   ).toBeEnabled();
   await expect(reopened).not.toContainText("No devices found.");
-  expect(requests).toHaveLength(9);
+  expect(requests).toHaveLength(7);
 });
 
 test("interface list refresh drops results for unavailable interfaces", async ({

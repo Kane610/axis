@@ -26,7 +26,6 @@ import type {
   SaveDevice,
   ServerSettings,
   ConfigurationResource,
-  MdnsSdProperty,
   MdnsSdDiscoveredDevice,
 } from "./devices";
 
@@ -142,10 +141,6 @@ type Commands = {
       confirmed: true;
     };
     result: null;
-  };
-  "device/mdnssd-property": {
-    args: { device: string; field: MdnsSdProperty };
-    result: boolean | string;
   };
   "device/mdnssd-discover": {
     args: {

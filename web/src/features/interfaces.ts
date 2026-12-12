@@ -2,7 +2,6 @@ import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
   readConfigurationResource,
-  readMdnsSdProperty,
   discoverMdnsSd,
   readFirmware,
   readPortStates,
@@ -22,7 +21,6 @@ import {
   type ManagedPortSnapshot,
   type MdnsSdSettings,
   type ConfigurationResource,
-  type MdnsSdProperty,
   type MdnsSdDiscoveredDevice,
 } from "../data/devices";
 import type {
@@ -223,19 +221,13 @@ type InterfacesState = {
   restartFailed: boolean;
   mdnsEdit: {
     serial: string;
-    field: "enabled" | "friendly_name";
     previous: MdnsSdSettings;
-    value: boolean | string;
+    values: MdnsSdSettings;
+    conflict: boolean;
   } | null;
   mdnsPending: boolean;
   mdnsMessage: string;
   mdnsFailed: boolean;
-  mdnsProperty: {
-    field: MdnsSdProperty;
-    pending: boolean;
-    value?: boolean | string;
-    error?: string;
-  } | null;
   mdnsScanServices: string;
   mdnsScanSeconds: string;
   mdnsScanConfirming: boolean;
@@ -289,7 +281,6 @@ export class InterfacesController {
   private portActionGeneration = 0;
   private firmwareActionGeneration = 0;
   private configurationResourceGeneration = 0;
-  private mdnsReadGeneration = 0;
   private mdnsScanGeneration = 0;
 
   readonly state: InterfacesState = {
@@ -310,7 +301,6 @@ export class InterfacesController {
     mdnsPending: false,
     mdnsMessage: "",
     mdnsFailed: false,
-    mdnsProperty: null,
     mdnsScanServices: "",
     mdnsScanSeconds: "5",
     mdnsScanConfirming: false,
@@ -362,13 +352,11 @@ export class InterfacesController {
       this.configurationResourceGeneration++;
       this.state.mdnsEdit = null;
       this.state.mdnsMessage = "";
-      this.state.mdnsProperty = null;
       this.state.mdnsScanServices = "";
       this.state.mdnsScanSeconds = "5";
       this.state.mdnsScanConfirming = false;
       this.state.mdnsScanError = "";
       this.state.mdnsScanResults = null;
-      this.mdnsReadGeneration++;
       this.mdnsScanGeneration++;
       this.state.pirEdit = null;
       this.state.pirMessage = "";
@@ -695,52 +683,57 @@ export class InterfacesController {
     );
   }
 
-  editMdns(
+  changeMdns(
     serial: string,
-    field: "enabled" | "friendly_name",
     previous: MdnsSdSettings,
+    change:
+      | { field: "enabled"; value: boolean }
+      | { field: "friendly_name"; value: string },
   ): void {
+    const current =
+      this.state.mdnsEdit?.serial === serial ? this.state.mdnsEdit : null;
+    const snapshot = current?.previous ?? { ...previous };
+    const values = {
+      ...(current?.values ?? snapshot),
+      [change.field]: change.value,
+    };
     this.update({
-      mdnsEdit: {
-        serial,
-        field,
-        previous: { ...previous },
-        value: previous[field],
-      },
+      mdnsEdit:
+        values.enabled === snapshot.enabled &&
+        values.friendly_name === snapshot.friendly_name
+          ? null
+          : { serial, previous: snapshot, values, conflict: false },
       mdnsMessage: "",
     });
+  }
+
+  cancelMdns = (): void => {
+    const edit = this.state.mdnsEdit;
+    const field =
+      edit && edit.values.enabled !== edit.previous.enabled
+        ? "enabled"
+        : "friendly_name";
+    this.update({ mdnsEdit: null, mdnsMessage: "" });
     void this.host
       .updateComplete()
       .then(() =>
         this.host
           .root()
-          .querySelector<HTMLInputElement>("[data-mdns-input]")
+          .querySelector<HTMLInputElement>(`[data-mdns-field="${field}"]`)
           ?.focus(),
       );
-  }
+  };
 
-  changeMdns(value: boolean | string): void {
-    if (!this.state.mdnsEdit) return;
-    this.state.mdnsEdit.value = value;
-    this.host.requestUpdate();
-  }
-
-  cancelMdns(): void {
-    const field = this.state.mdnsEdit?.field;
-    this.update({ mdnsEdit: null, mdnsMessage: "" });
-    void this.host.updateComplete().then(() =>
-      Array.from(
-        this.host.root().querySelectorAll<HTMLElement>("[data-mdns-edit]"),
-      )
-        .find((button) => button.dataset.mdnsEdit === field)
-        ?.focus(),
-    );
-  }
-
-  async saveMdns(): Promise<void> {
+  async saveMdns(field: "enabled" | "friendly_name"): Promise<void> {
     const edit = this.state.mdnsEdit;
     const name = "device_configuration.mdnssd";
-    if (!edit || this.state.mdnsPending) return;
+    if (
+      !edit ||
+      edit.conflict ||
+      edit.values[field] === edit.previous[field] ||
+      this.state.mdnsPending
+    )
+      return;
     if (this.views.resultStatus(edit.serial, name) !== "fresh") {
       this.update({
         mdnsMessage: "Refresh mDNS-SD settings before saving.",
@@ -753,51 +746,60 @@ export class InterfacesController {
       await setMdnsSdSetting(
         this.connection,
         edit.serial,
-        edit.field,
+        field,
         edit.previous,
-        edit.value,
+        edit.values[field],
       );
       if (this.state.mdnsEdit === edit)
         this.update({
-          mdnsEdit: null,
           mdnsMessage: "mDNS-SD change accepted.",
           mdnsFailed: false,
         });
     } catch (error) {
       if (this.state.mdnsEdit === edit)
         this.update({
-          mdnsEdit: null,
           mdnsMessage: (error as Error).message,
           mdnsFailed: true,
         });
     } finally {
       this.views.invalidateResult(edit.serial, name);
       await this.read(edit.serial, name);
+      if (this.state.mdnsEdit === edit) {
+        const other = field === "enabled" ? "friendly_name" : "enabled";
+        const otherChanged = edit.values[other] !== edit.previous[other];
+        const current = mdnsSdSettings(
+          this.views.data(edit.serial).interfaceResults?.get(name),
+        );
+        if (!otherChanged) {
+          this.update({ mdnsEdit: null });
+        } else if (
+          current &&
+          this.views.resultStatus(edit.serial, name) === "fresh" &&
+          current[other] === edit.previous[other]
+        ) {
+          this.update({
+            mdnsEdit: {
+              serial: edit.serial,
+              previous: { ...current },
+              values: { ...current, [other]: edit.values[other] },
+              conflict: false,
+            },
+          });
+        } else {
+          this.update({
+            mdnsEdit: {
+              ...edit,
+              values: current
+                ? { ...current, [other]: edit.values[other] }
+                : edit.values,
+              conflict: true,
+            },
+            mdnsMessage: `${this.state.mdnsFailed ? `${this.state.mdnsMessage} ` : ""}Another unsaved change needs review. Discard it and review the current settings before editing again.`,
+            mdnsFailed: true,
+          });
+        }
+      }
       this.update({ mdnsPending: false });
-    }
-  }
-
-  async readMdnsProperty(serial: string, field: MdnsSdProperty): Promise<void> {
-    const generation = ++this.mdnsReadGeneration;
-    this.update({ mdnsProperty: { field, pending: true } });
-    try {
-      const value = await readMdnsSdProperty(this.connection, serial, field);
-      if (
-        (field === "enabled" && typeof value !== "boolean") ||
-        (field === "friendly_name" && typeof value !== "string")
-      )
-        throw new Error("Invalid mDNS-SD property response.");
-      if (generation === this.mdnsReadGeneration)
-        this.update({ mdnsProperty: { field, pending: false, value } });
-    } catch (error) {
-      if (generation === this.mdnsReadGeneration)
-        this.update({
-          mdnsProperty: {
-            field,
-            pending: false,
-            error: (error as Error).message,
-          },
-        });
     }
   }
 

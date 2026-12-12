@@ -735,11 +735,18 @@ export class DeviceViewsView {
     const state = this.interfaces.state;
     const edit =
       state.mdnsEdit?.serial === device.serial ? state.mdnsEdit : null;
+    const changedSinceEdit =
+      edit &&
+      !state.mdnsPending &&
+      (settings.enabled !== edit.previous.enabled ||
+        settings.friendly_name !== edit.previous.friendly_name);
     const enabled =
       connected &&
       !state.mdnsPending &&
       !state.mdnsScanPending &&
       !state.mdnsScanConfirming &&
+      !edit?.conflict &&
+      !changedSinceEdit &&
       this.views.resultStatus(device.serial, "device_configuration.mdnssd") ===
         "fresh";
     const scanSeconds = Number(state.mdnsScanSeconds);
@@ -748,97 +755,64 @@ export class DeviceViewsView {
       scanSeconds >= 1 &&
       scanSeconds <= 15;
     return html`
-      <p>Settings from the last interface read:</p>
-      <dl>
-        <dt>mDNS-SD</dt>
-        <dd>${settings.enabled ? "Enabled" : "Disabled"}</dd>
-        <dt>Friendly name</dt>
-        <dd>${settings.friendly_name}</dd>
-      </dl>
-      <div class="actions">
-        <axis-button
-          ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending}
-          @click=${() => this.interfaces.readMdnsProperty(device.serial, "enabled")}
-          >Read enabled state</axis-button
-        >
-        <axis-button
-          ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending}
-          @click=${() => this.interfaces.readMdnsProperty(device.serial, "friendly_name")}
-          >Read friendly name</axis-button
-        >
-      </div>
+      <p>
+        Settings from the last interface read. Changes are not sent until saved.
+      </p>
+      <label>
+        <input
+          type="checkbox"
+          data-mdns-field="enabled"
+          .checked=${edit && edit.values.enabled !== edit.previous.enabled ? edit.values.enabled : settings.enabled}
+          ?disabled=${!enabled}
+          @change=${(event: Event) => this.interfaces.changeMdns(device.serial, settings, { field: "enabled", value: (event.target as HTMLInputElement).checked })}
+        />
+        Enable mDNS-SD
+      </label>
       ${
-        state.mdnsProperty
-          ? state.mdnsProperty.pending
-            ? html`<p role="status">Reading property from device…</p>`
-            : state.mdnsProperty.error
-              ? html`<p class="error" role="alert">
-                  ${state.mdnsProperty.error}
-                </p>`
-              : html`<p>
-                  Last individual read:
-                  ${state.mdnsProperty.field === "enabled" ? "enabled state" : "friendly name"}:
-                  ${typeof state.mdnsProperty.value === "boolean" ? (state.mdnsProperty.value ? "Enabled" : "Disabled") : state.mdnsProperty.value}
-                </p>`
+        edit && edit.values.enabled !== edit.previous.enabled
+          ? html` ${!edit.values.enabled ? html`<p>Disabling mDNS-SD may make this device harder to discover on the network.</p>` : nothing}
+              <axis-button
+                ?disabled=${!enabled}
+                @click=${() => this.interfaces.saveMdns("enabled")}
+                >Save enabled state</axis-button
+              >`
+          : nothing
+      }
+      <label>
+        Friendly name
+        <input
+          type="text"
+          data-mdns-field="friendly_name"
+          .value=${edit && edit.values.friendly_name !== edit.previous.friendly_name ? edit.values.friendly_name : settings.friendly_name}
+          ?disabled=${!enabled}
+          @input=${(event: Event) => this.interfaces.changeMdns(device.serial, settings, { field: "friendly_name", value: (event.target as HTMLInputElement).value })}
+        />
+      </label>
+      ${
+        edit && edit.values.friendly_name !== edit.previous.friendly_name
+          ? html`<axis-button
+              ?disabled=${!enabled}
+              @click=${() => this.interfaces.saveMdns("friendly_name")}
+              >Save friendly name</axis-button
+            >`
           : nothing
       }
       ${
         edit
-          ? html`
-              ${
-                edit.field === "enabled"
-                  ? html`
-                      <label>
-                        <input
-                          data-mdns-input
-                          type="checkbox"
-                          .checked=${edit.value === true}
-                          ?disabled=${state.mdnsPending}
-                          @change=${(event: Event) => this.interfaces.changeMdns((event.target as HTMLInputElement).checked)}
-                        />
-                        Enable mDNS-SD
-                      </label>
-                      ${edit.value === false ? html`<p>Disabling mDNS-SD may make this device harder to discover on the network.</p>` : nothing}
-                    `
-                  : html`
-                      <label>
-                        Friendly name
-                        <input
-                          data-mdns-input
-                          type="text"
-                          .value=${typeof edit.value === "string" ? edit.value : ""}
-                          ?disabled=${state.mdnsPending}
-                          @input=${(event: Event) => this.interfaces.changeMdns((event.target as HTMLInputElement).value)}
-                        />
-                      </label>
-                    `
-              }
-              <axis-button
-                ?disabled=${!enabled || edit.value === edit.previous[edit.field]}
-                @click=${() => this.interfaces.saveMdns()}
-                >Save
-                ${edit.field === "enabled" ? "enabled state" : "friendly name"}</axis-button
-              >
-              <axis-button
-                ?disabled=${state.mdnsPending}
-                @click=${() => this.interfaces.cancelMdns()}
-                >Cancel</axis-button
-              >
-            `
-          : html`
-              <axis-button
-                data-mdns-edit="enabled"
-                ?disabled=${!enabled}
-                @click=${() => this.interfaces.editMdns(device.serial, "enabled", settings)}
-                >Edit enabled state</axis-button
-              >
-              <axis-button
-                data-mdns-edit="friendly_name"
-                ?disabled=${!enabled}
-                @click=${() => this.interfaces.editMdns(device.serial, "friendly_name", settings)}
-                >Edit friendly name</axis-button
-              >
-            `
+          ? html`<axis-button
+              ?disabled=${state.mdnsPending}
+              @click=${this.interfaces.cancelMdns}
+              >Discard changes</axis-button
+            >`
+          : nothing
+      }
+      ${
+        changedSinceEdit && !edit?.conflict
+          ? html`<p class="error" role="alert">
+              Settings changed since editing. Discard changes and review the
+              latest values before trying again.
+            </p>`
+          : nothing
       }
       <section aria-label="mDNS-SD discovery">
         <h3>Discover network services</h3>

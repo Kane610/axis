@@ -104,11 +104,12 @@ refreshes an open interface modal, or the Interfaces list when no modal is open.
 Temperature control displays sensors, heaters, and fans in grouped lists, with
 reported readings and actuator status; unexpected response shapes remain visible
 as JSON.
-mDNS-SD settings show the enabled state and friendly name. Each setting is
-edited and saved separately, with a warning before disabling discovery. Writes
+mDNS-SD settings show editable controls populated from the last interface read.
+Each setting is saved separately, with a warning before disabling discovery. Writes
 verify device identity and both reviewed settings, then refresh after success
-or failure. Editing requires a fresh read; unexpected responses remain JSON.
-Individual property reads show their last result separately from cached settings.
+or failure. Preserve unrelated unsaved edits after refresh when their underlying
+value has not changed; otherwise require the user to discard and review them.
+Editing requires a fresh read; unexpected responses remain JSON.
 Device-triggered discovery asks for service types and a 1–15 second duration,
 requires explicit confirmation, verifies device identity, and sends the scan
 once. Show returned addresses and services or an explicit error; an empty

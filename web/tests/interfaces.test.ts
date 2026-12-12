@@ -266,14 +266,16 @@ test("mDNS-SD changes use the reviewed settings and refresh after failure or suc
   const settings = { enabled: true, friendly_name: "Camera" };
   request.mockResolvedValueOnce({ "0": { id: "0", ...settings } });
   await controller.show("A", name);
-  controller.editMdns("A", "friendly_name", settings);
-  controller.changeMdns("Front door");
+  controller.changeMdns("A", settings, {
+    field: "friendly_name",
+    value: "Front door",
+  });
   request
     .mockResolvedValueOnce(wireResults["device/mdnssd-setting"])
     .mockResolvedValueOnce({
       "0": { id: "0", enabled: true, friendly_name: "Front door" },
     });
-  await controller.saveMdns();
+  await controller.saveMdns("friendly_name");
   expect(request).toHaveBeenNthCalledWith(2, "device/mdnssd-setting", {
     device: "A",
     field: "friendly_name",
@@ -286,16 +288,15 @@ test("mDNS-SD changes use the reviewed settings and refresh after failure or suc
     name,
   });
   const updated = { enabled: true, friendly_name: "Front door" };
-  controller.editMdns("A", "enabled", updated);
-  controller.changeMdns(false);
+  controller.changeMdns("A", updated, { field: "enabled", value: false });
   request
     .mockRejectedValueOnce(new Error("Outcome unknown"))
     .mockRejectedValueOnce(new Error("Offline"));
-  await controller.saveMdns();
+  await controller.saveMdns("enabled");
   expect(controller.state.mdnsMessage).toBe("Outcome unknown");
   expect(views.resultStatus("A", name)).toBe("cached");
-  controller.editMdns("A", "enabled", updated);
-  await controller.saveMdns();
+  controller.changeMdns("A", updated, { field: "enabled", value: false });
+  await controller.saveMdns("enabled");
   expect(controller.state.mdnsMessage).toContain("Refresh");
   expect(request).toHaveBeenCalledTimes(5);
 });
