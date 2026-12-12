@@ -12,6 +12,30 @@ from ...errors import ResponseError
 from ..api import ApiItem, ApiRequest, ApiResponse
 
 
+def decode_response(bytes_data: bytes) -> dict[str, Any]:
+    """Decode a Device Configuration response and reject failure envelopes."""
+    msg = "Invalid device configuration response"
+    try:
+        result: Any = orjson.loads(bytes_data)
+    except orjson.JSONDecodeError as err:
+        raise ResponseError(msg) from err
+    if not isinstance(result, dict):
+        raise ResponseError(msg)
+    if result.get("status") == "error":
+        error = result.get("error")
+        if (
+            not isinstance(error, dict)
+            or type(error.get("code")) is not int
+            or not isinstance(error.get("message"), str)
+        ):
+            raise ResponseError(msg)
+        msg = f"Device configuration error {error['code']}: {error['message']}"
+        raise ResponseError(msg)
+    if result.get("status") != "success":
+        raise ResponseError(msg)
+    return result
+
+
 @dataclass(frozen=True)
 class DeviceConfigurationApi(ApiItem):
     """One advertised configuration API and its major version."""

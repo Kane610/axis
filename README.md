@@ -96,6 +96,37 @@ For older devices, `upgrade_legacy()` sends one binary stream to
 It returns the unstructured response bytes, not a confirmed firmware version.
 See the [VAPIX legacy upgrade API](https://developer.axis.com/vapix/network-video/system-settings/#axis-os-upgrade).
 
+### Basic Device Info configuration
+
+The Device Configuration framework can manage anonymous access to the existing
+Basic Device Information CGI API. Discovery is separate from CGI API discovery
+and is not loaded during device initialization:
+
+```python
+config = device.vapix.device_configuration
+await config.refresh_discovery()
+info = config.basic_device_info_handler
+if info.supported and await info.update():
+    print(info["0"].allow_anonymous)  # Cached value
+```
+
+`refresh_discovery()` raises on discovery failures. `discovery_fresh` distinguishes
+a current catalog from one that has not been loaded or could not be refreshed.
+Only released Basic Device Info v2 APIs are used. `info.get_allow_anonymous()`
+reads the property from the device without updating the cache.
+`await info.set_allow_anonymous(False)` changes the device setting; `True` allows
+anonymous access, while `False` may affect existing anonymous clients. Writes
+require administrator privileges and do not retry automatically with Basic
+authentication, so authenticate with a read first when using automatic
+authentication. `info.data_fresh` becomes false when discovery is refreshed or
+a write is attempted; call `info.update()` to refresh the cached value. If a
+write result is uncertain, read the setting before deciding whether to retry.
+
+The write uses the payload shown in the
+[Basic Device Info API documentation](https://developer.axis.com/vapix/device-configuration/basic-device-info-api/).
+Its property payload differs from the general Device Configuration API example;
+device-side behavior and older-firmware PUT compatibility have not been verified.
+
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
