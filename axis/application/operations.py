@@ -47,6 +47,9 @@ from axis.errors import (
     PathNotFound,
     ResponseError,
 )
+from axis.interfaces.device_configuration.device_configuration_handler import (
+    DeviceConfigurationHandler,
+)
 from axis.interfaces.vapix import InterfaceInspectionError, UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
@@ -1011,7 +1014,9 @@ async def read_interface(
             msg = "Unknown device interface."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         await device.vapix.initialize()
-        if not handler.initialized and not await handler.update():
+        if isinstance(handler, DeviceConfigurationHandler):
+            await handler.refresh()
+        elif not handler.initialized and not await handler.update():
             msg = "Device interface is unavailable."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         payload = normalize_payload(dict(handler.items()), device.config.password)

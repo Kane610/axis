@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING
 
-from ...errors import ResponseError
+from ...errors import PathNotFound, ResponseError
 from ...models.api import ApiItem
 from ..api_handler import ApiHandler
 
@@ -58,3 +58,13 @@ class DeviceConfigurationHandler[ItemT: ApiItem](ApiHandler[ItemT]):
             msg = f"Invalid device configuration endpoint for {api.id}"
             raise ResponseError(msg)
         return api.rest_api
+
+    async def refresh(self) -> None:
+        """Refresh cached configuration data, propagating discovery and read errors."""
+        if not self.configuration.discovery_fresh:
+            await self.configuration.refresh_discovery()
+        if not self.supported:
+            msg = f"Device configuration API {self.configuration_api_id}/{self.major_version} is unavailable"
+            raise PathNotFound(msg)
+        for item_id in await self._update():
+            self.signal_subscribers(item_id)

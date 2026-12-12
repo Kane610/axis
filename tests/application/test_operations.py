@@ -33,7 +33,7 @@ from axis.interfaces.vapix import (
     InterfaceState,
     UploadDigestError,
 )
-from axis.models.api_discovery import ApiId
+from axis.models.api_discovery import Api, ApiId, ApiStatus
 from axis.models.applications.application import (
     ApplicationControlError,
     ApplicationStatus,
@@ -47,6 +47,7 @@ from axis.models.pwdgrp_cgi import SecondaryGroup, User
 from axis.rtsp import Signal
 
 from tests.http_route_mock import Route
+from tests.test_device_configuration import catalog as configuration_catalog
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -2995,6 +2996,86 @@ async def test_read_interface_uses_registered_handlers(
     assert await operations.read_interface(record, "mqtt") == {
         "0": {"rows": [{"enabled": True}]}
     }
+
+
+async def test_read_device_configuration_interface(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Read the real configuration handler through the shared operation."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    axis_device.vapix.initialize = AsyncMock()
+    http_route_mock.get("/config/discover/apis").respond(json=configuration_catalog())
+    http_route_mock.get("/config/rest/basic-device-info/v2").respond(
+        json={"status": "success", "data": {"allowAnonymous": True}}
+    )
+    name = "device_configuration.basic_device_info"
+    assert await operations.read_interface(record, name) == {
+        "0": {"id": "0", "allow_anonymous": True}
+    }
+    assert await operations.read_interface(record, name, "0.allow_anonymous") is True
+
+
+def test_configuration_handler_does_not_replace_cgi_api_binding(
+    axis_device: AxisDevice,
+) -> None:
+    """The CGI discovery API keeps its existing Basic Device Info destination."""
+    axis_device.vapix.api_discovery.update_items(
+        {
+            ApiId.BASIC_DEVICE_INFO: Api(
+                id=ApiId.BASIC_DEVICE_INFO,
+                name="Basic Device Info",
+                version="1.0",
+                status=ApiStatus.OFFICIAL,
+                doc_link="",
+            )
+        }
+    )
+    row = operations._api_rows(axis_device)[0]
+    assert row["interface_name"] == "basic_device_info"
+
+
+@pytest.mark.parametrize(
+    ("failure_path", "status", "kind"),
+    [
+        ("discovery", 401, ErrorKind.AUTHENTICATION),
+        ("discovery", 403, ErrorKind.PERMISSION),
+        ("discovery", 404, ErrorKind.UNSUPPORTED),
+        ("endpoint", 401, ErrorKind.AUTHENTICATION),
+        ("endpoint", 403, ErrorKind.PERMISSION),
+        ("endpoint", 404, ErrorKind.UNSUPPORTED),
+    ],
+)
+async def test_configuration_read_surfaces_device_errors(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_path: str,
+    status: int,
+    kind: ErrorKind,
+) -> None:
+    """Failed configuration reads propagate errors rather than cached data."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    axis_device.vapix.initialize = AsyncMock()
+    discovery = http_route_mock.get("/config/discover/apis").respond(
+        json=configuration_catalog()
+    )
+    endpoint = http_route_mock.get("/config/rest/basic-device-info/v2").respond(
+        json={"status": "success", "data": {"allowAnonymous": True}}
+    )
+    name = "device_configuration.basic_device_info"
+    await operations.read_interface(record, name)
+    if failure_path == "discovery":
+        discovery.respond(status_code=status)
+        axis_device.vapix.device_configuration.discovery_fresh = False
+    else:
+        endpoint.respond(status_code=status)
+    with pytest.raises(OperationError) as err:
+        await operations.read_interface(record, name)
+    assert err.value.kind == kind
 
 
 @pytest.mark.parametrize("name", ["initialize", "request", "__dict__", "unknown"])

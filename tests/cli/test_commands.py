@@ -224,6 +224,22 @@ def test_shared_reads(
     assert read.await_args.args[0].serial == "SERIAL"
 
 
+def test_read_configuration_interface(runtime: Runtime) -> None:
+    """Pass the nested configuration name to the shared read operation."""
+    name = "device_configuration.basic_device_info"
+    with patch.object(
+        operations,
+        "read_interface",
+        new=AsyncMock(return_value={"0": {"allow_anonymous": True}}),
+    ) as read:
+        result = invoke(
+            runtime, ["api", "read", name, "--device", "front door", "--json"]
+        )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"0": {"allow_anonymous": True}}
+    assert read.await_args.args[1] == name
+
+
 def test_device_target_never_guessed(runtime: Runtime) -> None:
     """Only interactive mode can inherit selection; explicit identifiers win."""
     runtime.selected = "SERIAL"

@@ -29,6 +29,9 @@ from .applications.object_analytics import ObjectAnalyticsHandler
 from .applications.vmd4 import Vmd4Handler
 from .basic_device_info import BasicDeviceInfoHandler
 from .device_configuration.device_configuration import DeviceConfiguration
+from .device_configuration.device_configuration_handler import (
+    DeviceConfigurationHandler,
+)
 from .events.event_instances import EventInstanceHandler
 from .firmware_management import FirmwareManagementHandler
 from .light_control import LightHandler
@@ -114,6 +117,15 @@ class InterfaceState:
     supported: bool
     initialized: bool
     items: int
+
+
+@dataclass(frozen=True)
+class DeviceConfigurationInterfaceState(InterfaceState):
+    """Discovery status for a Device Configuration child interface."""
+
+    availability: Literal["supported", "unsupported", "unknown"]
+    configuration_api_id: str
+    discovery_error: Literal["authentication", "permission"] | None
 
 
 class Vapix:
@@ -293,11 +305,18 @@ class Vapix:
         This is a read-only discovery helper and does not trigger initialization
         or network requests.
         """
-        return {
+        handlers = {
             name: value
             for name, value in vars(self).items()
             if isinstance(value, ApiHandler)
         }
+        handlers.update(
+            {
+                f"device_configuration.{name}": handler
+                for name, handler in self.device_configuration.interfaces().items()
+            }
+        )
+        return handlers
 
     async def inspect_interfaces(
         self,
@@ -317,14 +336,49 @@ class Vapix:
         if refresh_discovery:
             await self._inspect_update("api_discovery", self.api_discovery)
 
+        handlers = self.interfaces()
+        discovery_error: Unauthorized | Forbidden | PathNotFound | None = None
+        configuration_probed = probe and any(
+            isinstance(handler, DeviceConfigurationHandler)
+            for handler in handlers.values()
+        )
+        if configuration_probed:
+            try:
+                await self.device_configuration.refresh_discovery()
+            except (Unauthorized, Forbidden, PathNotFound) as err:
+                discovery_error = err
+            except (
+                AxisException,
+                AttributeError,
+                LookupError,
+                TypeError,
+                ValueError,
+            ) as err:
+                name = "device_configuration"
+                raise InterfaceInspectionError(name, err) from err
+
         states: dict[str, InterfaceState] = {}
-        for name, handler in sorted(self.interfaces().items()):
+        for name, handler in sorted(handlers.items()):
             try:
                 listed = handler.supported
                 probe_attempted = False
                 probe_succeeded = False
 
-                if (
+                if handler is self.device_configuration and configuration_probed:
+                    probe_attempted = True
+                    probe_succeeded = discovery_error is None
+                elif isinstance(handler, DeviceConfigurationHandler):
+                    if self.device_configuration.discovery_fresh:
+                        listed = (
+                            self.device_configuration.get(
+                                f"{handler.configuration_api_id}/{handler.major_version}"
+                            )
+                            is not None
+                        )
+                        if probe and handler.supported:
+                            probe_attempted = True
+                            probe_succeeded = await handler.update()
+                elif (
                     probe
                     and not handler.initialized
                     and (
@@ -338,7 +392,7 @@ class Vapix:
                 items = len(handler)
                 initialized = handler.initialized
                 supported = bool(listed or probe_succeeded or initialized or items > 0)
-                states[name] = InterfaceState(
+                state = InterfaceState(
                     name=name,
                     api_id=str(getattr(handler.api_id, "value", "") or ""),
                     api_version=handler.api_version,
@@ -349,6 +403,37 @@ class Vapix:
                     initialized=initialized,
                     items=items,
                 )
+                if isinstance(handler, DeviceConfigurationHandler):
+                    availability: Literal["supported", "unsupported", "unknown"]
+                    if self.device_configuration.discovery_fresh:
+                        availability = (
+                            "supported" if handler.supported else "unsupported"
+                        )
+                    elif isinstance(discovery_error, PathNotFound):
+                        availability = "unsupported"
+                    else:
+                        availability = "unknown"
+                    error_kind: Literal["authentication", "permission"] | None = None
+                    if isinstance(discovery_error, Unauthorized):
+                        error_kind = "authentication"
+                    elif isinstance(discovery_error, Forbidden):
+                        error_kind = "permission"
+                    states[name] = DeviceConfigurationInterfaceState(
+                        name=state.name,
+                        api_id=state.api_id,
+                        api_version=state.api_version,
+                        listed=state.listed,
+                        probe_attempted=state.probe_attempted,
+                        probe_succeeded=state.probe_succeeded,
+                        supported=handler.supported,
+                        initialized=state.initialized,
+                        items=state.items,
+                        availability=availability,
+                        configuration_api_id=handler.configuration_api_id,
+                        discovery_error=error_kind,
+                    )
+                else:
+                    states[name] = state
             except (
                 AxisException,
                 AttributeError,

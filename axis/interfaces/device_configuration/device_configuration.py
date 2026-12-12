@@ -1,6 +1,6 @@
 """Discover device configuration APIs supported by an Axis device."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ...models.api_discovery import ApiId
 from ...models.device_configuration.device_configuration import (
@@ -9,6 +9,7 @@ from ...models.device_configuration.device_configuration import (
 )
 from ..api_handler import ApiHandler
 from .basic_device_info import BasicDeviceInfoHandler
+from .device_configuration_handler import DeviceConfigurationHandler
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -46,3 +47,12 @@ class DeviceConfiguration(ApiHandler[DeviceConfigurationApi]):
         """Refresh discovery and propagate authentication and endpoint errors."""
         for api_id in await self._update():
             self.signal_subscribers(api_id)
+
+    def interfaces(self) -> dict[str, DeviceConfigurationHandler[Any]]:
+        """Return the configuration handlers without contacting the device."""
+        return {
+            name.removesuffix("_handler"): handler
+            for name, handler in vars(self).items()
+            if name.endswith("_handler")
+            and isinstance(handler, DeviceConfigurationHandler)
+        }
