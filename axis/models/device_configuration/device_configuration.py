@@ -4,12 +4,26 @@ https://developer.axis.com/vapix/device-configuration/device-configuration-apis/
 """
 
 from dataclasses import dataclass
-from typing import Any, Self
+from typing import Any, Literal, Self, TypedDict
 
 import orjson
 
 from ...errors import ResponseError
 from ..api import ApiItem, ApiRequest, ApiResponse
+
+
+class DeviceConfigurationErrorDataT(TypedDict):
+    """Error code and message returned by a Device Configuration API."""
+
+    code: int
+    message: str
+
+
+class DeviceConfigurationErrorResponseT(TypedDict):
+    """Error response returned by a Device Configuration API."""
+
+    error: DeviceConfigurationErrorDataT
+    status: Literal["error"]
 
 
 def decode_response(bytes_data: bytes) -> dict[str, Any]:

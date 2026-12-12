@@ -8,6 +8,7 @@ import pytest
 from axis.errors import Forbidden, ResponseError
 from axis.models.api_discovery import Api
 from axis.models.device_configuration.basic_device_info import (
+    BasicDeviceInfo,
     GetAllowAnonymousResponse,
     GetBasicDeviceInfoResponse,
 )
@@ -241,3 +242,23 @@ def test_device_error_response():
     )
     with pytest.raises(ResponseError, match="42: Access denied"):
         GetAllowAnonymousResponse.decode(data)
+
+
+@pytest.mark.parametrize("allowed", [False, True])
+def test_root_entity_decodes_documented_properties(allowed):
+    """Decode all documented root properties and tolerate future additions."""
+    data = orjson.dumps(
+        {
+            "status": "success",
+            "data": {"allowAnonymous": allowed, "futureProperty": "ignored"},
+        }
+    )
+    info = GetBasicDeviceInfoResponse.decode(data).data
+    assert info.id == "0"
+    assert info.allow_anonymous is allowed
+
+
+def test_root_item_rejects_invalid_property():
+    """Direct item decoding rejects invalid device property values."""
+    with pytest.raises(ResponseError, match="Invalid basic device info"):
+        BasicDeviceInfo.decode({"allowAnonymous": "false"})

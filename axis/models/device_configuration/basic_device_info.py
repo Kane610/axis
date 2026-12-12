@@ -4,7 +4,7 @@ https://developer.axis.com/vapix/device-configuration/basic-device-info-api/
 """
 
 from dataclasses import dataclass
-from typing import Any, Self
+from typing import Literal, Self, TypedDict, TypeGuard
 
 import orjson
 
@@ -13,20 +13,56 @@ from ..api import ApiItem, ApiRequest, ApiResponse, BytesResponse
 from .device_configuration import decode_response
 
 
+class BasicDeviceInfoDescriptionT(TypedDict):
+    """All properties in the Basic Device Info v2 root entity."""
+
+    allowAnonymous: bool
+
+
+class GetBasicDeviceInfoResponseT(TypedDict):
+    """Successful response containing the root entity."""
+
+    data: BasicDeviceInfoDescriptionT
+    status: Literal["success"]
+
+
+class GetAllowAnonymousResponseT(TypedDict):
+    """Successful response containing the anonymous-access property."""
+
+    data: bool
+    status: Literal["success"]
+
+
+class SetAllowAnonymousRequestT(TypedDict):
+    """Request payload for the anonymous-access property."""
+
+    data: BasicDeviceInfoDescriptionT
+
+
+class SetAllowAnonymousResponseT(TypedDict):
+    """Successful response after changing the anonymous-access property."""
+
+    status: Literal["success"]
+
+
+def _is_basic_device_info_data(data: object) -> TypeGuard[BasicDeviceInfoDescriptionT]:
+    """Check the root entity before decoding its typed properties."""
+    return isinstance(data, dict) and isinstance(data.get("allowAnonymous"), bool)
+
+
 @dataclass(frozen=True)
 class BasicDeviceInfo(ApiItem):
-    """Whether anonymous clients may read basic device information."""
+    """Properties of the Basic Device Info v2 configuration root entity."""
 
     allow_anonymous: bool
 
     @classmethod
-    def decode(cls, data: dict[str, Any]) -> Self:
+    def decode(cls, data: BasicDeviceInfoDescriptionT) -> Self:
         """Decode the root entity's anonymous-access setting."""
-        allowed = data.get("allowAnonymous")
-        if not isinstance(allowed, bool):
+        if not _is_basic_device_info_data(data):
             msg = "Invalid basic device info configuration"
             raise ResponseError(msg)
-        return cls(id="0", allow_anonymous=allowed)
+        return cls(id="0", allow_anonymous=data["allowAnonymous"])
 
 
 @dataclass
@@ -37,7 +73,7 @@ class GetBasicDeviceInfoResponse(ApiResponse[BasicDeviceInfo]):
     def decode(cls, bytes_data: bytes) -> Self:
         """Decode the root entity response."""
         data = decode_response(bytes_data).get("data")
-        if not isinstance(data, dict):
+        if not _is_basic_device_info_data(data):
             msg = "Invalid basic device info configuration"
             raise ResponseError(msg)
         return cls(data=BasicDeviceInfo.decode(data))
@@ -108,4 +144,5 @@ class SetAllowAnonymousRequest(ApiRequest[BytesResponse]):
     @property
     def content(self) -> bytes:
         """Encode the API-specific property write payload."""
-        return orjson.dumps({"data": {"allowAnonymous": self.enabled}})
+        data: SetAllowAnonymousRequestT = {"data": {"allowAnonymous": self.enabled}}
+        return orjson.dumps(data)
