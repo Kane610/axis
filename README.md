@@ -152,8 +152,9 @@ authentication retry; authenticate with a read first when using automatic
 authentication. A write invalidates `mdns.data_fresh` even if its outcome is
 uncertain. Refresh before deciding whether to retry.
 
-The Python API supports writes and discovery; the CLI and web interface expose
-the settings read-only. See the [mDNS-SD API documentation](https://developer.axis.com/vapix/device-configuration/mdns-sd-api/).
+The Python API supports writes and discovery. The web interface can also edit
+the enabled state and friendly name; the CLI exposes the settings read-only.
+See the [mDNS-SD API documentation](https://developer.axis.com/vapix/device-configuration/mdns-sd-api/).
 
 ## Local web interface
 
@@ -861,7 +862,7 @@ axis --config /private/devices.toml devices list
 
 The configuration interface reads the Device Configuration API's
 `allow_anonymous` setting; `basic_device_info` reads the separate CGI identity
-API. The web Interfaces view provides the same read-only configuration access.
+API. The web Interfaces view also shows Basic Device Info configuration read-only.
 
 Use `axis` and choose **Manage saved devices**, then **add**, for hidden password
 entry. After **discover** in the same launcher session, **add** offers the

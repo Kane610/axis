@@ -80,7 +80,7 @@ accessible button description, while keeping the interface name as its label.
 Device Configuration interfaces use their own discovery catalog. If
 authentication or permission prevents discovery, show availability as unknown
 and allow a read or retry; do not label it unsupported. Configuration results
-are read-only and use the same details modal.
+use the same details modal.
 
 Regular interface buttons open a details modal rather than inline JSON.
 Keep the list visible behind it, preserve each interface's read status, and return
@@ -92,6 +92,10 @@ refreshes an open interface modal, or the Interfaces list when no modal is open.
 Temperature control displays sensors, heaters, and fans in grouped lists, with
 reported readings and actuator status; unexpected response shapes remain visible
 as JSON.
+mDNS-SD settings show the enabled state and friendly name. Each setting is
+edited and saved separately, with a warning before disabling discovery. Writes
+verify device identity and both reviewed settings, then refresh after success
+or failure. Editing requires a fresh read; unexpected responses remain JSON.
 I/O port management, legacy port.cgi, light control, and PIR sensor configuration
 show their reported fields in lists. PIR sensors with configurable sensitivity and
 a reported value can be edited between 0 and 1 using the action on the sensor

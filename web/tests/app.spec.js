@@ -6490,7 +6490,7 @@ test("configuration interface with unknown availability can be retried", async (
   );
 });
 
-test("mDNS-SD configuration opens as read-only interface details", async ({
+test("mDNS-SD settings can be edited one property at a time", async ({
   page,
 }) => {
   const { requests } = await openApp(page);
@@ -6520,10 +6520,49 @@ test("mDNS-SD configuration opens as read-only interface details", async ({
   await respond(page, requests[2], {
     0: { id: "0", enabled: true, friendly_name: "Camera" },
   });
-  await expect(interfaceDetails(page).locator("pre")).toContainText(
-    '"friendly_name": "Camera"',
-  );
-  await expect(interfaceDetails(page)).toContainText("Read-only");
+  const details = interfaceDetails(page);
+  await expect(details).toContainText("Camera");
+  await details.getByRole("button", { name: "Edit friendly name" }).click();
+  await details.getByLabel("Friendly name").fill("Front door");
+  await details.getByRole("button", { name: "Save friendly name" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/mdnssd-setting",
+    field: "friendly_name",
+    previous: { enabled: true, friendly_name: "Camera" },
+    value: "Front door",
+    confirmed: true,
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], {
+    0: { id: "0", enabled: true, friendly_name: "Front door" },
+  });
+  await expect(details).toContainText("Front door");
+  await details.getByRole("button", { name: "Edit enabled state" }).click();
+  await details.getByLabel("Enable mDNS-SD").uncheck();
+  await expect(details).toContainText("harder to discover");
+  await details.getByRole("button", { name: "Save enabled state" }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  expect(requests[5]).toMatchObject({
+    type: "device/mdnssd-setting",
+    field: "enabled",
+    previous: { enabled: true, friendly_name: "Front door" },
+    value: false,
+  });
+  await respond(page, requests[5], undefined, {
+    code: "permission",
+    message: "Permission denied",
+  });
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], undefined, {
+    code: "connection",
+    message: "Offline",
+  });
+  await expect(details.getByText("Permission denied")).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Edit enabled state" }),
+  ).toBeDisabled();
 });
 
 test("interface list refresh drops results for unavailable interfaces", async ({

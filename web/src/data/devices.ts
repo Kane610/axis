@@ -400,6 +400,26 @@ export const setPirSensitivity = (
     confirmed: true,
   });
 
+export type MdnsSdSettings = {
+  enabled: boolean;
+  friendly_name: string;
+};
+
+export const setMdnsSdSetting = (
+  connection: AxisConnection,
+  device: string,
+  field: "enabled" | "friendly_name",
+  previous: MdnsSdSettings,
+  value: boolean | string,
+) =>
+  connection.callWS("device/mdnssd-setting", {
+    device,
+    field,
+    previous,
+    value,
+    confirmed: true,
+  });
+
 export const setPortConfiguration = (
   connection: AxisConnection,
   device: string,
