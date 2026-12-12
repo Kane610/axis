@@ -78,6 +78,18 @@ if TYPE_CHECKING:
     from axis.interfaces.vapix import Vapix
 
 
+async def test_http_probe_is_bounded_and_does_not_follow_redirects(axis_device):
+    """Any HTTP response proves reachability, not device identity or upgrade success."""
+    vapix = axis_device.vapix
+    vapix._perform_request = AsyncMock(return_value=(503, {}, b""))
+    await vapix.probe()
+    kwargs = vapix._perform_request.await_args.kwargs
+    assert kwargs["method"] == "head"
+    assert kwargs["url"] == axis_device.config.url + "/"
+    assert kwargs["request_timeout"] == 2
+    assert kwargs["allow_redirects"] is False
+
+
 @pytest.fixture
 async def http_route_mock(
     http_route_mock_factory,
@@ -327,6 +339,40 @@ async def test_inspect_interfaces_only_probes_running_applications(
     assert handler.update.await_count == int(should_probe)
     assert states["object_analytics"].probe_attempted is should_probe
     assert states["object_analytics"].probe_succeeded is should_probe
+
+
+async def test_inspect_interfaces_identifies_parameter_decoder(
+    mock_vapix_request, vapix: Vapix
+) -> None:
+    """Identify a failing group decoder without exposing response values."""
+    mock_vapix_request(
+        ParamRequest,
+        content=b"root.Properties.API.HTTP.Version=3\nroot.Properties.Firmware.Version=private-device-data",
+    )
+    vapix.interfaces = MagicMock(return_value={"params": vapix.params})
+    with pytest.raises(InterfaceInspectionError) as raised:
+        await vapix.inspect_interfaces(refresh_discovery=False, probe=True)
+    error = raised.value
+    assert error.interface == "params"
+    assert isinstance(error.cause, KeyError)
+    assert error.decoder is not None
+    name, line = error.decoder.split(":")
+    assert name == "PropertyParam.decode"
+    assert int(line) > 0
+    assert "private-device-data" not in str(error)
+    assert "private-device-data" not in error.decoder
+
+
+async def test_inspect_interfaces_accepts_ptz_group_without_camera(
+    mock_vapix_request, vapix: Vapix
+) -> None:
+    """Keep raw parameter inspection available without inventing camera settings."""
+    mock_vapix_request(ParamRequest, content=b"root.PTZ.NbrOfSerPorts=0")
+    vapix.interfaces = MagicMock(return_value={"params": vapix.params})
+    states = await vapix.inspect_interfaces(refresh_discovery=False, probe=True)
+    assert states["params"].probe_succeeded
+    assert states["params"].items == 1
+    assert len(vapix.params.ptz_handler) == 0
 
 
 async def test_initialize(http_route_mock, mock_vapix_request, vapix: Vapix):

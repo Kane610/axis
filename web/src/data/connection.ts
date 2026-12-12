@@ -1,4 +1,5 @@
 import type {
+  OnlineFirmwareSnapshot,
   ConfiguredDevice,
   Application,
   ApplicationAction,
@@ -14,6 +15,14 @@ import type {
   DeviceSettings,
   DiscoveredDevice,
   Health,
+  FirmwareAction,
+  FirmwareCatalog,
+  FirmwareImage,
+  FirmwareInfo,
+  FirmwareOptions,
+  FirmwareReview,
+  FirmwareUpdateProgress,
+  FirmwareUpdateSelection,
   SaveDevice,
   ServerSettings,
 } from "./devices";
@@ -48,11 +57,50 @@ type Commands = {
     };
   };
   "server/configure": {
-    args: { interfaces?: string[] | null; acap_folder?: string | null };
+    args: {
+      interfaces?: string[] | null;
+      acap_folder?: string | null;
+      firmware_folder?: string | null;
+      firmware_daily?: boolean;
+    };
     result: ServerSettings;
   };
   "acap/catalog": { args: Record<string, never>; result: AcapCatalog };
   "acap/scan": { args: Record<string, never>; result: AcapCatalog };
+  "firmware/catalog": { args: Record<string, never>; result: FirmwareCatalog };
+  "firmware/online": {
+    args: Record<string, never>;
+    result: OnlineFirmwareSnapshot;
+  };
+  "firmware/check-online": {
+    args: { device?: string };
+    result: OnlineFirmwareSnapshot;
+  };
+  "firmware/download": {
+    args: { device: string; version: string };
+    result: OnlineFirmwareSnapshot;
+  };
+  "firmware/scan": { args: Record<string, never>; result: FirmwareCatalog };
+  "firmware/updates": {
+    args: Record<string, never>;
+    result: FirmwareUpdateProgress;
+  };
+  "firmware/updates-start": {
+    args: {
+      devices: FirmwareUpdateSelection[];
+      concurrency: number;
+      confirmed: true;
+    };
+    result: FirmwareUpdateProgress;
+  };
+  "firmware/updates-skip": {
+    args: { job: string | null };
+    result: FirmwareUpdateProgress;
+  };
+  "firmware/updates-recheck": {
+    args: Record<string, never>;
+    result: FirmwareUpdateProgress;
+  };
   "devices/save": { args: SaveDevice; result: string };
   "devices/test-connection": { args: DeviceConnection; result: string };
   "device/test-connection": {
@@ -119,6 +167,17 @@ type Commands = {
     result: null;
   };
   "device/restart": { args: { device: string; confirmed: true }; result: null };
+  "device/firmware": { args: { device: string }; result: FirmwareInfo };
+  "device/firmware-action": {
+    args: {
+      device: string;
+      action: FirmwareAction;
+      previous: FirmwareReview;
+      mode: "soft" | "hard";
+      confirmed: true;
+    };
+    result: null;
+  };
   "device/applications": { args: { device: string }; result: Application[] };
   "device/application-support": {
     args: { device: string };
@@ -185,6 +244,8 @@ type Pending = {
 
 const RESTART_UNKNOWN =
   "Restart outcome is unknown. Check the device before trying again.";
+const FIRMWARE_UNKNOWN =
+  "Firmware operation outcome is unknown. Check the device before trying again.";
 const APPLICATION_UNKNOWN =
   "Application action outcome is unknown. Check the application before trying again.";
 const INSTALL_UNKNOWN =
@@ -207,7 +268,13 @@ export class AxisConnection {
   private pending = new Map<number, Pending>();
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly onStatus: (status: ConnectionStatus) => void) {}
+  constructor(
+    private readonly onStatus: (status: ConnectionStatus) => void,
+    private readonly onIdentityUpdated: () => void = () => {},
+    private readonly onFirmwareUpdates: (
+      progress: FirmwareUpdateProgress,
+    ) => void = () => {},
+  ) {}
 
   connect(token: string): void {
     this.disconnect();
@@ -228,6 +295,14 @@ export class AxisConnection {
       if (message.type === "ready") {
         this.connected = true;
         this.onStatus("connected");
+        return;
+      }
+      if (message.type === "device/identity-updated") {
+        this.onIdentityUpdated();
+        return;
+      }
+      if (message.type === "firmware/updates-changed") {
+        this.onFirmwareUpdates(message.result as FirmwareUpdateProgress);
         return;
       }
       if (message.id === undefined) return;
@@ -289,6 +364,42 @@ export class AxisConnection {
         "X-Axis-Filename": encodeURIComponent(file.name),
       },
       INSTALL_UNKNOWN,
+    );
+  }
+
+  async upgradeFirmware(
+    device: string,
+    file: File,
+    options: FirmwareOptions,
+  ): Promise<void> {
+    return this.uploadFile(
+      "/api/firmware-upload",
+      device,
+      file,
+      {
+        "X-Axis-Filename": encodeURIComponent(file.name),
+        "X-Axis-Firmware-Options": encodeURIComponent(JSON.stringify(options)),
+      },
+      FIRMWARE_UNKNOWN,
+    );
+  }
+
+  async upgradeCatalogFirmware(
+    device: string,
+    image: FirmwareImage,
+    options: FirmwareOptions,
+  ): Promise<void> {
+    return this.requestWrite(
+      "/api/firmware-catalog-upgrade",
+      { "Content-Type": "application/json" },
+      JSON.stringify({
+        device,
+        filename: image.filename,
+        digest: image.digest,
+        options,
+        confirmed: true,
+      }),
+      FIRMWARE_UNKNOWN,
     );
   }
 
@@ -459,21 +570,23 @@ export class AxisConnection {
     const unknownMessage =
       type === "device/restart"
         ? RESTART_UNKNOWN
-        : type === "device/pir-sensitivity-set"
-          ? PIR_UNKNOWN
-          : type === "device/port-configuration-set"
-            ? "Port configuration outcome is unknown. Refresh before trying again."
-            : type === "device/port-state-set"
-              ? "Output change outcome is unknown. Refresh before trying again."
-              : type === "device/managed-port-set"
-                ? "I/O port change outcome is unknown. Refresh before trying again."
-                : type === "device/application-action"
-                  ? APPLICATION_UNKNOWN
-                  : type === "device/application-policy-set"
-                    ? POLICY_UNKNOWN
-                    : type === "device/application-license-remove"
-                      ? LICENSE_UNKNOWN
-                      : undefined;
+        : type === "device/firmware-action"
+          ? FIRMWARE_UNKNOWN
+          : type === "device/pir-sensitivity-set"
+            ? PIR_UNKNOWN
+            : type === "device/port-configuration-set"
+              ? "Port configuration outcome is unknown. Refresh before trying again."
+              : type === "device/port-state-set"
+                ? "Output change outcome is unknown. Refresh before trying again."
+                : type === "device/managed-port-set"
+                  ? "I/O port change outcome is unknown. Refresh before trying again."
+                  : type === "device/application-action"
+                    ? APPLICATION_UNKNOWN
+                    : type === "device/application-policy-set"
+                      ? POLICY_UNKNOWN
+                      : type === "device/application-license-remove"
+                        ? LICENSE_UNKNOWN
+                        : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);

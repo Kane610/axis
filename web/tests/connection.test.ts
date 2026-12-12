@@ -55,6 +55,21 @@ beforeEach(() => {
   vi.stubGlobal("location", { host: "axis.test" });
 });
 
+test("delivers firmware progress notifications without an open pane or pending command", () => {
+  const changed = vi.fn();
+  const connection = new AxisConnection(vi.fn(), vi.fn(), changed);
+  connection.connect("token");
+  const socket = MockSocket.instances.at(-1)!;
+  socket.open();
+  socket.message({ type: "ready" });
+  socket.message({
+    type: "firmware/updates-changed",
+    result: wireResults["firmware/updates-changed"],
+  });
+  expect(changed).toHaveBeenCalledWith(wireResults["firmware/updates-changed"]);
+  connection.disconnect();
+});
+
 test.each(["disconnect", "timeout"])(
   "warns that a restart outcome is unknown on %s",
   async (interruption) => {
@@ -99,6 +114,44 @@ test("uploads the selected file with the private token in a header", async () =>
         "X-Axis-Token": "private-token",
         "X-Axis-Device": "A",
         "X-Axis-Filename": "my%20app.eap",
+        "X-Axis-Confirmed": "true",
+      }),
+    }),
+  );
+  connection.disconnect();
+});
+
+test("uploads firmware once with reviewed settings and a private token", async () => {
+  const { connection, socket } = connect();
+  socket.message({ type: "ready" });
+  const file = new File(["firmware"], "camera.bin");
+  const options = {
+    previous: {
+      active_firmware_version: "12",
+      active_firmware_part: "part",
+      inactive_firmware_version: null,
+      is_committed: null,
+      pending_commit: null,
+      last_upgrade_at: null,
+    },
+    factory_default_mode: "none" as const,
+    auto_commit: "default" as const,
+    auto_rollback: "default",
+  };
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ result: null }),
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  await connection.upgradeFirmware("A", file, options);
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledWith(
+    "/api/firmware-upload",
+    expect.objectContaining({
+      body: file,
+      headers: expect.objectContaining({
+        "X-Axis-Token": "private-token",
+        "X-Axis-Firmware-Options": encodeURIComponent(JSON.stringify(options)),
         "X-Axis-Confirmed": "true",
       }),
     }),
@@ -237,6 +290,29 @@ test("sends the read commands and accepts the shared server responses", async ()
   }
 
   const device = "SERIAL";
+  await check(
+    connection.callWS("device/firmware", { device }),
+    { type: "device/firmware", device },
+    wireResults["device/firmware"],
+  );
+  await check(
+    connection.callWS("firmware/updates", {}),
+    { type: "firmware/updates" },
+    wireResults["firmware/updates"],
+  );
+  await check(
+    connection.callWS("firmware/catalog", {}),
+    { type: "firmware/catalog" },
+    {
+      ...wireResults["firmware/catalog"],
+      devices: {
+        SERIAL: {
+          ...wireResults["firmware/catalog"].devices.SERIAL,
+          source: "discovery" as const,
+        },
+      },
+    },
+  );
   await check(
     fetchDevices(connection),
     { type: "devices/list" },

@@ -829,7 +829,7 @@ export class ApplicationsController {
     await this.loadApplications(serial);
   }
 
-  invalidateDeviceViews(serial: string): void {
+  invalidateDeviceViews(serial: string, keepSelectedInterface = false): void {
     const record = this.record(serial);
     this.host.broadcastCacheMessage({ type: "device-changed", serial });
     this.applicationResult = null;
@@ -843,7 +843,7 @@ export class ApplicationsController {
     this.applicationUpdatesLoading = false;
     this.staleApplicationRefresh(serial);
     this.host.capabilities.delete(serial);
-    if (this.host.selected() === serial) {
+    if (this.host.selected() === serial && !keepSelectedInterface) {
       this.host.setSelectedInterface(null);
     }
   }

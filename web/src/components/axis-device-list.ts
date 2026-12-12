@@ -1,5 +1,9 @@
 import { LitElement, css, html, nothing } from "lit";
-import type { Device, DiscoveredDevice } from "../data/devices";
+import type {
+  Device,
+  DiscoveredDevice,
+  FirmwareCatalog,
+} from "../data/devices";
 import { deviceName } from "../device-name";
 import { contentStyles } from "../resources/theme";
 import "./axis-button";
@@ -24,11 +28,9 @@ export function macKey(value: string | undefined): string | undefined {
 function deviceLabel(
   name: string,
   host: string,
-  mac?: string,
-  model?: string,
+  details: string,
   discovered = false,
 ) {
-  const details = [name ? host : "", mac, model].filter(Boolean).join(" — ");
   return html`
     <span class="device-info">
       <span class="device-heading">
@@ -38,6 +40,16 @@ function deviceLabel(
       ${details ? html`<span class="device-meta">${details}</span>` : nothing}
     </span>
   `;
+}
+
+export function deviceDetails(device: Device, firmware?: string): string {
+  const mac =
+    device.discovery?.macaddress ||
+    macKey(device.serial)?.match(/../g)?.join(":") ||
+    device.serial;
+  return [device.host, mac, firmware || device.discovery?.firmware]
+    .filter(Boolean)
+    .join(" - ");
 }
 
 function isSavedDevice(
@@ -61,6 +73,8 @@ export class AxisDeviceList extends LitElement {
     selected: {},
     connected: { type: Boolean },
     warning: {},
+    firmwareCatalog: { attribute: false },
+    firmwareCatalogError: {},
   };
 
   static styles = [
@@ -117,6 +131,8 @@ export class AxisDeviceList extends LitElement {
   selected = "";
   connected = false;
   warning = "";
+  firmwareCatalog: FirmwareCatalog | null = null;
+  firmwareCatalogError = "";
 
   protected render() {
     const discovery = this.discovery;
@@ -151,8 +167,10 @@ export class AxisDeviceList extends LitElement {
                   .eventContext=${this}
                   .label=${"Devices"}
                   .items=${[
-                    ...sortByName(this.devices, deviceName).map(
-                      (device) => html`
+                    ...sortByName(this.devices, deviceName).map((device) => {
+                      const saved =
+                        this.firmwareCatalog?.devices[device.serial];
+                      return html`
                         <li>
                           <axis-button
                             variant=${device.serial === this.selected ? "brand" : "neutral"}
@@ -164,13 +182,12 @@ export class AxisDeviceList extends LitElement {
                             ${deviceLabel(
                               deviceName(device),
                               device.host,
-                              device.discovery?.macaddress ||
-                                macKey(device.serial)?.match(/../g)?.join(":"),
+                              deviceDetails(device, saved?.firmware_version),
                             )}
                           </axis-button>
                         </li>
-                      `,
-                    ),
+                      `;
+                    }),
                     ...sortByName(
                       discovered,
                       (device) => device.name || device.host,
@@ -182,7 +199,7 @@ export class AxisDeviceList extends LitElement {
                             ?disabled=${!this.connected}
                             @click=${() => this.dispatchEvent(new CustomEvent("axis-register", { detail: device }))}
                           >
-                            ${deviceLabel(device.name, device.host, device.macaddress, device.model, true)}
+                            ${deviceLabel(device.name, device.host, [device.name ? device.host : "", device.macaddress, device.model].filter(Boolean).join(" — "), true)}
                           </axis-button>
                         </li>
                       `,
@@ -208,6 +225,7 @@ export class AxisDeviceList extends LitElement {
           <span class="scan-status" role="status">${scanStatus}</span>
         </div>
         ${this.warning ? html`<p class="warning" role="status">${this.warning}</p>` : nothing}
+        ${this.firmwareCatalogError ? html`<p class="warning" role="alert">Firmware catalog: ${this.firmwareCatalogError}</p>` : nothing}
         ${this.devices.length === 0 ? html`<p>No saved devices. Use Discover devices to find devices on the local network.</p>` : ""}
       </axis-card>
     `;

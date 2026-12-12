@@ -18,6 +18,12 @@ import {
   type DiscoveredDevice,
 } from "./data/devices";
 import { ServerSettingsController } from "./features/server-settings";
+import { FirmwareUpdatesController } from "./features/firmware-updates";
+import {
+  firmwareUpdatesStyles,
+  renderFirmwareUpdates,
+  updateGraphic,
+} from "./features/firmware-updates-view";
 import { ApplicationsController } from "./features/applications";
 import {
   ApplicationsView,
@@ -132,6 +138,7 @@ class AxisApp extends LitElement {
     buttonListStyles,
     applicationsStyles,
     deviceViewsStyles,
+    firmwareUpdatesStyles,
     css`
       main {
         max-inline-size: var(--axis-content-width);
@@ -147,6 +154,9 @@ class AxisApp extends LitElement {
       }
       .app-heading {
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--axis-space-2);
         margin-block-end: var(--axis-space-4);
       }
       .app-heading h1 {
@@ -156,6 +166,7 @@ class AxisApp extends LitElement {
         display: inline-block;
         min-inline-size: 0;
         max-inline-size: 100%;
+        margin-inline-end: auto;
       }
       .connection-status {
         display: block;
@@ -262,11 +273,18 @@ class AxisApp extends LitElement {
         gap: var(--axis-space-2);
       }
       .dialog-controls button:not(:disabled),
-      .server-settings-trigger:not(:disabled) {
+      .server-settings-trigger:not(:disabled),
+      .updates-trigger:not(:disabled) {
         cursor: pointer;
       }
+      .updates-trigger {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--axis-space-2);
+      }
       .dialog-controls button:not(:disabled):hover,
-      .server-settings-trigger:not(:disabled):hover {
+      .server-settings-trigger:not(:disabled):hover,
+      .updates-trigger:not(:disabled):hover {
         background: var(--axis-color-surface-muted);
       }
       .server-interfaces label {
@@ -401,14 +419,43 @@ class AxisApp extends LitElement {
     { protocol: string; ports: Map<string, string> }
   >();
   private cacheChannel: BroadcastChannel | null = null;
-  private readonly connection = new AxisConnection((status) =>
-    this.connectionChanged(status),
+  private identityUpdateTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly connection = new AxisConnection(
+    (status) => this.connectionChanged(status),
+    () => {
+      clearTimeout(this.identityUpdateTimer);
+      this.identityUpdateTimer = setTimeout(() => {
+        void this.serverSettings.loadFirmwareCatalog();
+        void this.firmwareUpdates.online.load();
+      }, 150);
+    },
+    (progress) => this.firmwareUpdates.progressChanged(progress),
   );
 
   private readonly serverSettings = new ServerSettingsController(
     this,
     this.connection,
-    () => this.broadcastCacheMessage({ type: "cache-cleared" }),
+    () => {
+      this.firmwareUpdates.online.clear();
+      this.broadcastCacheMessage({ type: "cache-cleared" });
+      void this.serverSettings.loadFirmwareCatalog();
+    },
+  );
+  private readonly firmwareUpdates = new FirmwareUpdatesController(
+    {
+      requestUpdate: () => this.requestUpdate(),
+      devices: () => this.devices,
+      catalog: () => this.serverSettings.state.firmwareCatalog,
+      refreshCatalog: () => this.serverSettings.loadFirmwareCatalog(),
+      focusTrigger: () => {
+        void this.updateComplete.then(() =>
+          this.renderRoot
+            .querySelector<HTMLButtonElement>(".updates-trigger")
+            ?.focus(),
+        );
+      },
+    },
+    this.connection,
   );
 
   private readonly applications: ApplicationsController =
@@ -471,13 +518,17 @@ class AxisApp extends LitElement {
       openApplications: (serial) => this.applications.openApplications(serial),
       showView: (serial, view, refresh) =>
         this.showDeviceView(serial, view, refresh),
-      invalidate: (serial) => this.applications.invalidateDeviceViews(serial),
+      invalidate: (serial, keepSelectedInterface) =>
+        this.applications.invalidateDeviceViews(serial, keepSelectedInterface),
     },
+    (serial) =>
+      this.serverSettings.state.firmwareCatalog?.matches[serial] ?? [],
   );
   private readonly deviceViewsView = new DeviceViewsView(
     this.deviceViews,
     this.interfaces,
     {
+      online: this.firmwareUpdates.online,
       view: () => this.deviceView,
       loading: () => this.loading,
       showView: (serial, view, refresh) =>
@@ -519,6 +570,7 @@ class AxisApp extends LitElement {
   };
 
   disconnectedCallback(): void {
+    this.firmwareUpdates.dispose();
     window.removeEventListener("hashchange", this.openAccessLink);
     window.removeEventListener("resize", this.alignDeviceDialog);
     window.removeEventListener("dragover", this.preventInstallationDrop);
@@ -536,6 +588,8 @@ class AxisApp extends LitElement {
     const message = event.data;
     if (!isCacheCoordinationMessage(message)) return;
     if (message.type === "cache-cleared") {
+      this.firmwareUpdates.online.clear();
+      void this.serverSettings.loadFirmwareCatalog();
       for (const device of this.devices) {
         this.deviceViews.invalidateCache(device.serial);
         this.markDeviceViewsStale(device.serial);
@@ -549,6 +603,7 @@ class AxisApp extends LitElement {
     }
     if (!this.devices.some((device) => device.serial === message.serial))
       return;
+    void this.serverSettings.loadFirmwareCatalog();
     this.deviceViews.invalidateCache(message.serial);
     this.markDeviceViewsStale(message.serial);
     this.refreshActiveDeviceView(message.serial);
@@ -609,7 +664,7 @@ class AxisApp extends LitElement {
       this.serverSettings.state.open ||
       this.registration !== null ||
       this.selected !== "";
-    this.toggleAttribute("modal-open", hasView);
+    this.toggleAttribute("modal-open", hasView || this.firmwareUpdates.open);
     if (hasView) {
       this.alignDeviceDialog();
       if (!dialog.open) dialog.showModal();
@@ -623,6 +678,11 @@ class AxisApp extends LitElement {
     );
     this.serverSettings.syncDialog();
     this.applicationsView.syncDialogs();
+    this.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.firmware-updates",
+      )
+      ?.syncOpen(this.firmwareUpdates.open);
   }
 
   private dismissDevice(event?: Event): void {
@@ -632,6 +692,7 @@ class AxisApp extends LitElement {
       this.settingsPending ||
       this.serverSettings.state.pending ||
       this.interfaces.state.restartPending ||
+      this.interfaces.state.firmwarePending ||
       this.applications.applicationPending
     )
       return;
@@ -662,6 +723,7 @@ class AxisApp extends LitElement {
     const reconnected =
       this.status === "reconnecting" && status === "connected";
     this.status = status;
+    this.firmwareUpdates.connectionChanged(status === "connected");
     this.error =
       status === "denied"
         ? "Open the private URL printed by the running server."
@@ -673,6 +735,8 @@ class AxisApp extends LitElement {
       return;
     }
     this.applications.disconnect(status);
+    clearTimeout(this.identityUpdateTimer);
+    this.serverSettings.clearFirmwareCatalog();
     ++this.refreshId;
     this.deviceViews.markStale();
     this.capabilities.clear();
@@ -709,6 +773,7 @@ class AxisApp extends LitElement {
           serial: removed.serial,
         });
       this.devices = devices;
+      void this.serverSettings.loadFirmwareCatalog();
       for (const serial of this.capabilities.keys())
         if (!devices.some((device) => device.serial === serial))
           this.capabilities.delete(serial);
@@ -1045,6 +1110,7 @@ class AxisApp extends LitElement {
             ...this.deviceViews.data(serial),
             health,
           });
+          void this.serverSettings.loadFirmwareCatalog();
           if (
             this.selected === serial &&
             this.applications.applicationSupported === null
@@ -1522,6 +1588,17 @@ class AxisApp extends LitElement {
           </div>
           <button
             type="button"
+            class="updates-trigger"
+            aria-label="Updates"
+            aria-description=${this.firmwareUpdates.progressLabel}
+            title=${this.firmwareUpdates.progressLabel}
+            ?disabled=${!connected || this.saving}
+            @click=${this.firmwareUpdates.show}
+          >
+            ${updateGraphic(this.firmwareUpdates.indicator)} Updates
+          </button>
+          <button
+            type="button"
             class="server-settings-trigger"
             ?disabled=${!connected || this.saving}
             @click=${this.serverSettings.open}
@@ -1536,6 +1613,8 @@ class AxisApp extends LitElement {
           .selected=${this.selected}
           .connected=${connected && !this.saving}
           .warning=${this.discoveryWarning}
+          .firmwareCatalog=${this.serverSettings.state.firmwareCatalog}
+          .firmwareCatalogError=${this.serverSettings.state.firmwareCatalogError}
           @axis-scan=${this.scanLocalNetwork}
           @axis-select=${(event: CustomEvent<string>) => {
             this.registration = null;
@@ -1550,7 +1629,7 @@ class AxisApp extends LitElement {
         .dialogClass=${"device-dialog"}
         .heading=${this.serverSettings.state.open ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
         .covered=${Boolean((this.interfaces.state.detailsOpen && this.interfaces.state.selected) || this.serverSettings.state.group || this.applications.installationOpen || this.applications.selectedApplication || this.applications.updateApp || this.applications.licenseOpen)}
-        .closeDisabled=${this.saving || this.settingsPending || this.serverSettings.state.pending || this.interfaces.state.restartPending || this.applications.applicationPending}
+        .closeDisabled=${this.saving || this.settingsPending || this.serverSettings.state.pending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
         .autofocusClose=${true}
         .contentClass=${"panels"}
         @axis-close=${this.dismissDevice}
@@ -1603,7 +1682,7 @@ class AxisApp extends LitElement {
                 type="button"
                 class="settings-trigger"
                 aria-pressed=${String(this.settings !== null)}
-                ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.applications.applicationPending}
+                ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
                 @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
               >
                 Settings
@@ -1620,7 +1699,7 @@ class AxisApp extends LitElement {
                       variant="neutral"
                       .pressed=${!this.settings && (view === "Applications" ? this.applications.applicationsOpen : !this.applications.applicationsOpen && this.deviceView === view)}
                       .busy=${view === "Applications" ? this.applications.applicationStatus(device.serial) === "fetching" : this.deviceViews.pending(device.serial, this.deviceViewKey(view))}
-                      ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.applications.applicationPending}
+                      ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
                       @click=${() => {
                         const refresh =
                           !this.settings &&
@@ -1656,6 +1735,7 @@ class AxisApp extends LitElement {
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
+      ${renderFirmwareUpdates(this.firmwareUpdates, this)}
       ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
     `;
   }

@@ -86,6 +86,13 @@ class InterfaceInspectionError(AxisException):
         """Store the name of the interface that could not be inspected."""
         self.interface = interface
         self.cause = cause
+        self.decoder: str | None = None
+        traceback = cause.__traceback__
+        while traceback is not None:
+            frame = traceback.tb_frame
+            if frame.f_globals.get("__name__", "").startswith("axis.models."):
+                self.decoder = f"{frame.f_code.co_qualname}:{traceback.tb_lineno}"
+            traceback = traceback.tb_next
         super().__init__(interface)
 
 
@@ -611,6 +618,19 @@ class Vapix:
         async with session.request(method, url, **request_kwargs) as response:
             response_content = await response.read()
             return response.status, dict(response.headers), response_content
+
+    async def probe(self) -> None:
+        """Check for an HTTP response without redirects or claiming device identity."""
+        await self._perform_request(
+            method="head",
+            url=self.device.config.url + "/",
+            content=None,
+            data=None,
+            headers=None,
+            params=None,
+            request_timeout=2,
+            allow_redirects=False,
+        )
 
     async def upload_multipart(
         self,

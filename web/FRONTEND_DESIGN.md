@@ -130,6 +130,107 @@ the Axis name when both are present and a friendly name when supplied. Search
 filters names and topics. Selecting one opens its definition in a separate
 modal with status badges, source and data items, the original topic, and
 serialized JSON. These are event definitions, not live event updates.
+Firmware management reads current status and API versions in its interface
+dialog. Firmware writes require fresh reviewed status and explicit confirmation.
+Upgrade opens a separate dialog like application installation, with file
+selection or drag-and-drop, visible selection, reset and automatic
+commit/rollback options, and an explicit confirmation. Validate one non-empty
+`.bin` file up to 1 GiB before upload. Explain the loss of previous firmware, application
+changes, reboot and possible network changes before confirmation. A rollback
+time is the value at the last read, not a live countdown. After any write,
+invalidate device views and refresh firmware status; if the device is
+unreachable, keep the operation outcome visible and require a fresh read before
+another write. Disable closing the upgrade dialog during the upload and return
+focus to the upgrade action when it closes. A server firmware folder can be
+configured and rescanned in Server settings. Show unverified suggestions based
+on saved device identity and image metadata or filename in Updates and the
+upgrade dialog. Exclude known older or equal releases; label unorderable versions
+separately. Keep saved-device and Updates row metadata to
+`IP/host - MAC/serial - current version`, omitting an unknown version. Do not
+append model, hardware, timestamps, refresh advisories, or suggestions to these
+metadata lines. Explain that neither compatibility nor signatures are verified
+and that the device validates the image. Server-selected files are snapshotted
+and their reviewed digest and live device identity are checked before writing.
+Firmware files are never persisted in the view cache.
+
+On legacy devices, firmware reads return the verified installed version with
+`active_firmware_part: null`, all other modern-only status fields null, and no
+supported modern API versions. Hide modern-only status and action controls.
+Allow upgrades with preserved settings or a hard reset; disable soft reset and
+hide automatic commit/rollback options. Keep unconfirmed individual upload
+outcomes visible. Updates verifies the serial and target version without
+requiring legacy devices to report a modern commit state.
+
+The **Updates** button beside Server settings opens a separate batch modal.
+Default to devices with known newer matching firmware and preselect their
+highest known newer version. Show all registered devices on request; unknown
+comparisons require explicit selection and are never bulk-selected by default.
+Checkboxes opt devices out of **Update selected (N)**. Each row also supports
+individual review and update, regardless of its bulk checkbox.
+
+Default to sequential execution. Parallel mode accepts a positive integer
+limit or all selected devices at once. Confirmation lists immutable reviewed
+device/image choices, uses live firmware status, and warns about simultaneous
+outages. Batches use no factory reset and the device's default automatic
+commit/rollback policy; custom options remain in the existing upgrade dialog.
+
+Online discovery stays separate from local installation: Check online runs
+server-owned metadata reads, and Latest published is never presented as a
+verified recommendation. Show devices with newer online or local firmware;
+online-only results cannot enable image selection or upgrade actions. Keep
+per-device cached versions, successful check timestamps, stale/error state, and
+release-folder links in Updates selection and the individual firmware view.
+Read cached server status while checks run even if Updates is closed; idle
+status reads are bounded to once a minute and make no external requests.
+Server settings exposes an opt-in daily check, off by default. Do not download
+or install images automatically.
+
+Offer Download firmware for a newer published release when a firmware folder is
+configured. Send only the device and reviewed version, never a remote URL or
+destination filename. Show server-owned byte progress, completion, and retryable
+failures in the shared online view. Poll once a second while downloads are queued
+or active, including when panes are closed. Refresh the local catalog on completion,
+but leave installation and per-device selection to the existing reviewed flow.
+
+Starting a batch replaces selection/review with a focused execution view.
+Render only the batch's jobs, independently of registration or catalog
+filtering. Keep device metadata compact, show the version transition, and put a
+fixed-size state graphic before the status label and right-aligned elapsed
+timer. Hide terminal timers without shifting the graphic or row layout; retain
+durations, filenames, response times, and technical messages in expandable
+details. Respect reduced motion and do not invent percentage progress.
+
+The server owns batch execution independently of browser requests. Keep
+progress across modal closure and socket reconnects. Subscribe to authenticated,
+revision-ordered progress notifications at application scope and use one-second
+fallback polling while the pane is open, a batch is running, or status is
+uncertain. Never retry a submission automatically after a lost response. Block
+new submissions until server progress can be read again. Use server timestamps
+to render per-device elapsed time and exclude queue waiting. Preserve checking,
+uploading, waiting, responding, verifying, updated, awaiting-commit, failed,
+unverified, and skipped states. A device response is not proof of installation.
+
+The Updates button retains a fixed-width state graphic when the pane is closed:
+animated for running/queued work, green for all attempted updates succeeding,
+red for all attempts definitively failing, amber for mixed/awaiting/unverified
+results, and neutral for all skipped. Disconnection or failed progress reads
+show status unavailable, not a stale success/failure indicator. Keep accessible
+status descriptions and tooltips; do not rely on color alone.
+
+When all jobs finish, show a bottom summary with counts and batch wall-clock
+duration, not summed parallel durations. Keep results visible until the user
+chooses Back to available updates, which also acknowledges the button indicator.
+Check unresolved devices repeats verification only, never uploads. Catalog
+refreshes must not inject selection warnings into execution or result rows.
+
+Only queued jobs can be excluded or stopped. Hold same-device write exclusion
+through verification, revalidate registration/image/status before sending a
+single upgrade, and verify serial plus target version before success.
+Verification is bounded to ten minutes. Keep previously active jobs visible
+even when catalog refresh removes their now-current image. The queue retains
+only the latest batch, in server memory; server shutdown stops queued work and
+never resumes interrupted writes. Explain this lifecycle in the modal.
+
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
 all Basic Device Info properties alongside identity, firmware, and read time,
@@ -224,6 +325,9 @@ The persisted view sections are:
   product full name, number, short name, type and variant, serial number, SoC,
   SoC serial number, and web URL (text only). It is null for older-device
   fallback results. Older cache entries without this record remain readable.
+- `identity`: last verified serial and useful identity fields, retained when
+  other views are invalidated. Missing or unknown fields in a later read retain
+  their prior values, which may predate the most recent check.
 - `apis`: ID, name, version, status, a reviewed HTTP(S) documentation link, and
   optional `interface_name` identifying the existing library handler. Older
   entries without this binding remain readable.
@@ -247,15 +351,20 @@ successful live read into a failure.
 
 ### Invalidation and errors
 
-- Delete a device's persisted cache when the device is removed or its
-  connection target changes. An alias-only change keeps it.
+- Delete a device's persisted cache when the device is removed. Connection
+  changes invalidate views but retain last-known identity; alias-only changes
+  keep the cache.
 - A verified identity or firmware change invalidates affected cached data.
 - After a device restart or an application-changing action, keep affected
   content visible, mark it yellow, and refresh it. Do the same when a write
   outcome is uncertain, and show the error.
 - Provide a confirmed **Clear cached data** action in Server settings. It
-  removes saved view data, not devices, credentials, or application packages.
+  removes saved view data including last-known identity, not devices,
+  credentials, or application packages. It stops queued startup reads and
+  prevents in-flight startup reads from repopulating the cache.
   Open views may retain their in-memory content until closed or refreshed.
+- At server startup, attempt a bounded device-information refresh for every
+  registered device. Report failures while keeping prior verified identity.
 - A missing cache is normal on first use. If it is unreadable, corrupt, or in
   an unsupported format, report that saved data is unavailable and continue
   with live reads. Do not silently overwrite an unsupported format.

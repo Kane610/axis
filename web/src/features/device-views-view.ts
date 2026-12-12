@@ -7,8 +7,15 @@ import {
   type DeviceViews,
   type StatusView,
 } from "../controllers/device-views";
-import { interfaceView, type InterfacesController } from "./interfaces";
+import {
+  interfaceView,
+  isFirmwareInfo,
+  type InterfacesController,
+} from "./interfaces";
+import type { FirmwareAction } from "../data/devices";
 import { renderInterfaceItems } from "./interface-item-views";
+import type { OnlineFirmwareController } from "./firmware-online";
+import { renderOnlineFirmware } from "./firmware-online-view";
 
 export const deviceViewsStyles = css`
   .event-search {
@@ -497,6 +504,7 @@ function documentationUrl(value: string): URL | null {
 }
 
 type ViewHost = {
+  online: OnlineFirmwareController;
   view(): StatusView;
   loading(): "view" | "interface" | null;
   showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
@@ -509,6 +517,341 @@ export class DeviceViewsView {
     private readonly interfaces: InterfacesController,
     private readonly host: ViewHost,
   ) {}
+
+  private renderFirmware(device: Device, connected: boolean, value: unknown) {
+    if (!isFirmwareInfo(value))
+      return html`<p class="error" role="alert">
+        Invalid firmware status response.
+      </p>`;
+    const state = this.interfaces.state;
+    const status = value.status;
+    const legacy = status.active_firmware_part === null;
+    const enabled =
+      connected &&
+      !state.firmwarePending &&
+      this.views.resultStatus(device.serial, "firmware_management") === "fresh";
+    const action = (label: string, value: FirmwareAction, available: boolean) =>
+      html`<axis-button
+        ?disabled=${!enabled || !available}
+        @click=${() => this.interfaces.update({ firmwareConfirm: value, firmwareMessage: "" })}
+        >${label}</axis-button
+      >`;
+    return html`
+      <dl>
+        <dt>Active firmware</dt>
+        <dd>${status.active_firmware_version}</dd>
+        ${
+          !legacy
+            ? html`
+                <dt>Active part</dt>
+                <dd>${status.active_firmware_part}</dd>
+                <dt>Previous firmware</dt>
+                <dd>${status.inactive_firmware_version ?? "Not reported"}</dd>
+                <dt>Committed</dt>
+                <dd>
+                  ${status.is_committed === null ? "Not reported" : status.is_committed ? "Yes" : "No"}
+                </dd>
+                <dt>Pending commit</dt>
+                <dd>${status.pending_commit ?? "Not reported"}</dd>
+                <dt>Rollback time at last read</dt>
+                <dd>
+                  ${status.time_to_rollback === null ? "Not reported" : `${status.time_to_rollback} seconds`}
+                </dd>
+                <dt>Last upgrade</dt>
+                <dd>${status.last_upgrade_at ?? "Not reported"}</dd>
+                <dt>Supported API versions</dt>
+                <dd>${value.versions.join(", ") || "None reported"}</dd>
+              `
+            : nothing
+        }
+      </dl>
+      ${renderOnlineFirmware(this.host.online, device.serial, connected)}
+      <p>
+        Firmware actions require administrator access. Refresh status before
+        making changes.
+      </p>
+      ${
+        !legacy
+          ? html`<div class="actions">
+              ${action("Commit firmware", "commit", status.is_committed === false)}
+              ${action("Rollback firmware", "rollback", status.inactive_firmware_version !== null)}
+              ${action("Purge previous firmware", "purge", status.inactive_firmware_version !== null && status.is_committed === true)}
+              ${action("Stop automatic rollback", "stop_auto", status.time_to_rollback !== null)}
+              ${action("Factory default", "factory_default", true)}
+            </div>`
+          : nothing
+      }
+      <axis-button
+        class="firmware-upgrade-trigger"
+        ?disabled=${!enabled || status.is_committed === false}
+        @click=${this.interfaces.openFirmwareUpgrade}
+        >Upgrade firmware</axis-button
+      >
+      ${status.is_committed === false ? html`<p>Commit the active firmware before upgrading.</p>` : nothing}
+      ${
+        state.firmwareConfirm && state.firmwareConfirm !== "upgrade"
+          ? html`
+              <p role="alert">
+                Confirm ${state.firmwareConfirm.replace("_", " ")} for
+                ${deviceName(device)} (${device.serial}).
+                ${state.firmwareConfirm === "rollback" ? "The device reboots and restores the previous configuration; application data is not rolled back." : ""}
+                ${state.firmwareConfirm === "purge" ? "The previous firmware is removed and rollback will no longer be possible." : ""}
+                ${state.firmwareConfirm === "stop_auto" ? "Stopping the timer does not commit the firmware." : ""}
+                ${state.firmwareConfirm === "factory_default" ? "The device reboots and removes or resets applications. Hard reset also resets the network address." : ""}
+              </p>
+              ${
+                state.firmwareConfirm === "factory_default"
+                  ? html`<label
+                      >Reset mode
+                      <select
+                        .value=${state.firmwareMode === "hard" ? "hard" : "soft"}
+                        ?disabled=${state.firmwarePending}
+                        @change=${(event: Event) => this.interfaces.update({ firmwareMode: (event.currentTarget as HTMLSelectElement).value === "hard" ? "hard" : "soft" })}
+                      >
+                        <option value="soft">Soft</option>
+                        <option value="hard">Hard</option>
+                      </select></label
+                    >`
+                  : nothing
+              }
+              <axis-button
+                variant="brand"
+                .busy=${state.firmwarePending}
+                ?disabled=${!enabled}
+                @click=${() => this.interfaces.firmwareWrite(device.serial)}
+                >Confirm</axis-button
+              >
+              <axis-button
+                ?disabled=${state.firmwarePending}
+                @click=${() => this.interfaces.update({ firmwareConfirm: null })}
+                >Cancel</axis-button
+              >
+            `
+          : nothing
+      }
+    `;
+  }
+
+  private renderFirmwareUpgrade(device: Device, connected: boolean) {
+    const state = this.interfaces.state;
+    const info = this.views
+      .data(device.serial)
+      .interfaceResults?.get("firmware_management");
+    const legacy =
+      isFirmwareInfo(info) && info.status.active_firmware_part === null;
+    const enabled =
+      connected &&
+      !state.firmwarePending &&
+      isFirmwareInfo(info) &&
+      info.status.is_committed !== false &&
+      this.views.resultStatus(device.serial, "firmware_management") === "fresh";
+    return html`
+      <axis-dialog
+        class="firmware-upgrade"
+        .eventContext=${this.host.eventContext}
+        .dialogClass=${"firmware-upgrade-dialog"}
+        .heading=${"Upgrade firmware"}
+        .closeDisabled=${state.firmwarePending}
+        .preventDrops=${true}
+        @axis-close=${this.interfaces.closeFirmwareUpgrade}
+        @axis-cancel=${this.interfaces.closeFirmwareUpgrade}
+        .content=${html`
+          <p>
+            Choose a server image or upload a firmware .bin file up to 1024 MB
+            (1 GiB) for ${deviceName(device)} (${device.serial}). Administrator
+            credentials are required.
+          </p>
+          <p role="alert">
+            ${
+              legacy
+                ? "The device reboots after upgrading. A hard reset also resets network settings and applications."
+                : html`Starting an upgrade removes the previous firmware even if
+                  the upgrade fails. The device reboots. Downgrades require a
+                  hard factory default. Soft and hard resets remove or reset
+                  applications; a hard reset also resets network settings.`
+            }
+          </p>
+          ${!enabled && !state.firmwarePending ? html`<p class="error" role="alert">Firmware status is not fresh, the device is disconnected, or the active firmware needs to be committed. Close this dialog and refresh the interface before upgrading.</p>` : nothing}
+          <h3>Suggested server images</h3>
+          <p>
+            These suggestions use saved device information and unverified image
+            metadata. Signatures and compatibility are not verified; the device
+            must validate the image.
+          </p>
+          ${
+            this.interfaces.firmwareMatches(device.serial).length
+              ? this.interfaces
+                  .firmwareMatches(device.serial)
+                  .map(
+                    ({ image, reason, comparison }) => html`
+                      <axis-button
+                        ?disabled=${!enabled}
+                        @click=${() => this.interfaces.update({ firmwareImage: image, firmwareFile: null, firmwareFileError: "" })}
+                        >Select ${image.filename} —
+                        ${image.version || "unknown version"} (${reason} hint;
+                        ${comparison === "newer" ? "newer than last known" : "version comparison unknown"})</axis-button
+                      >
+                    `,
+                  )
+              : html`<p>
+                  No unverified suggestions available. Configure or scan a
+                  firmware folder in server settings.
+                </p>`
+          }
+          <h3>Choose a firmware file</h3>
+          <div
+            class="installation-drop"
+            role="region"
+            aria-label="Firmware file drop area"
+            ?data-dragging=${state.firmwareDragging}
+            @dragover=${(event: DragEvent) => {
+              event.preventDefault();
+              if (enabled && event.dataTransfer?.types.includes("Files")) {
+                event.dataTransfer.dropEffect = "copy";
+                this.interfaces.update({ firmwareDragging: true });
+              }
+            }}
+            @dragleave=${(event: DragEvent) => {
+              if (
+                !(event.relatedTarget instanceof Node) ||
+                !(event.currentTarget as HTMLElement).contains(
+                  event.relatedTarget,
+                )
+              )
+                this.interfaces.update({ firmwareDragging: false });
+            }}
+            @drop=${(event: DragEvent) => {
+              event.preventDefault();
+              this.interfaces.update({ firmwareDragging: false });
+              if (!enabled) return;
+              if (!event.dataTransfer?.files.length) {
+                this.interfaces.update({
+                  firmwareFile: null,
+                  firmwareImage: null,
+                  firmwareFileError: "Drop one firmware file.",
+                });
+                return;
+              }
+              this.interfaces.selectFirmwareFile(event.dataTransfer.files);
+            }}
+          >
+            <p>Drag and drop a firmware file here</p>
+            <span>or</span>
+            <axis-button
+              class="firmware-choose-file"
+              ?disabled=${!enabled}
+              @click=${(event: Event) => (event.currentTarget as HTMLElement).closest("axis-dialog")?.querySelector<HTMLInputElement>(".firmware-file")?.click()}
+              >Choose file</axis-button
+            >
+            <input
+              class="firmware-file"
+              type="file"
+              accept=".bin"
+              hidden
+              ?disabled=${!enabled}
+              @change=${(event: Event) => {
+                const input = event.currentTarget as HTMLInputElement;
+                this.interfaces.selectFirmwareFile(input.files);
+                input.value = "";
+              }}
+            />
+          </div>
+          <section class="firmware-selection" aria-label="Selected firmware">
+            <h3>Selected firmware</h3>
+            <p role="status">
+              ${state.firmwareImage ? html`<strong>Selected:</strong> ${state.firmwareImage.filename} — ${state.firmwareImage.version || "unknown version"}` : state.firmwareFile ? html`<strong>Selected:</strong> ${state.firmwareFile.name}` : "No firmware file selected."}
+            </p>
+            ${
+              state.firmwareFile || state.firmwareImage
+                ? html`<p>
+                      Source:
+                      ${state.firmwareImage ? "Server folder; match and signature are unverified." : "Uploaded file."}
+                      The device checks the firmware file and compatibility.
+                    </p>
+                    <axis-button
+                      ?disabled=${!enabled}
+                      @click=${() => this.interfaces.update({ firmwareFile: null, firmwareImage: null, firmwareFileError: "" })}
+                      >Change selection</axis-button
+                    >`
+                : nothing
+            }
+          </section>
+          <h3>Upgrade options</h3>
+          <label
+            >Factory default mode
+            <select
+              ?disabled=${!enabled}
+              .value=${state.firmwareMode}
+              @change=${(event: Event) => {
+                const value = (event.currentTarget as HTMLSelectElement).value;
+                if (value === "none" || value === "soft" || value === "hard")
+                  this.interfaces.update({ firmwareMode: value });
+              }}
+            >
+              <option value="none">Preserve settings</option>
+              <option value="soft" ?disabled=${legacy}>Soft reset</option>
+              <option value="hard">Hard reset</option>
+            </select>
+          </label>
+          ${
+            !legacy
+              ? html`<label
+                    >Automatic commit
+                    <select
+                      ?disabled=${!enabled}
+                      .value=${state.firmwareCommit}
+                      @change=${(event: Event) => {
+                        const value = (event.currentTarget as HTMLSelectElement)
+                          .value;
+                        if (
+                          value === "default" ||
+                          value === "never" ||
+                          value === "boot" ||
+                          value === "started"
+                        )
+                          this.interfaces.update({ firmwareCommit: value });
+                      }}
+                    >
+                      <option value="default">Default</option>
+                      <option value="never">Never</option>
+                      <option value="boot">On boot</option>
+                      <option value="started">After startup</option>
+                    </select>
+                  </label>
+                  <label
+                    >Automatic rollback (default, never, or minutes)
+                    <input
+                      type="text"
+                      .value=${state.firmwareRollback}
+                      ?disabled=${!enabled}
+                      @input=${(event: Event) => this.interfaces.update({ firmwareRollback: (event.currentTarget as HTMLInputElement).value, firmwareFileError: "" })}
+                    />
+                  </label>`
+              : nothing
+          }
+          ${state.firmwareFileError ? html`<p class="error" role="alert">${state.firmwareFileError}</p>` : nothing}
+          ${state.firmwarePending ? html`<p role="status">Uploading firmware and requesting upgrade…</p>` : nothing}
+          <div class="actions">
+            <axis-button
+              variant="brand"
+              .busy=${state.firmwarePending}
+              ?disabled=${!enabled || (!state.firmwareFile && !state.firmwareImage)}
+              @click=${() => {
+                this.interfaces.update({ firmwareConfirm: "upgrade" });
+                void this.interfaces.firmwareWrite(device.serial);
+              }}
+              >Confirm upgrade</axis-button
+            >
+            <axis-button
+              ?disabled=${state.firmwarePending}
+              @click=${this.interfaces.closeFirmwareUpgrade}
+              >Cancel</axis-button
+            >
+          </div>
+        `}
+      ></axis-dialog>
+    `;
+  }
 
   renderInterfaceDialog(device: Device, connected: boolean) {
     const name = this.interfaces.state.selected;
@@ -537,22 +880,34 @@ export class DeviceViewsView {
         .eventContext=${this.host.eventContext}
         .dialogClass=${"interface-details-dialog"}
         .heading=${name ? `Interface: ${name}` : "Interface details"}
-        .covered=${eventTopic !== null && name === "event_instances"}
+        .covered=${(eventTopic !== null && name === "event_instances") || (this.interfaces.state.firmwareUpgradeOpen && name === "firmware_management")}
         .autofocusClose=${true}
+        .closeDisabled=${this.interfaces.state.firmwarePending}
         @axis-close=${this.interfaces.close}
         @axis-cancel=${this.interfaces.close}
         .extraControls=${html`
           <axis-button
             .busy=${pending}
-            ?disabled=${!connected || pending || !name || this.interfaces.state.pirPending || this.interfaces.state.portPending}
+            ?disabled=${!connected || pending || !name || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.firmwarePending}
             @click=${() => name && this.interfaces.show(device.serial, name, true)}
             >Refresh interface</axis-button
           >
         `}
         .content=${html`
           <p>
-            ${name === "event_instances" ? "Read-only event definitions, not live events." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : name === "port_cgi" || name === "io_port_management" ? "Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes." : "Read-only device interface data."}
+            ${name === "firmware_management" ? "Read and manage the device firmware." : name === "event_instances" ? "Read-only event definitions, not live events." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : name === "port_cgi" || name === "io_port_management" ? "Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes." : "Read-only device interface data."}
           </p>
+          ${
+            name === "firmware_management" &&
+            this.interfaces.state.firmwareMessage
+              ? html`<p
+                  class=${this.interfaces.state.firmwareFailed ? "error" : ""}
+                  role=${this.interfaces.state.firmwareFailed ? "alert" : "status"}
+                >
+                  ${this.interfaces.state.firmwareMessage}
+                </p>`
+              : nothing
+          }
           ${
             name === "pir_sensor_configuration" &&
             this.interfaces.state.pirMessage
@@ -596,97 +951,101 @@ export class DeviceViewsView {
           }
           ${
             name && results?.has(name)
-              ? name === "temperature_control"
-                ? renderTemperatureControl(results.get(name))
-                : name === "event_instances"
-                  ? renderEventInstances(
-                      results.get(name),
-                      this.interfaces.openEvent,
-                      eventTopic,
-                      this.host.eventContext,
-                      this.interfaces.state.eventSearch,
-                      (value) => this.interfaces.update({ eventSearch: value }),
-                    )
-                  : (renderInterfaceItems(
-                      name,
-                      results.get(name),
-                      name === "pir_sensor_configuration"
-                        ? {
-                            enabled:
-                              connected &&
-                              !pending &&
-                              !this.interfaces.state.pirPending &&
-                              this.views.resultStatus(device.serial, name) ===
-                                "fresh",
-                            edit:
-                              this.interfaces.state.pirEdit?.serial ===
-                              device.serial
-                                ? this.interfaces.state.pirEdit
-                                : null,
-                            start: (id: string, previous: number) =>
-                              this.interfaces.editPir(
-                                device.serial,
-                                id,
-                                previous,
-                              ),
-                            change: (value: string, rounded?: boolean) =>
-                              this.interfaces.changePir(value, rounded),
-                            save: () => void this.interfaces.savePir(),
-                            cancel: () => this.interfaces.cancelPir(),
-                          }
-                        : undefined,
-                      name === "port_cgi" || name === "io_port_management"
-                        ? {
-                            states: this.views.data(device.serial).portStates,
-                            enabled:
-                              connected &&
-                              !pending &&
-                              !this.interfaces.state.portPending &&
-                              this.views.resultStatus(device.serial, name) ===
-                                "fresh",
-                            edit:
-                              this.interfaces.state.portEdit?.serial ===
-                              device.serial
-                                ? this.interfaces.state.portEdit
-                                : null,
-                            start: (
-                              id,
-                              configurable,
-                              previous,
-                              managedPrevious,
-                            ) =>
-                              this.interfaces.editPort(
-                                device.serial,
+              ? name === "firmware_management"
+                ? this.renderFirmware(device, connected, results.get(name))
+                : name === "temperature_control"
+                  ? renderTemperatureControl(results.get(name))
+                  : name === "event_instances"
+                    ? renderEventInstances(
+                        results.get(name),
+                        this.interfaces.openEvent,
+                        eventTopic,
+                        this.host.eventContext,
+                        this.interfaces.state.eventSearch,
+                        (value) =>
+                          this.interfaces.update({ eventSearch: value }),
+                      )
+                    : (renderInterfaceItems(
+                        name,
+                        results.get(name),
+                        name === "pir_sensor_configuration"
+                          ? {
+                              enabled:
+                                connected &&
+                                !pending &&
+                                !this.interfaces.state.pirPending &&
+                                this.views.resultStatus(device.serial, name) ===
+                                  "fresh",
+                              edit:
+                                this.interfaces.state.pirEdit?.serial ===
+                                device.serial
+                                  ? this.interfaces.state.pirEdit
+                                  : null,
+                              start: (id: string, previous: number) =>
+                                this.interfaces.editPir(
+                                  device.serial,
+                                  id,
+                                  previous,
+                                ),
+                              change: (value: string, rounded?: boolean) =>
+                                this.interfaces.changePir(value, rounded),
+                              save: () => void this.interfaces.savePir(),
+                              cancel: () => this.interfaces.cancelPir(),
+                            }
+                          : undefined,
+                        name === "port_cgi" || name === "io_port_management"
+                          ? {
+                              states: this.views.data(device.serial).portStates,
+                              enabled:
+                                connected &&
+                                !pending &&
+                                !this.interfaces.state.portPending &&
+                                this.views.resultStatus(device.serial, name) ===
+                                  "fresh",
+                              edit:
+                                this.interfaces.state.portEdit?.serial ===
+                                device.serial
+                                  ? this.interfaces.state.portEdit
+                                  : null,
+                              start: (
                                 id,
                                 configurable,
                                 previous,
                                 managedPrevious,
-                              ),
-                            change: (key, value) =>
-                              this.interfaces.changePort(key, value),
-                            save: () => void this.interfaces.savePort(),
-                            cancel: () => this.interfaces.cancelPort(),
-                            toggle: (id, previous) =>
-                              void this.interfaces.togglePort(
-                                device.serial,
-                                id,
-                                previous,
-                              ),
-                            toggleManaged: (id, previous) =>
-                              void this.interfaces.toggleManagedPort(
-                                device.serial,
-                                id,
-                                previous,
-                              ),
-                          }
-                        : undefined,
-                    ) ??
-                    html`<pre>
+                              ) =>
+                                this.interfaces.editPort(
+                                  device.serial,
+                                  id,
+                                  configurable,
+                                  previous,
+                                  managedPrevious,
+                                ),
+                              change: (key, value) =>
+                                this.interfaces.changePort(key, value),
+                              save: () => void this.interfaces.savePort(),
+                              cancel: () => this.interfaces.cancelPort(),
+                              toggle: (id, previous) =>
+                                void this.interfaces.togglePort(
+                                  device.serial,
+                                  id,
+                                  previous,
+                                ),
+                              toggleManaged: (id, previous) =>
+                                void this.interfaces.toggleManagedPort(
+                                  device.serial,
+                                  id,
+                                  previous,
+                                ),
+                            }
+                          : undefined,
+                      ) ??
+                      html`<pre>
 ${JSON.stringify(results.get(name), null, 2)}</pre>`)
               : nothing
           }
         `}
       ></axis-dialog>
+      ${this.renderFirmwareUpgrade(device, connected)}
       <axis-dialog
         class="event-instance-details"
         .eventContext=${this.host.eventContext}
@@ -733,18 +1092,20 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
     }
     const { apis, interfaces } = this.views.data(device.serial);
     const sortedInterfaces = sortByName(interfaces ?? [], (item) => item.name);
-    const supportedInterfaces = sortedInterfaces.filter(
-      (item) => item.supported,
+    const availableInterfaces = sortedInterfaces.filter(
+      (item) => item.supported || item.name === "firmware_management",
     );
     const unsupportedInterfaces = sortedInterfaces.filter(
-      (item) => !item.supported,
+      (item) => !item.supported && item.name !== "firmware_management",
     );
     const renderInterface = (item: DeviceInterface) => {
       const destination = interfaceView(item.name);
       const details = [
-        `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
+        item.name === "firmware_management" && !item.supported
+          ? "Legacy upgrades available; modern firmware controls are not advertised."
+          : `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
         `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
-        `${destination ? `Opens ${deviceViewLabel(destination)}` : item.name === "io_port_management" ? "Opens port controls" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
+        `${destination ? `Opens ${deviceViewLabel(destination)}` : item.name === "firmware_management" ? "Opens firmware upgrades" : item.name === "io_port_management" ? "Opens port controls" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
       ];
       return html`<li>
         <axis-button
@@ -754,7 +1115,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
           class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
           .pressed=${this.interfaces.state.selected === item.name}
           .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}
-          ?disabled=${!connected || !item.supported || this.interfaces.state.restartPending}
+          ?disabled=${!connected || (!item.supported && item.name !== "firmware_management") || this.interfaces.state.restartPending}
           @click=${() => this.interfaces.show(device.serial, item.name)}
         >
           <span class="application-info">
@@ -850,11 +1211,11 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             : nothing
         }
         ${
-          this.host.view() === "Interfaces" && supportedInterfaces.length
+          this.host.view() === "Interfaces" && availableInterfaces.length
             ? html`<axis-button-list
                 .eventContext=${this.host.eventContext}
                 .label=${"Interfaces"}
-                .items=${supportedInterfaces.map(renderInterface)}
+                .items=${availableInterfaces.map(renderInterface)}
               ></axis-button-list>`
             : nothing
         }

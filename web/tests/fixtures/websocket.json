@@ -1,4 +1,22 @@
 {
+  "firmware/online": {
+    "devices": {
+      "SERIAL": {
+        "model": "A9161",
+        "installed": "1.84.3",
+        "version": "1.84.4",
+        "url": "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+        "checked_at": 100,
+        "attempted_at": 100,
+        "error": "",
+        "comparison": "newer",
+        "download": null
+      }
+    },
+    "checking": false,
+    "error": "",
+    "folder": null
+  },
   "devices/list": [
     {
       "alias": "Front",
@@ -97,6 +115,61 @@
       "supported": true
     }
   ],
+  "device/firmware": {
+    "status": {
+      "active_firmware_version": "6.50",
+      "active_firmware_part": null,
+      "inactive_firmware_version": null,
+      "is_committed": null,
+      "pending_commit": null,
+      "time_to_rollback": null,
+      "last_upgrade_at": null
+    },
+    "versions": []
+  },
+  "firmware/catalog": {
+    "folder": null,
+    "images": [],
+    "errors": [],
+    "error": "",
+    "matches": { "SERIAL": [] },
+    "devices": {
+      "SERIAL": {
+        "model": "",
+        "firmware_version": "",
+        "hardware_id": "",
+        "observed_at": "2026-01-01T00:00:00+00:00",
+        "source": "discovery",
+        "refresh_error": ""
+      }
+    }
+  },
+  "firmware/updates": {
+    "revision": 0,
+    "jobs": [],
+    "concurrency": 1,
+    "server_time": 1796670000000
+  },
+  "firmware/updates-changed": {
+    "revision": 3,
+    "server_time": 1796670000000,
+    "concurrency": 1,
+    "jobs": [
+      {
+        "id": "update-1",
+        "device": "SERIAL",
+        "filename": "P_2_0.bin",
+        "version": "2.0",
+        "previous_version": "1.0",
+        "stage": "uploading",
+        "started_at": 1796670000000,
+        "finished_at": null,
+        "message": "",
+        "responded_at": null,
+        "upload_message": ""
+      }
+    ]
+  },
   "device/read": {
     "state": "on"
   }

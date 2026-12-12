@@ -28,6 +28,8 @@ export function renderServerSettings(settings: ServerSettingsController) {
         [
           "Discovery network interfaces",
           "ACAP packages",
+          "Firmware images",
+          "Online firmware checks",
           "Saved device-view data",
         ] as const,
         (group) => group,
@@ -56,6 +58,24 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
         snapshot
           ? html`
               <form @submit=${settings.saveServerSettings}>
+                ${
+                  settings.state.group === "Online firmware checks"
+                    ? html`
+                        <p>
+                          Look for published firmware on the public Axis
+                          repositories. Images are not downloaded or installed.
+                        </p>
+                        <label
+                          ><input
+                            type="checkbox"
+                            .checked=${settings.state.firmwareDaily}
+                            ?disabled=${settings.state.pending}
+                            @change=${(event: Event) => settings.update({ firmwareDaily: (event.target as HTMLInputElement).checked })}
+                          />Check automatically once daily</label
+                        >
+                      `
+                    : nothing
+                }
                 ${
                   settings.state.group === "Discovery network interfaces"
                     ? html`
@@ -127,12 +147,15 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
                     : nothing
                 }
                 ${
-                  settings.state.group === "ACAP packages"
+                  settings.state.group === "ACAP packages" ||
+                  settings.state.group === "Firmware images"
                     ? html`
-                        <h3>ACAP package folder</h3>
+                        <h3>
+                          ${settings.state.group === "ACAP packages" ? "ACAP package folder" : "Firmware image folder"}
+                        </h3>
                         <p>
                           Browse or enter an absolute folder path on the server.
-                          Packages are scanned automatically; updates always
+                          Files are scanned automatically; updates always
                           require confirmation.
                         </p>
                         <label>
@@ -224,6 +247,7 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
                             : nothing
                         }
                         ${
+                          settings.state.group === "ACAP packages" &&
                           snapshot.acap_folder
                             ? html`
                                 <p>Catalog for ${snapshot.acap_folder}</p>
@@ -264,6 +288,35 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
                                               installation requirements.
                                             </p>`,
                                         )}`
+                                    : nothing
+                                }
+                              `
+                            : nothing
+                        }
+                        ${
+                          settings.state.group === "Firmware images" &&
+                          snapshot.firmware_folder
+                            ? html`
+                                <p>Catalog for ${snapshot.firmware_folder}</p>
+                                <p>
+                                  Matches and image metadata are unverified. The
+                                  device must validate the firmware.
+                                </p>
+                                <axis-button
+                                  type="button"
+                                  ?disabled=${settings.state.pending}
+                                  @click=${() => settings.loadFirmwareCatalog(true)}
+                                  >Scan firmware folder</axis-button
+                                >
+                                ${settings.state.firmwareCatalogError ? html`<p role="alert">${settings.state.firmwareCatalogError}</p>` : nothing}
+                                ${settings.state.firmwareCatalog?.errors.map((error) => html`<p role="alert">${error.filename}: ${error.message}</p>`)}
+                                ${
+                                  settings.state.firmwareCatalog
+                                    ? html`<p>
+                                          ${settings.state.firmwareCatalog.images.length}
+                                          images found.
+                                        </p>
+                                        ${settings.state.firmwareCatalog.images.map((image) => html`<p>${image.filename} — version ${image.version || "Unknown"}; metadata source: ${image.source}. Signature not verified.</p>`)} `
                                     : nothing
                                 }
                               `

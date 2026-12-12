@@ -184,6 +184,9 @@ application services without optional CLI dependencies.
 | Endpoint support, device control, transport, or event handling | Existing library interfaces/transport |
 | Device and handler lifecycle | Existing device/VAPIX orchestration |
 | Reusable application read or mutation workflow | `axis/application/operations.py` |
+| Firmware batch scheduling and post-upgrade verification | `axis/application/firmware_updates.py` |
+| Public firmware repository lookup and version discovery | `axis/application/firmware_online.py` |
+| Download, inspect, and publish pinned firmware images without installing them | `axis/application/firmware_download.py` |
 | Validate and describe account changes without device access or passwords | `axis/application/accounts.py` |
 | Saved device settings and displayable details without login credentials | `axis/application/records.py` |
 | Save devices in TOML, coordinate writers, and replace completed files | `axis/application/storage.py` |

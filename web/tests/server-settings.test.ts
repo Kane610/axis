@@ -1,6 +1,10 @@
 import { expect, test, vi } from "vitest";
 import { AxisConnection } from "../src/data/connection";
-import type { AcapCatalog, ServerSettings } from "../src/data/devices";
+import type {
+  AcapCatalog,
+  FirmwareCatalog,
+  ServerSettings,
+} from "../src/data/devices";
 import { ServerSettingsController } from "../src/features/server-settings";
 
 function deferred<T>() {
@@ -25,6 +29,7 @@ const settings: ServerSettings = {
   selected: null,
   interfaces: [],
   acap_folder: null,
+  firmware_folder: null,
 };
 const catalog: AcapCatalog = {
   folder: "/new",
@@ -74,4 +79,26 @@ test("a failed catalogue read reports its error without discarding existing data
   await controller.loadAcapCatalog(true);
   expect(controller.state.catalog).toEqual(catalog);
   expect(controller.state.catalogError).toBe("Cannot scan folder");
+});
+
+test("firmware catalog ignores stale replies and clears on disconnect", async () => {
+  const { controller, request } = setup();
+  const old = deferred<FirmwareCatalog>();
+  const catalog: FirmwareCatalog = {
+    folder: "/firmware",
+    images: [],
+    errors: [],
+    error: "",
+    matches: {},
+    devices: {},
+  };
+  request.mockReturnValueOnce(old.promise);
+  const pending = controller.loadFirmwareCatalog();
+  request.mockResolvedValueOnce(catalog);
+  await controller.loadFirmwareCatalog(true);
+  old.resolve({ ...catalog, folder: "/old" });
+  await pending;
+  expect(controller.state.firmwareCatalog).toEqual(catalog);
+  controller.clearFirmwareCatalog();
+  expect(controller.state.firmwareCatalog).toBeNull();
 });

@@ -1,9 +1,12 @@
 """PTZ parameters from param.cgi."""
 
 from dataclasses import dataclass
-from typing import NotRequired, Self, TypedDict
+import logging
+from typing import Any, NotRequired, Self, TypedDict
 
 from .param_cgi import ParamItem
+
+LOGGER = logging.getLogger(__name__)
 
 
 class PtzImageSourceParamT(TypedDict):
@@ -379,6 +382,17 @@ class PtzParam(ParamItem):
 
     various: dict[str, PtzVarious]
     """Additional movement and control-queue settings reported by each driver."""
+
+    @classmethod
+    def decode_to_dict(cls, data: list[Any]) -> dict[str, Self]:
+        """Decode camera settings, leaving non-camera PTZ groups without entries."""
+        if "CameraDefault" not in data[0]:
+            LOGGER.warning(
+                "PTZ parameters do not include a default camera; "
+                "no PTZ camera data was loaded."
+            )
+            return {}
+        return super().decode_to_dict(data)
 
     @classmethod
     def decode(cls, data: PtzParamT) -> Self:

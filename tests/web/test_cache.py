@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from axis.application.errors import StorageError
+from axis.application.firmware_online import PublishedFirmware
 from axis.models.basic_device_info import DeviceInformation
 import axis.web.cache as cache_module
 from axis.web.cache import SCHEMA_VERSION, DeviceViewCache
@@ -33,6 +34,24 @@ def _health(serial: str = "SERIAL") -> dict[str, str]:
         "firmware_version": "1.0",
         "observed_at": "2026-01-01T00:00:00Z",
     }
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("url", "https://other.invalid/A9161/"),
+        ("url", "https://ftp.axis.com/pub/axis/software/PACS/../"),
+        ("url", "https://ftp.axis.com/pub/axis/software/PACS/A9161/extra/"),
+        ("checked_at", True),
+        ("attempted_at", -1),
+        ("checked_at", float("inf")),
+    ],
+)
+def test_online_cache_rejects_unreviewed_urls_and_times(cache, field, value):
+    """A cached result cannot redirect public checks or smuggle invalid timestamps."""
+    data = PublishedFirmware("A9161").public() | {field: value}
+    with pytest.raises(StorageError):
+        cache.write_view("SERIAL", "firmware_online", data, 100)
 
 
 def test_cache_retains_reported_health_identity(cache: DeviceViewCache) -> None:
@@ -127,8 +146,11 @@ def test_health_identity_or_firmware_change_invalidates_other_views(
     cache.write_view("SERIAL", "health", updated, 2000)
 
     device_views = cache.read()["devices"]["SERIAL"]
-    assert set(device_views) == {"health"}
+    assert set(device_views) == {"health", "identity"}
     assert device_views["health"]["data"] == updated
+    assert device_views["identity"]["data"] == (
+        _health() if field == "serial" else updated
+    )
 
 
 def _write_snapshot(cache: DeviceViewCache, snapshot: object) -> bytes:
@@ -136,6 +158,61 @@ def _write_snapshot(cache: DeviceViewCache, snapshot: object) -> bytes:
     cache.path.write_bytes(contents)
     cache.path.chmod(0o600)
     return contents
+
+
+def test_identity_retains_known_fields_and_rejects_mismatched_serial(
+    cache: DeviceViewCache,
+) -> None:
+    """Partial and mismatched reads must not replace verified identity details."""
+    information = {
+        item.name: item.name for item in fields(DeviceInformation) if item.name != "id"
+    }
+    original = _health() | {"device_information": information}
+    cache.write_view("SERIAL", "health", original, 1)
+    partial = _health() | {
+        "product": "unknown",
+        "firmware_version": "",
+        "device_information": information | {"hardware_id": "", "soc": "new soc"},
+    }
+    cache.write_view("SERIAL", "health", partial, 2)
+    saved = cache.read()["devices"]["SERIAL"]["identity"]
+    assert saved["data"]["product"] == "Camera"
+    assert saved["data"]["firmware_version"] == "1.0"
+    assert saved["data"]["device_information"]["hardware_id"] == "hardware_id"
+    assert saved["data"]["device_information"]["soc"] == "new soc"
+    cache.write_view("SERIAL", "health", _health() | {"device_information": None}, 2)
+    saved = cache.read()["devices"]["SERIAL"]["identity"]
+    assert saved["data"]["device_information"]["hardware_id"] == "hardware_id"
+    cache.write_view("SERIAL", "health", _health("OTHER"), 3)
+    assert cache.read()["devices"]["SERIAL"]["identity"] == saved
+    cache.invalidate_device("SERIAL")
+    assert cache.read()["devices"]["SERIAL"] == {"identity": saved}
+    cache.clear()
+    assert cache.read()["devices"] == {}
+
+
+def test_invalid_identity_updates_are_rejected(cache: DeviceViewCache) -> None:
+    """A cached identity cannot be assigned to another device or empty serial."""
+    with pytest.raises(StorageError, match="does not match"):
+        cache.write_view("SERIAL", "identity", _health("OTHER"), 1)
+    with pytest.raises(StorageError, match="Invalid device view cache identity"):
+        cache.invalidate_device("")
+
+
+@pytest.mark.parametrize("serial", ["SERIAL", "OTHER"])
+def test_invalidate_migrates_only_matching_legacy_health(
+    cache: DeviceViewCache, serial: str
+) -> None:
+    """Existing caches without identity retain only health for the saved serial."""
+    health = {"refreshed_at": 1, "data": _health(serial)}
+    _write_snapshot(
+        cache,
+        {"schema_version": SCHEMA_VERSION, "devices": {"SERIAL": {"health": health}}},
+    )
+    cache.invalidate_device("SERIAL")
+    assert cache.read()["devices"] == (
+        {"SERIAL": {"identity": health}} if serial == "SERIAL" else {}
+    )
 
 
 def test_missing_cache_is_empty_and_writes_private_allowlisted_views(

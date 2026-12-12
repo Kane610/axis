@@ -78,6 +78,24 @@ complete. Writes use POSIX file locks; credentials are stored as plaintext in
 owner-only files, not encrypted. GUI-specific and cross-platform storage choices
 remain future work.
 
+### Firmware management
+
+The device library exposes `device.vapix.firmware_management` for status,
+supported API versions, upgrade, commit, rollback, purge, stopping automatic
+rollback, factory default, and reboot. Upgrade accepts an open binary stream
+and optional reset and automatic commit/rollback settings. Firmware management
+requires administrator access; mutations are sent without automatic Basic
+authentication fallback, so authenticate the connection with a read first when
+using automatic authentication. A successful request does not verify that a
+subsequent reboot or upgrade completed. See the
+[VAPIX firmware management API](https://developer.axis.com/vapix/network-video/firmware-management-api/)
+for device-side consequences and supported options.
+
+For older devices, `upgrade_legacy()` sends one binary stream to
+`firmwareupgrade.cgi`, preserving settings unless `factory_default=True`.
+It returns the unstructured response bytes, not a confirmed firmware version.
+See the [VAPIX legacy upgrade API](https://developer.axis.com/vapix/network-video/system-settings/#axis-os-upgrade).
+
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
@@ -110,18 +128,139 @@ another port.
 The local registry stores device credentials as plaintext in owner-only files.
 
 The web application uses an authenticated local WebSocket. Device details
-shown in the saved list are not a live health check; open a saved device to
-contact it. Saved and discovered devices appear in a single vertical list,
+shown in the saved list are not a live health check. At server startup, the
+server attempts a device-information read for every registered device using
+its saved credentials; open a saved device to refresh it again. The last known
+verified identity and firmware are retained when a device is offline or other
+views are invalidated. Partial reads retain previously known fields, so some
+details may be older than the last check. Saved and discovered devices appear in a single vertical list,
 with an address and MAC address when available. Discovered rows also show the
 advertised model when available. Saved rows use an alias, discovered name, or
 model as their label, falling back to the serial number, but never append a
 separate model field. A reported serial mismatch is displayed as a warning.
+Saved device rows and Updates rows show only `IP/host - MAC/serial - current version`
+as metadata, omitting the version when none is known. The version is the last
+known value, not a live health check; firmware suggestions remain in Updates
+and the upgrade dialog rather than adding advisory lines to the device list.
+
+Interface inspection errors identify the failing model decoder and source line
+when available, without including device parameter values.
+PTZ parameter groups without a default camera produce no camera entries and log
+a warning rather than preventing inspection of the other interfaces.
+
+**Check online** in Updates or a device's firmware view looks up its model in
+the public Axis MPQT and PACS repositories over HTTPS, then reads only
+`latest/ver.txt`. Results distinguish **Latest published** from locally available
+images; a newer online release alone never enables an upgrade. Release tracks,
+upgrade paths, hardware compatibility, and signatures are not verified by this
+check. **Open release folder** opens the matching repository directory.
+
+Checks run on the local server and continue after closing a browser. Devices
+sharing a model share the lookup. Successful versions, timestamps, and model
+folders are cached beside saved device views; failed attempts retain the last
+successful result as stale. Exact folder matching preserves product generations;
+missing or ambiguous models and network failures are reported explicitly.
+No device credentials, addresses, or serial numbers are sent to the repository.
+
+In Server settings, **Online firmware checks** can enable **Check automatically
+once daily** (off by default). The server checks for due models once a minute.
+Manual attempts for the same model are coalesced within one minute; model
+listings are cached for a day. Clearing saved device-view data also clears online
+results. These checks do not download firmware images or install updates.
+
+For a newer online release, **Download firmware** saves the pinned version to the
+configured **Firmware images** folder. Downloads continue when the pane or browser
+closes; progress and failures appear in Updates and the device firmware view.
+The server allows two downloads at a time, shares identical model downloads,
+bounds images to 1 GiB, and uses the existing catalog inspection and matching rules
+before publishing a complete file. Embedded version and device metadata are checked
+when available; older, unrecognized formats retain explicitly unverified filename
+hints. It never replaces an existing file. This is not signature verification or an
+upgrade-path recommendation.
+After downloading, select the local image and review the normal upgrade action;
+nothing is installed automatically. Clearing saved views or stopping the server
+cancels unfinished downloads and removes temporary files; completed files remain.
+Download progress is kept for the server lifetime, not across server restarts.
 
 In a saved device's **Interfaces** view, **Restart device** requires explicit
 confirmation and administrator credentials. The server verifies the saved
 serial and uses firmware management when advertised, otherwise `restart.cgi`.
 “Restart requested” does not confirm the reboot completed. If the outcome is
 unknown, check the device before trying again.
+
+On devices advertising firmware management, open **firmware_management** from
+**Interfaces** or **APIs** to read firmware status and manage upgrades,
+commit, rollback, purge, automatic rollback, and factory defaults. These
+operations require administrator credentials and explicit confirmation.
+Choose a local `.bin` image (up to 1 GiB) for upgrades, or configure a
+server-side firmware folder under **Server settings → Firmware images**.
+The folder is scanned automatically and can be rescanned there. The
+Updates view and upgrade dialog show suggestions based on image metadata or
+filenames and saved device model and hardware information; this information may
+be stale. Images with known versions older than or equal to the last known
+installed version are omitted; images whose versions cannot be compared are
+labeled separately. Clearing saved view data also removes the last-known
+identity. Older images may use an undocumented header as a hint. These matches
+and image signatures are **not verified** and do not establish compatibility.
+The device must validate the firmware. Server files are copied into a private
+temporary snapshot and checked against the reviewed digest before upgrading;
+the device identity and available hardware information are checked again.
+Starting an upgrade
+purges the previous firmware even if the upgrade fails. Rollback restores the
+previous configuration but not application data. Factory defaults and upgrades
+with reset options may remove or reset applications; a hard reset also resets
+network settings. The device may reboot or become unreachable. If an outcome
+is unknown, check the device before retrying.
+
+Devices without modern firmware management use the legacy upgrade endpoint,
+selected before any write. Their installed version comes from verified device
+identity; modern status fields, commit/rollback actions, and automatic
+commit/rollback options are unavailable. Legacy upgrades support preserving
+settings or a hard factory reset, not a soft reset. A legacy upload response
+does not confirm success: individual uploads report an unconfirmed outcome,
+while Updates verifies the saved serial and target version by read-back.
+Failed or uncertain modern writes never fall back to a legacy write.
+
+Open **Updates** beside **Server settings** to manage firmware across registered
+devices. The initial list shows known newer matches; **Show all devices** also
+shows devices with unknown comparisons or no matching images. Each device has
+a firmware selector and an individual **Update** action. The highest known
+newer release is selected initially; unknown comparisons require explicit
+selection. Uncheck a device to exclude it from **Update selected (N)**, or use
+**Select all eligible** and **Clear selection**.
+
+Updates run sequentially by default. Choose **Parallel** and a maximum number
+of simultaneous updates, or **All selected devices at once**, to update in
+parallel. The confirmation lists every selected device and image and warns
+about simultaneous outages. Batch upgrades use no factory reset and the
+device's automatic commit/rollback defaults. Use the existing per-device
+upgrade dialog for custom reset or commit/rollback options.
+
+The server owns each batch, so closing the dialog or reconnecting a browser
+does not stop it. Once started, Updates shows only the batch's devices, version
+transitions, state graphics, and active elapsed timers (queue waiting time is
+excluded). Finished timers disappear; Details retains durations, filenames, and
+diagnostic messages. A bottom summary reports result counts and batch duration.
+**Back to available updates** returns to selection and acknowledges the result.
+The Updates button shows running, successful, failed, mixed/unverified, skipped,
+or unavailable status even while the dialog is closed. Queued devices can be
+excluded individually;
+**Stop remaining queue** skips all unstarted jobs without cancelling started
+upgrades. A successful upload alone does not mean success: the server waits up
+to ten minutes for the saved serial and target firmware, and reports
+**Awaiting commit** when commitment is not confirmed. Uncertain writes are
+never automatically retried. Keep the local server running: job history is
+memory-only, and server restart neither restores nor resumes a batch. A batch
+can include up to 1,000 distinct devices.
+
+After upload, read-only HTTP probes run about every two seconds with a
+two-second timeout. Any HTTP response establishes reachability, not identity or
+upgrade success. The server immediately publishes device-response and
+verification stages to authenticated browsers, then verifies the saved serial
+and target version with separately bounded reads. Successful verification
+refreshes saved identity without a redundant device read.
+**Check unresolved devices** repeats verification for unconfirmed or
+awaiting-commit results; it never uploads firmware again.
 
 Select **Applications** in the device navigation (or **applications** in
 Interfaces) for an overview of installed apps, their status, version, signature,

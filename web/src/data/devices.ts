@@ -1,5 +1,94 @@
 import type { AxisConnection } from "./connection";
 
+export type FirmwareStatus = {
+  active_firmware_version: string;
+  active_firmware_part: string | null;
+  inactive_firmware_version: string | null;
+  is_committed: boolean | null;
+  pending_commit: string | null;
+  time_to_rollback: number | null;
+  last_upgrade_at: string | null;
+};
+
+export type FirmwareReview = Omit<FirmwareStatus, "time_to_rollback">;
+export type FirmwareInfo = { status: FirmwareStatus; versions: string[] };
+export type FirmwareAction =
+  "commit" | "rollback" | "purge" | "stop_auto" | "factory_default";
+export type FirmwareOptions = {
+  previous: FirmwareReview;
+  factory_default_mode: "none" | "soft" | "hard";
+  auto_commit: "never" | "boot" | "started" | "default";
+  auto_rollback: string;
+};
+export type FirmwareImage = {
+  filename: string;
+  digest: string;
+  size: number;
+  version: string;
+  products: { model: string; hardware_id: string }[];
+  hardware_ids: string[];
+  upgradeable_from: string[];
+  source: "archive" | "legacy" | "filename";
+};
+export type FirmwareMatch = {
+  image: FirmwareImage;
+  reason: "metadata" | "model" | "hardware" | "filename";
+  comparison: "newer" | "unknown";
+};
+export type LastKnownDevice = {
+  model: string;
+  firmware_version: string;
+  hardware_id: string;
+  observed_at: string;
+  source: "device" | "discovery" | "registry";
+  refresh_error: string;
+};
+export type FirmwareCatalog = {
+  folder: string | null;
+  images: FirmwareImage[];
+  errors: { filename: string; message: string }[];
+  error: string;
+  matches: Record<string, FirmwareMatch[]>;
+  devices: Record<string, LastKnownDevice>;
+};
+export type FirmwareUpdateStage =
+  | "queued"
+  | "checking"
+  | "uploading"
+  | "waiting"
+  | "responding"
+  | "verifying"
+  | "updated"
+  | "awaiting_commit"
+  | "failed"
+  | "unknown"
+  | "skipped";
+export type FirmwareUpdateJob = {
+  id: string;
+  device: string;
+  filename: string;
+  version: string;
+  previous_version: string | null;
+  stage: FirmwareUpdateStage;
+  started_at: number | null;
+  finished_at: number | null;
+  message: string;
+  upload_message: string;
+  responded_at: number | null;
+};
+export type FirmwareUpdateProgress = {
+  jobs: FirmwareUpdateJob[];
+  concurrency: number;
+  server_time: number;
+  revision: number;
+};
+export type FirmwareUpdateSelection = {
+  device: string;
+  filename: string;
+  digest: string;
+  previous: FirmwareReview;
+};
+
 export type Discovery = {
   firmware: string;
   host: string;
@@ -59,6 +148,8 @@ export type ConfiguredDevice = { device: Device; connection_changed: boolean };
 export type ServerSettings = {
   selected: string[] | null;
   acap_folder: string | null;
+  firmware_folder: string | null;
+  firmware_daily?: boolean;
   interfaces: {
     name: string;
     label: string;
@@ -166,9 +257,13 @@ export type CachedApplicationUpdate = {
 };
 
 export type CachedDeviceViews = {
+  firmware_online?: CachedView<
+    Omit<OnlineFirmwareResult, "installed" | "comparison" | "download">
+  >;
   apis?: CachedView<DeviceApi[]>;
   applications?: CachedView<CachedApplicationSummary[]>;
   health?: CachedView<Omit<Health, "target">>;
+  identity?: CachedView<Omit<Health, "target">>;
   interfaces?: CachedView<DeviceInterface[]>;
   policy?: CachedView<boolean>;
   updates?: CachedView<CachedApplicationUpdate[]>;
@@ -268,6 +363,24 @@ export const readInterface = (
 
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
+
+export const readFirmware = (connection: AxisConnection, device: string) =>
+  connection.callWS("device/firmware", { device });
+
+export const firmwareAction = (
+  connection: AxisConnection,
+  device: string,
+  action: FirmwareAction,
+  previous: FirmwareReview,
+  mode: "soft" | "hard",
+) =>
+  connection.callWS("device/firmware-action", {
+    device,
+    action,
+    previous,
+    mode,
+    confirmed: true,
+  });
 
 export const setPirSensitivity = (
   connection: AxisConnection,
@@ -449,3 +562,28 @@ export const controlApplication = (
     status: app.status,
     confirmed: true,
   });
+export type OnlineFirmwareResult = {
+  model: string;
+  installed: string;
+  version: string;
+  url: string;
+  checked_at: number | null;
+  attempted_at: number | null;
+  error: string;
+  comparison: "newer" | "not_newer" | "unknown";
+  download: FirmwareDownload | null;
+};
+export type FirmwareDownload = {
+  version: string;
+  stage: "queued" | "downloading" | "downloaded" | "failed";
+  filename: string;
+  received: number;
+  total: number | null;
+  error: string;
+};
+export type OnlineFirmwareSnapshot = {
+  devices: Record<string, OnlineFirmwareResult>;
+  checking: boolean;
+  error: string;
+  folder: string | null;
+};

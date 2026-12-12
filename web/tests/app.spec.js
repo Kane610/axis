@@ -41,6 +41,20 @@ async function openApp(
   holdUpdates = false,
   cachedViews = {},
   cacheWarning = "",
+  firmwareCatalog = {
+    folder: null,
+    images: [],
+    errors: [],
+    error: "",
+    matches: {},
+    devices: {},
+  },
+  firmwareProgress = {
+    jobs: [],
+    concurrency: 1,
+    server_time: Date.now(),
+    revision: 0,
+  },
 ) {
   const requests = [];
   const cacheRequests = [];
@@ -50,6 +64,9 @@ async function openApp(
   const automaticScans = [];
   const sockets = [];
   const tokens = [];
+  const firmwareBatchRequests = [];
+  const onlineRequests = [];
+  const onlineFirmware = { devices: {}, checking: false, error: "" };
   await page.route("http://axis.test/**", (route) => {
     const script = new URL(route.request().url()).pathname === "/app.js";
     return route.fulfill({
@@ -100,6 +117,65 @@ async function openApp(
       } else if (message.type === "acap/catalog") {
         catalogRequests.push(message);
         socket.send(JSON.stringify({ id: message.id, result: catalog }));
+      } else if (
+        message.type === "firmware/catalog" ||
+        message.type === "firmware/scan"
+      ) {
+        socket.send(
+          JSON.stringify({ id: message.id, result: firmwareCatalog }),
+        );
+      } else if (
+        message.type === "firmware/online" ||
+        message.type === "firmware/check-online" ||
+        message.type === "firmware/download"
+      ) {
+        onlineRequests.push(message);
+        socket.send(JSON.stringify({ id: message.id, result: onlineFirmware }));
+      } else if (message.type === "firmware/updates") {
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: { ...firmwareProgress, server_time: Date.now() },
+          }),
+        );
+      } else if (message.type === "firmware/updates-start") {
+        firmwareBatchRequests.push(message);
+        firmwareProgress.revision = (firmwareProgress.revision ?? 0) + 1;
+        firmwareProgress.concurrency = message.concurrency;
+        firmwareProgress.jobs = message.devices.map((item, index) => ({
+          id: `job-${index}`,
+          device: item.device,
+          filename: item.filename,
+          version: "13.1",
+          previous_version: item.previous.active_firmware_version,
+          stage: "queued",
+          started_at: null,
+          finished_at: null,
+          message: "",
+          upload_message: "",
+          responded_at: null,
+        }));
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: { ...firmwareProgress, server_time: Date.now() },
+          }),
+        );
+      } else if (message.type === "firmware/updates-skip") {
+        firmwareProgress.revision = (firmwareProgress.revision ?? 0) + 1;
+        for (const job of firmwareProgress.jobs) {
+          if (
+            job.stage === "queued" &&
+            (message.job === null || message.job === job.id)
+          )
+            job.stage = "skipped";
+        }
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: { ...firmwareProgress, server_time: Date.now() },
+          }),
+        );
       } else if (message.type === "device/acap-updates") {
         updateRequests.push({ ...message, socket });
         if (!holdUpdates)
@@ -157,6 +233,9 @@ async function openApp(
     supportRequests,
     catalogRequests,
     updateRequests,
+    firmwareBatchRequests,
+    onlineRequests,
+    onlineFirmware,
   };
 }
 
@@ -753,10 +832,10 @@ test("discovers automatically and shows distinct discovered tiles in the saved d
   await expect(discoveredButton).toBeEnabled();
   await expect(saved).toBeEnabled();
   await expect(saved).toHaveAccessibleName(
-    "Camera A camera-a — 00:40:8c:01:02:04",
+    "Camera A camera-a - 00:40:8c:01:02:04",
   );
   const secondSaved = list.getByRole("button", {
-    name: "Camera B M3115 Lobby camera-b",
+    name: "Camera B M3115 Lobby camera-b - B",
     exact: true,
   });
   await expect(secondSaved).toBeVisible();
@@ -1512,6 +1591,8 @@ test("server settings groups cancel drafts and save independently", async ({
   await expect(parent.locator(".server-setting-trigger")).toHaveText([
     "ACAP packages",
     "Discovery network interfaces",
+    "Firmware images",
+    "Online firmware checks",
     "Saved device-view data",
   ]);
   const packages = parent.getByRole("button", {
@@ -1520,7 +1601,7 @@ test("server settings groups cancel drafts and save independently", async ({
   });
   await expect(
     parent.getByRole("list", { name: "Server settings" }).getByRole("button"),
-  ).toHaveCount(3);
+  ).toHaveCount(5);
   await expect(parent.getByRole("textbox")).toHaveCount(0);
   await packages.click();
   const folder = page.getByRole("dialog", {
@@ -1590,6 +1671,39 @@ test("server settings groups cancel drafts and save independently", async ({
   await packages.click();
   await expect(folder.getByLabel("Server folder")).toHaveValue("/new");
   await folder.getByRole("button", { name: "Close", exact: true }).click();
+  const onlineButton = parent.getByRole("button", {
+    name: "Online firmware checks",
+    exact: true,
+  });
+  await onlineButton.click();
+  const online = page.getByRole("dialog", {
+    name: "Online firmware checks",
+    exact: true,
+  });
+  await expect(
+    online.getByLabel("Check automatically once daily"),
+  ).not.toBeChecked();
+  await online.getByLabel("Check automatically once daily").check();
+  await online.getByRole("button", { name: "Cancel", exact: true }).click();
+  await onlineButton.click();
+  await expect(
+    online.getByLabel("Check automatically once daily"),
+  ).not.toBeChecked();
+  await online.getByLabel("Check automatically once daily").check();
+  await online.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4]).toMatchObject({
+    type: "server/configure",
+    firmware_daily: true,
+  });
+  expect(requests[4]).not.toHaveProperty("interfaces");
+  expect(requests[4]).not.toHaveProperty("firmware_folder");
+  await respond(page, requests[4], { ...settings, firmware_daily: true });
+  await onlineButton.click();
+  await expect(
+    online.getByLabel("Check automatically once daily"),
+  ).toBeChecked();
+  await online.getByRole("button", { name: "Close", exact: true }).click();
   await parent.getByRole("button", { name: "Close", exact: true }).click();
   await expect(parent).not.toBeVisible();
   await expect(
@@ -1842,6 +1956,48 @@ test("server settings save the ACAP folder and show catalog metadata", async ({
   });
   expect(requests[1]).not.toHaveProperty("interfaces");
   await respond(page, requests[1], { selected: null, interfaces: [] });
+});
+
+test("server settings configure and scan the firmware folder", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await page.getByRole("button", { name: "Server settings" }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  await respond(page, requests[0], {
+    selected: null,
+    interfaces: [],
+    acap_folder: "/acaps",
+    firmware_folder: null,
+  });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "Firmware images" })
+    .click();
+  const dialog = page.getByRole("dialog", {
+    name: "Firmware images",
+    exact: true,
+  });
+  await dialog.getByLabel("Server folder").fill("/firmware");
+  await dialog.getByRole("button", { name: "Save settings" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
+    type: "server/configure",
+    firmware_folder: "/firmware",
+  });
+  expect(requests[1]).not.toHaveProperty("acap_folder");
+  await respond(page, requests[1], {
+    selected: null,
+    interfaces: [],
+    acap_folder: "/acaps",
+    firmware_folder: "/firmware",
+  });
+  await page
+    .getByRole("dialog", { name: "Server settings", exact: true })
+    .getByRole("button", { name: "Firmware images" })
+    .click();
+  await expect(dialog.getByText("Catalog for /firmware")).toBeVisible();
+  await dialog.getByRole("button", { name: "Scan firmware folder" }).click();
 });
 
 test("browse server folders and save the selected path", async ({ page }) => {
@@ -7079,6 +7235,965 @@ for (const example of [
     );
   });
 }
+
+test("online check failures remain visible when no devices have known newer releases", async ({
+  page,
+}) => {
+  const { onlineFirmware } = await openApp(page);
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "",
+    url: "",
+    checked_at: null,
+    attempted_at: 100,
+    error: "Repository unavailable",
+    comparison: "unknown",
+  };
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const updates = page.getByRole("dialog", { name: "Updates", exact: true });
+  await expect(updates.getByRole("alert")).toHaveText(
+    "Online checks failed for 1 device. Enable Show all devices for details.",
+  );
+  await updates.getByLabel("Show all devices").check();
+  await expect(
+    updates
+      .getByRole("region", { name: "Camera A", exact: true })
+      .getByRole("alert"),
+  ).toHaveText("Repository unavailable");
+});
+
+test("online firmware discovery survives closing Updates and never enables an online-only image", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const {
+    requests,
+    onlineRequests,
+    onlineFirmware,
+    firmwareBatchRequests,
+    sockets,
+  } = await openApp(page);
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const updates = page.getByRole("dialog", { name: "Updates", exact: true });
+  onlineFirmware.checking = true;
+  await updates
+    .getByRole("button", { name: "Check online", exact: true })
+    .click();
+  await expect(updates.getByRole("status")).toHaveText("Checking online…");
+  await updates.getByRole("button", { name: "Close", exact: true }).click();
+  const reads = onlineRequests.filter(
+    (request) => request.type === "firmware/online",
+  ).length;
+  onlineFirmware.checking = false;
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "1.84.4",
+    url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+    checked_at: 100,
+    attempted_at: 100,
+    error: "",
+    comparison: "newer",
+  };
+  await expect
+    .poll(
+      () =>
+        onlineRequests.filter((request) => request.type === "firmware/online")
+          .length,
+    )
+    .toBeGreaterThan(reads);
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const row = updates.getByRole("region", { name: "Camera A", exact: true });
+  await expect(row.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Update Camera A", exact: true }),
+  ).toBeDisabled();
+  await expect(row.getByRole("combobox")).toBeDisabled();
+  await expect(
+    row.getByRole("link", { name: "Open release folder" }),
+  ).toHaveAttribute("href", onlineFirmware.devices.A.url);
+  const bounds = await row.boundingBox();
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  onlineFirmware.devices.A.error = "Repository unavailable";
+  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  await expect(row.getByRole("alert")).toHaveText("Repository unavailable");
+  await expect(row.getByText(/Last checked:.*stale/)).toBeVisible();
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/check-online",
+    device: "A",
+  });
+  expect(firmwareBatchRequests).toHaveLength(0);
+  await updates.getByRole("button", { name: "Close", exact: true }).click();
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Controller"));
+  const device = page.getByRole("dialog", { name: "Camera A", exact: true });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    versions: [],
+    status: {
+      active_firmware_version: "1.84.3",
+      active_firmware_part: null,
+      inactive_firmware_version: null,
+      is_committed: null,
+      pending_commit: null,
+      time_to_rollback: null,
+      last_upgrade_at: null,
+    },
+  });
+  const details = interfaceDetails(page);
+  await expect(details.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  await details
+    .getByRole("button", { name: "Check online", exact: true })
+    .click();
+  expect(onlineRequests.at(-1)).toMatchObject({ device: "A" });
+  onlineFirmware.devices.A.installed = "1.84.4";
+  onlineFirmware.devices.A.comparison = "not_newer";
+  onlineFirmware.devices.A.error = "";
+  sockets[0].send(JSON.stringify({ type: "device/identity-updated" }));
+  await expect(
+    details.getByRole("region", { name: "Online firmware" }),
+  ).toContainText("No newer release");
+});
+
+test("online firmware downloads survive closing Updates and only enable reviewed local upgrades", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const firmwareCatalog = {
+    folder: "/firmware",
+    images: [],
+    errors: [],
+    error: "",
+    matches: {},
+    devices: {},
+  };
+  const { onlineFirmware, onlineRequests, firmwareBatchRequests } =
+    await openApp(
+      page,
+      devices,
+      undefined,
+      false,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      undefined,
+      "",
+      firmwareCatalog,
+    );
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "1.84.4",
+    url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+    checked_at: 100,
+    attempted_at: 100,
+    error: "",
+    comparison: "newer",
+    download: null,
+  };
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const updates = page.getByRole("dialog", { name: "Updates", exact: true });
+  const row = updates.getByRole("region", { name: "Camera A", exact: true });
+  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  await expect(
+    row.getByRole("button", { name: "Download firmware", exact: true }),
+  ).toBeDisabled();
+  await expect(row).toContainText(
+    "Choose a firmware folder in Server settings",
+  );
+  onlineFirmware.folder = "/firmware";
+  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  onlineFirmware.devices.A.download = {
+    version: "1.84.4",
+    stage: "failed",
+    filename: "",
+    received: 0,
+    total: null,
+    error: "Repository unavailable",
+  };
+  await row
+    .getByRole("button", { name: "Download firmware", exact: true })
+    .click();
+  await expect(row.getByRole("alert")).toHaveText("Repository unavailable");
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/download",
+    device: "A",
+    version: "1.84.4",
+  });
+  onlineFirmware.devices.A.download = {
+    ...onlineFirmware.devices.A.download,
+    stage: "downloading",
+    error: "",
+    received: 1048576,
+    total: 2097152,
+  };
+  await row
+    .getByRole("button", { name: "Retry download", exact: true })
+    .click();
+  await expect(
+    row.getByRole("progressbar", { name: "Firmware download" }),
+  ).toHaveAttribute("value", "1048576");
+  await expect(
+    row.getByRole("button", { name: "Download firmware", exact: true }),
+  ).toBeDisabled();
+  await updates.getByRole("button", { name: "Close", exact: true }).click();
+  const image = {
+    filename: "A9161_1_84_4.bin",
+    digest: "a".repeat(64),
+    size: 2097152,
+    version: "1.84.4",
+    products: [{ model: "A9161", hardware_id: "" }],
+    hardware_ids: [],
+    upgradeable_from: [],
+    source: "archive",
+  };
+  firmwareCatalog.images = [image];
+  firmwareCatalog.matches.A = [{ image, comparison: "newer", reason: "model" }];
+  onlineFirmware.devices.A.download = {
+    ...onlineFirmware.devices.A.download,
+    stage: "downloaded",
+    filename: image.filename,
+    received: image.size,
+  };
+  const reads = onlineRequests.length;
+  await expect.poll(() => onlineRequests.length).toBeGreaterThan(reads);
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  await expect(row).toContainText("Downloaded · A9161_1_84_4.bin");
+  await expect(
+    row.getByRole("button", { name: "Download firmware", exact: true }),
+  ).toBeEnabled();
+  await expect(row.getByRole("combobox")).toBeEnabled();
+  await row.getByRole("combobox").selectOption(image.filename);
+  await expect(
+    row.getByRole("button", { name: "Update Camera A", exact: true }),
+  ).toBeEnabled();
+  expect(firmwareBatchRequests).toHaveLength(0);
+});
+
+test("Updates reviews parallel selection, preserves progress on reopen, and excludes queued devices", async ({
+  page,
+}) => {
+  const image = {
+    filename: "P_13_1.bin",
+    digest: "a".repeat(64),
+    size: 20,
+    version: "13.1",
+    products: [],
+    hardware_ids: [],
+    upgradeable_from: [],
+    source: "filename",
+  };
+  const catalog = {
+    folder: "/firmware",
+    images: [image],
+    errors: [],
+    error: "",
+    devices: {
+      A: {
+        firmware_version: "12.0",
+        model: "P",
+        hardware_id: "ABC",
+        observed_at: "2026-01-01",
+        source: "device",
+        refresh_error: "Refresh failed",
+      },
+    },
+    matches: {
+      A: [{ image, reason: "filename", comparison: "newer" }],
+      B: [{ image, reason: "filename", comparison: "newer" }],
+      C: [{ image, reason: "filename", comparison: "unknown" }],
+    },
+  };
+  const progress = {
+    jobs: [],
+    concurrency: 1,
+    server_time: Date.now(),
+    revision: 0,
+  };
+  const { requests, firmwareBatchRequests, sockets } = await openApp(
+    page,
+    [
+      ...devices,
+      { ...devices[0], serial: "C", alias: "Camera C", host: "camera-c" },
+    ],
+    undefined,
+    false,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    {},
+    "",
+    catalog,
+    progress,
+  );
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Updates", exact: true });
+  const row = (name) => dialog.getByRole("region", { name });
+  await expect(row("Camera A")).toBeVisible();
+  await expect(
+    row("Camera A").getByText("camera-a - A - 12.0", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    row("Camera A").getByText(/Saved information|Refresh failed|hardware ABC/),
+  ).toHaveCount(0);
+  await expect(row("Camera B")).toBeVisible();
+  await expect(row("Camera C")).toHaveCount(0);
+  await dialog.getByLabel("Show all devices").check();
+  await expect(row("Camera C")).toBeVisible();
+  await expect(row("Camera C").getByRole("combobox")).toHaveValue("");
+  await row("Camera B")
+    .getByLabel("Include Camera B", { exact: true })
+    .uncheck();
+  await expect(
+    dialog.getByRole("button", { name: "Update selected (1)", exact: true }),
+  ).toBeEnabled();
+  await dialog.getByRole("button", { name: "Select all eligible" }).click();
+  await dialog
+    .getByLabel("Update mode", { exact: true })
+    .selectOption("parallel");
+  await expect(dialog.getByLabel("Maximum simultaneous updates")).toHaveValue(
+    "2",
+  );
+  await dialog.getByLabel("All selected devices at once").check();
+  await dialog
+    .getByRole("button", { name: "Update selected (2)", exact: true })
+    .click();
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0].type).toBe("device/firmware");
+  await respond(page, requests[0], { status, versions: ["1.4"] });
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], { status, versions: ["1.4"] });
+  await expect(
+    dialog.getByRole("region", { name: "Review firmware updates" }),
+  ).toContainText("2 devices will update simultaneously");
+  expect(firmwareBatchRequests).toHaveLength(0);
+  await dialog.getByRole("button", { name: "Confirm updates (2)" }).click();
+  await expect.poll(() => firmwareBatchRequests.length).toBe(1);
+  expect(firmwareBatchRequests[0]).toMatchObject({
+    confirmed: true,
+    concurrency: 2,
+    devices: [{ device: "A" }, { device: "B" }],
+  });
+  await expect(row("Camera C")).toHaveCount(0);
+  await expect(dialog.getByLabel("Show all devices")).toHaveCount(0);
+  await expect(dialog.getByLabel("Update mode", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(dialog.getByRole("combobox")).toHaveCount(0);
+  progress.jobs[0].stage = "waiting";
+  progress.jobs[0].started_at = Date.now() - 65000;
+  await expect(row("Camera A").getByRole("status")).toContainText(
+    "Waiting for device",
+  );
+  await expect(row("Camera A").locator(".firmware-update-timer")).toHaveText(
+    /01:/,
+  );
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Updates", exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.locator(".updates-trigger .firmware-state"),
+  ).toHaveAttribute("data-state", "running");
+  await select(page, "B", requests, 3);
+  await respond(page, requests[2], health("Camera"));
+  await page
+    .getByRole("dialog", { name: "Camera B" })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  progress.jobs[0].stage = "responding";
+  progress.jobs[0].responded_at = Date.now();
+  progress.revision += 1;
+  sockets[0].send(
+    JSON.stringify({
+      type: "firmware/updates-changed",
+      result: { ...progress, server_time: Date.now() },
+    }),
+  );
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  await expect(row("Camera A").getByRole("status")).toContainText(
+    "Device responding",
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  await row("Camera B")
+    .getByRole("button", { name: "Exclude queued Camera B" })
+    .click();
+  await expect(row("Camera B").getByRole("status")).toContainText("Skipped");
+  progress.jobs[0].stage = "updated";
+  progress.jobs[0].finished_at = progress.jobs[0].started_at + 70000;
+  await expect(row("Camera A").getByRole("status")).toContainText("Updated");
+  await expect(row("Camera A").locator(".firmware-update-timer")).toBeEmpty();
+  await expect(
+    dialog.getByRole("region", { name: "Update summary" }),
+  ).toContainText("1 updated");
+  await expect(dialog).not.toContainText("No newer or unknown-comparison");
+  await row("Camera A").getByText("Details", { exact: true }).click();
+  await expect(row("Camera A")).toContainText("Elapsed time: 01:10");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(
+    page.locator(".updates-trigger .firmware-state"),
+  ).toHaveAttribute("data-state", "completed");
+  expect(firmwareBatchRequests).toHaveLength(1);
+});
+
+for (const [resultStages, indicator] of [
+  [["failed", "failed"], "failed"],
+  [["updated", "unknown"], "attention"],
+  [["awaiting_commit"], "attention"],
+  [["skipped"], "skipped"],
+]) {
+  test(`Updates background indicator represents ${resultStages.join(" and ")}`, async ({
+    page,
+  }) => {
+    const progress = {
+      jobs: resultStages.map((stage, index) => ({
+        id: `result-${index}`,
+        device: devices[index].serial,
+        filename: "P_13_1.bin",
+        previous_version: "12.0",
+        version: "13.1",
+        stage,
+        started_at: stage === "skipped" ? null : Date.now() - 30000,
+        finished_at: Date.now(),
+        responded_at: null,
+        message: "Result details",
+        upload_message: "",
+      })),
+      concurrency: 2,
+      server_time: Date.now(),
+      revision: 1,
+    };
+    const { sockets, firmwareBatchRequests } = await openApp(
+      page,
+      devices,
+      undefined,
+      false,
+      undefined,
+      false,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      false,
+      {},
+      "",
+      undefined,
+      progress,
+    );
+    const trigger = page.getByRole("button", { name: "Updates", exact: true });
+    const graphic = page.locator(".updates-trigger .firmware-state");
+    await expect(graphic).toHaveAttribute("data-state", indicator);
+    const initial = await graphic.boundingBox();
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "Updates", exact: true });
+    await expect(
+      dialog.getByRole("region", { name: "Update summary" }),
+    ).toBeVisible();
+    await expect(dialog.getByRole("combobox")).toHaveCount(0);
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(graphic).toHaveAttribute("data-state", indicator);
+    sockets[0].close({ code: 1001, reason: "Reconnect" });
+    await expect(graphic).toHaveAttribute("data-state", "unavailable");
+    const disconnected = await graphic.boundingBox();
+    expect(disconnected?.width).toBe(initial?.width);
+    expect(disconnected?.height).toBe(initial?.height);
+    expect(firmwareBatchRequests).toHaveLength(0);
+  });
+}
+
+test("selects an unverified server firmware suggestion for a confirmed upgrade", async ({
+  page,
+}) => {
+  const image = {
+    filename: "P_13_1.bin",
+    digest: "a".repeat(64),
+    size: 20,
+    version: "13.1",
+    products: [],
+    hardware_ids: [],
+    upgradeable_from: [],
+    source: "filename",
+  };
+  const firmwareCatalog = {
+    folder: "/firmware",
+    images: [image],
+    errors: [],
+    error: "",
+    matches: {
+      A: [
+        { image, reason: "filename", comparison: "newer" },
+        {
+          image: { ...image, filename: "P_unknown.bin", version: "" },
+          reason: "filename",
+          comparison: "unknown",
+        },
+      ],
+      B: [],
+    },
+    devices: {
+      A: {
+        model: "P",
+        firmware_version: "12.0",
+        hardware_id: "ABC",
+        observed_at: "2026-01-01",
+        source: "device",
+        refresh_error:
+          "Startup device information refresh failed; showing last saved data.",
+      },
+    },
+  };
+  const { requests } = await openApp(
+    page,
+    [
+      {
+        ...devices[0],
+        discovery: { macaddress: "00:40:8c:01:02:03", firmware: "11.0" },
+      },
+      devices[1],
+    ],
+    undefined,
+    false,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    false,
+    {},
+    "",
+    firmwareCatalog,
+  );
+  const savedRow = page
+    .getByRole("list", { name: "Devices", exact: true })
+    .getByRole("listitem")
+    .filter({ hasText: "Camera A" });
+  await expect(savedRow.locator(".device-meta")).toHaveText(
+    "camera-a - 00:40:8c:01:02:03 - 12.0",
+  );
+  await expect(savedRow.locator(".device-meta")).toHaveCount(1);
+  await expect(savedRow).not.toContainText(
+    /Unverified|Last known|last checked|refresh failed/i,
+  );
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  await details.getByRole("button", { name: "Upgrade firmware" }).click();
+  const dialog = page.getByRole("dialog", { name: "Upgrade firmware" });
+  await expect(
+    dialog.getByText(/Signatures and compatibility are not verified/),
+  ).toBeVisible();
+  await dialog.getByRole("button", { name: /Select P_13_1.bin/ }).click();
+  await expect(
+    dialog.getByRole("region", { name: "Selected firmware" }),
+  ).toContainText("Server folder; match and signature are unverified");
+  const writes = [];
+  await page.route("**/api/firmware-catalog-upgrade", async (route) => {
+    writes.push(route.request().postDataJSON());
+    await route.fulfill({ json: { result: null } });
+  });
+  await dialog.getByRole("button", { name: "Confirm upgrade" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0]).toMatchObject({
+    device: "A",
+    filename: image.filename,
+    digest: image.digest,
+    confirmed: true,
+    options: { previous: { active_firmware_version: "12" } },
+  });
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], { status, versions: ["1.4"] });
+});
+
+test("legacy firmware hides unsupported controls and uploads with default legacy options", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: false },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const info = {
+    status: {
+      active_firmware_version: "6.50",
+      active_firmware_part: null,
+      inactive_firmware_version: null,
+      is_committed: null,
+      pending_commit: null,
+      time_to_rollback: null,
+      last_upgrade_at: null,
+    },
+    versions: [],
+  };
+  await respond(page, requests[2], info);
+  const details = interfaceDetails(page);
+  await expect(details.getByText("6.50", { exact: true })).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Commit firmware" }),
+  ).toHaveCount(0);
+  await expect(
+    details.getByRole("button", { name: "Factory default", exact: true }),
+  ).toHaveCount(0);
+  await details.getByRole("button", { name: "Upgrade firmware" }).click();
+  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  await expect(upgrade.getByLabel("Automatic commit")).toHaveCount(0);
+  await expect(upgrade.getByLabel(/Automatic rollback/)).toHaveCount(0);
+  await expect(
+    upgrade.getByLabel("Factory default mode").locator('option[value="soft"]'),
+  ).toBeDisabled();
+  await expect(upgrade.getByRole("alert")).not.toContainText(
+    "removes the previous firmware",
+  );
+  await upgrade.locator('input[type="file"]').setInputFiles({
+    name: "upgrade.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("firmware"),
+  });
+  const uploads = [];
+  await page.route("**/api/firmware-upload", async (route) => {
+    uploads.push(
+      JSON.parse(
+        decodeURIComponent(
+          route.request().headers()["x-axis-firmware-options"],
+        ),
+      ),
+    );
+    await route.fulfill({
+      status: 400,
+      json: {
+        error: { message: "Legacy result unconfirmed", outcome_unknown: true },
+      },
+    });
+  });
+  await upgrade.getByRole("button", { name: "Confirm upgrade" }).click();
+  await expect.poll(() => uploads.length).toBe(1);
+  expect(uploads[0]).toMatchObject({
+    previous: { active_firmware_version: "6.50", active_firmware_part: null },
+    factory_default_mode: "none",
+    auto_commit: "default",
+    auto_rollback: "default",
+  });
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], info);
+  await expect(
+    details.getByText("Legacy result unconfirmed", { exact: true }),
+  ).toBeVisible();
+  expect(uploads).toHaveLength(1);
+});
+
+test("firmware upgrade uses a separate confirmed upload dialog", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  const trigger = details.getByRole("button", { name: "Upgrade firmware" });
+  await trigger.click();
+  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  await expect(upgrade.getByRole("alert")).toContainText(
+    "removes the previous firmware even if the upgrade fails",
+  );
+  await expect(upgrade.getByRole("alert")).toContainText(
+    "hard reset also resets network settings",
+  );
+  const confirm = upgrade.getByRole("button", { name: "Confirm upgrade" });
+  await expect(confirm).toBeDisabled();
+  const dropzone = upgrade.getByRole("region", {
+    name: "Firmware file drop area",
+  });
+  const drop = async (entries) => {
+    const transfer = await page.evaluateHandle((files) => {
+      const data = new DataTransfer();
+      for (const [name, content] of files)
+        data.items.add(new File([content], name));
+      return data;
+    }, entries);
+    await dropzone.dispatchEvent("dragover", { dataTransfer: transfer });
+    await expect(dropzone).toHaveAttribute("data-dragging", "");
+    await dropzone.dispatchEvent("drop", { dataTransfer: transfer });
+    await transfer.dispose();
+  };
+  await drop([["bad.txt", "data"]]);
+  await expect(upgrade.getByText(/Choose one non-empty/)).toBeVisible();
+  await drop([
+    ["a.bin", "a"],
+    ["b.bin", "b"],
+  ]);
+  await expect(confirm).toBeDisabled();
+  await drop([["empty.bin", ""]]);
+  await expect(confirm).toBeDisabled();
+  await drop([["upgrade.bin", "firmware"]]);
+  await expect(upgrade.getByText("Selected: upgrade.bin")).toBeVisible();
+  await upgrade.getByRole("button", { name: "Cancel" }).click();
+  await expect(upgrade).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(confirm).toBeDisabled();
+  const chooser = page.waitForEvent("filechooser");
+  await upgrade.getByRole("button", { name: "Choose file" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "upgrade.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("firmware"),
+  });
+  await upgrade.getByLabel("Factory default mode").selectOption("hard");
+  await upgrade.getByLabel("Automatic commit").selectOption("boot");
+  await upgrade.getByLabel(/Automatic rollback/).fill("invalid");
+  await confirm.click();
+  await expect(upgrade.getByText(/valid rollback value/)).toBeVisible();
+  await upgrade.getByLabel(/Automatic rollback/).fill("15");
+
+  let release;
+  const pending = new Promise((resolve) => (release = resolve));
+  const uploads = [];
+  await page.route("**/api/firmware-upload", async (route) => {
+    uploads.push(route.request());
+    await pending;
+    await route.fulfill({ json: { result: null } });
+  });
+  await confirm.click();
+  await expect.poll(() => uploads.length).toBe(1);
+  expect(uploads[0].postData()).toBe("firmware");
+  expect(uploads[0].headers()["x-axis-confirmed"]).toBe("true");
+  expect(
+    JSON.parse(
+      decodeURIComponent(uploads[0].headers()["x-axis-firmware-options"]),
+    ),
+  ).toMatchObject({
+    previous: { active_firmware_version: "12", is_committed: true },
+    factory_default_mode: "hard",
+    auto_commit: "boot",
+    auto_rollback: "15",
+  });
+  await expect(upgrade.getByRole("button", { name: "Close" })).toBeDisabled();
+  await expect(upgrade.getByRole("button", { name: "Cancel" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(upgrade).toBeVisible();
+  release();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], { status, versions: ["1.4"] });
+  await expect(upgrade).toBeHidden();
+  await expect(details.getByText(/Firmware operation requested/)).toBeVisible();
+  await expect(trigger).toBeFocused();
+  expect(uploads).toHaveLength(1);
+});
+
+test("failed firmware upload keeps its outcome visible and requires a fresh read", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  await details.getByRole("button", { name: "Upgrade firmware" }).click();
+  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  const chooser = page.waitForEvent("filechooser");
+  await upgrade.getByRole("button", { name: "Choose file" }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "upgrade.bin",
+    mimeType: "application/octet-stream",
+    buffer: Buffer.from("firmware"),
+  });
+  let uploads = 0;
+  await page.route("**/api/firmware-upload", async (route) => {
+    uploads++;
+    await route.fulfill({
+      status: 503,
+      json: {
+        error: { message: "Firmware outcome unknown", outcome_unknown: true },
+      },
+    });
+  });
+  await upgrade.getByRole("button", { name: "Confirm upgrade" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], undefined, {
+    code: "connection",
+    message: "Device offline",
+  });
+  await expect(upgrade).toBeHidden();
+  await expect(details.getByText("Firmware outcome unknown")).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Upgrade firmware" }),
+  ).toHaveCount(0);
+  expect(uploads).toBe(1);
+});
+
+test("firmware rollback requires confirmation and refreshes the device status", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await dialog
+    .getByRole("button", { name: "firmware_management", exact: true })
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({ type: "device/firmware", device: "A" });
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  await details.getByRole("button", { name: "Rollback firmware" }).click();
+  await expect(
+    details.getByText(/restores the previous configuration/),
+  ).toBeVisible();
+  expect(requests).toHaveLength(3);
+  await details.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/firmware-action",
+    action: "rollback",
+    confirmed: true,
+    previous: {
+      active_firmware_version: "12",
+      inactive_firmware_version: "11",
+    },
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4].type).toBe("device/firmware");
+  await respond(page, requests[4], { status, versions: ["1.4"] });
+  await expect(details.getByText(/Firmware operation requested/)).toBeVisible();
+  await details.getByRole("button", { name: "Rollback firmware" }).click();
+  await details.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], undefined, {
+    code: "connection",
+    message:
+      "Firmware operation outcome is unknown. Check the device before trying again.",
+    outcome_unknown: true,
+  });
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], undefined, {
+    code: "connection",
+    message: "Device offline",
+  });
+  await expect(
+    details.getByText(/Firmware operation outcome is unknown/),
+  ).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Rollback firmware" }),
+  ).toHaveCount(0);
+});
 
 test("PIR sensitivity is edited only for configurable sensors and refreshed after saving", async ({
   page,

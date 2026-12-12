@@ -2,6 +2,7 @@ import { expect, test, vi } from "vitest";
 import { DeviceViews } from "../src/controllers/device-views";
 import { AxisConnection } from "../src/data/connection";
 import { InterfacesController } from "../src/features/interfaces";
+import wireResults from "./fixtures/websocket.json";
 
 function setup(view: "Interfaces" | "APIs" = "Interfaces") {
   const views = new DeviceViews(vi.fn());
@@ -25,7 +26,7 @@ function setup(view: "Interfaces" | "APIs" = "Interfaces") {
     invalidate: vi.fn(),
   };
   const controller = new InterfacesController(connection, views, host);
-  return { controller, views, request, host };
+  return { connection, controller, views, request, host };
 }
 
 test("closing a pending result keeps its read and reopening reuses the result", async () => {
@@ -133,6 +134,77 @@ test("shortcut interfaces delegate to their destination without interface reads"
   expect(host.showView).toHaveBeenCalledWith("A", "Health", true);
   expect(request).not.toHaveBeenCalled();
   expect(controller.state.detailsOpen).toBe(false);
+});
+
+test("firmware actions require fresh reviewed status and refresh after an uncertain write", async () => {
+  const { controller, views, request } = setup();
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  request.mockResolvedValueOnce({ status, versions: ["1.4"] });
+  await controller.show("A", "firmware_management");
+  await controller.firmwareWrite("A");
+  expect(request).toHaveBeenCalledTimes(1);
+  controller.update({ firmwareConfirm: "rollback" });
+  request
+    .mockRejectedValueOnce(new Error("Outcome unknown"))
+    .mockRejectedValueOnce(new Error("Offline"));
+  await controller.firmwareWrite("A");
+  expect(request).toHaveBeenNthCalledWith(2, "device/firmware-action", {
+    device: "A",
+    action: "rollback",
+    previous: {
+      active_firmware_version: "12",
+      active_firmware_part: "part",
+      inactive_firmware_version: "11",
+      is_committed: true,
+      pending_commit: null,
+      last_upgrade_at: null,
+    },
+    mode: "soft",
+    confirmed: true,
+  });
+  expect(controller.state.firmwareMessage).toBe("Outcome unknown");
+  expect(views.resultStatus("A", "firmware_management")).toBe("cached");
+  controller.update({ firmwareConfirm: "rollback" });
+  await controller.firmwareWrite("A");
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
+test("legacy status can be reviewed and uploaded without modern commit metadata", async () => {
+  const { controller, connection, request } = setup();
+  const info = wireResults["device/firmware"];
+  request.mockResolvedValue(info);
+  const upload = vi
+    .spyOn(connection, "upgradeFirmware")
+    .mockRejectedValue(new Error("Legacy result unconfirmed"));
+  await controller.show("A", "firmware_management");
+  controller.openFirmwareUpgrade();
+  controller.update({
+    firmwareFile: new File(["firmware"], "upgrade.bin"),
+    firmwareConfirm: "upgrade",
+  });
+  await controller.firmwareWrite("A");
+  expect(upload).toHaveBeenCalledOnce();
+  expect(upload.mock.calls[0]?.[2]).toMatchObject({
+    previous: {
+      active_firmware_version: "6.50",
+      active_firmware_part: null,
+      is_committed: null,
+    },
+    auto_commit: "default",
+    auto_rollback: "default",
+    factory_default_mode: "none",
+  });
+  expect(controller.state.firmwareMessage).toBe("Legacy result unconfirmed");
+  expect(controller.state.firmwareFailed).toBe(true);
+  controller.close();
 });
 
 test("API entry points keep their parent view and share interface results", async () => {

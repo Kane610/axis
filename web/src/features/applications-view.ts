@@ -33,7 +33,8 @@ export const applicationsStyles = css`
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .installation-selection {
+  .installation-selection,
+  .firmware-selection {
     box-sizing: border-box;
     inline-size: 100%;
     padding: var(--axis-space-3);
@@ -42,7 +43,8 @@ export const applicationsStyles = css`
     background: var(--axis-color-surface-muted);
     text-align: start;
   }
-  .installation-selection p + p {
+  .installation-selection p + p,
+  .firmware-selection p + p {
     margin-block-start: var(--axis-space-2);
   }
   .application-info {
