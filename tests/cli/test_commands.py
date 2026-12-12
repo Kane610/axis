@@ -114,6 +114,7 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["api", "list"],
         ["api", "interfaces"],
         ["api", "read"],
+        ["api", "documentation"],
         ["api", "browse"],
         ["params", "show"],
         ["events", "list"],
@@ -222,6 +223,50 @@ def test_shared_reads(
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == payload
     assert read.await_args.args[0].serial == "SERIAL"
+
+
+@pytest.mark.parametrize(
+    "name", ["device_configuration.basic_device_info", "device_configuration.mdnssd"]
+)
+def test_read_configuration_interface(runtime: Runtime, name: str) -> None:
+    """Pass the nested configuration name to the shared read operation."""
+    with patch.object(
+        operations,
+        "read_interface",
+        new=AsyncMock(return_value={"0": {"allow_anonymous": True}}),
+    ) as read:
+        result = invoke(
+            runtime, ["api", "read", name, "--device", "front door", "--json"]
+        )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"0": {"allow_anonymous": True}}
+    assert read.await_args.args[1] == name
+
+
+def test_read_configuration_documentation(runtime: Runtime) -> None:
+    """Pass the selected configuration API and version to the shared operation."""
+    payload = {"api_id": "mdnssd", "model": '{"id":"mdnssd"}', "doc": "# mDNS-SD"}
+    with patch.object(
+        operations,
+        "read_configuration_documentation",
+        new=AsyncMock(return_value=payload),
+    ) as read:
+        result = invoke(
+            runtime,
+            [
+                "api",
+                "documentation",
+                "mdnssd",
+                "v2",
+                "--device",
+                "front door",
+                "--json",
+            ],
+        )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == payload
+    assert read.await_args.args[0].serial == "SERIAL"
+    assert read.await_args.args[1:] == ("mdnssd", "v2")
 
 
 def test_device_target_never_guessed(runtime: Runtime) -> None:

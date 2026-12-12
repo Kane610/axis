@@ -96,6 +96,79 @@ For older devices, `upgrade_legacy()` sends one binary stream to
 It returns the unstructured response bytes, not a confirmed firmware version.
 See the [VAPIX legacy upgrade API](https://developer.axis.com/vapix/network-video/system-settings/#axis-os-upgrade).
 
+### Basic Device Info configuration
+
+The Device Configuration framework can manage anonymous access to the existing
+Basic Device Information CGI API. Discovery is separate from CGI API discovery
+and is not loaded during device initialization:
+
+```python
+config = device.vapix.device_configuration
+await config.refresh_discovery()
+info = config.basic_device_info_handler
+if info.supported and await info.update():
+    print(info["0"].allow_anonymous)  # Cached value
+```
+
+`refresh_discovery()` raises on discovery failures. `discovery_fresh` distinguishes
+a current catalog from one that has not been loaded or could not be refreshed.
+Only released Basic Device Info v2 APIs are used. `info.get_allow_anonymous()`
+reads the property from the device without updating the cache.
+`await info.set_allow_anonymous(False)` changes the device setting; `True` allows
+anonymous access, while `False` may affect existing anonymous clients. Writes
+require administrator privileges and do not retry automatically with Basic
+authentication, so authenticate with a read first when using automatic
+authentication. `info.data_fresh` becomes false when discovery is refreshed or
+a write is attempted; call `info.update()` to refresh the cached value. If a
+write result is uncertain, read the setting before deciding whether to retry.
+
+The write uses the payload shown in the
+[Basic Device Info API documentation](https://developer.axis.com/vapix/device-configuration/basic-device-info-api/).
+Its property payload differs from the general Device Configuration API example;
+device-side behavior and older-firmware PUT compatibility have not been verified.
+
+Device Configuration discovery can also fetch a selected API version's
+advertised Markdown documentation, model, and OpenAPI specification:
+
+```python
+docs = await device.vapix.device_configuration.documentation("mdnssd", "v2")
+print(docs.version, docs.doc, docs.model, docs.rest_openapi)
+```
+
+This performs read-only requests without loading configuration values. All three
+links must be advertised as paths under `/config/discover/apis/`; redirects,
+unsafe paths, missing documents, and invalid UTF-8 raise errors. Treat device
+documentation as untrusted and review it before sharing.
+
+### mDNS-SD configuration
+
+The mDNS-SD Device Configuration API exposes its enabled state and friendly
+name, and can ask the device to discover services on its local network:
+
+```python
+config = device.vapix.device_configuration
+await config.refresh_discovery()
+mdns = config.mdnssd_handler
+if mdns.supported and await mdns.update():
+    print(mdns["0"].enabled, mdns["0"].friendly_name)
+    devices = await mdns.discover(["_axis-video._tcp"], scan_seconds=2)
+    for found in devices:
+        print(found.friendly_name, found.ipv4_address)
+```
+
+`get_enabled()` and `get_friendly_name()` read live values without changing
+the cache. `set_enabled()` and `set_friendly_name()` change device settings;
+disabling mDNS-SD may prevent network discovery of the device. These operations
+and discovery require administrator access. The discovery scan duration must
+be 1–15 seconds. Writes and discovery are sent once, without automatic Basic
+authentication retry; authenticate with a read first when using automatic
+authentication. A write invalidates `mdns.data_fresh` even if its outcome is
+uncertain. Refresh before deciding whether to retry.
+
+The Python API supports writes and discovery. The web interface can also edit
+the enabled state and friendly name; the CLI exposes the settings read-only.
+See the [mDNS-SD API documentation](https://developer.axis.com/vapix/device-configuration/mdns-sd-api/).
+
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
@@ -718,7 +791,7 @@ diagnostic also works outside a source checkout.
 axis
 axis devices list|add|discover|alias|remove|credentials
 axis device health
-axis api list|interfaces|read|browse
+axis api list|interfaces|read|documentation|browse
 axis params show
 axis events list|listen
 axis accounts list|create|update|delete
@@ -794,9 +867,22 @@ axis devices alias front-door --device B8A44F123456
 axis api list --device front-door --json
 axis api interfaces --device front-door
 axis api read basic_device_info --device front-door --json
+axis api read device_configuration.basic_device_info --device front-door --json
+axis api read device_configuration.mdnssd --device front-door --json
+axis api documentation mdnssd v2 --device front-door --json
 axis events listen --device front-door --stream-mode auto --json
 axis --config /private/devices.toml devices list
 ```
+
+`api documentation` fetches the selected Device Configuration API's advertised
+Markdown, model, and OpenAPI specification as text in a JSON object; it does not
+read settings, write files, or trigger actions. It fails rather than returning
+altered documents if they contain credentials detected by the CLI's redaction
+checks. Review the output before sharing it.
+
+The configuration interface reads the Device Configuration API's
+`allow_anonymous` setting; `basic_device_info` reads the separate CGI identity
+API. The web Interfaces view also shows Basic Device Info configuration read-only.
 
 Use `axis` and choose **Manage saved devices**, then **add**, for hidden password
 entry. After **discover** in the same launcher session, **add** offers the

@@ -9,7 +9,9 @@ import {
 } from "../controllers/device-views";
 import {
   interfaceView,
+  interfacePresentation,
   isFirmwareInfo,
+  mdnsSdSettings,
   type InterfacesController,
 } from "./interfaces";
 import type { FirmwareAction } from "../data/devices";
@@ -518,6 +520,85 @@ export class DeviceViewsView {
     private readonly host: ViewHost,
   ) {}
 
+  private renderMdnsSd(device: Device, connected: boolean, value: unknown) {
+    const settings = mdnsSdSettings(value);
+    if (!settings) return html`<pre>${JSON.stringify(value, null, 2)}</pre>`;
+    const state = this.interfaces.state;
+    const edit =
+      state.mdnsEdit?.serial === device.serial ? state.mdnsEdit : null;
+    const enabled =
+      connected &&
+      !state.mdnsPending &&
+      this.views.resultStatus(device.serial, "device_configuration.mdnssd") ===
+        "fresh";
+    return html`
+      <dl>
+        <dt>mDNS-SD</dt>
+        <dd>${settings.enabled ? "Enabled" : "Disabled"}</dd>
+        <dt>Friendly name</dt>
+        <dd>${settings.friendly_name}</dd>
+      </dl>
+      ${
+        edit
+          ? html`
+              ${
+                edit.field === "enabled"
+                  ? html`
+                      <label>
+                        <input
+                          data-mdns-input
+                          type="checkbox"
+                          .checked=${edit.value === true}
+                          ?disabled=${state.mdnsPending}
+                          @change=${(event: Event) => this.interfaces.changeMdns((event.target as HTMLInputElement).checked)}
+                        />
+                        Enable mDNS-SD
+                      </label>
+                      ${edit.value === false ? html`<p>Disabling mDNS-SD may make this device harder to discover on the network.</p>` : nothing}
+                    `
+                  : html`
+                      <label>
+                        Friendly name
+                        <input
+                          data-mdns-input
+                          type="text"
+                          .value=${typeof edit.value === "string" ? edit.value : ""}
+                          ?disabled=${state.mdnsPending}
+                          @input=${(event: Event) => this.interfaces.changeMdns((event.target as HTMLInputElement).value)}
+                        />
+                      </label>
+                    `
+              }
+              <axis-button
+                ?disabled=${!enabled || edit.value === edit.previous[edit.field]}
+                @click=${() => this.interfaces.saveMdns()}
+                >Save
+                ${edit.field === "enabled" ? "enabled state" : "friendly name"}</axis-button
+              >
+              <axis-button
+                ?disabled=${state.mdnsPending}
+                @click=${() => this.interfaces.cancelMdns()}
+                >Cancel</axis-button
+              >
+            `
+          : html`
+              <axis-button
+                data-mdns-edit="enabled"
+                ?disabled=${!enabled}
+                @click=${() => this.interfaces.editMdns(device.serial, "enabled", settings)}
+                >Edit enabled state</axis-button
+              >
+              <axis-button
+                data-mdns-edit="friendly_name"
+                ?disabled=${!enabled}
+                @click=${() => this.interfaces.editMdns(device.serial, "friendly_name", settings)}
+                >Edit friendly name</axis-button
+              >
+            `
+      }
+    `;
+  }
+
   private renderFirmware(device: Device, connected: boolean, value: unknown) {
     if (!isFirmwareInfo(value))
       return html`<p class="error" role="alert">
@@ -855,6 +936,12 @@ export class DeviceViewsView {
 
   renderInterfaceDialog(device: Device, connected: boolean) {
     const name = this.interfaces.state.selected;
+    const interfaceItem = this.views
+      .data(device.serial)
+      .interfaces?.find((item) => item.name === name);
+    const displayName = name
+      ? interfacePresentation(name, interfaceItem?.configuration_api_id).title
+      : "";
     const pending = name
       ? this.views.pending(device.serial, this.interfaces.readKey(name))
       : false;
@@ -879,7 +966,7 @@ export class DeviceViewsView {
         class="interface-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"interface-details-dialog"}
-        .heading=${name ? `Interface: ${name}` : "Interface details"}
+        .heading=${name ? `Interface: ${displayName}` : "Interface details"}
         .covered=${(eventTopic !== null && name === "event_instances") || (this.interfaces.state.firmwareUpgradeOpen && name === "firmware_management")}
         .autofocusClose=${true}
         .closeDisabled=${this.interfaces.state.firmwarePending}
@@ -888,15 +975,26 @@ export class DeviceViewsView {
         .extraControls=${html`
           <axis-button
             .busy=${pending}
-            ?disabled=${!connected || pending || !name || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.firmwarePending}
+            ?disabled=${!connected || pending || !name || this.interfaces.state.mdnsPending || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.firmwarePending}
             @click=${() => name && this.interfaces.show(device.serial, name, true)}
             >Refresh interface</axis-button
           >
         `}
         .content=${html`
           <p>
-            ${name === "firmware_management" ? "Read and manage the device firmware." : name === "event_instances" ? "Read-only event definitions, not live events." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : name === "port_cgi" || name === "io_port_management" ? "Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes." : "Read-only device interface data."}
+            ${name === "firmware_management" ? "Read and manage the device firmware." : name === "event_instances" ? "Read-only event definitions, not live events." : name === "device_configuration.mdnssd" ? "View and configure mDNS-SD settings." : name === "pir_sensor_configuration" ? "View and configure PIR sensor sensitivity." : name === "port_cgi" || name === "io_port_management" ? "Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes." : "Read-only device interface data."}
           </p>
+          ${
+            name === "device_configuration.mdnssd" &&
+            this.interfaces.state.mdnsMessage
+              ? html`<p
+                  class=${this.interfaces.state.mdnsFailed ? "error" : ""}
+                  role=${this.interfaces.state.mdnsFailed ? "alert" : "status"}
+                >
+                  ${this.interfaces.state.mdnsMessage}
+                </p>`
+              : nothing
+          }
           ${
             name === "firmware_management" &&
             this.interfaces.state.firmwareMessage
@@ -945,7 +1043,7 @@ export class DeviceViewsView {
                   <axis-button
                     ?disabled=${!connected || pending}
                     @click=${() => name && this.interfaces.show(device.serial, name, true)}
-                    >Retry ${name}</axis-button
+                    >Retry ${displayName}</axis-button
                   >`
               : nothing
           }
@@ -953,93 +1051,100 @@ export class DeviceViewsView {
             name && results?.has(name)
               ? name === "firmware_management"
                 ? this.renderFirmware(device, connected, results.get(name))
-                : name === "temperature_control"
-                  ? renderTemperatureControl(results.get(name))
-                  : name === "event_instances"
-                    ? renderEventInstances(
-                        results.get(name),
-                        this.interfaces.openEvent,
-                        eventTopic,
-                        this.host.eventContext,
-                        this.interfaces.state.eventSearch,
-                        (value) =>
-                          this.interfaces.update({ eventSearch: value }),
-                      )
-                    : (renderInterfaceItems(
-                        name,
-                        results.get(name),
-                        name === "pir_sensor_configuration"
-                          ? {
-                              enabled:
-                                connected &&
-                                !pending &&
-                                !this.interfaces.state.pirPending &&
-                                this.views.resultStatus(device.serial, name) ===
-                                  "fresh",
-                              edit:
-                                this.interfaces.state.pirEdit?.serial ===
-                                device.serial
-                                  ? this.interfaces.state.pirEdit
-                                  : null,
-                              start: (id: string, previous: number) =>
-                                this.interfaces.editPir(
-                                  device.serial,
-                                  id,
-                                  previous,
-                                ),
-                              change: (value: string, rounded?: boolean) =>
-                                this.interfaces.changePir(value, rounded),
-                              save: () => void this.interfaces.savePir(),
-                              cancel: () => this.interfaces.cancelPir(),
-                            }
-                          : undefined,
-                        name === "port_cgi" || name === "io_port_management"
-                          ? {
-                              states: this.views.data(device.serial).portStates,
-                              enabled:
-                                connected &&
-                                !pending &&
-                                !this.interfaces.state.portPending &&
-                                this.views.resultStatus(device.serial, name) ===
-                                  "fresh",
-                              edit:
-                                this.interfaces.state.portEdit?.serial ===
-                                device.serial
-                                  ? this.interfaces.state.portEdit
-                                  : null,
-                              start: (
-                                id,
-                                configurable,
-                                previous,
-                                managedPrevious,
-                              ) =>
-                                this.interfaces.editPort(
-                                  device.serial,
+                : name === "device_configuration.mdnssd"
+                  ? this.renderMdnsSd(device, connected, results.get(name))
+                  : name === "temperature_control"
+                    ? renderTemperatureControl(results.get(name))
+                    : name === "event_instances"
+                      ? renderEventInstances(
+                          results.get(name),
+                          this.interfaces.openEvent,
+                          eventTopic,
+                          this.host.eventContext,
+                          this.interfaces.state.eventSearch,
+                          (value) =>
+                            this.interfaces.update({ eventSearch: value }),
+                        )
+                      : (renderInterfaceItems(
+                          name,
+                          results.get(name),
+                          name === "pir_sensor_configuration"
+                            ? {
+                                enabled:
+                                  connected &&
+                                  !pending &&
+                                  !this.interfaces.state.pirPending &&
+                                  this.views.resultStatus(
+                                    device.serial,
+                                    name,
+                                  ) === "fresh",
+                                edit:
+                                  this.interfaces.state.pirEdit?.serial ===
+                                  device.serial
+                                    ? this.interfaces.state.pirEdit
+                                    : null,
+                                start: (id: string, previous: number) =>
+                                  this.interfaces.editPir(
+                                    device.serial,
+                                    id,
+                                    previous,
+                                  ),
+                                change: (value: string, rounded?: boolean) =>
+                                  this.interfaces.changePir(value, rounded),
+                                save: () => void this.interfaces.savePir(),
+                                cancel: () => this.interfaces.cancelPir(),
+                              }
+                            : undefined,
+                          name === "port_cgi" || name === "io_port_management"
+                            ? {
+                                states: this.views.data(device.serial)
+                                  .portStates,
+                                enabled:
+                                  connected &&
+                                  !pending &&
+                                  !this.interfaces.state.portPending &&
+                                  this.views.resultStatus(
+                                    device.serial,
+                                    name,
+                                  ) === "fresh",
+                                edit:
+                                  this.interfaces.state.portEdit?.serial ===
+                                  device.serial
+                                    ? this.interfaces.state.portEdit
+                                    : null,
+                                start: (
                                   id,
                                   configurable,
                                   previous,
                                   managedPrevious,
-                                ),
-                              change: (key, value) =>
-                                this.interfaces.changePort(key, value),
-                              save: () => void this.interfaces.savePort(),
-                              cancel: () => this.interfaces.cancelPort(),
-                              toggle: (id, previous) =>
-                                void this.interfaces.togglePort(
-                                  device.serial,
-                                  id,
-                                  previous,
-                                ),
-                              toggleManaged: (id, previous) =>
-                                void this.interfaces.toggleManagedPort(
-                                  device.serial,
-                                  id,
-                                  previous,
-                                ),
-                            }
-                          : undefined,
-                      ) ??
-                      html`<pre>
+                                ) =>
+                                  this.interfaces.editPort(
+                                    device.serial,
+                                    id,
+                                    configurable,
+                                    previous,
+                                    managedPrevious,
+                                  ),
+                                change: (key, value) =>
+                                  this.interfaces.changePort(key, value),
+                                save: () => void this.interfaces.savePort(),
+                                cancel: () => this.interfaces.cancelPort(),
+                                toggle: (id, previous) =>
+                                  void this.interfaces.togglePort(
+                                    device.serial,
+                                    id,
+                                    previous,
+                                  ),
+                                toggleManaged: (id, previous) =>
+                                  void this.interfaces.toggleManagedPort(
+                                    device.serial,
+                                    id,
+                                    previous,
+                                  ),
+                              }
+                            : undefined,
+                        ) ??
+                        html`<pre>
 ${JSON.stringify(results.get(name), null, 2)}</pre>`)
               : nothing
           }
@@ -1091,36 +1196,70 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
       `;
     }
     const { apis, interfaces } = this.views.data(device.serial);
-    const sortedInterfaces = sortByName(interfaces ?? [], (item) => item.name);
+    const sortedInterfaces = sortByName(
+      interfaces ?? [],
+      (item) =>
+        interfacePresentation(item.name, item.configuration_api_id).title,
+    );
     const availableInterfaces = sortedInterfaces.filter(
-      (item) => item.supported || item.name === "firmware_management",
+      (item) =>
+        item.supported ||
+        item.availability === "unknown" ||
+        item.name === "firmware_management",
     );
     const unsupportedInterfaces = sortedInterfaces.filter(
-      (item) => !item.supported && item.name !== "firmware_management",
+      (item) =>
+        !item.supported &&
+        item.availability !== "unknown" &&
+        item.name !== "firmware_management",
     );
     const renderInterface = (item: DeviceInterface) => {
+      const presentation = interfacePresentation(
+        item.name,
+        item.configuration_api_id,
+      );
       const destination = interfaceView(item.name);
+      const unknown = item.availability === "unknown";
+      const availability = unknown
+        ? item.discovery_error === "authentication"
+          ? "Availability unknown; authentication required"
+          : item.discovery_error === "permission"
+            ? "Availability unknown; discovery permission denied"
+            : "Availability unknown"
+        : item.supported
+          ? "Supported"
+          : "Unsupported";
       const details = [
         item.name === "firmware_management" && !item.supported
           ? "Legacy upgrades available; modern firmware controls are not advertised."
-          : `${item.supported ? "Supported" : "Unsupported"} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
-        `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${item.listed ? "Advertised" : "Not advertised"}`,
-        `${destination ? `Opens ${deviceViewLabel(destination)}` : item.name === "firmware_management" ? "Opens firmware upgrades" : item.name === "io_port_management" ? "Opens port controls" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
+          : presentation.source
+            ? [
+                presentation.description,
+                presentation.source,
+                item.api_version ? `v${item.api_version}` : "",
+                availability,
+                `API: ${item.configuration_api_id || item.api_id || "Not reported"}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : `${availability} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
+        `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${unknown ? "Advertisement unknown" : item.listed ? "Advertised" : "Not advertised"}`,
+        `${destination ? `Opens ${deviceViewLabel(destination)}` : item.name === "firmware_management" ? "Opens firmware upgrades" : item.name === "io_port_management" ? "Opens port controls" : item.name === "device_configuration.mdnssd" ? "Opens mDNS-SD settings" : "Opens read-only details"} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
       ];
       return html`<li>
         <axis-button
           data-interface=${item.name}
-          aria-label=${item.name}
+          aria-label=${presentation.title}
           title=${details.join(". ")}
           class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
           .pressed=${this.interfaces.state.selected === item.name}
           .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}
-          ?disabled=${!connected || (!item.supported && item.name !== "firmware_management") || this.interfaces.state.restartPending}
+          ?disabled=${!connected || (!item.supported && !unknown && item.name !== "firmware_management") || this.interfaces.state.restartPending}
           @click=${() => this.interfaces.show(device.serial, item.name)}
         >
           <span class="application-info">
             <span class="view-label">
-              ${item.name}
+              ${presentation.title}
               ${
                 destination
                   ? nothing

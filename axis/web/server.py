@@ -1042,6 +1042,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     if isinstance(command, str) and command in {
         "device/restart",
         "device/firmware-action",
+        "device/mdnssd-setting",
         "device/pir-sensitivity-set",
         "device/port-configuration-set",
         "device/port-state-set",
@@ -1062,7 +1063,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         return await read_coordinator.mutate(
             record.serial,
             mutate_device,
-            exclusive=command == "device/firmware-action",
+            exclusive=command in {"device/firmware-action", "device/mdnssd-setting"},
         )
     if isinstance(command, str) and command in {
         "device/health",
@@ -1233,6 +1234,7 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
             "device/restart",
             "device/firmware",
             "device/firmware-action",
+            "device/mdnssd-setting",
             "device/pir-sensitivity-set",
             "device/port-configuration-set",
             "device/port-state-set",
@@ -1335,6 +1337,23 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
             msg = "Device restart requires explicit confirmation."
             raise OperationError(msg, kind=ErrorKind.VALIDATION)
         await operations.restart_device(record, confirmed=True)
+        return None
+    if command == "device/mdnssd-setting":
+        field, previous, value = (
+            message.get("field"),
+            message.get("previous"),
+            message.get("value"),
+        )
+        if (
+            not isinstance(field, str)
+            or not isinstance(previous, dict)
+            or message.get("confirmed") is not True
+        ):
+            msg = "mDNS-SD changes require valid settings and confirmation."
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+        await operations.set_mdnssd_setting(
+            record, field, previous, value, confirmed=True
+        )
         return None
     if command == "device/pir-sensitivity-set":
         sensor_id = message.get("sensor_id")
@@ -1521,6 +1540,8 @@ async def _respond(
                     if message.get("type") == "device/restart"
                     else "Firmware operation outcome is unknown. Check the device before trying again."
                     if message.get("type") == "device/firmware-action"
+                    else "mDNS-SD change outcome is unknown. Refresh before trying again."
+                    if message.get("type") == "device/mdnssd-setting"
                     else "PIR sensitivity change outcome is unknown. Refresh before trying again."
                     if message.get("type") == "device/pir-sensitivity-set"
                     else "Port configuration outcome is unknown. Refresh before trying again."

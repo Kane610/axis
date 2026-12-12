@@ -47,6 +47,9 @@ from axis.errors import (
     PathNotFound,
     ResponseError,
 )
+from axis.interfaces.device_configuration.device_configuration_handler import (
+    DeviceConfigurationHandler,
+)
 from axis.interfaces.vapix import InterfaceInspectionError, UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
@@ -98,12 +101,14 @@ __all__ = [
     "prepare_account_change",
     "probe_device",
     "read_architecture",
+    "read_configuration_documentation",
     "read_firmware",
     "read_health",
     "read_interface",
     "read_port_states",
     "restart_device",
     "set_managed_port",
+    "set_mdnssd_setting",
     "set_pir_sensitivity",
     "set_port_configuration",
     "set_port_state",
@@ -367,6 +372,23 @@ async def list_apis(record: DeviceRecord) -> list[dict[str, object]]:
             msg = "API discovery is unavailable."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         return _api_rows(device)
+
+
+async def read_configuration_documentation(
+    record: DeviceRecord, api_id: str, major_version: str
+) -> dict[str, object]:
+    """Fetch one advertised configuration API's documentation without device writes."""
+    async with _device(record.config) as device:
+        docs = await device.vapix.device_configuration.documentation(
+            api_id, major_version
+        )
+        if any(
+            _redact_text(text, device.config.password) != text
+            for text in (docs.doc, docs.model, docs.rest_openapi)
+        ):
+            msg = "Documentation contains sensitive data and cannot be returned intact."
+            raise OperationError(msg, kind=ErrorKind.RESPONSE)
+        return _row(docs, device.config.password)
 
 
 async def application_support(record: DeviceRecord) -> dict[str, object]:
@@ -1011,11 +1033,66 @@ async def read_interface(
             msg = "Unknown device interface."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         await device.vapix.initialize()
-        if not handler.initialized and not await handler.update():
+        if isinstance(handler, DeviceConfigurationHandler):
+            await handler.refresh()
+        elif not handler.initialized and not await handler.update():
             msg = "Device interface is unavailable."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         payload = normalize_payload(dict(handler.items()), device.config.password)
         return _traverse(payload, path) if path else payload
+
+
+async def set_mdnssd_setting(
+    record: DeviceRecord,
+    field: str,
+    previous: dict[str, object],
+    value: object,
+    *,
+    confirmed: bool = False,
+) -> None:
+    """Change one reviewed mDNS-SD setting on the verified device."""
+    if (
+        confirmed is not True
+        or not isinstance(previous, dict)
+        or set(previous) != {"enabled", "friendly_name"}
+        or type(previous["enabled"]) is not bool
+        or not isinstance(previous["friendly_name"], str)
+        or not (
+            (field == "enabled" and type(value) is bool)
+            or (field == "friendly_name" and isinstance(value, str))
+        )
+    ):
+        msg = "mDNS-SD changes require valid settings and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    async with _device(record.config) as device:
+        async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
+            await _identity(device)
+            if device.vapix.serial_number.strip() != record.serial:
+                msg = "Connected device identity differs from the saved target."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            handler = device.vapix.device_configuration.mdnssd_handler
+            await handler.refresh()
+            current = handler["0"]
+            if previous != {
+                "enabled": current.enabled,
+                "friendly_name": current.friendly_name,
+            }:
+                msg = "mDNS-SD settings changed. Refresh before trying again."
+                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        try:
+            async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
+                if field == "enabled" and isinstance(value, bool):
+                    await handler.set_enabled(value)
+                elif isinstance(value, str):
+                    await handler.set_friendly_name(value)
+        except Exception as exc:  # noqa: BLE001 - write outcome can be uncertain
+            failure = _failure(exc, outcome_unknown=True)
+            if failure.outcome_unknown:
+                msg = "mDNS-SD change outcome is unknown. Refresh before trying again."
+                raise OperationError(
+                    msg, kind=failure.kind, outcome_unknown=True
+                ) from None
+            raise failure from None
 
 
 async def set_pir_sensitivity(

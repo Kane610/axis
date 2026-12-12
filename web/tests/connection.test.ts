@@ -358,6 +358,24 @@ test("times out stalled commands but accepts subsequent replies", async () => {
   connection.disconnect();
 });
 
+test("reports an uncertain mDNS-SD write when its response times out", async () => {
+  const { connection, socket } = connect();
+  socket.message({ type: "ready" });
+  const write = expect(
+    connection.callWS("device/mdnssd-setting", {
+      device: "SERIAL",
+      field: "enabled",
+      previous: { enabled: true, friendly_name: "Camera" },
+      value: false,
+      confirmed: true,
+    }),
+  ).rejects.toThrow("mDNS-SD change outcome is unknown");
+  await vi.advanceTimersByTimeAsync(65000);
+  await write;
+  expect(vi.getTimerCount()).toBe(0);
+  connection.disconnect();
+});
+
 test("reconnects after an unexpected close and ignores obsolete socket callbacks", async () => {
   const { connection, socket } = connect();
   socket.message({ type: "ready" });

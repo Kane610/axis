@@ -290,6 +290,9 @@ export type ApplicationSupport = {
 export type DeviceInterface = {
   api_id: string;
   api_version: string;
+  availability?: "supported" | "unsupported" | "unknown";
+  configuration_api_id?: string;
+  discovery_error?: "authentication" | "permission" | null;
   initialized: boolean;
   items: number;
   listed: boolean;
@@ -394,6 +397,26 @@ export const setPirSensitivity = (
     sensor_id,
     previous,
     sensitivity,
+    confirmed: true,
+  });
+
+export type MdnsSdSettings = {
+  enabled: boolean;
+  friendly_name: string;
+};
+
+export const setMdnsSdSetting = (
+  connection: AxisConnection,
+  device: string,
+  field: "enabled" | "friendly_name",
+  previous: MdnsSdSettings,
+  value: boolean | string,
+) =>
+  connection.callWS("device/mdnssd-setting", {
+    device,
+    field,
+    previous,
+    value,
     confirmed: true,
   });
 

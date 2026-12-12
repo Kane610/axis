@@ -9,6 +9,22 @@ import pytest
 
 import axis.models
 from axis.models.api import ApiRequest, BytesResponse
+from axis.models.device_configuration.basic_device_info import (
+    GetAllowAnonymousRequest,
+    GetBasicDeviceInfoRequest,
+    SetAllowAnonymousRequest,
+)
+from axis.models.device_configuration.device_configuration import (
+    GetDocumentationRequest,
+)
+from axis.models.device_configuration.mdnssd import (
+    DiscoveryRequest,
+    GetEnabledRequest,
+    GetFriendlyNameRequest,
+    GetMdnsSdRequest,
+    SetEnabledRequest,
+    SetFriendlyNameRequest,
+)
 
 from tests.conftest import (
     MOCK_API_REQUEST_DIRECT_CONTENT_TYPES,
@@ -381,11 +397,28 @@ class TestMockApiRequestFixture:
     async def test_all_model_api_requests_are_mockable(self, mock_api_request):
         """Every ApiRequest class in axis.models remains mockable by the fixture."""
         failures: list[str] = []
+        root = "/config/rest/basic-device-info/v2"
+        dynamic_requests = {
+            GetAllowAnonymousRequest: GetAllowAnonymousRequest(root),
+            GetBasicDeviceInfoRequest: GetBasicDeviceInfoRequest(root),
+            GetDocumentationRequest: GetDocumentationRequest(
+                "/config/discover/apis/basic-device-info/v2/model.json"
+            ),
+            SetAllowAnonymousRequest: SetAllowAnonymousRequest(root, enabled=False),
+            DiscoveryRequest: DiscoveryRequest("/config/rest/mdnssd/v2", [], 1),
+            GetEnabledRequest: GetEnabledRequest("/config/rest/mdnssd/v2"),
+            GetFriendlyNameRequest: GetFriendlyNameRequest("/config/rest/mdnssd/v2"),
+            GetMdnsSdRequest: GetMdnsSdRequest("/config/rest/mdnssd/v2"),
+            SetEnabledRequest: SetEnabledRequest("/config/rest/mdnssd/v2", False),
+            SetFriendlyNameRequest: SetFriendlyNameRequest(
+                "/config/rest/mdnssd/v2", "Camera"
+            ),
+        }
 
         for request_class in _iter_api_request_classes():
             try:
                 mock_api_request(
-                    request_class,
+                    dynamic_requests.get(request_class, request_class),
                     response=MockApiResponseSpec(text="ok"),
                 )
             except (AttributeError, TypeError, ValueError) as err:  # pragma: no cover
@@ -394,6 +427,24 @@ class TestMockApiRequestFixture:
                 )
 
         assert not failures
+
+    async def test_dynamic_patch_request(self, mock_api_request, axis_device):
+        """Register a dynamic PATCH request and match its serialized payload."""
+        request = SetAllowAnonymousRequest(
+            "/config/rest/basic-device-info/v2", enabled=False
+        )
+        route = mock_api_request(
+            request,
+            response=MockApiResponseSpec(json={"status": "success"}),
+            assertions=MockApiRequestAssertions(content=request.content),
+        )
+
+        async with axis_device.config.session.patch(
+            f"{axis_device.config.url}{request.path}",
+            data=request.content,
+        ) as response:
+            assert response.status == 200
+        assert route.called
 
     def test_model_api_request_content_types_match_fixture_contract(self):
         """Current request-model content types stay inside the documented fixture contract."""

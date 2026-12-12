@@ -121,6 +121,16 @@ type Commands = {
   "device/apis": { args: { device: string }; result: DeviceApi[] };
   "device/interfaces": { args: { device: string }; result: DeviceInterface[] };
   "device/read": { args: { device: string; name: string }; result: unknown };
+  "device/mdnssd-setting": {
+    args: {
+      device: string;
+      field: "enabled" | "friendly_name";
+      previous: { enabled: boolean; friendly_name: string };
+      value: boolean | string;
+      confirmed: true;
+    };
+    result: null;
+  };
   "device/pir-sensitivity-set": {
     args: {
       device: string;
@@ -572,21 +582,23 @@ export class AxisConnection {
         ? RESTART_UNKNOWN
         : type === "device/firmware-action"
           ? FIRMWARE_UNKNOWN
-          : type === "device/pir-sensitivity-set"
-            ? PIR_UNKNOWN
-            : type === "device/port-configuration-set"
-              ? "Port configuration outcome is unknown. Refresh before trying again."
-              : type === "device/port-state-set"
-                ? "Output change outcome is unknown. Refresh before trying again."
-                : type === "device/managed-port-set"
-                  ? "I/O port change outcome is unknown. Refresh before trying again."
-                  : type === "device/application-action"
-                    ? APPLICATION_UNKNOWN
-                    : type === "device/application-policy-set"
-                      ? POLICY_UNKNOWN
-                      : type === "device/application-license-remove"
-                        ? LICENSE_UNKNOWN
-                        : undefined;
+          : type === "device/mdnssd-setting"
+            ? "mDNS-SD change outcome is unknown. Refresh before trying again."
+            : type === "device/pir-sensitivity-set"
+              ? PIR_UNKNOWN
+              : type === "device/port-configuration-set"
+                ? "Port configuration outcome is unknown. Refresh before trying again."
+                : type === "device/port-state-set"
+                  ? "Output change outcome is unknown. Refresh before trying again."
+                  : type === "device/managed-port-set"
+                    ? "I/O port change outcome is unknown. Refresh before trying again."
+                    : type === "device/application-action"
+                      ? APPLICATION_UNKNOWN
+                      : type === "device/application-policy-set"
+                        ? POLICY_UNKNOWN
+                        : type === "device/application-license-remove"
+                          ? LICENSE_UNKNOWN
+                          : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);

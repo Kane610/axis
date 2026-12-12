@@ -6,6 +6,7 @@ import {
   restartDevice,
   firmwareAction,
   setManagedPort,
+  setMdnsSdSetting,
   setPirSensitivity,
   setPortConfiguration,
   setPortState,
@@ -16,6 +17,7 @@ import {
   type FirmwareMatch,
   type FirmwareOptions,
   type ManagedPortSnapshot,
+  type MdnsSdSettings,
 } from "../data/devices";
 import type {
   DeviceViews,
@@ -28,6 +30,38 @@ export function interfaceView(name: string): DeviceView | null {
   if (name === "applications") return "Applications";
   if (name === "api_discovery") return "APIs";
   return name === "basic_device_info" ? "Health" : null;
+}
+
+export function interfacePresentation(
+  name: string,
+  configurationApiId?: string,
+): { title: string; description?: string; source?: string } {
+  if (name === "basic_device_info")
+    return {
+      title: "Basic Device Info",
+      description: "Device information",
+      source: "CGI",
+    };
+  if (name === "device_configuration.basic_device_info")
+    return {
+      title: "Basic Device Info configuration",
+      description: "Anonymous access (read-only)",
+      source: "Device Configuration",
+    };
+  if (name === "device_configuration.mdnssd")
+    return { title: "mDNS-SD", source: "Device Configuration" };
+  if (name === "device_configuration")
+    return { title: "Device Configuration APIs" };
+  if (configurationApiId || name.startsWith("device_configuration.")) {
+    const id = configurationApiId || name.slice("device_configuration.".length);
+    const title = id
+      .split(/[-_.]+/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(" ");
+    return { title: title || name, source: "Device Configuration" };
+  }
+  return { title: name };
 }
 
 export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
@@ -55,6 +89,21 @@ export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
     (status.time_to_rollback === null ||
       typeof status.time_to_rollback === "number")
   );
+}
+
+export function mdnsSdSettings(value: unknown): MdnsSdSettings | null {
+  if (!value || typeof value !== "object" || !("0" in value)) return null;
+  const item = value["0"];
+  if (
+    !item ||
+    typeof item !== "object" ||
+    !("enabled" in item) ||
+    !("friendly_name" in item) ||
+    typeof item.enabled !== "boolean" ||
+    typeof item.friendly_name !== "string"
+  )
+    return null;
+  return { enabled: item.enabled, friendly_name: item.friendly_name };
 }
 
 export function formatPirSensitivity(value: number): string {
@@ -148,6 +197,15 @@ type InterfacesState = {
   restartPending: boolean;
   restartMessage: string;
   restartFailed: boolean;
+  mdnsEdit: {
+    serial: string;
+    field: "enabled" | "friendly_name";
+    previous: MdnsSdSettings;
+    value: boolean | string;
+  } | null;
+  mdnsPending: boolean;
+  mdnsMessage: string;
+  mdnsFailed: boolean;
   pirEdit: {
     serial: string;
     id: string;
@@ -203,6 +261,10 @@ export class InterfacesController {
     restartPending: false,
     restartMessage: "",
     restartFailed: false,
+    mdnsEdit: null,
+    mdnsPending: false,
+    mdnsMessage: "",
+    mdnsFailed: false,
     pirEdit: null,
     pirPending: false,
     pirMessage: "",
@@ -239,6 +301,8 @@ export class InterfacesController {
     ) {
       this.state.eventTopic = null;
       this.state.eventSearch = "";
+      this.state.mdnsEdit = null;
+      this.state.mdnsMessage = "";
       this.state.pirEdit = null;
       this.state.pirMessage = "";
       this.state.portEdit = null;
@@ -487,6 +551,88 @@ export class InterfacesController {
       },
       () => this.host.exists(serial),
     );
+  }
+
+  editMdns(
+    serial: string,
+    field: "enabled" | "friendly_name",
+    previous: MdnsSdSettings,
+  ): void {
+    this.update({
+      mdnsEdit: {
+        serial,
+        field,
+        previous: { ...previous },
+        value: previous[field],
+      },
+      mdnsMessage: "",
+    });
+    void this.host
+      .updateComplete()
+      .then(() =>
+        this.host
+          .root()
+          .querySelector<HTMLInputElement>("[data-mdns-input]")
+          ?.focus(),
+      );
+  }
+
+  changeMdns(value: boolean | string): void {
+    if (!this.state.mdnsEdit) return;
+    this.state.mdnsEdit.value = value;
+    this.host.requestUpdate();
+  }
+
+  cancelMdns(): void {
+    const field = this.state.mdnsEdit?.field;
+    this.update({ mdnsEdit: null, mdnsMessage: "" });
+    void this.host.updateComplete().then(() =>
+      Array.from(
+        this.host.root().querySelectorAll<HTMLElement>("[data-mdns-edit]"),
+      )
+        .find((button) => button.dataset.mdnsEdit === field)
+        ?.focus(),
+    );
+  }
+
+  async saveMdns(): Promise<void> {
+    const edit = this.state.mdnsEdit;
+    const name = "device_configuration.mdnssd";
+    if (!edit || this.state.mdnsPending) return;
+    if (this.views.resultStatus(edit.serial, name) !== "fresh") {
+      this.update({
+        mdnsMessage: "Refresh mDNS-SD settings before saving.",
+        mdnsFailed: true,
+      });
+      return;
+    }
+    this.update({ mdnsPending: true, mdnsMessage: "" });
+    try {
+      await setMdnsSdSetting(
+        this.connection,
+        edit.serial,
+        edit.field,
+        edit.previous,
+        edit.value,
+      );
+      if (this.state.mdnsEdit === edit)
+        this.update({
+          mdnsEdit: null,
+          mdnsMessage: "mDNS-SD change accepted.",
+          mdnsFailed: false,
+        });
+    } catch (error) {
+      if (this.state.mdnsEdit === edit)
+        this.update({
+          mdnsEdit: null,
+          mdnsMessage: (error as Error).message,
+          mdnsFailed: true,
+        });
+    } finally {
+      this.views.invalidateResult(edit.serial, name);
+      await this.read(edit.serial, name);
+      this.update({ mdnsPending: false });
+    }
   }
 
   editPir(serial: string, id: string, previous: number): void {
