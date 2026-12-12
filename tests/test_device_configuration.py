@@ -1,10 +1,17 @@
 """Test discovery of the VAPIX Device Configuration APIs."""
 
+from unittest.mock import AsyncMock
+
+import orjson
 import pytest
 
 from axis.errors import Forbidden, PathNotFound, ResponseError
 from axis.interfaces.vapix import InterfaceInspectionError
-from axis.models.device_configuration.device_configuration import GetApisResponse
+from axis.models.device_configuration.device_configuration import (
+    GetApisResponse,
+    GetDocumentationRequest,
+)
+from axis.models.device_configuration.mdnssd import SetEnabledRequest
 
 
 def catalog(rest_api="/config/rest/basic-device-info/v2"):
@@ -18,6 +25,165 @@ def catalog(rest_api="/config/rest/basic-device-info/v2"):
             }
         }
     }
+
+
+def documented_catalog():
+    """Build a catalog with the three advertised definition documents."""
+    data = catalog()
+    data["basic-device-info"]["v2"].update(
+        {
+            "doc": "/config/discover/apis/basic-device-info/v2/doc.md",
+            "model": "/config/discover/apis/basic-device-info/v2/model.json",
+            "rest_openapi": "/config/discover/apis/basic-device-info/v2/openapi.json",
+        }
+    )
+    return data
+
+
+async def test_fetch_documentation_without_configuration_reads(
+    axis_device, http_route_mock
+):
+    """Fetch only the advertised catalog and documentation for the chosen version."""
+    data = documented_catalog()
+    http_route_mock.get("/config/discover/apis").respond(json=data)
+    entries = data["basic-device-info"]["v2"]
+    for key, text in (
+        ("doc", "# API"),
+        ("model", '{"id":"basic-device-info"}'),
+        ("rest_openapi", '{"openapi":"3.0.0"}'),
+    ):
+        http_route_mock.get(entries[key]).respond(text=text)
+    result = await axis_device.vapix.device_configuration.documentation(
+        "basic-device-info", "v2"
+    )
+    assert (result.api_id, result.major_version, result.version, result.state) == (
+        "basic-device-info",
+        "v2",
+        "2.0.0",
+        "released",
+    )
+    assert (result.doc, result.model, result.rest_openapi) == (
+        "# API",
+        '{"id":"basic-device-info"}',
+        '{"openapi":"3.0.0"}',
+    )
+    assert [call.request.method for call in http_route_mock.calls] == ["GET"] * 4
+    decoded = GetApisResponse.decode(orjson.dumps(data)).data["basic-device-info/v2"]
+    assert (decoded.doc, decoded.model, decoded.rest_openapi) == tuple(
+        entries[key] for key in ("doc", "model", "rest_openapi")
+    )
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "https://example.com/doc.md",
+        "//example.com/doc.md",
+        "/config/discover/apis/../rest/secrets",
+        "/config/discover/apis/%2e%2e/rest",
+        "/config/discover/apis/x/doc.md?query=1",
+        "/config/discover/apis/x//doc.md",
+        "/config/discover/apis/x\\doc.md",
+    ],
+)
+def test_reject_unsafe_documentation_paths(path):
+    """Never use external or ambiguous paths from discovery."""
+    with pytest.raises(ResponseError, match="documentation path"):
+        GetDocumentationRequest(path)
+
+
+@pytest.mark.parametrize("failure", ["unknown", "missing", "unsafe", "invalid_utf8"])
+async def test_documentation_failures_are_explicit(
+    failure, axis_device, http_route_mock
+):
+    """Reject missing versions, incomplete links, unsafe paths and invalid text."""
+    data = documented_catalog()
+    entries = data["basic-device-info"]["v2"]
+    if failure == "missing":
+        del entries["model"]
+    if failure == "unsafe":
+        entries["rest_openapi"] = "https://example.com/openapi.json"
+    route = http_route_mock.get("/config/discover/apis").respond(json=data)
+    if failure == "invalid_utf8":
+        http_route_mock.get(entries["doc"]).respond(content=b"\xff")
+    with pytest.raises(PathNotFound if failure == "unknown" else ResponseError):
+        await axis_device.vapix.device_configuration.documentation(
+            "basic-device-info", "v1" if failure == "unknown" else "v2"
+        )
+    assert route.call_count == 1
+    if failure in {"unknown", "missing", "unsafe"}:
+        assert len(http_route_mock.calls) == 1
+
+
+async def test_documentation_rejects_redirects_and_http_errors(
+    axis_device, http_route_mock
+):
+    """Neither catalog nor documentation requests follow redirects; errors propagate."""
+    catalog_route = http_route_mock.get("/config/discover/apis")
+    catalog_route.respond(status_code=302, headers={"Location": "/other"})
+    other = http_route_mock.get("/other").respond(text="should not load")
+    with pytest.raises(ResponseError, match="redirect"):
+        await axis_device.vapix.device_configuration.documentation(
+            "basic-device-info", "v2"
+        )
+    assert not other.called
+    data = documented_catalog()
+    catalog_route.respond(json=data)
+    doc = http_route_mock.get(data["basic-device-info"]["v2"]["doc"])
+    doc.respond(status_code=302, headers={"Location": "/other"})
+    with pytest.raises(ResponseError, match="redirect"):
+        await axis_device.vapix.device_configuration.documentation(
+            "basic-device-info", "v2"
+        )
+    assert not other.called
+    doc.respond(status_code=403)
+    with pytest.raises(Forbidden):
+        await axis_device.vapix.device_configuration.documentation(
+            "basic-device-info", "v2"
+        )
+
+
+async def test_documentation_read_basic_auth_retry(axis_device, http_route_mock):
+    """A read-only Basic authentication retry still disallows redirects."""
+    vapix = axis_device.vapix
+    vapix._perform_request = AsyncMock(
+        side_effect=[
+            (401, {"WWW-Authenticate": "Basic realm=axis"}, b""),
+            (200, {}, b'{"ok":true}'),
+        ]
+    )
+    result = await vapix.api_request_no_redirect(
+        GetDocumentationRequest("/config/discover/apis/x/v1/model.json")
+    )
+    assert result.data == b'{"ok":true}'
+    assert all(
+        call.kwargs["allow_redirects"] is False
+        for call in vapix._perform_request.await_args_list
+    )
+    with pytest.raises(ValueError, match="Only GET"):
+        await vapix.api_request_no_redirect(
+            SetEnabledRequest("/config/rest/x/v1", True)
+        )
+
+
+async def test_documentation_read_companion_parameters(axis_companion_device):
+    """Keep normal companion query handling for requests that support it."""
+    vapix = axis_companion_device.vapix
+    vapix._perform_request = AsyncMock(return_value=(200, {}, b"{}"))
+    request = GetDocumentationRequest("/config/discover/apis/x/v1/model.json")
+    request.supports_companion_param = True
+    await vapix.api_request_no_redirect(request)
+    assert vapix._perform_request.await_args.kwargs["params"] == {
+        "Axis-Orig-Sw": "true"
+    }
+
+
+def test_invalid_documentation_link_type():
+    """An invalid advertised link is not treated as an absent link."""
+    data = documented_catalog()
+    data["basic-device-info"]["v2"]["doc"] = 1
+    with pytest.raises(ResponseError, match="discovery entry"):
+        GetApisResponse.decode(orjson.dumps(data))
 
 
 async def test_discovery_refresh_and_removal(axis_device, http_route_mock):

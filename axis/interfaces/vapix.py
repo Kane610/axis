@@ -582,6 +582,28 @@ class Vapix:
             raise ResponseError(msg)
         return api_request.response_type.decode(content)
 
+    async def api_request_no_redirect[ApiResponseT](
+        self, api_request: ApiRequest[ApiResponseT]
+    ) -> ApiResponseT:
+        """Read a device endpoint without following redirects."""
+        if api_request.method.lower() != "get":
+            msg = "Only GET requests can use this read method."
+            raise ValueError(msg)
+        params = api_request.params or {}
+        if self.device.config.is_companion and api_request.supports_companion_param:
+            params["Axis-Orig-Sw"] = "true"
+        content = await self._request(
+            method=api_request.method,
+            path=api_request.path,
+            content=api_request.content,
+            data=api_request.data,
+            headers=api_request.headers,
+            params=params,
+            allow_auto_basic_retry=True,
+            allow_redirects=False,
+        )
+        return api_request.response_type.decode(content)
+
     async def request(
         self,
         method: str,
@@ -611,6 +633,7 @@ class Vapix:
         headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
         allow_auto_basic_retry: bool = False,
+        allow_redirects: bool = True,
     ) -> bytes:
         """Send an HTTP request, handle failures, and optionally retry with Basic authentication."""
         url = self.device.config.url + path
@@ -628,6 +651,7 @@ class Vapix:
                 data=data,
                 headers=headers,
                 params=params,
+                **({} if allow_redirects else {"allow_redirects": False}),
             )
 
         except TimeoutError as errt:
@@ -657,10 +681,15 @@ class Vapix:
                     headers=headers,
                     params=params,
                     allow_auto_basic_retry=False,
+                    allow_redirects=allow_redirects,
                 )
 
             LOGGER.debug("status=%s headers=%s", status_code, response_headers)
             raise_error(status_code)
+
+        if not allow_redirects and status_code >= 300:
+            msg = "Unexpected device read redirect."
+            raise ResponseError(msg)
 
         LOGGER.debug(
             "Response (from %s %s): %s",

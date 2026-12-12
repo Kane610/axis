@@ -127,6 +127,19 @@ The write uses the payload shown in the
 Its property payload differs from the general Device Configuration API example;
 device-side behavior and older-firmware PUT compatibility have not been verified.
 
+Device Configuration discovery can also fetch a selected API version's
+advertised Markdown documentation, model, and OpenAPI specification:
+
+```python
+docs = await device.vapix.device_configuration.documentation("mdnssd", "v2")
+print(docs.version, docs.doc, docs.model, docs.rest_openapi)
+```
+
+This performs read-only requests without loading configuration values. All three
+links must be advertised as paths under `/config/discover/apis/`; redirects,
+unsafe paths, missing documents, and invalid UTF-8 raise errors. Treat device
+documentation as untrusted and review it before sharing.
+
 ### mDNS-SD configuration
 
 The mDNS-SD Device Configuration API exposes its enabled state and friendly

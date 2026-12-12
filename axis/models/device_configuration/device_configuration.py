@@ -4,12 +4,13 @@ https://developer.axis.com/vapix/device-configuration/device-configuration-apis/
 """
 
 from dataclasses import dataclass
+import re
 from typing import Any, Literal, Self, TypedDict
 
 import orjson
 
 from ...errors import ResponseError
-from ..api import ApiItem, ApiRequest, ApiResponse
+from ..api import ApiItem, ApiRequest, ApiResponse, BytesResponse
 
 
 class DeviceConfigurationErrorDataT(TypedDict):
@@ -59,6 +60,9 @@ class DeviceConfigurationApi(ApiItem):
     rest_api: str
     state: str
     version: str
+    doc: str | None = None
+    model: str | None = None
+    rest_openapi: str | None = None
 
     @classmethod
     def decode(cls, data: dict[str, Any]) -> Self:
@@ -74,6 +78,10 @@ class DeviceConfigurationApi(ApiItem):
                 isinstance(details.get(key), str)
                 for key in ("rest_api", "state", "version")
             )
+            or not all(
+                key not in details or isinstance(details[key], str)
+                for key in ("doc", "model", "rest_openapi")
+            )
         ):
             msg = "Invalid device configuration discovery entry"
             raise ResponseError(msg)
@@ -84,6 +92,9 @@ class DeviceConfigurationApi(ApiItem):
             rest_api=details["rest_api"],
             state=details["state"],
             version=details["version"],
+            doc=details.get("doc"),
+            model=details.get("model"),
+            rest_openapi=details.get("rest_openapi"),
         )
 
 
@@ -126,3 +137,28 @@ class GetApisRequest(ApiRequest[GetApisResponse]):
     content_type = "application/json"
     response_type = GetApisResponse
     supports_companion_param = False
+
+
+@dataclass
+class GetDocumentationRequest(ApiRequest[BytesResponse]):
+    """Read an advertised discovery document from the same device."""
+
+    method = "get"
+    content_type = "application/json"
+    response_type = BytesResponse
+    supports_companion_param = False
+    document_path: str
+
+    def __post_init__(self) -> None:
+        """Reject external, encoded, and traversal paths."""
+        prefix = "/config/discover/apis/"
+        if (
+            not self.document_path.startswith(prefix)
+            or not re.fullmatch(r"/[A-Za-z0-9._~/-]+", self.document_path)
+            or any(
+                part in {"", ".", ".."} for part in self.document_path[1:].split("/")
+            )
+        ):
+            msg = "Invalid device configuration documentation path"
+            raise ResponseError(msg)
+        self.path = self.document_path
