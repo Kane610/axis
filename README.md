@@ -791,7 +791,7 @@ diagnostic also works outside a source checkout.
 axis
 axis devices list|add|discover|alias|remove|credentials
 axis device health
-axis api list|interfaces|read|browse
+axis api list|interfaces|read|documentation|browse
 axis params show
 axis events list|listen
 axis accounts list|create|update|delete
@@ -869,9 +869,16 @@ axis api interfaces --device front-door
 axis api read basic_device_info --device front-door --json
 axis api read device_configuration.basic_device_info --device front-door --json
 axis api read device_configuration.mdnssd --device front-door --json
+axis api documentation mdnssd v2 --device front-door --json
 axis events listen --device front-door --stream-mode auto --json
 axis --config /private/devices.toml devices list
 ```
+
+`api documentation` fetches the selected Device Configuration API's advertised
+Markdown, model, and OpenAPI specification as text in a JSON object; it does not
+read settings, write files, or trigger actions. It fails rather than returning
+altered documents if they contain credentials detected by the CLI's redaction
+checks. Review the output before sharing it.
 
 The configuration interface reads the Device Configuration API's
 `allow_anonymous` setting; `basic_device_info` reads the separate CGI identity

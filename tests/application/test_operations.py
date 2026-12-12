@@ -28,6 +28,9 @@ from axis.errors import (
     ResponseError,
     Unauthorized,
 )
+from axis.interfaces.device_configuration.device_configuration import (
+    DeviceConfigurationDocumentation,
+)
 from axis.interfaces.vapix import (
     InterfaceInspectionError,
     InterfaceState,
@@ -1990,6 +1993,32 @@ async def test_application_support_through_real_handlers(
     assert result["supported"] is supported
     assert len(result["apis"]) == int(listed)
     assert parameter_calls == int(not listed)
+
+
+async def test_read_configuration_documentation(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Return all documents without discarding schema field names or opening settings."""
+    docs = DeviceConfigurationDocumentation(
+        api_id="mdnssd",
+        major_version="v2",
+        version="2.0.0",
+        state="released",
+        doc="# mDNS-SD",
+        model='{"properties":{"password":{"data_type":"string"}}}',
+        rest_openapi='{"openapi":"3.0.0"}',
+    )
+    handler = device.vapix.device_configuration
+    handler.documentation = AsyncMock(return_value=docs)
+    result = await operations.read_configuration_documentation(record, "mdnssd", "v2")
+    assert result == asdict(docs)
+    handler.documentation.assert_awaited_once_with("mdnssd", "v2")
+    device.vapix.initialize.assert_not_awaited()
+
+    handler.documentation.return_value = replace(docs, doc=record.config.password)
+    with pytest.raises(OperationError, match="cannot be returned intact") as error:
+        await operations.read_configuration_documentation(record, "mdnssd", "v2")
+    assert error.value.kind == ErrorKind.RESPONSE
 
 
 async def test_list_interfaces(record: DeviceRecord, device: MagicMock) -> None:

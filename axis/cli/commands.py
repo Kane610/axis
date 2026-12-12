@@ -533,6 +533,30 @@ def read(
     )
 
 
+@api.command("documentation")
+@click.argument("api_id")
+@click.argument("major_version")
+@device_option
+@json_option
+@click.pass_obj
+def api_documentation(
+    runtime: Runtime,
+    api_id: str,
+    major_version: str,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Fetch a configuration API version's device-provided documentation."""
+    render(
+        runtime.run(
+            operations.read_configuration_documentation(
+                runtime.device(device), api_id, major_version
+            )
+        ),
+        as_json,
+    )
+
+
 @api.command()
 @device_option
 @click.pass_obj

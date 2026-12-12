@@ -101,6 +101,7 @@ __all__ = [
     "prepare_account_change",
     "probe_device",
     "read_architecture",
+    "read_configuration_documentation",
     "read_firmware",
     "read_health",
     "read_interface",
@@ -371,6 +372,23 @@ async def list_apis(record: DeviceRecord) -> list[dict[str, object]]:
             msg = "API discovery is unavailable."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         return _api_rows(device)
+
+
+async def read_configuration_documentation(
+    record: DeviceRecord, api_id: str, major_version: str
+) -> dict[str, object]:
+    """Fetch one advertised configuration API's documentation without device writes."""
+    async with _device(record.config) as device:
+        docs = await device.vapix.device_configuration.documentation(
+            api_id, major_version
+        )
+        if any(
+            _redact_text(text, device.config.password) != text
+            for text in (docs.doc, docs.model, docs.rest_openapi)
+        ):
+            msg = "Documentation contains sensitive data and cannot be returned intact."
+            raise OperationError(msg, kind=ErrorKind.RESPONSE)
+        return _row(docs, device.config.password)
 
 
 async def application_support(record: DeviceRecord) -> dict[str, object]:
