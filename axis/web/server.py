@@ -312,6 +312,12 @@ class _FirmwareCatalog:
             self.initialized = True
         return {"folder": folder, **result}
 
+    async def refresh(self) -> dict[str, Any]:
+        """Include newly published files even if an older scan is still in flight."""
+        if self.pending is not None and not self.pending.done():
+            await asyncio.shield(self.pending)
+        return await self.scan()
+
     async def read(self) -> dict[str, Any]:
         if not self.initialized or self.folder != self.registry.web_firmware_folder():
             return await self.scan()
@@ -742,9 +748,19 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     view_cache = cache or DeviceViewCache(registry.path)
     read_coordinator = reads or _DeviceReadCoordinator()
     command = message.get("type")
-    if command in ("firmware/online", "firmware/check-online"):
+    if command in ("firmware/online", "firmware/check-online", "firmware/download"):
         if firmware_online is None:
             raise ValueError
+        if command == "firmware/download":
+            identifier, version = message.get("device"), message.get("version")
+            if (
+                not isinstance(identifier, str)
+                or not identifier
+                or not isinstance(version, str)
+                or not version
+            ):
+                raise ValueError
+            return await firmware_online.start_download(identifier, version)
         if command == "firmware/check-online":
             identifier = message.get("device")
             if identifier is not None and (
@@ -1624,7 +1640,9 @@ def create_app(  # noqa: C901
     catalog = _AcapCatalog(registry)
     firmware_catalog = _FirmwareCatalog(registry)
     view_cache = DeviceViewCache(registry.path)
-    firmware_online = OnlineFirmwareChecks(registry, view_cache)
+    firmware_online = OnlineFirmwareChecks(
+        registry, view_cache, firmware_catalog.refresh
+    )
     online_task: asyncio.Task[None] | None = None
     read_coordinator = _DeviceReadCoordinator()
     initial: _StartupDiscovery | None = None

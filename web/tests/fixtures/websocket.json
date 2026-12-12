@@ -9,11 +9,13 @@
         "checked_at": 100,
         "attempted_at": 100,
         "error": "",
-        "comparison": "newer"
+        "comparison": "newer",
+        "download": null
       }
     },
     "checking": false,
-    "error": ""
+    "error": "",
+    "folder": null
   },
   "devices/list": [
     {

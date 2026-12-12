@@ -1,4 +1,4 @@
-"""Find published AXIS OS versions without downloading images or contacting devices."""
+"""Find published AXIS OS versions and pinned images without contacting devices."""
 
 import asyncio
 from dataclasses import asdict, dataclass
@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 from urllib.parse import quote, unquote
 
 import aiohttp
+
+from axis.application.firmware_catalog import FILENAME, compare_version
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -41,6 +43,7 @@ class _Folders(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.names: set[str] = set()
+        self.images: set[str] = set()
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag != "a":
@@ -49,6 +52,8 @@ class _Folders(HTMLParser):
         name = unquote(href.removesuffix("/"))
         if href.endswith("/") and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 _.-]*", name):
             self.names.add(name)
+        elif re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.bin", unquote(href), re.I):
+            self.images.add(unquote(href))
 
 
 @dataclass(frozen=True)
@@ -84,6 +89,38 @@ async def fetch_text(url: str) -> str:
                 msg = "Firmware repository metadata exceeds the size limit."
                 raise ValueError(msg)
         return content.decode("utf-8")
+
+
+async def resolve_image(release: PublishedFirmware) -> tuple[str, str]:
+    """Choose one exact model/version image from an immutable release directory."""
+    if (
+        not valid_folder_url(release.url)
+        or len(release.version) > 64
+        or not re.fullmatch(r"\d+(?:\.\d+)+", release.version)
+        or model_key(unquote(release.url.rstrip("/").rsplit("/", 1)[-1]))
+        != model_key(release.model)
+    ):
+        msg = "Published firmware location or version is invalid."
+        raise ValueError(msg)
+    folder = release.url + release.version.replace(".", "_") + "/"
+    listing = _Folders()
+    listing.feed(await fetch_text(folder))
+    matches = []
+    for filename in sorted(listing.images):
+        match = FILENAME.fullmatch(filename)
+        if (
+            match
+            and model_key(match[1]) == model_key(release.model)
+            and compare_version(match[2].replace("_", "."), release.version)
+            == "not_newer"
+            and compare_version(release.version, match[2].replace("_", "."))
+            == "not_newer"
+        ):
+            matches.append(filename)
+    if len(matches) != 1:
+        msg = "Published firmware image not found or ambiguous."
+        raise ValueError(msg)
+    return folder + quote(matches[0]), matches[0]
 
 
 class OnlineFirmware:

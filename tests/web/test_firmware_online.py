@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -228,3 +229,242 @@ async def test_missing_service_is_rejected(registry):
     """Do not silently treat an unconfigured online checker as a successful check."""
     with pytest.raises(ValueError, match=r"^$"):
         await server._execute(MagicMock(), registry, {"type": "firmware/online"}, {})
+
+
+def downloadable(registry, tmp_path):
+    """Provide a reviewed newer release and a configured destination."""
+    cache, checks = setup(registry)
+    registry.update_web_settings(
+        None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
+    )
+    result = PublishedFirmware(
+        "A9161",
+        "1.84.4",
+        "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+        100,
+        100,
+    )
+    cache.write_view("SERIAL", "firmware_online", result.public(), 100)
+    return cache, checks
+
+
+async def test_download_survives_socket_closure_and_refreshes_catalog(
+    aiohttp_client, registry, tmp_path, monkeypatch
+):
+    """An authenticated explicit download becomes local, never an automatic install."""
+    cache, _ = downloadable(registry, tmp_path)
+    began, release = asyncio.Event(), asyncio.Event()
+    filename = "A9161_1_84_4.bin"
+
+    async def download(result, folder, hardware_id, progress, validate):
+        assert result.version == "1.84.4"
+        assert hardware_id == ""
+        progress(10, 20)
+        began.set()
+        await release.wait()
+        validate()
+        (tmp_path / filename).write_bytes(b"synthetic firmware")
+        return SimpleNamespace(filename=filename)
+
+    monkeypatch.setattr(online, "download_firmware", download)
+    client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
+    socket = await connect(client)
+    for fields in [
+        {"device": True, "version": "1.84.4"},
+        {"device": "SERIAL", "version": ""},
+        {"device": "SERIAL", "version": []},
+    ]:
+        assert "error" in await command(socket, type="firmware/download", **fields)
+    result = await command(
+        socket, type="firmware/download", device="SERIAL", version="1.84.4"
+    )
+    assert result["result"]["devices"]["SERIAL"]["download"]["stage"] in (
+        "queued",
+        "downloading",
+    )
+    await began.wait()
+    duplicate = await command(
+        socket, type="firmware/download", device="SERIAL", version="1.84.4"
+    )
+    assert duplicate["result"]["devices"]["SERIAL"]["download"]["received"] == 10
+    await socket.close()
+    release.set()
+    socket = await connect(client)
+    async with asyncio.timeout(2):
+        while True:
+            result = (await command(socket, type="firmware/online"))["result"]
+            if result["devices"]["SERIAL"]["download"]["stage"] == "downloaded":
+                break
+    catalog = (await command(socket, type="firmware/catalog"))["result"]
+    assert catalog["images"][0]["filename"] == filename
+    assert catalog["matches"]["SERIAL"][0]["comparison"] == "newer"
+    assert "private-password" not in str(result)
+    await command(socket, type="server/cache-clear", confirmed=True)
+    assert (tmp_path / filename).exists()
+    assert (await command(socket, type="firmware/online"))["result"]["devices"][
+        "SERIAL"
+    ]["download"] is None
+    assert "download" not in cache.read()["devices"].get("SERIAL", {}).get(
+        "firmware_online", {}
+    ).get("data", {})
+    await socket.close()
+
+
+async def test_download_reuses_completed_images_and_handles_removed_files(
+    registry, tmp_path
+):
+    """Identical completed jobs are reused; deleted local files can be downloaded again."""
+    _, checks = downloadable(registry, tmp_path)
+    filename = "A9161_1_84_4.bin"
+
+    async def download(*args):
+        (tmp_path / filename).write_bytes(b"synthetic")
+        return SimpleNamespace(filename=filename)
+
+    with patch.object(
+        online, "download_firmware", AsyncMock(side_effect=download)
+    ) as fetch:
+        await checks.start_download("SERIAL", "1.84.4")
+        await checks.downloads["a9161"].task
+        await checks.start_download("SERIAL", "1.84.4")
+        assert fetch.await_count == 1
+        (tmp_path / filename).unlink()
+        await checks.start_download("SERIAL", "1.84.4")
+        await checks.downloads["a9161"].task
+        assert fetch.await_count == 2
+
+
+@pytest.mark.parametrize("failure", ["missing_folder", "version", "not_newer"])
+async def test_download_requires_reviewed_newer_release_and_folder(
+    registry, tmp_path, failure
+):
+    """Reject missing destinations and stale or equal-version requests without downloading."""
+    cache, checks = downloadable(registry, tmp_path)
+    if failure == "missing_folder":
+        registry.update_web_settings(
+            None, None, firmware_folder=None, update_firmware_folder=True
+        )
+    if failure == "not_newer":
+        cache.write_view(
+            "SERIAL",
+            "health",
+            {
+                "serial": "SERIAL",
+                "model": "A9161",
+                "product": "Controller",
+                "firmware_version": "1.84.4",
+                "observed_at": "2026-01-01T00:00:00Z",
+            },
+            100,
+        )
+    with pytest.raises(ValueError, match=r"folder|not newer"):
+        await checks.start_download(
+            "SERIAL", "1.84.3" if failure == "version" else "1.84.4"
+        )
+    assert not checks.downloads
+
+
+@pytest.mark.parametrize(
+    "failure", ["folder", "model", "identity", "network", "exists", "catalog"]
+)
+async def test_background_download_failures_are_visible(registry, tmp_path, failure):
+    """Revalidate destinations and device identity and surface network or scan failures."""
+    cache, checks = downloadable(registry, tmp_path)
+    began, release = asyncio.Event(), asyncio.Event()
+
+    async def download(result, folder, hardware_id, progress, validate):
+        began.set()
+        await release.wait()
+        validate()
+        if failure == "network":
+            raise online.aiohttp.ClientConnectionError
+        if failure == "exists":
+            raise FileExistsError
+        return SimpleNamespace(filename="A9161_1_84_4.bin")
+
+    if failure == "catalog":
+        checks.refresh_catalog = AsyncMock(
+            side_effect=online.OperationError("Scan changed")
+        )
+    with patch.object(online, "download_firmware", AsyncMock(side_effect=download)):
+        await checks.start_download("SERIAL", "1.84.4")
+        await began.wait()
+        if failure == "folder":
+            registry.update_web_settings(
+                None, None, firmware_folder=None, update_firmware_folder=True
+            )
+        if failure == "model":
+            record = registry.resolve("SERIAL")
+            record.model = "F9111"
+            registry.upsert(record)
+        if failure == "identity":
+            cache.write_view(
+                "SERIAL",
+                "health",
+                {
+                    "serial": "SERIAL",
+                    "model": "F9111",
+                    "product": "Camera",
+                    "firmware_version": "13.0",
+                    "observed_at": "2026-01-01T00:00:00Z",
+                },
+                100,
+            )
+        release.set()
+        await checks.downloads["a9161"].task
+    job = checks.downloads["a9161"]
+    assert job.stage == ("downloaded" if failure == "catalog" else "failed")
+    assert job.error
+    if failure == "exists":
+        assert "not replaced" in job.error
+    if failure == "folder":
+        assert (await checks.read())["devices"]["SERIAL"]["download"] is None
+
+
+async def test_active_downloads_cannot_be_replaced_and_clear_cancels_work(
+    registry, tmp_path
+):
+    """An online recheck cannot replace an active job, and cache clearing cancels it."""
+    _, checks = downloadable(registry, tmp_path)
+    began = asyncio.Event()
+
+    async def download(*args):
+        began.set()
+        await asyncio.Event().wait()
+
+    with patch.object(online, "download_firmware", AsyncMock(side_effect=download)):
+        await checks.start_download("SERIAL", "1.84.4")
+        await began.wait()
+        task = checks.downloads["a9161"].task
+        checks.service.results["a9161"] = replace(
+            checks.service.results["a9161"], version="1.84.5"
+        )
+        assert (await checks.read())["devices"]["SERIAL"]["download"][
+            "version"
+        ] == "1.84.4"
+        with pytest.raises(ValueError, match="already running"):
+            await checks.start_download("SERIAL", "1.84.5")
+        await checks.clear()
+        assert task.cancelled()
+        assert not checks.downloads
+
+
+async def test_download_refresh_waits_for_older_catalog_scan(registry):
+    """Coalescing must not return an image list captured before a download finished."""
+    catalog = server._FirmwareCatalog(registry)
+    began, release = asyncio.Event(), asyncio.Event()
+
+    async def scan():
+        began.set()
+        await release.wait()
+        return {"folder": None}
+
+    with patch.object(catalog, "_scan", AsyncMock(side_effect=scan)) as scan:
+        old = asyncio.create_task(catalog.scan())
+        await began.wait()
+        fresh = asyncio.create_task(catalog.refresh())
+        await asyncio.sleep(0)
+        release.set()
+        await old
+        await fresh
+        assert scan.await_count == 2
