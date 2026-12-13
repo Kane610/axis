@@ -3877,6 +3877,20 @@ def test_open_browser_only_without_reconnected_client(
         browser.assert_called_once()
 
 
+def test_slow_reconnecting_tab_prevents_browser_launch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Allow a reconnect delayed beyond the previous three-second window."""
+    event = MagicMock()
+    event.wait.side_effect = lambda timeout: timeout >= 5
+    browser = MagicMock()
+    monkeypatch.setattr(server, "_open_browser", browser)
+
+    server._open_if_no_client("http://127.0.0.1:8765/#test-token", event)
+
+    browser.assert_not_called()
+
+
 def test_server_starts_only_on_loopback(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
