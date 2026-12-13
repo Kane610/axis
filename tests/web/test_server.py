@@ -133,6 +133,186 @@ async def command(socket: ClientWebSocketResponse, **message: object) -> dict[st
             return result
 
 
+async def test_live_events_stop_and_disconnect(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, object]
+) -> None:
+    """Deliver events and cancel the device listener on stop or disconnect."""
+    stopped = asyncio.Event()
+
+    async def listen(
+        record: DeviceRecord,
+        emit: Callable[[object], None],
+        ready: Callable[[], None],
+        retry: Callable[[], None],
+    ) -> None:
+        assert record.serial == "SERIAL"
+        ready()
+        emit(wire_results["events/event"])
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(server.operations, "listen_live", listen)
+    socket = await connect(client)
+    await socket.send_json(
+        {"id": 10, "type": "device/events-start", "device": "SERIAL"}
+    )
+    assert await socket.receive_json() == {
+        "id": 10,
+        "type": "events/ready",
+        "result": None,
+    }
+    assert await socket.receive_json() == {
+        "id": 10,
+        "type": "events/event",
+        "result": wire_results["events/event"],
+    }
+    await socket.send_json(
+        {"id": 13, "type": "device/events-start", "device": "SERIAL"}
+    )
+    assert (await socket.receive_json())["type"] == "events/ready"
+    assert stopped.is_set()
+    stopped.clear()
+    assert (await socket.receive_json())["type"] == "events/event"
+    await socket.send_json({"id": 11, "type": "device/events-stop", "stream": 13})
+    assert await socket.receive_json() == {"id": 11, "result": None}
+    assert stopped.is_set()
+    stopped.clear()
+    await socket.send_json(
+        {"id": 12, "type": "device/events-start", "device": "SERIAL"}
+    )
+    assert (await socket.receive_json())["type"] == "events/ready"
+    await socket.close()
+    await asyncio.wait_for(stopped.wait(), 1)
+
+
+@pytest.mark.parametrize("failure", ["ended", "operation", "unexpected", "overflow"])
+async def test_live_events_report_stream_failures(
+    registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    """Report transport termination, errors, and overflow without leaking exceptions."""
+    monkeypatch.setattr(server, "MAX_EVENT_QUEUE", 1)
+    socket = MagicMock()
+    socket.closed = False
+    socket.send_json = AsyncMock()
+
+    async def listen(
+        record: DeviceRecord,
+        emit: Callable[[object], None],
+        ready: Callable[[], None],
+        retry: Callable[[], None],
+    ) -> None:
+        if failure == "overflow":
+            ready()
+            retry()
+        if failure == "operation":
+            msg = "Safe stream error."
+            raise OperationError(msg)
+        if failure == "unexpected":
+            msg = "private-password"
+            raise RuntimeError(msg)
+
+    monkeypatch.setattr(server.operations, "listen_live", listen)
+    await server._stream_events(
+        socket, registry, {"id": 1, "type": "device/events-start", "device": "SERIAL"}
+    )
+    error = socket.send_json.call_args_list[-1].args[0]["error"]["message"]
+    assert (
+        error
+        == {
+            "ended": "Event stream ended.",
+            "operation": "Safe stream error.",
+            "unexpected": "Event stream failed.",
+            "overflow": "Events arrived too quickly; the stream was stopped.",
+        }[failure]
+    )
+
+
+@pytest.mark.parametrize("during_event", [True, False])
+async def test_live_events_handle_disconnected_socket(
+    registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch, during_event: bool
+) -> None:
+    """Clean up the listener if the browser disconnects during delivery or an error."""
+    socket = MagicMock()
+    socket.closed = False
+    socket.send_json = AsyncMock(side_effect=ConnectionError)
+
+    async def listen(
+        record: DeviceRecord,
+        emit: Callable[[object], None],
+        ready: Callable[[], None],
+        retry: Callable[[], None],
+    ) -> None:
+        if during_event:
+            ready()
+            await asyncio.Event().wait()
+        msg = "Stream failed."
+        raise OperationError(msg)
+
+    monkeypatch.setattr(server.operations, "listen_live", listen)
+    await server._stream_events(
+        socket, registry, {"id": 1, "type": "device/events-start", "device": "SERIAL"}
+    )
+    socket.send_json.assert_awaited_once()
+
+
+async def test_live_events_respect_pending_limit(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Event streams cannot bypass the per-browser concurrent request limit."""
+    monkeypatch.setattr(server, "MAX_PENDING", 1)
+    started = asyncio.Event()
+
+    async def execute(*args: object) -> object:
+        started.set()
+        await asyncio.Event().wait()
+        return None
+
+    monkeypatch.setattr(server, "_execute", execute)
+    socket = await connect(client)
+    await socket.send_json({"id": 1, "type": "device/health", "device": "SERIAL"})
+    await asyncio.wait_for(started.wait(), 1)
+    await socket.send_json({"id": 2, "type": "device/events-start", "device": "SERIAL"})
+    assert (await socket.receive_json())["error"]["code"] == "busy"
+    await socket.close()
+
+
+async def test_live_events_report_overflow_and_invalid_device(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Report a full event queue explicitly rather than silently dropping events."""
+    monkeypatch.setattr(server, "MAX_EVENT_QUEUE", 1)
+
+    async def listen(
+        record: DeviceRecord,
+        emit: Callable[[object], None],
+        ready: Callable[[], None],
+        retry: Callable[[], None],
+    ) -> None:
+        ready()
+        try:
+            emit({"topic": "first"})
+        except asyncio.QueueFull:
+            msg = "Event callback failed."
+            raise OperationError(msg) from None
+
+    monkeypatch.setattr(server.operations, "listen_live", listen)
+    socket = await connect(client)
+    await socket.send_json({"id": 1, "type": "device/events-start", "device": "SERIAL"})
+    assert (await socket.receive_json())["type"] == "events/ready"
+    assert (await socket.receive_json())["error"]["message"] == (
+        "Events arrived too quickly; the stream was stopped."
+    )
+    await socket.send_json(
+        {"id": 2, "type": "device/events-start", "device": "missing"}
+    )
+    assert "Device not found" in (await socket.receive_json())["error"]["message"]
+    await socket.send_json({"id": 3, "type": "device/events-start", "device": ""})
+    assert "invalid" in (await socket.receive_json())["error"]["message"]
+    await socket.close()
+
+
 async def test_device_read_coordinator_shares_matching_inflight_reads() -> None:
     """Share only overlapping equivalent reads and shield the shared task."""
     coordinator = server._DeviceReadCoordinator()

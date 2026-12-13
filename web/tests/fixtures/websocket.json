@@ -1,4 +1,8 @@
 {
+  "events/event": {
+    "topic": "unrecognized/event",
+    "data": { "value": "1" }
+  },
   "firmware/online": {
     "devices": {
       "SERIAL": {

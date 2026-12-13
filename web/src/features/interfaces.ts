@@ -25,12 +25,13 @@ import {
 } from "../data/devices";
 import type {
   DeviceViews,
-  DeviceView,
   ReadKey,
   StatusView,
 } from "../controllers/device-views";
 
-export function interfaceView(name: string): DeviceView | null {
+export function interfaceView(
+  name: string,
+): "Applications" | StatusView | null {
   if (name === "applications") return "Applications";
   if (name === "api_discovery") return "APIs";
   return name === "basic_device_info" ? "Health" : null;

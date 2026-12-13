@@ -61,6 +61,7 @@ MAX_APPLICATION_PACKAGE_SIZE = 1024 * 1024 * 1024
 MAX_APPLICATION_LICENSE_SIZE = 1024 * 1024
 APPLICATION_UPLOAD_TIMEOUT = 1800
 MAX_PENDING = 8
+MAX_EVENT_QUEUE = 1000
 COMMAND_TIMEOUT = 60
 BROWSER_RECONNECT_WAIT = 10.0
 STARTUP_DISCOVERY_MAX_AGE = 15.0
@@ -1512,6 +1513,85 @@ async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and 
     return await operations.read_interface(record, name)
 
 
+async def _stream_events(
+    socket: web.WebSocketResponse,
+    registry: DeviceRegistry,
+    message: dict[str, Any],
+) -> None:
+    """Forward a bounded stream until the browser cancels it or it fails."""
+    request_id = message["id"]
+    queue: asyncio.Queue[tuple[str, object]] = asyncio.Queue(MAX_EVENT_QUEUE)
+    overflow = False
+    listener: asyncio.Task[None] | None = None
+    receive: asyncio.Task[tuple[str, object]] | None = None
+
+    def enqueue(kind: str, value: object = None) -> None:
+        nonlocal overflow
+        try:
+            queue.put_nowait((kind, value))
+        except asyncio.QueueFull:
+            overflow = True
+            raise
+
+    try:
+        identifier = message.get("device")
+        if not isinstance(identifier, str) or not identifier:
+            raise ValueError
+        record = registry.resolve(identifier)
+        listener = asyncio.create_task(
+            operations.listen_live(
+                record,
+                lambda event: enqueue("event", event),
+                lambda: enqueue("ready"),
+                lambda: enqueue("reconnecting"),
+            )
+        )
+        while True:
+            receive = asyncio.create_task(queue.get())
+            done, _ = await asyncio.wait(
+                (listener, receive), return_when=asyncio.FIRST_COMPLETED
+            )
+            if receive in done:
+                kind, value = receive.result()
+                await socket.send_json(
+                    {"id": request_id, "type": f"events/{kind}", "result": value}
+                )
+                receive = None
+            if listener in done and queue.empty():
+                await listener
+                msg = "Event stream ended."
+                raise OperationError(msg, kind=ErrorKind.CONNECTION)
+    except ValueError:
+        error = "Device not found or invalid event stream request."
+    except OperationError as err:
+        error = (
+            "Events arrived too quickly; the stream was stopped."
+            if overflow
+            else str(err)
+        )
+    except ConnectionError:
+        return
+    except Exception:  # noqa: BLE001 - prevent transport exceptions exposing secrets
+        if overflow:
+            error = "Events arrived too quickly; the stream was stopped."
+        else:
+            LOGGER.error("Unexpected event stream failure.")
+            error = "Event stream failed."
+    finally:
+        tasks = [task for task in (listener, receive) if task is not None]
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    if not socket.closed:
+        try:
+            await socket.send_json(
+                {"id": request_id, "error": {"code": "events", "message": error}}
+            )
+        except ConnectionError:
+            LOGGER.debug("Web client disconnected before receiving an event error.")
+
+
 async def _respond(
     socket: web.WebSocketResponse,
     registry: DeviceRegistry,
@@ -2544,11 +2624,16 @@ def create_app(  # noqa: C901
         await socket.prepare(request)
         sockets.add(socket)
         pending: dict[int, asyncio.Task[None]] = {}
+        event_request_id: int | None = None
         discovered: dict[str, DiscoverySnapshot] = {}
         first_discovery = True
 
         def forget(task: asyncio.Task[None]) -> None:
-            pending.pop(int(task.get_name()), None)
+            nonlocal event_request_id
+            request_id = int(task.get_name())
+            pending.pop(request_id, None)
+            if event_request_id == request_id:
+                event_request_id = None
 
         try:
             try:
@@ -2588,6 +2673,46 @@ def create_app(  # noqa: C901
                 if message["id"] in pending:
                     await socket.close(code=1008, message=b"Duplicate request ID")
                     break
+                if message.get("type") == "device/events-stop":
+                    if (
+                        event_request_id is not None
+                        and message.get("stream") == event_request_id
+                    ):
+                        event_task = pending.get(event_request_id)
+                        if event_task is not None:
+                            event_task.cancel()
+                            await asyncio.gather(event_task, return_exceptions=True)
+                        event_request_id = None
+                    await socket.send_json({"id": message["id"], "result": None})
+                    continue
+                if message.get("type") == "device/events-start":
+                    event_task = (
+                        pending.get(event_request_id)
+                        if event_request_id is not None
+                        else None
+                    )
+                    if event_task is not None:
+                        event_task.cancel()
+                        await asyncio.gather(event_task, return_exceptions=True)
+                    if len(pending) >= MAX_PENDING:
+                        await socket.send_json(
+                            {
+                                "id": message["id"],
+                                "error": {
+                                    "code": "busy",
+                                    "message": "Too many requests.",
+                                },
+                            }
+                        )
+                        continue
+                    event_request_id = message["id"]
+                    task = asyncio.create_task(
+                        _stream_events(socket, registry, message),
+                        name=str(message["id"]),
+                    )
+                    pending[message["id"]] = task
+                    task.add_done_callback(forget)
+                    continue
                 if len(pending) >= MAX_PENDING:
                     await socket.send_json(
                         {

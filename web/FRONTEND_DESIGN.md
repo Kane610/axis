@@ -23,8 +23,8 @@ and version choices newest first; action controls retain their workflow order.
 ## Views, navigation, and refresh
 
 - Device navigation has a button for each view: Device information, Applications, APIs,
-  and Interfaces. Selecting a view opens it; selecting its active button again
-  explicitly refreshes it. Interface dialogs have an explicit refresh control;
+  Interfaces, and Events. Selecting a view opens it; selecting an active cached
+  view again explicitly refreshes it. Interface dialogs have an explicit refresh control;
   reopening a dialog reuses its cached result.
 - Show available cached content immediately. The content itself looks the same
   as freshly fetched content; the status line communicates its freshness.
@@ -40,6 +40,26 @@ and version choices newest first; action controls retain their workflow order.
 - Show the animated dashed border on a view or interface-result button while
   its reads are in progress, including background refreshes with cached data.
   Switching to already-loaded data without a read does not show the border.
+
+### Live events
+
+The Events view owns one transient stream for the selected device. Start it only
+while the view is visible, stop it when leaving or changing devices, and resume
+it after reconnecting. Keep at most the latest 1,000 decoded events in memory;
+never write them to the device cache. Show connection and failure states,
+including queue overflow. Device transport prefers an advertised WebSocket and
+falls back to RTSP on failure. A reconnect cannot recover events missed while
+disconnected. Unknown and normally filtered topics are included without
+changing the library's regular event subscriptions.
+The Events button uses the shared status bar: green after the active stream
+receives an event, yellow otherwise. Reset it on interruption or when leaving
+the view, even if earlier events remain visible after reconnecting.
+Show a full-history button first, followed by naturally sorted topic-base
+buttons that appear as events arrive. Keep every observed topic button until
+the view is closed, independently of the 1,000-event history limit. Unknown
+bases use the full topic rather than combining unrelated events. Each button
+opens a live-updating modal showing the matching retained events; closing it
+returns focus to that button.
 
 ### API list
 

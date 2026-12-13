@@ -1929,24 +1929,44 @@ async def apply_account_change(
     return AccountChangeResult(intent)
 
 
+def _live_event_payload(event: Event, password: str) -> dict[str, object]:
+    payload = _row(event, password)
+    details = payload.get("data")
+    if _private(str(event.data.get("type", ""))):
+        payload.pop("state", None)
+        payload.pop("is_tripped", None)
+        if isinstance(details, dict):
+            details.pop("value", None)
+    if _private(event.source):
+        payload.pop("id", None)
+        if isinstance(details, dict):
+            details.pop("source_idx", None)
+    return payload
+
+
 async def listen(
     record: DeviceRecord,
     emit: Callable[[object], None],
     topic: str | None = None,
     stream_mode: str = "auto",
+    *,
+    all_events: bool = False,
+    on_ready: Callable[[], None] | None = None,
+    on_transport: Callable[[str], None] | None = None,
 ) -> None:
     """Send each received event to a callback until cancelled or the stream fails.
 
     ``auto`` preserves stored WebSocket settings; ``rtsp`` disables WebSockets,
-    and ``event`` forces the VAPIX WebSocket event transport. STARTUP_TIMEOUT
-    limits the wait for the first healthy connection.
+    ``event`` forces WebSocket, and ``prefer`` selects it when advertised.
+    ``all_events`` includes topics normally filtered by the event manager.
+    STARTUP_TIMEOUT limits the wait for the first healthy connection.
     """
-    if stream_mode not in {"auto", "rtsp", "event"}:
+    if stream_mode not in {"auto", "rtsp", "event", "prefer"}:
         msg = "Unknown event stream mode."
         raise OperationError(msg, kind=ErrorKind.VALIDATION)
     async with _device(record.config) as device:
         if stream_mode != "auto":
-            device.config.websocket_enabled = stream_mode == "event"
+            device.config.websocket_enabled = stream_mode in {"event", "prefer"}
             device.config.websocket_force = stream_mode == "event"
         loop = asyncio.get_running_loop()
         connected: asyncio.Future[None] = loop.create_future()
@@ -1961,7 +1981,12 @@ async def listen(
             if topic is not None and event.topic != topic:
                 return
             try:
-                emit(normalize_payload(event, device.config.password))
+                payload = (
+                    _live_event_payload(event, device.config.password)
+                    if all_events
+                    else normalize_payload(event, device.config.password)
+                )
+                emit(payload)
             except Exception:  # noqa: BLE001 - callbacks must not strand the listener
                 fail("Event callback failed.", ErrorKind.OPERATION)
 
@@ -1969,13 +1994,23 @@ async def listen(
             if signal == Signal.FAILED:
                 fail("Event stream connection failed.")
             elif signal == Signal.PLAYING and not connected.done():
-                connected.set_result(None)
+                try:
+                    if on_ready is not None:
+                        on_ready()
+                except Exception:  # noqa: BLE001 - callbacks must not strand the listener
+                    fail("Event callback failed.", ErrorKind.OPERATION)
+                else:
+                    connected.set_result(None)
 
         def on_task(task: asyncio.Task[None]) -> None:
             if not task.cancelled() and task.exception() is not None:
                 fail("Event stream connection failed.")
 
-        unsubscribe = device.event.subscribe(on_event)
+        unsubscribe = (
+            device.event.subscribe_all(on_event)
+            if all_events
+            else device.event.subscribe(on_event)
+        )
         device.stream.connection_status_callback.append(on_signal)
         tasks: tuple[asyncio.Task[None], ...] = ()
         try:
@@ -1983,6 +2018,10 @@ async def listen(
                 async with asyncio.timeout(STARTUP_TIMEOUT):
                     await device.vapix.api_discovery.update()
                     device.enable_events()
+                    if on_transport is not None:
+                        on_transport(
+                            "websocket" if device.stream.use_websocket else "rtsp"
+                        )
                     device.stream.start()
                     tasks = tuple(device.stream.background_tasks)
                     for task in tasks:
@@ -2006,3 +2045,42 @@ async def listen(
                         future.cancel()
                     elif not future.cancelled():
                         future.exception()
+
+
+async def listen_live(
+    record: DeviceRecord,
+    emit: Callable[[object], None],
+    on_ready: Callable[[], None],
+    on_retry: Callable[[], None] | None = None,
+) -> None:
+    """Receive all decoded events, falling back from WebSocket to RTSP on failure."""
+    transport = ""
+
+    def select_transport(selected: str) -> None:
+        nonlocal transport
+        transport = selected
+
+    try:
+        await listen(
+            record,
+            emit,
+            stream_mode="prefer",
+            all_events=True,
+            on_ready=on_ready,
+            on_transport=select_transport,
+        )
+    except OperationError as err:
+        if transport != "websocket" or err.kind not in {
+            ErrorKind.CONNECTION,
+            ErrorKind.TIMEOUT,
+        }:
+            raise
+        if on_retry is not None:
+            on_retry()
+        await listen(
+            record,
+            emit,
+            stream_mode="rtsp",
+            all_events=True,
+            on_ready=on_ready,
+        )

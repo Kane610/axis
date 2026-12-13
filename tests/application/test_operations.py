@@ -3661,6 +3661,129 @@ async def test_auto_keeps_websocket_flags(
     _assert_listener_closed(device)
 
 
+async def test_live_events_fall_back_to_rtsp(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Prefer advertised WebSocket, then retry RTSP after transport failure."""
+    ready = asyncio.Event()
+    emitted: list[object] = []
+    retries: list[bool] = []
+    flags: list[tuple[bool, bool]] = []
+    device.stream.use_websocket = True
+
+    def start() -> None:
+        flags.append((device.config.websocket_enabled, device.config.websocket_force))
+        callback = device.stream.connection_status_callback[0]
+        if len(flags) == 1:
+            callback(Signal.FAILED)
+        else:
+            callback(Signal.PLAYING)
+            device.event.subscribe_all.call_args.args[0](_event())
+
+    device.stream.start.side_effect = start
+    task = asyncio.create_task(
+        operations.listen_live(
+            record, emitted.append, ready.set, lambda: retries.append(True)
+        )
+    )
+    await asyncio.wait_for(ready.wait(), 1)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert flags == [(True, False), (False, False)]
+    assert retries == [True]
+    assert emitted[0]["topic"] == "Motion"
+    assert device.event.subscribe_all.call_count == 2
+    assert device.stream.stop.call_count == 2
+    assert device.stream.connection_status_callback == []
+
+
+async def test_live_events_do_not_retry_rtsp_or_callback_failure(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Do not retry RTSP failures or callback failures as transport fallback."""
+    device.stream.use_websocket = False
+    device.stream.start.side_effect = lambda: device.stream.connection_status_callback[
+        0
+    ](Signal.FAILED)
+    with pytest.raises(OperationError, match="connection failed"):
+        await operations.listen_live(record, lambda _: None, lambda: None)
+    assert device.stream.start.call_count == 1
+
+    device.stream.use_websocket = True
+    device.stream.start.reset_mock()
+
+    def start() -> None:
+        device.event.subscribe_all.call_args.args[0](_event())
+
+    def failed_callback(_: object) -> None:
+        msg = "private"
+        raise ValueError(msg)
+
+    device.stream.start.side_effect = start
+    with pytest.raises(OperationError, match="callback failed"):
+        await operations.listen_live(record, failed_callback, lambda: None)
+    assert device.stream.start.call_count == 1
+
+
+async def test_live_events_redact_sensitive_derived_values(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Do not leak sensitive event items through their derived state or source ID."""
+    emitted: list[object] = []
+
+    def start() -> None:
+        event = Event.decode(
+            {
+                "topic": "custom",
+                "source": "password",
+                "source_idx": "source-secret",
+                "type": "token",
+                "value": "event-secret",
+                "values": {"token": "event-secret", "safe": "visible"},
+            }
+        )
+        device.event.subscribe_all.call_args.args[0](event)
+        device.stream.connection_status_callback[0](Signal.FAILED)
+
+    device.stream.use_websocket = False
+    device.stream.start.side_effect = start
+    with pytest.raises(OperationError, match="connection failed"):
+        await operations.listen_live(record, emitted.append, lambda: None)
+    assert emitted == [
+        {
+            "operation": "Unknown",
+            "source": "password",
+            "topic": "custom",
+            "topic_base": "unknown",
+            "data": {
+                "source": "password",
+                "type": "token",
+                "topic": "custom",
+                "values": {"safe": "visible"},
+            },
+        }
+    ]
+
+
+async def test_live_events_ready_callback_failure(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """A failed status callback terminates cleanly rather than stranding startup."""
+    device.stream.use_websocket = True
+    device.stream.start.side_effect = lambda: device.stream.connection_status_callback[
+        0
+    ](Signal.PLAYING)
+
+    def fail() -> None:
+        msg = "private"
+        raise ValueError(msg)
+
+    with pytest.raises(OperationError, match="Event callback failed"):
+        await operations.listen_live(record, lambda _: None, fail)
+    assert device.stream.start.call_count == 1
+
+
 async def test_listener_topic_filter(record: DeviceRecord, device: MagicMock) -> None:
     """Topic filtering uses event.topic, never the unrelated source identifier."""
     emitted: list[object] = []
