@@ -44,8 +44,13 @@ and version choices newest first; action controls retain their workflow order.
 ### API list
 
 Sort APIs alphabetically by name, falling back to ID when the name is missing.
-Show every advertised API in the shared button list, with its name, ID, version,
-status, and destination. Prefer the implemented interface named by the server's
+Read API Discovery first; when it advertises Device Configuration, also read its
+discovery catalog. Show entries from both sources together, with their source,
+name, ID, version, status, and destination. Source checkboxes only filter the
+display; they do not initiate reads. Report catalog errors separately and keep
+the last available results on failed refreshes. Select a Device Configuration
+entry to see its discovery details and fetch advertised resources. Keep versions
+and entries from different sources separate. Prefer the implemented interface named by the server's
 optional `interface_name` field, derived from the library's existing API IDs
 without probing or initializing handlers. Application-support discovery returns
 the same bindings. Do not duplicate the library's API-to-interface map in the

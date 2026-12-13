@@ -206,6 +206,9 @@ type InterfacesState = {
   eventTopic: string | null;
   eventSearch: string;
   configurationApi: string | null;
+  configurationApiPage: boolean;
+  showDiscoveryApis: boolean;
+  showConfigurationApis: boolean;
   configurationSearch: string;
   configurationRaw: boolean;
   configurationApiRaw: boolean;
@@ -289,6 +292,9 @@ export class InterfacesController {
     eventTopic: null,
     eventSearch: "",
     configurationApi: null,
+    configurationApiPage: false,
+    showDiscoveryApis: true,
+    showConfigurationApis: true,
     configurationSearch: "",
     configurationRaw: false,
     configurationApiRaw: false,
@@ -345,6 +351,7 @@ export class InterfacesController {
       this.state.eventTopic = null;
       this.state.eventSearch = "";
       this.state.configurationApi = null;
+      this.state.configurationApiPage = false;
       this.state.configurationSearch = "";
       this.state.configurationRaw = false;
       this.state.configurationApiRaw = false;
@@ -423,9 +430,12 @@ export class InterfacesController {
         "axis-dialog.configuration-api-details",
       )
       ?.syncOpen(
-        active &&
-          this.state.selected === "device_configuration" &&
-          this.state.configurationApi !== null,
+        Boolean(
+          visible &&
+          this.state.configurationApi !== null &&
+          ((active && this.state.selected === "device_configuration") ||
+            (this.host.view() === "APIs" && this.state.configurationApiPage)),
+        ),
       );
     this.host
       .root()
@@ -528,11 +538,18 @@ export class InterfacesController {
     });
   };
 
+  openConfigurationApiFromPage = (id: string): void => {
+    this.openConfigurationApi(id);
+    this.update({ configurationApiPage: true });
+  };
+
   closeConfigurationApi = (): void => {
     const id = this.state.configurationApi;
+    const fromPage = this.state.configurationApiPage;
     this.configurationResourceGeneration++;
     this.update({
       configurationApi: null,
+      configurationApiPage: false,
       configurationApiRaw: false,
       configurationResource: null,
     });
@@ -546,11 +563,17 @@ export class InterfacesController {
       (
         button ??
         root.querySelector<HTMLElement>(
-          "axis-dialog.interface-details axis-button",
+          fromPage
+            ? ".api-source-filters input"
+            : "axis-dialog.interface-details axis-button",
         )
       )?.focus();
     });
   };
+
+  refreshConfigurationCatalog(serial: string): Promise<void> {
+    return this.read(serial, "device_configuration");
+  }
 
   async readConfigurationResource(
     serial: string,

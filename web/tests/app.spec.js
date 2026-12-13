@@ -7187,6 +7187,138 @@ test("firmware changes discard cached API and interface errors before reopening"
   );
 });
 
+test("APIs combine discovery sources and filter them without fetching", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const navigation = dialog.getByRole("navigation", { name: "Device views" });
+  const apis = navigation.getByRole("button", { name: "APIs", exact: true });
+  await apis.click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { id: "device-config", name: "Device Configuration", version: "1" },
+    { id: "mdnssd", name: "mDNS-SD", version: "1" },
+  ]);
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({
+    type: "device/read",
+    name: "device_configuration",
+  });
+  const catalog = {
+    "mdnssd/v2": {
+      api_id: "mdnssd",
+      major_version: "v2",
+      version: "2.0.1",
+      state: "released",
+      doc: "/config/discover/apis/mdnssd/v2/doc.md",
+    },
+    "future/v1": { api_id: "future", major_version: "v1" },
+  };
+  await respond(page, requests[2], catalog);
+  const list = dialog.getByRole("list", { name: "APIs", exact: true });
+  await expect(list.locator("axis-button")).toHaveCount(4);
+  const configuration = dialog.getByRole("checkbox", {
+    name: "Device Configuration",
+  });
+  const discovery = dialog.getByRole("checkbox", { name: "API Discovery" });
+  const mdns = list.locator('axis-button[data-configuration-api="mdnssd/v2"]');
+  await expect(mdns).toContainText("Device Configuration");
+  await expect(mdns).toContainText("2.0.1");
+  await configuration.uncheck();
+  await expect(list.locator("axis-button")).toHaveCount(2);
+  await discovery.uncheck();
+  await expect(list.locator("axis-button")).toHaveCount(0);
+  await configuration.check();
+  await expect(list.locator("axis-button")).toHaveCount(2);
+  expect(requests).toHaveLength(3);
+  await mdns.click();
+  const details = page.getByRole("dialog", { name: "API: mDNS-SD (v2)" });
+  await expect(details).toContainText("/config/discover/apis/mdnssd/v2/doc.md");
+  await details.getByRole("button", { name: "Close" }).click();
+  await expect(mdns).toBeFocused();
+  await discovery.check();
+
+  await apis.click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], [
+    { id: "device-config", name: "Device Configuration" },
+  ]);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], undefined, {
+    code: "connection",
+    message: "Catalog unavailable",
+  });
+  await expect(dialog.getByRole("alert")).toContainText("Catalog unavailable");
+  await expect(mdns).toBeVisible();
+  await dialog
+    .getByRole("button", { name: "Retry Device Configuration" })
+    .click();
+  await expect.poll(() => requests.length).toBe(6);
+  await respond(page, requests[5], catalog);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+
+  await apis.click();
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], [{ id: "other", name: "Other" }]);
+  await expect(list.locator("axis-button")).toHaveCount(1);
+  expect(requests).toHaveLength(7);
+});
+
+test("APIs load configuration from a reused discovery snapshot and ignore obsolete catalog reads", async ({
+  page,
+}) => {
+  const { requests, supportRequests } = await openApp(
+    page,
+    undefined,
+    undefined,
+    false,
+    undefined,
+    false,
+    undefined,
+    undefined,
+    undefined,
+    null,
+  );
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  await expect.poll(() => supportRequests.length).toBe(1);
+  await respond(page, supportRequests[0], {
+    apis: [{ id: "device-config", name: "Device Configuration" }],
+    supported: true,
+  });
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const apis = dialog
+    .getByRole("navigation", { name: "Device views" })
+    .getByRole("button", { name: "APIs", exact: true });
+  await apis.click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
+    type: "device/read",
+    name: "device_configuration",
+  });
+  await apis.click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], [{ id: "other", name: "Other" }]);
+  await respond(page, requests[1], {
+    "future/v1": { api_id: "future", major_version: "v1" },
+  });
+  const list = dialog.getByRole("list", { name: "APIs", exact: true });
+  await expect(list.locator("axis-button")).toHaveCount(1);
+  await expect(list).not.toContainText("Future");
+
+  await apis.click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], [
+    { id: "device-config", name: "Device Configuration" },
+  ]);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], {});
+  await expect(list).not.toContainText("Future");
+});
+
 test("API buttons without an implementation open only safe documentation URLs in a new tab", async ({
   page,
 }) => {
