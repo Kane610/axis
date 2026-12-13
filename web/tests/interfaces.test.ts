@@ -260,6 +260,47 @@ test("PIR changes validate, write the reviewed value, and refresh after failure 
   expect(views.resultStatus("A", "pir_sensor_configuration")).toBe("cached");
 });
 
+test("mDNS-SD changes use the reviewed settings and refresh after failure or success", async () => {
+  const { controller, views, request } = setup();
+  const name = "device_configuration.mdnssd";
+  const settings = { enabled: true, friendly_name: "Camera" };
+  request.mockResolvedValueOnce({ "0": { id: "0", ...settings } });
+  await controller.show("A", name);
+  controller.changeMdns("A", settings, {
+    field: "friendly_name",
+    value: "Front door",
+  });
+  request
+    .mockResolvedValueOnce(wireResults["device/mdnssd-setting"])
+    .mockResolvedValueOnce({
+      "0": { id: "0", enabled: true, friendly_name: "Front door" },
+    });
+  await controller.saveMdns("friendly_name");
+  expect(request).toHaveBeenNthCalledWith(2, "device/mdnssd-setting", {
+    device: "A",
+    field: "friendly_name",
+    previous: settings,
+    value: "Front door",
+    confirmed: true,
+  });
+  expect(request).toHaveBeenNthCalledWith(3, "device/read", {
+    device: "A",
+    name,
+  });
+  const updated = { enabled: true, friendly_name: "Front door" };
+  controller.changeMdns("A", updated, { field: "enabled", value: false });
+  request
+    .mockRejectedValueOnce(new Error("Outcome unknown"))
+    .mockRejectedValueOnce(new Error("Offline"));
+  await controller.saveMdns("enabled");
+  expect(controller.state.mdnsMessage).toBe("Outcome unknown");
+  expect(views.resultStatus("A", name)).toBe("cached");
+  controller.changeMdns("A", updated, { field: "enabled", value: false });
+  await controller.saveMdns("enabled");
+  expect(controller.state.mdnsMessage).toContain("Refresh");
+  expect(request).toHaveBeenCalledTimes(5);
+});
+
 test("closing an output action does not show its result in a reopened dialog", async () => {
   const { controller, request } = setup();
   const ports = { "0": { id: "0", direction: "output" } };

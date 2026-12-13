@@ -44,8 +44,13 @@ and version choices newest first; action controls retain their workflow order.
 ### API list
 
 Sort APIs alphabetically by name, falling back to ID when the name is missing.
-Show every advertised API in the shared button list, with its name, ID, version,
-status, and destination. Prefer the implemented interface named by the server's
+Read API Discovery first; when it advertises Device Configuration, also read its
+discovery catalog. Show entries from both sources together, with their source,
+name, ID, version, status, and destination. Source checkboxes only filter the
+display; they do not initiate reads. Report catalog errors separately and keep
+the last available results on failed refreshes. Select a Device Configuration
+entry to see its discovery details and fetch advertised resources. Keep versions
+and entries from different sources separate. Prefer the implemented interface named by the server's
 optional `interface_name` field, derived from the library's existing API IDs
 without probing or initializing handlers. Application-support discovery returns
 the same bindings. Do not duplicate the library's API-to-interface map in the
@@ -73,10 +78,26 @@ Show supported interfaces in an alphabetical, full-width button list. Keep
 unsupported interfaces disabled in a collapsed section at the bottom, also
 sorted alphabetically. Supported interfaces remain visible even if found only by
 probing or prior initialization rather than advertised. Include
-support, advertised API ID/version, initialization, reported item count,
+support, API ID/version from the inspection snapshot, initialization, reported item count,
 advertisement, and probe details from the interface inspection snapshot. These
 describe that inspection, not the freshness of a later interface-data read. Provide the same details as an
 accessible button description, while keeping the interface name as its label.
+Device Configuration interfaces use their own discovery catalog. If
+authentication or permission prevents discovery, show availability as unknown
+and allow a read or retry; do not label it unsupported. Show readable names for
+Device Configuration interfaces, with their source and version when known.
+Show Basic Device Info's CGI device-information action and Device Configuration
+anonymous-access action as separate flat buttons, keeping their support, version,
+destination, and errors independent. If their support differs, show each action
+in its appropriate section. Internal interface identifiers remain unchanged.
+Configuration results use the same details modal.
+The Device Configuration catalog displays APIs as a searchable list; selecting an API
+opens its cached discovery details in a separate modal. Offer raw data for the
+catalog and each API without issuing additional reads. Keep unexpected catalog
+entries accessible through raw data and return focus to the selected API after
+closing its modal. Offer explicit reads of each advertised REST root and
+documentation resource, displaying the selected response or error without
+automatically reading device settings. REST results may omit sensitive fields.
 
 Regular interface buttons open a details modal rather than inline JSON.
 Keep the list visible behind it, preserve each interface's read status, and return
@@ -88,6 +109,16 @@ refreshes an open interface modal, or the Interfaces list when no modal is open.
 Temperature control displays sensors, heaters, and fans in grouped lists, with
 reported readings and actuator status; unexpected response shapes remain visible
 as JSON.
+mDNS-SD settings show editable controls populated from the last interface read.
+Each setting is saved separately, with a warning before disabling discovery. Writes
+verify device identity and both reviewed settings, then refresh after success
+or failure. Preserve unrelated unsaved edits after refresh when their underlying
+value has not changed; otherwise require the user to discard and review them.
+Editing requires a fresh read; unexpected responses remain JSON.
+Device-triggered discovery asks for service types and a 1–15 second duration,
+requires explicit confirmation, verifies device identity, and sends the scan
+once. Show returned addresses and services or an explicit error; an empty
+service list is sent as-is. Closing the view does not start another scan.
 I/O port management, legacy port.cgi, light control, and PIR sensor configuration
 show their reported fields in lists. PIR sensors with configurable sensitivity and
 a reported value can be edited between 0 and 1 using the action on the sensor

@@ -28,12 +28,15 @@ from axis.errors import (
     ResponseError,
     Unauthorized,
 )
+from axis.interfaces.device_configuration.device_configuration import (
+    DeviceConfigurationDocumentation,
+)
 from axis.interfaces.vapix import (
     InterfaceInspectionError,
     InterfaceState,
     UploadDigestError,
 )
-from axis.models.api_discovery import ApiId
+from axis.models.api_discovery import Api, ApiId, ApiStatus
 from axis.models.applications.application import (
     ApplicationControlError,
     ApplicationStatus,
@@ -47,6 +50,7 @@ from axis.models.pwdgrp_cgi import SecondaryGroup, User
 from axis.rtsp import Signal
 
 from tests.http_route_mock import Route
+from tests.test_device_configuration import catalog as configuration_catalog
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -475,6 +479,259 @@ async def test_set_pir_sensitivity_checks_review_and_writes_once(
                 record, 0, 0.5, invalid, confirmed=True
             )
     device.vapix.api_request_once.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "method"),
+    [
+        ("enabled", False, "set_enabled"),
+        ("friendly_name", "Front", "set_friendly_name"),
+    ],
+)
+async def test_set_mdnssd_setting_checks_review_and_writes_once(
+    record: DeviceRecord, device: MagicMock, field: str, value: object, method: str
+) -> None:
+    """Verify identity and both reviewed settings before one property write."""
+    device.vapix.serial_number = record.serial
+    handler = device.vapix.device_configuration.mdnssd_handler
+    handler.refresh = AsyncMock()
+    handler.__getitem__.return_value = MagicMock(enabled=True, friendly_name="Camera")
+    handler.set_enabled = AsyncMock()
+    handler.set_friendly_name = AsyncMock()
+    previous = {"enabled": True, "friendly_name": "Camera"}
+    await operations.set_mdnssd_setting(record, field, previous, value, confirmed=True)
+    getattr(handler, method).assert_awaited_once_with(value)
+
+    with pytest.raises(OperationError, match="settings changed"):
+        await operations.set_mdnssd_setting(
+            record,
+            field,
+            {"enabled": False, "friendly_name": "Camera"},
+            value,
+            confirmed=True,
+        )
+    device.vapix.serial_number = "OTHER"
+    with pytest.raises(OperationError, match="identity differs"):
+        await operations.set_mdnssd_setting(
+            record, field, previous, value, confirmed=True
+        )
+    getattr(handler, method).assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("field", "method", "value"),
+    [
+        ("enabled", "get_enabled", True),
+        ("friendly_name", "get_friendly_name", "Camera"),
+    ],
+)
+async def test_read_mdnssd_property(record, device, field, method, value):
+    """Fetch only the requested live property after refreshing discovery."""
+    config = device.vapix.device_configuration
+    config.refresh_discovery = AsyncMock()
+    handler = config.mdnssd_handler
+    setattr(handler, method, AsyncMock(return_value=value))
+    assert await operations.read_mdnssd_property(record, field) == value
+    config.refresh_discovery.assert_awaited_once()
+    getattr(handler, method).assert_awaited_once()
+
+
+async def test_read_mdnssd_property_rejects_unknown(record):
+    """Reject arbitrary property names before opening a device connection."""
+    with pytest.raises(OperationError, match="Unknown mDNS-SD property"):
+        await operations.read_mdnssd_property(record, "other")
+
+
+async def test_discover_mdnssd_checks_identity_and_does_not_retry(record, device):
+    """Send one scan on the verified device and normalize its result."""
+    device.vapix.serial_number = record.serial
+    config = device.vapix.device_configuration
+    config.refresh_discovery = AsyncMock()
+    config.mdnssd_handler.discover = AsyncMock(
+        return_value=[{"hostname": "camera", "password": "hidden"}]
+    )
+    result = await operations.discover_mdnssd(
+        record, ["_axis-video._tcp"], 5, confirmed=True
+    )
+    assert result == [{"hostname": "camera"}]
+    config.mdnssd_handler.discover.assert_awaited_once_with(["_axis-video._tcp"], 5)
+    device.vapix.serial_number = "OTHER"
+    with pytest.raises(OperationError, match="identity differs"):
+        await operations.discover_mdnssd(record, [], 1, confirmed=True)
+    assert config.mdnssd_handler.discover.await_count == 1
+
+
+@pytest.mark.parametrize(
+    ("services", "seconds", "confirmed"),
+    [
+        ([], 1, False),
+        ("bad", 1, True),
+        ([1], 1, True),
+        ([], 0, True),
+        ([], 16, True),
+        ([], True, True),
+    ],
+)
+async def test_discover_mdnssd_rejects_invalid_input(
+    record, services, seconds, confirmed
+):
+    """Reject unconfirmed scans and invalid parameters before contacting a device."""
+    with pytest.raises(OperationError) as error:
+        await operations.discover_mdnssd(record, services, seconds, confirmed=confirmed)
+    assert error.value.kind == ErrorKind.VALIDATION
+
+
+@pytest.mark.parametrize(
+    ("error", "kind", "unknown"),
+    [
+        (TimeoutError(), ErrorKind.TIMEOUT, True),
+        (Forbidden("secret"), ErrorKind.PERMISSION, False),
+    ],
+)
+async def test_discover_mdnssd_reports_scan_errors(
+    record, device, error, kind, unknown
+):
+    """Report uncertain scan outcomes and never retry a failed scan."""
+    device.vapix.serial_number = record.serial
+    config = device.vapix.device_configuration
+    config.refresh_discovery = AsyncMock()
+    config.mdnssd_handler.discover = AsyncMock(side_effect=error)
+    with pytest.raises(OperationError) as failure:
+        await operations.discover_mdnssd(record, [], 1, confirmed=True)
+    assert failure.value.kind == kind
+    assert failure.value.outcome_unknown is unknown
+    assert "secret" not in str(failure.value)
+    config.mdnssd_handler.discover.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("field", "previous", "value", "confirmed"),
+    [
+        ("enabled", {"enabled": True, "friendly_name": "Camera"}, False, False),
+        ("enabled", {"enabled": 1, "friendly_name": "Camera"}, False, True),
+        ("enabled", {"enabled": True}, False, True),
+        ("enabled", {"enabled": True, "friendly_name": "Camera"}, "false", True),
+        ("friendly_name", {"enabled": True, "friendly_name": "Camera"}, False, True),
+        ("unknown", {"enabled": True, "friendly_name": "Camera"}, "x", True),
+    ],
+)
+async def test_set_mdnssd_rejects_invalid_input(
+    record, field, previous, value, confirmed
+):
+    """Reject unconfirmed or malformed changes before opening a device session."""
+    with pytest.raises(OperationError) as err:
+        await operations.set_mdnssd_setting(
+            record, field, previous, value, confirmed=confirmed
+        )
+    assert err.value.kind == ErrorKind.VALIDATION
+
+
+@pytest.mark.parametrize(
+    ("error", "kind", "unknown"),
+    [
+        (TimeoutError(), ErrorKind.TIMEOUT, True),
+        (Forbidden("secret"), ErrorKind.PERMISSION, False),
+    ],
+)
+async def test_set_mdnssd_reports_write_failure(record, device, error, kind, unknown):
+    """Do not retry failed writes or leak device errors."""
+    device.vapix.serial_number = record.serial
+    handler = device.vapix.device_configuration.mdnssd_handler
+    handler.refresh = AsyncMock()
+    handler.__getitem__.return_value = MagicMock(enabled=True, friendly_name="Camera")
+    handler.set_enabled = AsyncMock(side_effect=error)
+    with pytest.raises(OperationError) as err:
+        await operations.set_mdnssd_setting(
+            record,
+            "enabled",
+            {"enabled": True, "friendly_name": "Camera"},
+            False,
+            confirmed=True,
+        )
+    assert err.value.kind == kind
+    assert err.value.outcome_unknown is unknown
+    assert "secret" not in str(err.value)
+    handler.set_enabled.assert_awaited_once()
+
+
+async def test_set_mdnssd_through_real_handler(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Refresh configuration and send exactly one documented property write."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(operations, "_identity", AsyncMock())
+    axis_device.vapix.basic_device_info.initialized = True
+    axis_device.vapix.basic_device_info.update_items(
+        {"0": MagicMock(serial_number=record.serial)}
+    )
+    root = "/config/rest/mdnssd/v2"
+    http_route_mock.get("/config/discover/apis").respond(
+        json={
+            "mdnssd": {
+                "v2": {"rest_api": root, "state": "released", "version": "2.0.0"}
+            }
+        }
+    )
+    http_route_mock.get(root).respond(
+        json={"status": "success", "data": {"enabled": True, "friendlyName": "Camera"}}
+    )
+    write = http_route_mock.patch(f"{root}/friendlyName").respond(
+        json={"status": "success"}
+    )
+    await operations.set_mdnssd_setting(
+        record,
+        "friendly_name",
+        {"enabled": True, "friendly_name": "Camera"},
+        "Front",
+        confirmed=True,
+    )
+    assert write.call_count == 1
+    assert json.loads(write.calls.last.request.content) == {"data": "Front"}
+
+
+async def test_mdnssd_web_operations_through_real_handler(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Read each property and run exactly one device-triggered scan."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(operations, "_identity", AsyncMock())
+    axis_device.vapix.basic_device_info.initialized = True
+    axis_device.vapix.basic_device_info.update_items(
+        {"0": MagicMock(serial_number=record.serial)}
+    )
+    root = "/config/rest/mdnssd/v2"
+    http_route_mock.get("/config/discover/apis").respond(
+        json={
+            "mdnssd": {
+                "v2": {"rest_api": root, "state": "released", "version": "2.0.1"}
+            }
+        }
+    )
+    http_route_mock.get(f"{root}/enabled").respond(
+        json={"status": "success", "data": True}
+    )
+    http_route_mock.get(f"{root}/friendlyName").respond(
+        json={"status": "success", "data": "Camera"}
+    )
+    scan = http_route_mock.post(f"{root}/discovery").respond(
+        json={"status": "success", "data": []}
+    )
+    assert await operations.read_mdnssd_property(record, "enabled") is True
+    assert await operations.read_mdnssd_property(record, "friendly_name") == "Camera"
+    assert (
+        await operations.discover_mdnssd(record, ["_http._tcp"], 3, confirmed=True)
+        == []
+    )
+    assert scan.call_count == 1
+    assert json.loads(scan.calls.last.request.content) == {
+        "data": {"services": ["_http._tcp"], "timeout": 3}
+    }
 
 
 async def test_set_port_configuration_checks_snapshot_and_writes_once(
@@ -1866,6 +2123,66 @@ async def test_application_support_through_real_handlers(
     assert parameter_calls == int(not listed)
 
 
+async def test_read_configuration_documentation(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Return all documents without discarding schema field names or opening settings."""
+    docs = DeviceConfigurationDocumentation(
+        api_id="mdnssd",
+        major_version="v2",
+        version="2.0.0",
+        state="released",
+        doc="# mDNS-SD",
+        model='{"properties":{"password":{"data_type":"string"}}}',
+        rest_openapi='{"openapi":"3.0.0"}',
+    )
+    handler = device.vapix.device_configuration
+    handler.documentation = AsyncMock(return_value=docs)
+    result = await operations.read_configuration_documentation(record, "mdnssd", "v2")
+    assert result == asdict(docs)
+    handler.documentation.assert_awaited_once_with("mdnssd", "v2")
+    device.vapix.initialize.assert_not_awaited()
+
+    handler.documentation.return_value = replace(docs, doc=record.config.password)
+    with pytest.raises(OperationError, match="cannot be returned intact") as error:
+        await operations.read_configuration_documentation(record, "mdnssd", "v2")
+    assert error.value.kind == ErrorKind.RESPONSE
+
+
+async def test_read_configuration_resource(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """Preserve documentation and redact sensitive fields in REST responses."""
+    resource = device.vapix.device_configuration.resource = AsyncMock(
+        return_value='{"properties":{"password":{"type":"string"}}}'
+    )
+    docs = await operations.read_configuration_resource(record, "mdnssd", "v2", "model")
+    assert docs == '{"properties":{"password":{"type":"string"}}}'
+    resource.assert_awaited_once_with("mdnssd", "v2", "model")
+    resource.return_value = json.dumps(
+        {
+            "data": {
+                "enabled": True,
+                "password": "hidden",
+                "text": record.config.password,
+            }
+        }
+    )
+    result = await operations.read_configuration_resource(
+        record, "mdnssd", "v2", "rest_api"
+    )
+    assert result == {"data": {"enabled": True, "text": "[redacted]"}}
+    resource.return_value = record.config.password
+    with pytest.raises(OperationError, match="cannot be returned intact"):
+        await operations.read_configuration_resource(record, "mdnssd", "v2", "doc")
+    resource.return_value = "not json"
+    with pytest.raises(OperationError, match=r"Invalid.*REST"):
+        await operations.read_configuration_resource(record, "mdnssd", "v2", "rest_api")
+    resource.return_value = '{"status":"error"}'
+    with pytest.raises(OperationError, match="REST read failed"):
+        await operations.read_configuration_resource(record, "mdnssd", "v2", "rest_api")
+
+
 async def test_list_interfaces(record: DeviceRecord, device: MagicMock) -> None:
     """Interface support comes directly from inspect_interfaces, not heuristics."""
     device.vapix.inspect_interfaces.return_value = {
@@ -2995,6 +3312,111 @@ async def test_read_interface_uses_registered_handlers(
     assert await operations.read_interface(record, "mqtt") == {
         "0": {"rows": [{"enabled": True}]}
     }
+
+
+async def test_read_device_configuration_interface(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Read the real configuration handler through the shared operation."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    axis_device.vapix.initialize = AsyncMock()
+    http_route_mock.get("/config/discover/apis").respond(json=configuration_catalog())
+    http_route_mock.get("/config/rest/basic-device-info/v2").respond(
+        json={"status": "success", "data": {"allowAnonymous": True}}
+    )
+    name = "device_configuration.basic_device_info"
+    assert await operations.read_interface(record, name) == {
+        "0": {"id": "0", "allow_anonymous": True}
+    }
+    assert await operations.read_interface(record, name, "0.allow_anonymous") is True
+
+
+async def test_read_mdnssd_configuration_interface(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Expose the mDNS-SD settings through the same shared read operation."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    axis_device.vapix.initialize = AsyncMock()
+    root = "/config/rest/mdnssd/v2"
+    http_route_mock.get("/config/discover/apis").respond(
+        json={
+            "mdnssd": {
+                "v2": {"rest_api": root, "state": "released", "version": "2.0.0"}
+            }
+        }
+    )
+    http_route_mock.get(root).respond(
+        json={"status": "success", "data": {"enabled": True, "friendlyName": "Camera"}}
+    )
+    assert await operations.read_interface(record, "device_configuration.mdnssd") == {
+        "0": {"id": "0", "enabled": True, "friendly_name": "Camera"}
+    }
+
+
+def test_configuration_handler_does_not_replace_cgi_api_binding(
+    axis_device: AxisDevice,
+) -> None:
+    """The CGI discovery API keeps its existing Basic Device Info destination."""
+    axis_device.vapix.api_discovery.update_items(
+        {
+            ApiId.BASIC_DEVICE_INFO: Api(
+                id=ApiId.BASIC_DEVICE_INFO,
+                name="Basic Device Info",
+                version="1.0",
+                status=ApiStatus.OFFICIAL,
+                doc_link="",
+            )
+        }
+    )
+    row = operations._api_rows(axis_device)[0]
+    assert row["interface_name"] == "basic_device_info"
+
+
+@pytest.mark.parametrize(
+    ("failure_path", "status", "kind"),
+    [
+        ("discovery", 401, ErrorKind.AUTHENTICATION),
+        ("discovery", 403, ErrorKind.PERMISSION),
+        ("discovery", 404, ErrorKind.UNSUPPORTED),
+        ("endpoint", 401, ErrorKind.AUTHENTICATION),
+        ("endpoint", 403, ErrorKind.PERMISSION),
+        ("endpoint", 404, ErrorKind.UNSUPPORTED),
+    ],
+)
+async def test_configuration_read_surfaces_device_errors(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+    failure_path: str,
+    status: int,
+    kind: ErrorKind,
+) -> None:
+    """Failed configuration reads propagate errors rather than cached data."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    axis_device.vapix.initialize = AsyncMock()
+    discovery = http_route_mock.get("/config/discover/apis").respond(
+        json=configuration_catalog()
+    )
+    endpoint = http_route_mock.get("/config/rest/basic-device-info/v2").respond(
+        json={"status": "success", "data": {"allowAnonymous": True}}
+    )
+    name = "device_configuration.basic_device_info"
+    await operations.read_interface(record, name)
+    if failure_path == "discovery":
+        discovery.respond(status_code=status)
+        axis_device.vapix.device_configuration.discovery_fresh = False
+    else:
+        endpoint.respond(status_code=status)
+    with pytest.raises(OperationError) as err:
+        await operations.read_interface(record, name)
+    assert err.value.kind == kind
 
 
 @pytest.mark.parametrize("name", ["initialize", "request", "__dict__", "unknown"])

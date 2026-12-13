@@ -188,6 +188,12 @@ class HttpRouteMock:
         assert isinstance(route, Route)
         return route
 
+    def patch(self, path: str, **kwargs: object) -> Route:
+        """Register PATCH route."""
+        route = self._register("PATCH", path, **kwargs)
+        assert isinstance(route, Route)
+        return route
+
     def resolve(self, method: str, path: str) -> Route | None:
         """Resolve route for incoming request."""
         return self._routes.get((method, path))

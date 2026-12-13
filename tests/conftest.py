@@ -32,7 +32,7 @@ USER = "root"
 PASS = "pass"
 RTSP_PORT = 8888
 
-MOCK_API_REQUEST_SUPPORTED_METHODS = frozenset({"GET", "POST"})
+MOCK_API_REQUEST_SUPPORTED_METHODS = frozenset({"GET", "PATCH", "POST"})
 MOCK_API_REQUEST_DIRECT_CONTENT_TYPES = frozenset(
     {"application/json", "text/plain", "text/xml"}
 )
@@ -127,15 +127,17 @@ class MockApiRequestAssertions:
 def api_request_fixture(
     http_route_mock: HttpRouteMock,
 ) -> Callable[..., Route]:
-    """Register an HTTP mock route for an ApiRequest class.
+    """Register an HTTP mock route for an ApiRequest class or instance.
 
-    The fixture supports GET and POST requests with JSON, plain-text, or XML
-    content types. Pass an explicit response spec for other content types.
+    The fixture supports GET, PATCH, and POST requests with JSON, plain-text,
+    or XML content types. Use an instance for a dynamically selected path.
+    Pass an explicit response spec for other content types.
     Use it for tests focused on one request model. Use ``http_route_mock`` for
     multiple routes, custom side effects, or transport-level behavior.
     """
     supported_methods = {
         "GET": http_route_mock.get,
+        "PATCH": http_route_mock.patch,
         "POST": http_route_mock.post,
     }
 
@@ -198,7 +200,7 @@ def api_request_fixture(
         route.expect_request(_validate_request)
 
     def _register_route(
-        api_request: type[ApiRequest],
+        api_request: type[ApiRequest] | ApiRequest,
         response_data: Any = None,
         *,
         response: MockApiResponseSpec | None = None,

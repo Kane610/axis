@@ -122,6 +122,15 @@ export type DeviceConnection = {
   verify_ssl: boolean;
 };
 
+export type MdnsSdDiscoveredDevice = {
+  device_services: { name: string; port: number; txt: string }[];
+  friendly_name: string;
+  hostname: string;
+  interface: string;
+  ipv4_address: string[];
+  ipv6_address: string[];
+};
+
 export type SaveDevice = DeviceConnection & { alias: string };
 
 export type DeviceSettings = { device: Device; username: string };
@@ -290,6 +299,9 @@ export type ApplicationSupport = {
 export type DeviceInterface = {
   api_id: string;
   api_version: string;
+  availability?: "supported" | "unsupported" | "unknown";
+  configuration_api_id?: string;
+  discovery_error?: "authentication" | "permission" | null;
   initialized: boolean;
   items: number;
   listed: boolean;
@@ -361,6 +373,36 @@ export const readInterface = (
   name: string,
 ) => connection.callWS("device/read", { device, name });
 
+export type ConfigurationResource =
+  "rest_api" | "doc" | "model" | "rest_openapi";
+
+export const readConfigurationResource = (
+  connection: AxisConnection,
+  device: string,
+  api_id: string,
+  version: string,
+  resource: ConfigurationResource,
+) =>
+  connection.callWS("device/configuration-resource", {
+    device,
+    api_id,
+    version,
+    resource,
+  });
+
+export const discoverMdnsSd = (
+  connection: AxisConnection,
+  device: string,
+  services: string[],
+  scan_seconds: number,
+) =>
+  connection.callWS("device/mdnssd-discover", {
+    device,
+    services,
+    scan_seconds,
+    confirmed: true,
+  });
+
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
 
@@ -394,6 +436,26 @@ export const setPirSensitivity = (
     sensor_id,
     previous,
     sensitivity,
+    confirmed: true,
+  });
+
+export type MdnsSdSettings = {
+  enabled: boolean;
+  friendly_name: string;
+};
+
+export const setMdnsSdSetting = (
+  connection: AxisConnection,
+  device: string,
+  field: "enabled" | "friendly_name",
+  previous: MdnsSdSettings,
+  value: boolean | string,
+) =>
+  connection.callWS("device/mdnssd-setting", {
+    device,
+    field,
+    previous,
+    value,
     confirmed: true,
   });
 

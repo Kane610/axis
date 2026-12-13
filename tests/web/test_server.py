@@ -666,6 +666,145 @@ async def test_pir_sensitivity_command_requires_valid_arguments(
     assert write.await_args.kwargs == {"confirmed": True}
 
 
+async def test_mdnssd_setting_command(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, object]
+) -> None:
+    """Route confirmed mDNS-SD changes through the saved-device operation."""
+    write = AsyncMock()
+    monkeypatch.setattr(server.operations, "set_mdnssd_setting", write)
+    socket = await connect(client)
+    args = {
+        "field": "friendly_name",
+        "previous": {"enabled": True, "friendly_name": "Camera"},
+        "value": "Front door",
+        "confirmed": True,
+    }
+    for override in ({"confirmed": False}, {"field": 1}, {"previous": []}):
+        result = await command(
+            socket, type="device/mdnssd-setting", device="SERIAL", **(args | override)
+        )
+        assert result["error"]["code"] == "validation"
+    write.assert_not_awaited()
+    result = await command(
+        socket, type="device/mdnssd-setting", device="SERIAL", **args
+    )
+    assert result == {"id": 1, "result": wire_results["device/mdnssd-setting"]}
+    assert write.await_args.args[1:] == (
+        "friendly_name",
+        {"enabled": True, "friendly_name": "Camera"},
+        "Front door",
+    )
+    assert write.await_args.kwargs == {"confirmed": True}
+    await socket.close()
+
+
+async def test_mdnssd_writes_exclude_other_device_writes(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Prevent simultaneous web writes from passing the same reviewed snapshot."""
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def write(*args, **kwargs):
+        started.set()
+        await release.wait()
+
+    monkeypatch.setattr(server.operations, "set_mdnssd_setting", write)
+    first = await connect(client)
+    second = await connect(client)
+    args = {
+        "type": "device/mdnssd-setting",
+        "device": "SERIAL",
+        "field": "enabled",
+        "previous": {"enabled": True, "friendly_name": "Camera"},
+        "value": False,
+        "confirmed": True,
+    }
+    task = asyncio.create_task(command(first, **args))
+    try:
+        await started.wait()
+        result = await command(second, **args)
+        assert result["error"]["code"] == "conflict"
+    finally:
+        release.set()
+        await task
+        await first.close()
+        await second.close()
+
+
+async def test_mdnssd_property_and_discovery_commands(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Validate and route individual property reads and confirmed scans."""
+    read = AsyncMock(return_value="Camera")
+    scan = AsyncMock(return_value=[])
+    monkeypatch.setattr(server.operations, "read_mdnssd_property", read)
+    monkeypatch.setattr(server.operations, "discover_mdnssd", scan)
+    socket = await connect(client)
+    result = await command(
+        socket, type="device/mdnssd-property", device="SERIAL", field="friendly_name"
+    )
+    assert result["result"] == "Camera"
+    read.assert_awaited_once()
+    result = await command(
+        socket, type="device/mdnssd-property", device="SERIAL", field="unknown"
+    )
+    assert "error" in result
+    args = {"services": ["_http._tcp"], "scan_seconds": 5, "confirmed": True}
+    for override in (
+        {"services": "bad"},
+        {"services": [1]},
+        {"scan_seconds": 0},
+        {"scan_seconds": 16},
+        {"scan_seconds": True},
+        {"confirmed": False},
+    ):
+        result = await command(
+            socket, type="device/mdnssd-discover", device="SERIAL", **(args | override)
+        )
+        assert result["error"]["code"] == "validation"
+    scan.assert_not_awaited()
+    result = await command(
+        socket, type="device/mdnssd-discover", device="SERIAL", **args
+    )
+    assert result["result"] == []
+    assert scan.await_args.args[1:] == (["_http._tcp"], 5)
+    assert scan.await_args.kwargs == {"confirmed": True}
+    await socket.close()
+
+
+async def test_mdnssd_scan_excludes_other_scans(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Concurrent scans cannot trigger duplicate device actions."""
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def scan(*args, **kwargs):
+        started.set()
+        await release.wait()
+        return []
+
+    monkeypatch.setattr(server.operations, "discover_mdnssd", scan)
+    first, second = await connect(client), await connect(client)
+    args = {
+        "type": "device/mdnssd-discover",
+        "device": "SERIAL",
+        "services": [],
+        "scan_seconds": 5,
+        "confirmed": True,
+    }
+    task = asyncio.create_task(command(first, **args))
+    try:
+        await started.wait()
+        result = await command(second, **args)
+        assert result["error"]["code"] == "conflict"
+    finally:
+        release.set()
+        await task
+        await first.close()
+        await second.close()
+
+
 async def test_port_configuration_command_requires_valid_arguments(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -3088,6 +3227,47 @@ async def test_health_and_api_reads(
     await socket.close()
 
 
+@pytest.mark.parametrize(
+    "name", ["device_configuration.basic_device_info", "device_configuration.mdnssd"]
+)
+async def test_read_configuration_interface(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    """Route the nested read-only interface name to shared operations."""
+    read = AsyncMock(return_value={"0": {"allow_anonymous": True}})
+    monkeypatch.setattr(server.operations, "read_interface", read)
+    socket = await connect(client)
+    result = await command(socket, type="device/read", device="SERIAL", name=name)
+    assert result == {"id": 1, "result": {"0": {"allow_anonymous": True}}}
+    assert read.await_args.args[1] == name
+    await socket.close()
+
+
+async def test_read_configuration_resource(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Dispatch only valid resource selectors for saved devices."""
+    read = AsyncMock(return_value={"status": "success"})
+    monkeypatch.setattr(server.operations, "read_configuration_resource", read)
+    socket = await connect(client)
+    args = {
+        "device": "SERIAL",
+        "api_id": "mdnssd",
+        "version": "v2",
+        "resource": "rest_api",
+    }
+    assert await command(socket, type="device/configuration-resource", **args) == {
+        "id": 1,
+        "result": {"status": "success"},
+    }
+    assert read.await_args.args[1:] == ("mdnssd", "v2", "rest_api")
+    args["resource"] = "/config/rest/other"
+    result = await command(socket, type="device/configuration-resource", **args)
+    assert "error" in result
+    assert read.await_count == 1
+    await socket.close()
+
+
 async def test_concurrent_health_requests_share_one_device_read(
     client: TestClient,
     registry: DeviceRegistry,
@@ -3518,7 +3698,8 @@ async def test_unresponsive_device_times_out_and_allows_retry(
         finally:
             cancelled.set()
 
-    monkeypatch.setattr(server, "COMMAND_TIMEOUT", 0.01)
+    original_timeout = server.COMMAND_TIMEOUT
+    monkeypatch.setattr(server, "COMMAND_TIMEOUT", 0.1)
     monkeypatch.setattr(server.operations, "read_health", blocked)
     socket = await connect(client)
     response = await asyncio.wait_for(
@@ -3529,9 +3710,10 @@ async def test_unresponsive_device_times_out_and_allows_retry(
         "message": "The device did not respond in time. Check its connection and try again.",
     }
     assert cancelled.is_set()
-    assert (await command(socket, type="devices/list"))["result"][0][
-        "serial"
-    ] == "SERIAL"
+    monkeypatch.setattr(server, "COMMAND_TIMEOUT", original_timeout)
+    response = await asyncio.wait_for(command(socket, type="devices/list"), 2)
+    assert response.get("result"), response
+    assert response["result"][0]["serial"] == "SERIAL"
     await socket.close()
 
 

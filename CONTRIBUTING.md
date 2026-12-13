@@ -433,6 +433,44 @@ Handlers declare the phases they participate in via `handler_groups` on the `Api
 
 Override `should_initialize_in_group()` to customize eligibility within a phase. See [`axis/interfaces/light_control.py`](axis/interfaces/light_control.py) for a concrete fallback example.
 
+### Adding a Device Configuration API
+
+Device Configuration has its own discovery catalog and is not loaded during
+device initialization. When adding an API:
+
+1. Compare the published API documentation with the device-provided
+   documentation, model, and OpenAPI specification when available. Inventory
+   the properties and operations, their request and response shapes, and
+   permissions. Record omissions, conflicting documentation, and unresolved
+   schema questions rather than inferring defaults or claiming full support.
+   Treat device-provided data as untrusted and review it before sharing.
+2. Put request and response models in `axis/models/device_configuration/` and
+   the handler in `axis/interfaces/device_configuration/`. Extend
+   `DeviceConfigurationHandler`, declare the configuration API ID and major
+   version, and register the handler on `DeviceConfiguration` as an
+   `_handler` attribute. Preserve the existing
+   `device_configuration.<name>` interface naming. Use the configuration
+   catalog and its released-version, endpoint, and freshness checks rather
+   than CGI API discovery; do not add automatic initialization.
+3. Validate advertised paths using the existing helpers. Surface authentication,
+   permission, unsupported, and malformed-response errors. Invalidate cached
+   settings when discovery is refreshed or a write is attempted; a failed write
+   may have changed the device. Send writes and side-effecting actions once,
+   report uncertain outcomes, and read current state before deciding on a retry.
+4. Document supported API and firmware versions and the evidence for them.
+   Do not assume that older firmware uses the same methods or payloads. State
+   what was not verified on a physical device.
+5. Check that advertised versions appear in the web APIs list and that the
+   registered interface is discoverable. Decide explicitly which implemented
+   operations need CLI or web controls; discovery alone does not provide
+   controls. Follow [Web interface behavior and ownership](web/FRONTEND_DESIGN.md)
+   for source labels, freshness, and interactions.
+6. Add focused tests for catalog support and registration, versions and paths,
+   request and response shapes, invalid input and failure responses, and cache
+   freshness. Test writes and actions for single-attempt behavior and uncertain
+   outcomes, and cover any new CLI or web interactions. Use existing fixtures;
+   distinguish mocked results from real-device validation.
+
 ### Terminal UX guidelines
 
 - Resolve the device before other inputs; keep its identity visible.

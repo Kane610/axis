@@ -28,6 +28,10 @@ from .applications.motion_guard import MotionGuardHandler
 from .applications.object_analytics import ObjectAnalyticsHandler
 from .applications.vmd4 import Vmd4Handler
 from .basic_device_info import BasicDeviceInfoHandler
+from .device_configuration.device_configuration import DeviceConfiguration
+from .device_configuration.device_configuration_handler import (
+    DeviceConfigurationHandler,
+)
 from .events.event_instances import EventInstanceHandler
 from .firmware_management import FirmwareManagementHandler
 from .light_control import LightHandler
@@ -115,6 +119,15 @@ class InterfaceState:
     items: int
 
 
+@dataclass(frozen=True)
+class DeviceConfigurationInterfaceState(InterfaceState):
+    """Discovery status for a Device Configuration child interface."""
+
+    availability: Literal["supported", "unsupported", "unknown"]
+    configuration_api_id: str
+    discovery_error: Literal["authentication", "permission"] | None
+
+
 class Vapix:
     """Provide device API handlers, initialize supported features, and send HTTP requests."""
 
@@ -141,6 +154,7 @@ class Vapix:
         self.user_groups = UserGroups(self)
 
         self.api_discovery: ApiDiscoveryHandler = ApiDiscoveryHandler(self)
+        self.device_configuration = DeviceConfiguration(self)
         self.params: Params = Params(self)
 
         self.basic_device_info = BasicDeviceInfoHandler(self)
@@ -291,11 +305,18 @@ class Vapix:
         This is a read-only discovery helper and does not trigger initialization
         or network requests.
         """
-        return {
+        handlers = {
             name: value
             for name, value in vars(self).items()
             if isinstance(value, ApiHandler)
         }
+        handlers.update(
+            {
+                f"device_configuration.{name}": handler
+                for name, handler in self.device_configuration.interfaces().items()
+            }
+        )
+        return handlers
 
     async def inspect_interfaces(
         self,
@@ -315,14 +336,49 @@ class Vapix:
         if refresh_discovery:
             await self._inspect_update("api_discovery", self.api_discovery)
 
+        handlers = self.interfaces()
+        discovery_error: Unauthorized | Forbidden | PathNotFound | None = None
+        configuration_probed = probe and any(
+            isinstance(handler, DeviceConfigurationHandler)
+            for handler in handlers.values()
+        )
+        if configuration_probed:
+            try:
+                await self.device_configuration.refresh_discovery()
+            except (Unauthorized, Forbidden, PathNotFound) as err:
+                discovery_error = err
+            except (
+                AxisException,
+                AttributeError,
+                LookupError,
+                TypeError,
+                ValueError,
+            ) as err:
+                name = "device_configuration"
+                raise InterfaceInspectionError(name, err) from err
+
         states: dict[str, InterfaceState] = {}
-        for name, handler in sorted(self.interfaces().items()):
+        for name, handler in sorted(handlers.items()):
             try:
                 listed = handler.supported
                 probe_attempted = False
                 probe_succeeded = False
 
-                if (
+                if handler is self.device_configuration and configuration_probed:
+                    probe_attempted = True
+                    probe_succeeded = discovery_error is None
+                elif isinstance(handler, DeviceConfigurationHandler):
+                    if self.device_configuration.discovery_fresh:
+                        listed = (
+                            self.device_configuration.get(
+                                f"{handler.configuration_api_id}/{handler.major_version}"
+                            )
+                            is not None
+                        )
+                        if probe and handler.supported:
+                            probe_attempted = True
+                            probe_succeeded = await handler.update()
+                elif (
                     probe
                     and not handler.initialized
                     and (
@@ -336,7 +392,7 @@ class Vapix:
                 items = len(handler)
                 initialized = handler.initialized
                 supported = bool(listed or probe_succeeded or initialized or items > 0)
-                states[name] = InterfaceState(
+                state = InterfaceState(
                     name=name,
                     api_id=str(getattr(handler.api_id, "value", "") or ""),
                     api_version=handler.api_version,
@@ -347,6 +403,37 @@ class Vapix:
                     initialized=initialized,
                     items=items,
                 )
+                if isinstance(handler, DeviceConfigurationHandler):
+                    availability: Literal["supported", "unsupported", "unknown"]
+                    if self.device_configuration.discovery_fresh:
+                        availability = (
+                            "supported" if handler.supported else "unsupported"
+                        )
+                    elif isinstance(discovery_error, PathNotFound):
+                        availability = "unsupported"
+                    else:
+                        availability = "unknown"
+                    error_kind: Literal["authentication", "permission"] | None = None
+                    if isinstance(discovery_error, Unauthorized):
+                        error_kind = "authentication"
+                    elif isinstance(discovery_error, Forbidden):
+                        error_kind = "permission"
+                    states[name] = DeviceConfigurationInterfaceState(
+                        name=state.name,
+                        api_id=state.api_id,
+                        api_version=state.api_version,
+                        listed=state.listed,
+                        probe_attempted=state.probe_attempted,
+                        probe_succeeded=state.probe_succeeded,
+                        supported=handler.supported,
+                        initialized=state.initialized,
+                        items=state.items,
+                        availability=availability,
+                        configuration_api_id=handler.configuration_api_id,
+                        discovery_error=error_kind,
+                    )
+                else:
+                    states[name] = state
             except (
                 AxisException,
                 AttributeError,
@@ -469,9 +556,12 @@ class Vapix:
         return decoder.decode(bytes_data)
 
     async def api_request_once[ApiResponseT](
-        self, api_request: ApiRequest[ApiResponseT]
+        self,
+        api_request: ApiRequest[ApiResponseT],
+        *,
+        request_timeout: float = TIME_OUT,
     ) -> ApiResponseT:
-        """Send a write without redirects or automatic Basic authentication retries."""
+        """Send a request without redirects or automatic Basic authentication retries."""
         params = api_request.params or {}
         if self.device.config.is_companion and api_request.supports_companion_param:
             params["Axis-Orig-Sw"] = "true"
@@ -482,6 +572,7 @@ class Vapix:
             data=api_request.data,
             headers=api_request.headers,
             params=params,
+            request_timeout=request_timeout,
             allow_redirects=False,
         )
         if status >= 400:
@@ -489,6 +580,28 @@ class Vapix:
         if status >= 300:
             msg = "Unexpected device write redirect."
             raise ResponseError(msg)
+        return api_request.response_type.decode(content)
+
+    async def api_request_no_redirect[ApiResponseT](
+        self, api_request: ApiRequest[ApiResponseT]
+    ) -> ApiResponseT:
+        """Read a device endpoint without following redirects."""
+        if api_request.method.lower() != "get":
+            msg = "Only GET requests can use this read method."
+            raise ValueError(msg)
+        params = api_request.params or {}
+        if self.device.config.is_companion and api_request.supports_companion_param:
+            params["Axis-Orig-Sw"] = "true"
+        content = await self._request(
+            method=api_request.method,
+            path=api_request.path,
+            content=api_request.content,
+            data=api_request.data,
+            headers=api_request.headers,
+            params=params,
+            allow_auto_basic_retry=True,
+            allow_redirects=False,
+        )
         return api_request.response_type.decode(content)
 
     async def request(
@@ -520,6 +633,7 @@ class Vapix:
         headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
         allow_auto_basic_retry: bool = False,
+        allow_redirects: bool = True,
     ) -> bytes:
         """Send an HTTP request, handle failures, and optionally retry with Basic authentication."""
         url = self.device.config.url + path
@@ -537,6 +651,7 @@ class Vapix:
                 data=data,
                 headers=headers,
                 params=params,
+                **({} if allow_redirects else {"allow_redirects": False}),
             )
 
         except TimeoutError as errt:
@@ -566,10 +681,15 @@ class Vapix:
                     headers=headers,
                     params=params,
                     allow_auto_basic_retry=False,
+                    allow_redirects=allow_redirects,
                 )
 
             LOGGER.debug("status=%s headers=%s", status_code, response_headers)
             raise_error(status_code)
+
+        if not allow_redirects and status_code >= 300:
+            msg = "Unexpected device read redirect."
+            raise ResponseError(msg)
 
         LOGGER.debug(
             "Response (from %s %s): %s",

@@ -1045,6 +1045,14 @@ class AxisApp extends LitElement {
       return;
     }
     if (!refresh && hasViewData && !status?.persisted) {
+      if (
+        view === "APIs" &&
+        data.apis?.some((api) => api.id === "device-config") &&
+        !data.interfaceResults?.has("device_configuration") &&
+        !this.deviceViews.pending(serial, "interface:device_configuration") &&
+        !this.deviceViews.resultRefresh(serial, "device_configuration")?.error
+      )
+        void this.interfaces.refreshConfigurationCatalog(serial);
       this.useCachedView();
       return;
     }
@@ -1132,6 +1140,10 @@ class AxisApp extends LitElement {
             ...this.deviceViews.data(serial),
             apis,
           });
+          if (apis.some((api) => api.id === "device-config"))
+            void this.interfaces.refreshConfigurationCatalog(serial);
+          else
+            this.deviceViews.invalidateResult(serial, "device_configuration");
         },
       );
     return this.browseDeviceRead(

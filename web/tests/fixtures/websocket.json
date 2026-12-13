@@ -172,5 +172,6 @@
   },
   "device/read": {
     "state": "on"
-  }
+  },
+  "device/mdnssd-setting": null
 }

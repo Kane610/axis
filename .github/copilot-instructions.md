@@ -36,6 +36,8 @@
 	- `axis/models/` contains request/response models, enums, and parsing helpers.
 	- `axis/device.py` and `axis/interfaces/vapix.py` orchestrate device and handler lifecycle.
 - Follow the phase-based handler initialization model documented in `README.md` (`API_DISCOVERY`, `PARAM_CGI_FALLBACK`, `APPLICATION`).
+  For Device Configuration APIs, follow the separate discovery and implementation
+  checklist in `CONTRIBUTING.md`.
 - Prefer boundary normalization for incoming values (for example, enum coercion and defaults in model constructors/post-init).
 
 ## Conventions
