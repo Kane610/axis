@@ -189,8 +189,9 @@ the browser. The CLI's `--config` option selects the device registry:
 `uv run axis --config PATH web --port 8766`. Ctrl-C stops the server and
 returns to the menu when launched there.
 
-The server prints a private URL and waits briefly for an existing authorized
-tab to reconnect before opening your default browser. Stop the server with
+The server prints a private URL and waits up to 10 seconds for an existing
+authorized tab to reconnect before opening your default browser. A suspended
+or delayed tab may reconnect later, after another tab has opened. Stop the server with
 Ctrl-C. The link contains an access token; do not share it. The token persists
 in an owner-only file next to the selected registry so an existing tab can
 reconnect after restart. Removing that file while the server is stopped revokes
