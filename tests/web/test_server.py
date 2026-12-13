@@ -3698,7 +3698,8 @@ async def test_unresponsive_device_times_out_and_allows_retry(
         finally:
             cancelled.set()
 
-    monkeypatch.setattr(server, "COMMAND_TIMEOUT", 0.01)
+    original_timeout = server.COMMAND_TIMEOUT
+    monkeypatch.setattr(server, "COMMAND_TIMEOUT", 0.1)
     monkeypatch.setattr(server.operations, "read_health", blocked)
     socket = await connect(client)
     response = await asyncio.wait_for(
@@ -3709,9 +3710,10 @@ async def test_unresponsive_device_times_out_and_allows_retry(
         "message": "The device did not respond in time. Check its connection and try again.",
     }
     assert cancelled.is_set()
-    assert (await command(socket, type="devices/list"))["result"][0][
-        "serial"
-    ] == "SERIAL"
+    monkeypatch.setattr(server, "COMMAND_TIMEOUT", original_timeout)
+    response = await asyncio.wait_for(command(socket, type="devices/list"), 2)
+    assert response.get("result"), response
+    assert response["result"][0]["serial"] == "SERIAL"
     await socket.close()
 
 
