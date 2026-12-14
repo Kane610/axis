@@ -406,6 +406,15 @@ def guided_arguments(
             continue
         if parameter.name in ("as_json", "yes", "password_file", "apply"):
             continue
+        if command.name == "web" and parameter.name in {
+            "bind",
+            "allow_hosts",
+            "certfile",
+            "keyfile",
+        }:
+            # The menu opens the web interface for this computer only; serving
+            # the home network is a deliberate choice made at the command prompt.
+            continue
         if parameter.name == "device":
             continue
         if (

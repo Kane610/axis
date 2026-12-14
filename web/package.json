@@ -5,12 +5,14 @@
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
+    "dev": "esbuild src/app.ts --bundle --format=esm --sourcemap=inline --watch --outfile=../axis/web/static/app.js",
     "build": "tsc --noEmit && esbuild src/app.ts --bundle --format=esm --minify --outfile=../axis/web/static/app.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:e2e": "pnpm build && playwright test"
+    "test:e2e": "pnpm build && playwright test",
+    "perf": "pnpm build && playwright test --config playwright.perf.config.js --reporter=list"
   },
   "dependencies": {
     "@home-assistant/webawesome": "3.14.0-ha.2",

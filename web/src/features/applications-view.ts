@@ -1,4 +1,5 @@
 import { css, html, nothing } from "lit";
+import { restoreFocus } from "../components/focus";
 import {
   type AcapCandidate,
   type Application,
@@ -1287,27 +1288,17 @@ export class ApplicationsView {
                         this.applications.installCandidate = null;
                         this.applications.installationFile = null;
                         this.applications.installationError = "";
-                        void this.host.updateComplete().then(() => {
-                          const row = Array.from(
-                            this.host
-                              .root()
-                              .querySelectorAll<HTMLElement>(
-                                ".installation-dialog axis-button[data-package-file]",
-                              ),
-                          ).find(
-                            (item) =>
-                              item.getAttribute("data-package-file") ===
-                              filename,
-                          );
-                          (
-                            row ??
-                            this.host
-                              .root()
-                              .querySelector<HTMLElement>(
-                                ".installation-dialog .choose-file",
-                              )
-                          )?.focus();
-                        });
+                        restoreFocus(
+                          this.host.updateComplete(),
+                          () => this.host.root(),
+                          {
+                            selector:
+                              ".installation-dialog axis-button[data-package-file]",
+                            attribute: "data-package-file",
+                            value: filename,
+                            fallback: ".installation-dialog .choose-file",
+                          },
+                        );
                       }}
                       >Change selection</axis-button
                     >

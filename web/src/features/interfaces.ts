@@ -1,3 +1,5 @@
+import { restoreFocus } from "../components/focus";
+import type { AppState } from "../controllers/app-state";
 import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
@@ -267,14 +269,12 @@ type InterfacesState = {
 };
 
 type InterfacesHost = {
-  select(serial: string, view: "APIs" | "Interfaces"): void;
-  view(): StatusView;
+  /** Shell state: connection, selected device and view, loading, error. */
+  readonly state: AppState;
   exists(serial: string): boolean;
   requestUpdate(): void;
   updateComplete(): Promise<boolean>;
   root(): Pick<ParentNode, "querySelector" | "querySelectorAll">;
-  clearError(): void;
-  clearLoading(): void;
   syncLoading(): void;
   openApplications(serial: string): Promise<void>;
   showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
@@ -407,7 +407,8 @@ export class InterfacesController {
       visible &&
       this.state.detailsOpen &&
       this.state.selected &&
-      (this.host.view() === "Interfaces" || this.host.view() === "APIs"),
+      (this.host.state.deviceView === "Interfaces" ||
+        this.host.state.deviceView === "APIs"),
     );
     this.host
       .root()
@@ -435,7 +436,8 @@ export class InterfacesController {
           visible &&
           this.state.configurationApi !== null &&
           ((active && this.state.selected === "device_configuration") ||
-            (this.host.view() === "APIs" && this.state.configurationApiPage)),
+            (this.host.state.deviceView === "APIs" &&
+              this.state.configurationApiPage)),
         ),
       );
     this.host
@@ -516,17 +518,11 @@ export class InterfacesController {
   closeEvent = (): void => {
     const topic = this.state.eventTopic;
     this.update({ eventTopic: null });
-    void this.host.updateComplete().then(() => {
-      const root = this.host.root();
-      const button = Array.from(
-        root.querySelectorAll<HTMLElement>("axis-button[data-event-topic]"),
-      ).find((item) => item.dataset.eventTopic === topic);
-      (
-        button ??
-        root.querySelector<HTMLElement>(
-          "axis-dialog.interface-details axis-button",
-        )
-      )?.focus();
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "axis-button[data-event-topic]",
+      attribute: "data-event-topic",
+      value: topic,
+      fallback: "axis-dialog.interface-details axis-button",
     });
   };
 
@@ -554,21 +550,13 @@ export class InterfacesController {
       configurationApiRaw: false,
       configurationResource: null,
     });
-    void this.host.updateComplete().then(() => {
-      const root = this.host.root();
-      const button = Array.from(
-        root.querySelectorAll<HTMLElement>(
-          "axis-button[data-configuration-api]",
-        ),
-      ).find((item) => item.dataset.configurationApi === id);
-      (
-        button ??
-        root.querySelector<HTMLElement>(
-          fromPage
-            ? ".api-source-filters input"
-            : "axis-dialog.interface-details axis-button",
-        )
-      )?.focus();
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "axis-button[data-configuration-api]",
+      attribute: "data-configuration-api",
+      value: id,
+      fallback: fromPage
+        ? ".api-source-filters input"
+        : "axis-dialog.interface-details axis-button",
     });
   };
 
@@ -631,10 +619,9 @@ export class InterfacesController {
     }
     const refresh =
       forceRefresh || (this.state.detailsOpen && this.state.selected === name);
-    this.host.select(
-      serial,
-      this.host.view() === "APIs" ? "APIs" : "Interfaces",
-    );
+    this.host.state.selected = serial;
+    this.host.state.deviceView =
+      this.host.state.deviceView === "APIs" ? "APIs" : "Interfaces";
     this.update({ selected: name, detailsOpen: true });
     const key = this.readKey(name);
     if (!refresh && this.views.pending(serial, key)) return;
@@ -643,10 +630,10 @@ export class InterfacesController {
       (this.views.data(serial).interfaceResults?.has(name) ||
         this.views.resultRefresh(serial, name)?.error)
     ) {
-      this.host.clearError();
+      this.host.state.error = "";
       return;
     }
-    this.host.clearError();
+    this.host.state.error = "";
     await this.read(serial, name);
   };
 
@@ -890,13 +877,11 @@ export class InterfacesController {
   cancelPir(): void {
     const id = this.state.pirEdit?.id;
     this.update({ pirEdit: null, pirMessage: "" });
-    void this.host.updateComplete().then(() =>
-      Array.from(
-        this.host.root().querySelectorAll<HTMLElement>("[data-pir-edit]"),
-      )
-        .find((button) => button.dataset.pirEdit === id)
-        ?.focus(),
-    );
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "[data-pir-edit]",
+      attribute: "data-pir-edit",
+      value: id,
+    });
   }
 
   changePir(value: string, rounded = false): void {
@@ -995,13 +980,11 @@ export class InterfacesController {
   cancelPort(): void {
     const id = this.state.portEdit?.id;
     this.update({ portEdit: null, portMessage: "" });
-    void this.host.updateComplete().then(() =>
-      Array.from(
-        this.host.root().querySelectorAll<HTMLElement>("[data-port-edit]"),
-      )
-        .find((button) => button.dataset.portEdit === id)
-        ?.focus(),
-    );
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "[data-port-edit]",
+      attribute: "data-port-edit",
+      value: id,
+    });
   }
 
   changePort(key: string, value: string): void {
@@ -1144,21 +1127,17 @@ export class InterfacesController {
   close = (): void => {
     const name = this.state.selected;
     this.hide();
-    void this.host.updateComplete().then(() =>
-      Array.from(
-        this.host
-          .root()
-          .querySelectorAll<HTMLElement>("axis-button[data-interface]"),
-      )
-        .find((button) => button.dataset.interface === name)
-        ?.focus(),
-    );
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "axis-button[data-interface]",
+      attribute: "data-interface",
+      value: name,
+    });
   };
 
   restart = async (device: Device): Promise<void> => {
     if (this.state.restartPending || !this.state.restartConfirming) return;
     this.update({ restartPending: true, restartMessage: "" });
-    this.host.clearLoading();
+    this.host.state.loading = null;
     try {
       await restartDevice(this.connection, device.serial);
       this.update({

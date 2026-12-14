@@ -424,7 +424,7 @@ successful live read into a failure.
 - If saving fails, keep current data usable but report that it may not survive
   a restart.
 
-### Connections and multiple tabs
+### Connections, tabs, and other computers
 
 Treat a server restart and temporary connection interruption alike. Retain
 displayed data, mark it yellow, and refresh the active view after reconnecting.
@@ -432,10 +432,13 @@ Other views remain yellow until explicitly refreshed or first opened after a
 restart. Do not automatically retry interrupted writes; preserve their
 uncertain-outcome warnings.
 
-Device changes and cache clearing notify other connected tabs so they
-invalidate or mark affected data yellow as appropriate. An affected active
-view refreshes; no write is repeated. Each tab retains its own navigation and
-scroll position.
+Device changes and cache clearing notify every other connected tab, in this
+browser or on another computer, so they invalidate or mark affected data
+yellow as appropriate. The tab that saw the change sends `cache/notify`, and
+the server forwards it as `cache/changed` to the other connections; a tab that
+is disconnected at that moment misses it and relies on the refresh after it
+reconnects. An affected active view refreshes; no write is repeated. Each tab
+retains its own navigation and scroll position.
 
 Share identical in-flight reads for the same device and view across tabs.
 Different views can load independently; a later explicit refresh starts a new
@@ -510,7 +513,8 @@ Preserve current confirmation, pending-operation, and verification safeguards.
 The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
 [the device list](src/components/axis-device-list.ts), and
 [the device-information view](src/components/axis-device-health.ts). The
-[browser tests](tests/app.spec.js) provide regression examples.
+[browser tests](tests/e2e/) provide regression examples, one file per feature
+with shared setup in [helpers.js](tests/e2e/helpers.js).
 
 | Screen or workflow               | Purpose and important behavior                                                                                                                                             |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -552,17 +556,32 @@ about presentation and interaction.
 | [Interfaces controller](src/features/interfaces.ts)           | Interface selection, result reads, modal focus/visibility, and confirmed device restart                                                                                   |
 | [Device-view presentation](src/features/device-views-view.ts) | Device information, API documentation buttons, interface summaries, and interface results and controls                                                                    |
 | [WebSocket data layer](src/data/)                             | Typed commands/results and transport lifecycle                                                                                                                            |
-| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, and freshness indicators                                                                                                                    |
+| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, freshness indicators, and focus restoration                                                                                                 |
 
 Feature templates render into the existing application root. This preserves
 theme styles, focus targets, and the single-scroll dialog layout without
-introducing another shadow-root boundary. The shell delegates feature lifecycle
-events through typed callbacks; features do not receive the whole application.
-Do not mirror a feature's state back into shell fields or introduce a second
-store of selected data.
+introducing another shadow-root boundary. The shell owns one
+[AppState](src/controllers/app-state.ts) with the connection status, selected
+device and view, view loading, and shell error. Features read and change it
+directly; setting a new value re-renders. Other feature lifecycle events go
+through typed callbacks; features do not receive the whole application. Do not
+mirror a feature's state back into shell fields or introduce a second store of
+selected data. To return focus after a dialog or editor closes, use
+[restoreFocus](src/components/focus.ts).
 
-The [server](../axis/web/server.py) coordinates device reads and binds them to
-resolved device records. The [cache](../axis/web/cache.py) owns the allowlisted
+Each interface's details dialog is described by one entry in the interface
+table in [the device-view presentation](src/features/device-views-view.ts):
+its description, button hint, notices, covering child dialog, and result
+renderer. Interfaces without an entry get a read-only description and their
+reported fields or JSON. Add or change an interface's presentation there
+rather than adding checks of its name elsewhere.
+
+The [server](../axis/web/server/) coordinates device reads and binds them to
+resolved device records. It has one module per feature: `app.py` creates the
+routes, access checks, and uploads; `commands.py` dispatches WebSocket
+commands to `devices.py`, `device_commands.py`, `settings.py`,
+`discovery.py`, `catalogs.py`, `view_cache.py`, and `events.py`; and
+`coordination.py` shares identical in-flight reads. The [cache](../axis/web/cache.py) owns the allowlisted
 schema and owner-restricted atomic file boundary. These remain separate from
 frontend state; cached data is never authority for a device write.
 
@@ -575,7 +594,7 @@ alphabetical lists, focus, dismissal, and scrolling. Keep Python and TypeScript
 wire contracts aligned when commands change.
 
 The [cache tests](../tests/web/test_cache.py) exercise persistence, size limits,
-and failed writes; the [server tests](../tests/web/test_server.py) exercise
+and failed writes; the [server tests](../tests/web/server/) exercise
 partial settings, shared-read behavior, and resolved device identity. Follow
 the commands in [CONTRIBUTING.md](../CONTRIBUTING.md) and regenerate the packaged
 bundle through the frontend build rather than editing it manually.

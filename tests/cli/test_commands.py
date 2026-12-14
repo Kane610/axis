@@ -6,6 +6,7 @@ import errno
 import importlib.metadata
 import json
 import logging
+import ssl
 import sys
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -24,6 +25,7 @@ from axis.cli.storage import (
     StorageError,
 )
 from axis.web import server as web_server
+from axis.web.server.access import WebAccess
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -154,7 +156,61 @@ def test_web_uses_shared_launcher(runtime: Runtime, port: str | None) -> None:
     with patch.object(web_server, "run_server") as launch:
         result = invoke(runtime, args)
     assert result.exit_code == 0, result.output
-    launch.assert_called_once_with(config, int(port) if port else 8765)
+    chosen = int(port) if port else 8765
+    launch.assert_called_once_with(config, chosen, WebAccess(chosen), None, None)
+
+
+ALL_INTERFACES = "0.0.0.0"  # noqa: S104 - tests the opt-in home-network listener
+
+
+def test_web_serves_the_home_network_when_asked(
+    runtime: Runtime, tmp_path: Path
+) -> None:
+    """--bind, --allow-host, and --certfile reach the launcher as access rules."""
+    cert = tmp_path / "cert.pem"
+    key = tmp_path / "key.pem"
+    cert.write_text("cert")
+    key.write_text("key")
+    args = ["web", "--bind", ALL_INTERFACES, "--allow-host", "Axis.local"]
+    args += ["--certfile", str(cert), "--keyfile", str(key)]
+    with patch.object(web_server, "run_server") as launch:
+        result = invoke(runtime, args)
+    assert result.exit_code == 0, result.output
+    access = launch.call_args.args[2]
+    assert access == WebAccess(8765, ALL_INTERFACES, ("axis.local", "127.0.0.1"), True)
+    assert launch.call_args.args[3:] == (cert, key)
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["--bind", ALL_INTERFACES], "--allow-host"),
+        (["--allow-host", "http://axis.local"], "leave out the scheme"),
+        (["--keyfile", "KEY"], "--keyfile needs --certfile"),
+    ],
+)
+def test_web_rejects_unusable_access(
+    runtime: Runtime, tmp_path: Path, args: list[str], message: str
+) -> None:
+    """Options that cannot be served report what to change and start nothing."""
+    key = tmp_path / "key.pem"
+    key.write_text("key")
+    args = [str(key) if arg == "KEY" else arg for arg in args]
+    with patch.object(web_server, "run_server") as launch:
+        result = invoke(runtime, ["web", *args])
+    assert result.exit_code == 2
+    assert message in result.output
+    launch.assert_not_called()
+
+
+def test_web_reports_an_unusable_certificate(runtime: Runtime, tmp_path: Path) -> None:
+    """A certificate that cannot be loaded names the options to check."""
+    cert = tmp_path / "cert.pem"
+    cert.write_text("not a certificate")
+    with patch.object(web_server, "run_server", side_effect=ssl.SSLError):
+        result = invoke(runtime, ["web", "--certfile", str(cert)])
+    assert result.exit_code == 1
+    assert "Check --certfile and --keyfile" in result.output
 
 
 def test_web_invalid_port_and_startup_failure(runtime: Runtime) -> None:

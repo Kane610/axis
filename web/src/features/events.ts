@@ -15,13 +15,33 @@ export function eventGroup(event: unknown): string {
   return "Unknown topic";
 }
 
+/** The newest events kept in memory while the Events view is open. */
+export const EVENT_HISTORY_LIMIT = 1000;
+
+/** A received event, with what the views need computed once on arrival. */
+export type LiveEvent = {
+  /** Increases with each event in a session; identifies its rendered row. */
+  sequence: number;
+  group: string;
+  text: string;
+  event: unknown;
+};
+
+type Schedule = (callback: () => void) => void;
+
+const nextFrame: Schedule = (callback) =>
+  typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame(() => callback())
+    : setTimeout(callback, 16);
+
 /** Owns the active device's transient live event history. */
 export class EventsController {
   open = false;
   serial = "";
   state: "connecting" | "live" | "error" = "connecting";
   error = "";
-  events: unknown[] = [];
+  /** Oldest first, at most EVENT_HISTORY_LIMIT entries. */
+  entries: LiveEvent[] = [];
   groups = new Set<string>();
   selection: { topic: string | null } | null = null;
   received = false;
@@ -30,11 +50,50 @@ export class EventsController {
   fellBack = false;
   dropped = 0;
   private active = false;
+  private sequence = 0;
+  private frameRequested = false;
 
   constructor(
     private readonly connection: AxisConnection,
     private readonly changed: () => void,
+    private readonly schedule: Schedule = nextFrame,
   ) {}
+
+  /** The retained events, oldest first. */
+  get events(): unknown[] {
+    return this.entries.map((entry) => entry.event);
+  }
+
+  /** Retained entries in a topic group, or all of them, newest first. */
+  newestFirst(group: string | null): LiveEvent[] {
+    const result: LiveEvent[] = [];
+    for (let index = this.entries.length - 1; index >= 0; index--) {
+      const entry = this.entries[index];
+      if (group === null || entry.group === group) result.push(entry);
+    }
+    return result;
+  }
+
+  private add(event: unknown): void {
+    const group = eventGroup(event);
+    this.entries.push({
+      sequence: this.sequence++,
+      group,
+      text: JSON.stringify(event, null, 2),
+      event,
+    });
+    if (this.entries.length > EVENT_HISTORY_LIMIT)
+      this.entries.splice(0, this.entries.length - EVENT_HISTORY_LIMIT);
+    this.groups.add(group);
+    this.received = true;
+    // Events can arrive faster than the screen refreshes; render once a frame.
+    if (this.frameRequested) return;
+    this.frameRequested = true;
+    this.schedule(() => {
+      this.frameRequested = false;
+      this.changed();
+    });
+  }
 
   show(serial: string): void {
     if (this.open && this.serial === serial) {
@@ -58,12 +117,7 @@ export class EventsController {
     this.active = true;
     this.changed();
     this.connection.startEvents(this.serial, {
-      onEvent: (event) => {
-        this.events = [...this.events.slice(-999), event];
-        this.groups.add(eventGroup(event));
-        this.received = true;
-        this.changed();
-      },
+      onEvent: (event) => this.add(event),
       onReady: () => {
         this.state = "live";
         this.changed();
@@ -141,7 +195,7 @@ export class EventsController {
     this.open = false;
     this.active = false;
     this.serial = "";
-    this.events = [];
+    this.entries = [];
     this.groups.clear();
     this.selection = null;
     this.error = "";

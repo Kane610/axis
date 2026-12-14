@@ -1,4 +1,5 @@
 import { expect, test, vi } from "vitest";
+import { AppState } from "../src/controllers/app-state";
 import { DeviceViews } from "../src/controllers/device-views";
 import { AxisConnection } from "../src/data/connection";
 import { InterfacesController } from "../src/features/interfaces";
@@ -8,9 +9,10 @@ function setup(view: "Interfaces" | "APIs" = "Interfaces") {
   const views = new DeviceViews(vi.fn());
   const connection = new AxisConnection(vi.fn());
   const request = vi.spyOn(connection, "callWS");
+  const state = new AppState(vi.fn());
+  state.deviceView = view;
   const host = {
-    select: vi.fn(),
-    view: () => view,
+    state,
     exists: () => true,
     requestUpdate: vi.fn(),
     updateComplete: () => Promise.resolve(true),
@@ -18,8 +20,6 @@ function setup(view: "Interfaces" | "APIs" = "Interfaces") {
       querySelector: vi.fn(),
       querySelectorAll: vi.fn().mockReturnValue([]),
     }),
-    clearError: vi.fn(),
-    clearLoading: vi.fn(),
     syncLoading: vi.fn(),
     openApplications: vi.fn().mockResolvedValue(undefined),
     showView: vi.fn().mockResolvedValue(undefined),
@@ -211,7 +211,8 @@ test("API entry points keep their parent view and share interface results", asyn
   const { controller, views, request, host } = setup("APIs");
   request.mockResolvedValueOnce({ enabled: true });
   await controller.show("A", "light_control");
-  expect(host.select).toHaveBeenCalledWith("A", "APIs");
+  expect(host.state.selected).toBe("A");
+  expect(host.state.deviceView).toBe("APIs");
   expect(views.data("A").interfaceResults?.get("light_control")).toEqual({
     enabled: true,
   });

@@ -8,17 +8,19 @@ from unittest.mock import AsyncMock, MagicMock
 from aiohttp import web
 import pytest
 
+from axis.application import operations
 from axis.application.errors import OperationError, StorageError
 from axis.application.firmware_updates import FirmwareUpdate, FirmwareUpdates
 from axis.application.records import HealthSnapshot
 from axis.web import server
 from axis.web.cache import DeviceViewCache
+from axis.web.server import (
+    app as server_app,
+    catalogs as server_catalogs,
+    commands as server_commands,
+)
 
-from tests.web import test_server
-from tests.web.test_server import TOKEN, command, connect
-
-registry = test_server.registry
-wire_results = test_server.wire_results
+from tests.web.helpers import TOKEN, command, connect
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -46,12 +48,10 @@ async def setup_batch(
     health = HealthSnapshot(
         "2.0", "P", datetime.now(UTC), "Camera", "SERIAL", record.summary()
     )
+    monkeypatch.setattr(operations, "read_health", AsyncMock(return_value=health))
+    monkeypatch.setattr(operations, "probe_device", AsyncMock())
     monkeypatch.setattr(
-        server.operations, "read_health", AsyncMock(return_value=health)
-    )
-    monkeypatch.setattr(server.operations, "probe_device", AsyncMock())
-    monkeypatch.setattr(
-        server.operations,
+        operations,
         "read_firmware",
         AsyncMock(
             return_value={
@@ -69,7 +69,7 @@ async def setup_batch(
         began.set()
         await release.wait()
 
-    monkeypatch.setattr(server.operations, "upgrade_firmware", upload)
+    monkeypatch.setattr(operations, "upgrade_firmware", upload)
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     socket = await connect(client)
     catalog = (await command(socket, type="firmware/scan"))["result"]
@@ -209,13 +209,13 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
         queues.append(queue)
         return queue
 
-    monkeypatch.setattr(server, "FirmwareUpdates", create)
+    monkeypatch.setattr(server_app, "FirmwareUpdates", create)
     socket, request, _began, release = await setup_batch(
         aiohttp_client, registry, tmp_path, monkeypatch
     )
     record = registry.resolve("SERIAL")
     with (tmp_path / "P_2_0.bin").open("rb") as source:
-        image = server.inspect_image(source, "P_2_0.bin")
+        image = server_catalogs.inspect_image(source, "P_2_0.bin")
     item = FirmwareUpdate(record, image, request["devices"][0]["previous"])
     release.set()
     if case == "missing-folder":
@@ -237,7 +237,7 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
             else OperationError("write failed", outcome_unknown=case == "write-unknown")
         )
         monkeypatch.setattr(
-            server.operations, "upgrade_firmware", AsyncMock(side_effect=failure)
+            operations, "upgrade_firmware", AsyncMock(side_effect=failure)
         )
     elif case == "cache-warning":
         monkeypatch.setattr(
@@ -269,7 +269,9 @@ async def test_update_commands_require_queue_and_match_wire_examples(
 ) -> None:
     """Keep the new progress contract aligned with the shared wire fixture."""
     with pytest.raises(ValueError, match=r"^$"):
-        await server._execute(AsyncMock(), registry, {"type": "firmware/updates"}, {})
+        await server_commands._execute(
+            AsyncMock(), registry, {"type": "firmware/updates"}, {}
+        )
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     socket = await connect(client)
     result = (await command(socket, type="firmware/updates"))["result"]
@@ -284,8 +286,8 @@ async def test_batch_refuses_an_invalid_internal_catalog(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Do not enqueue anything if catalog retrieval cannot provide candidate data."""
-    execute = server._execute
-    monkeypatch.setattr(server, "_execute", AsyncMock(return_value=None))
+    execute = server_commands._execute
+    monkeypatch.setattr(server_commands, "_execute", AsyncMock(return_value=None))
     with pytest.raises(ValueError, match=r"^$"):
         await execute(
             AsyncMock(),
@@ -315,21 +317,21 @@ async def test_recheck_only_reads_and_revalidates_saved_target(
         queues.append(queue)
         return queue
 
-    monkeypatch.setattr(server, "FirmwareUpdates", create)
+    monkeypatch.setattr(server_app, "FirmwareUpdates", create)
     socket, request, _began, _release = await setup_batch(
         aiohttp_client, registry, tmp_path, monkeypatch
     )
     queue = queues[0]
     record = registry.resolve("SERIAL")
     with (tmp_path / "P_2_0.bin").open("rb") as source:
-        image = server.inspect_image(source, "P_2_0.bin")
+        image = server_catalogs.inspect_image(source, "P_2_0.bin")
     item = FirmwareUpdate(
         record, image, request["devices"][0]["previous"], stage="unknown"
     )
     item.on_change = queue.changed
     queue.jobs = [item]
     upload = AsyncMock()
-    monkeypatch.setattr(server.operations, "upgrade_firmware", upload)
+    monkeypatch.setattr(operations, "upgrade_firmware", upload)
     result = await command(socket, type="firmware/updates-recheck")
     assert result["result"]["jobs"][0]["stage"] == "waiting"
     await queue.task

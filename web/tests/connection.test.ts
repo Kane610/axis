@@ -70,6 +70,53 @@ test("delivers firmware progress notifications without an open pane or pending c
   connection.disconnect();
 });
 
+test("connects over wss when the page is served over https", () => {
+  vi.stubGlobal("location", { host: "axis.local:8443", protocol: "https:" });
+  const connection = new AxisConnection(vi.fn());
+  connection.connect("token");
+  expect(MockSocket.instances.at(-1)!.url).toBe(
+    "wss://axis.local:8443/api/websocket",
+  );
+  connection.disconnect();
+});
+
+test("sends cache notices only when connected and ignores their replies", () => {
+  const changed = vi.fn();
+  const connection = new AxisConnection(vi.fn(), vi.fn(), vi.fn(), changed);
+  connection.connect("token");
+  const socket = MockSocket.instances.at(-1)!;
+  socket.open();
+  connection.notifyCache({ type: "cache-cleared" });
+  expect(socket.sent).toHaveLength(1);
+  socket.message({ type: "ready" });
+  connection.notifyCache({ type: "device-removed", serial: "A" });
+  expect(JSON.parse(socket.sent.at(-1)!)).toEqual({
+    id: 1,
+    type: "cache/notify",
+    change: { type: "device-removed", serial: "A" },
+  });
+  socket.message({ id: 1, result: null });
+  socket.message({
+    type: "cache/changed",
+    result: wireResults["cache/changed"],
+  });
+  for (const result of [
+    null,
+    { type: "unknown" },
+    { type: "device-changed" },
+    { type: "device-changed", serial: "" },
+  ])
+    socket.message({ type: "cache/changed", result });
+  socket.message({ type: "cache/changed", result: { type: "cache-cleared" } });
+  expect(changed.mock.calls).toEqual([
+    [wireResults["cache/changed"]],
+    [{ type: "cache-cleared" }],
+  ]);
+  connection.disconnect();
+  connection.notifyCache({ type: "cache-cleared" });
+  expect(socket.sent).toHaveLength(2);
+});
+
 test("routes live events by stream ID and stops delivery after cancellation", () => {
   const { connection, socket } = connect();
   socket.message({ type: "ready" });

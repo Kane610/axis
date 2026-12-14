@@ -12,12 +12,12 @@ from axis.application.errors import StorageError
 from axis.application.firmware_online import PublishedFirmware
 from axis.web import firmware_online as online, server
 from axis.web.cache import DeviceViewCache
+from axis.web.server import (
+    catalogs as server_catalogs,
+    commands as server_commands,
+)
 
-from tests.web import test_server
-from tests.web.test_server import TOKEN, command, connect
-
-registry = test_server.registry
-wire_results = test_server.wire_results
+from tests.web.helpers import TOKEN, command, connect
 
 
 def setup(registry):
@@ -247,7 +247,9 @@ async def test_authenticated_online_commands_and_setting(
 async def test_missing_service_is_rejected(registry):
     """Do not silently treat an unconfigured online checker as a successful check."""
     with pytest.raises(ValueError, match=r"^$"):
-        await server._execute(MagicMock(), registry, {"type": "firmware/online"}, {})
+        await server_commands._execute(
+            MagicMock(), registry, {"type": "firmware/online"}, {}
+        )
 
 
 def downloadable(registry, tmp_path):
@@ -470,7 +472,7 @@ async def test_active_downloads_cannot_be_replaced_and_clear_cancels_work(
 
 async def test_download_refresh_waits_for_older_catalog_scan(registry):
     """Coalescing must not return an image list captured before a download finished."""
-    catalog = server._FirmwareCatalog(registry)
+    catalog = server_catalogs._FirmwareCatalog(registry)
     began, release = asyncio.Event(), asyncio.Event()
 
     async def scan():

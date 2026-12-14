@@ -258,15 +258,70 @@ def cli(ctx: click.Context, config: Path | None, debug: bool) -> None:
     show_default=True,
     help="Local web server port.",
 )
+@click.option(
+    "--bind",
+    default="127.0.0.1",
+    show_default=True,
+    help=(
+        "Address to listen on. The default serves only this computer; use this "
+        "computer's network address, or 0.0.0.0 with --allow-host, to serve "
+        "browsers on other computers."
+    ),
+)
+@click.option(
+    "--allow-host",
+    "allow_hosts",
+    multiple=True,
+    metavar="NAME",
+    help=(
+        "Host name or address other browsers use to reach this server, such as "
+        "axis-server.local. Repeat for each name. Requests under any other name "
+        "are refused."
+    ),
+)
+@click.option(
+    "--certfile",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Serve over HTTPS with this certificate (PEM). Off by default.",
+)
+@click.option(
+    "--keyfile",
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Private key for --certfile, if the certificate file does not include it.",
+)
 @click.pass_obj
-def web_interface(runtime: Runtime, port: int) -> None:
-    """Open the local web interface in your browser; Ctrl-C stops the server."""
-    from axis.web.server import run_server  # noqa: PLC0415 - load web presentation only when requested
+def web_interface(
+    runtime: Runtime,
+    port: int,
+    bind: str,
+    allow_hosts: tuple[str, ...],
+    certfile: Path | None,
+    keyfile: Path | None,
+) -> None:
+    """Open the local web interface in your browser; Ctrl-C stops the server.
 
+    By default only this computer can open it. --bind and --allow-host let
+    browsers on your home network open it too; they still need the private URL.
+    """
+    import ssl  # noqa: PLC0415
+
+    from axis.web.server import run_server  # noqa: PLC0415 - load web presentation only when requested
+    from axis.web.server.access import AccessError, WebAccess  # noqa: PLC0415
+
+    if keyfile is not None and certfile is None:
+        msg = "--keyfile needs --certfile."
+        raise click.UsageError(msg)
     try:
-        run_server(runtime.config_path, port)
+        access = WebAccess.choose(port, bind, allow_hosts, secure=certfile is not None)
+    except AccessError as exc:
+        raise click.UsageError(str(exc)) from exc
+    try:
+        run_server(runtime.config_path, port, access, certfile, keyfile)
     except StorageError as exc:
         raise click.ClickException(str(exc)) from exc
+    except ssl.SSLError as exc:
+        msg = "Cannot load the certificate or key. Check --certfile and --keyfile."
+        raise click.ClickException(msg) from exc
     except OSError as exc:
         msg = "Cannot start the local web server. Check the port or choose another with --port."
         raise click.ClickException(msg) from exc

@@ -2,24 +2,20 @@ import { expect, test, vi } from "vitest";
 
 import type { AxisConnection } from "../src/data/connection";
 import { ApplicationsController } from "../src/features/applications";
+import { AppState } from "../src/controllers/app-state";
 import { DeviceViews } from "../src/controllers/device-views";
 
-function controller(selected: { value: string }) {
+function controller(state: AppState) {
   const host = {
     connection: {} as AxisConnection,
     deviceViews: new DeviceViews(vi.fn()),
     capabilities: new Map<string, { firmware: string }>(),
+    state,
     root: () => document,
-    selected: () => selected.value,
     selectedInterface: () => null,
     setSelectedInterface: vi.fn(),
-    deviceView: () => "Health" as const,
-    viewLoading: () => null,
-    connectionStatus: () => "connected" as const,
     requestUpdate: vi.fn(),
     updateComplete: () => Promise.resolve(true),
-    clearError: vi.fn(),
-    setLoading: vi.fn(),
     broadcastCacheMessage: vi.fn(),
     loadDeviceCache: vi.fn(() => Promise.resolve()),
     showDeviceView: vi.fn(() => Promise.resolve()),
@@ -28,9 +24,16 @@ function controller(selected: { value: string }) {
   return new ApplicationsController(host);
 }
 
+function connectedState(selected: string): AppState {
+  const state = new AppState(vi.fn());
+  state.status = "connected";
+  state.selected = selected;
+  return state;
+}
+
 test("keeps live application records separate for each selected device", () => {
-  const selected = { value: "A" };
-  const applications = controller(selected);
+  const state = connectedState("A");
+  const applications = controller(state);
 
   applications.applications = [
     {
@@ -50,23 +53,23 @@ test("keeps live application records separate for each selected device", () => {
   ];
   applications.applicationPolicy = true;
 
-  selected.value = "B";
+  state.selected = "B";
   expect(applications.applications).toBeNull();
   expect(applications.applicationPolicy).toBeNull();
   applications.applications = [];
   applications.applicationPolicy = false;
 
-  selected.value = "A";
+  state.selected = "A";
   expect(applications.applications?.[0]?.name).toBe("camera");
   expect(applications.applicationPolicy).toBe(true);
-  selected.value = "B";
+  state.selected = "B";
   expect(applications.applications).toEqual([]);
   expect(applications.applicationPolicy).toBe(false);
 });
 
 test("restores cached summaries as stale read-only state without fabricating live details", () => {
-  const selected = { value: "A" };
-  const applications = controller(selected);
+  const state = connectedState("A");
+  const applications = controller(state);
   const summary = [
     {
       name: "camera",

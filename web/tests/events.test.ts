@@ -115,3 +115,61 @@ test("reports the transport, the RTSP fallback, and dropped events", () => {
   expect(controller.status()).toBe("Live events via RTSP (latest 1,000)");
   controller.close();
 });
+
+test("renders a burst of events once per frame", () => {
+  const connection = new AxisConnection(vi.fn());
+  const start = vi
+    .spyOn(connection, "startEvents")
+    .mockImplementation(() => {});
+  const changed = vi.fn();
+  const frames: (() => void)[] = [];
+  const controller = new EventsController(connection, changed, (callback) =>
+    frames.push(callback),
+  );
+  controller.show("A");
+  const { onEvent: event } = start.mock.calls[0][1];
+  changed.mockClear();
+  for (let index = 0; index < 50; index++) event({ topic: `a/${index}` });
+  expect(changed).not.toHaveBeenCalled();
+  expect(frames).toHaveLength(1);
+  expect(controller.entries).toHaveLength(50);
+  frames.shift()?.();
+  expect(changed).toHaveBeenCalledTimes(1);
+  event({ topic: "a/50" });
+  expect(frames).toHaveLength(1);
+  frames.shift()?.();
+  expect(changed).toHaveBeenCalledTimes(2);
+  controller.close();
+});
+
+test("formats each event once and lists entries newest first by group", () => {
+  const connection = new AxisConnection(vi.fn());
+  const start = vi
+    .spyOn(connection, "startEvents")
+    .mockImplementation(() => {});
+  const controller = new EventsController(connection, vi.fn(), () => {});
+  controller.show("A");
+  const { onEvent: event } = start.mock.calls[0][1];
+  event({ topic: "a/1", topic_base: "a" });
+  event({ topic: "b/1", topic_base: "b" });
+  event({ topic: "a/2", topic_base: "a" });
+  expect(controller.entries[0]).toEqual({
+    sequence: 0,
+    group: "a",
+    text: JSON.stringify({ topic: "a/1", topic_base: "a" }, null, 2),
+    event: { topic: "a/1", topic_base: "a" },
+  });
+  expect(controller.newestFirst(null).map((entry) => entry.sequence)).toEqual([
+    2, 1, 0,
+  ]);
+  expect(controller.newestFirst("a").map((entry) => entry.sequence)).toEqual([
+    2, 0,
+  ]);
+  expect(controller.newestFirst("missing")).toEqual([]);
+  for (let index = 0; index < 1000; index++) event({ topic: `c/${index}` });
+  expect(controller.entries).toHaveLength(1000);
+  expect(controller.entries[0].sequence).toBe(3);
+  expect(controller.newestFirst("a")).toEqual([]);
+  controller.close();
+  expect(controller.entries).toEqual([]);
+});
