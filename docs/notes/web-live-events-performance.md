@@ -47,3 +47,19 @@ The steady scenario reports about 1 s to catch up, which is the test's own
 sending loop running past 10 seconds; with no long tasks and no frame gap over
 33 ms, the page keeps up at about 60 frames per second. Moving the event log
 into its own element (Phase 2, item 2) is not needed.
+
+## After per-source summaries
+
+The log rows became one-line `<details>` rows that expand to JSON, and each
+event also updates a per-source summary. Same scenarios, two runs each against
+`master` on the same machine:
+
+| Scenario | Branch | `master` |
+| --- | --- | --- |
+| Burst of 1,000, rendered after | 859–878 ms | 835–848 ms |
+| Burst, long tasks | None | None |
+| Burst, max frame gap | 100–133 ms | 67 ms |
+| 50/s for 10 s | Caught up, max frame gap 33 ms | Same |
+
+The burst settles about 30 ms later with a longer single frame; steady
+streaming is unchanged.

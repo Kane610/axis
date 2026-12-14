@@ -144,47 +144,81 @@ test("groups live events by topic base and opens updating event histories", asyn
       JSON.stringify({ id: stream.id, type: "events/event", result }),
     );
   stream.socket.send(JSON.stringify({ id: stream.id, type: "events/ready" }));
-  send({
+  const pir = (id, state, operation = "Changed") => ({
     topic_base: "tnsaxis:Sensor/PIR",
-    topic: "tnsaxis:Sensor/PIR/1",
-    state: "one",
+    topic: "tnsaxis:Sensor/PIR",
+    source: "sensor",
+    id,
+    state,
+    operation,
+    library: { support: "supported", active: state === "1", rule: "value" },
+    received_at: Date.UTC(2026, 0, 1, 12, 0, Number(id)),
   });
-  send({
-    topic_base: "tnsaxis:Sensor/PIR",
-    topic: "tnsaxis:Sensor/PIR/2",
-    state: "two",
-  });
+  send(pir("1", "1", "Initialized"));
+  send(pir("2", "0", "Initialized"));
   send({ topic_base: "tnsaxis:Audio", topic: "tnsaxis:Audio", state: "other" });
-  send({ topic_base: "unknown", topic: "custom/first", state: "unknown" });
+  send({
+    topic_base: "unknown",
+    topic: "custom/first",
+    state: "unknown",
+    library: { support: "unsupported" },
+  });
   send({ topic_base: "unknown", topic: "custom/second", state: "unknown2" });
   const list = dialog.getByRole("list", { name: "Event topics" });
   const buttons = list.getByRole("button");
   await expect(buttons).toHaveCount(5);
   await expect(buttons.first()).toHaveAccessibleName("View all events");
-  const sensor = list.getByRole("button", { name: "Sensor PIR", exact: true });
+  await expect(
+    list.locator('[data-live-event-topic="custom/first"]'),
+  ).toContainText("Not supported by the library");
+  await expect(
+    list.locator('[data-live-event-topic="custom/second"]'),
+  ).not.toContainText("Not supported");
+  const sensor = list.locator('[data-live-event-topic="tnsaxis:Sensor/PIR"]');
+  await expect(sensor).toContainText("2 events, last at");
   await sensor.click();
   const modal = page.getByRole("dialog", { name: "Sensor PIR" });
-  await expect(modal.locator(".live-events li")).toHaveCount(2);
-  await expect(modal.locator(".live-events")).toContainText('"state": "one"');
-  await expect(modal.locator(".live-events")).toContainText('"state": "two"');
-  await expect(modal.locator(".live-events")).not.toContainText(
-    '"state": "other"',
+  const sources = modal.getByRole("list", { name: "Event sources" });
+  await expect(sources.getByRole("button")).toHaveCount(2);
+  const first = sources.locator('[data-event-source="Sensor 1"]');
+  const second = sources.locator('[data-event-source="Sensor 2"]');
+  await expect(first).toContainText("Library: active (from value)");
+  await expect(second).toContainText("Library: inactive (from value)");
+  await expect(first.getByRole("button")).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
-  send({
-    topic_base: "tnsaxis:Sensor/PIR",
-    topic: "tnsaxis:Sensor/PIR/3",
-    state: "three",
-  });
-  await expect(modal.locator(".live-events li")).toHaveCount(3);
-  await expect(modal.locator(".live-events li").first()).toContainText(
-    '"state": "three"',
+  await expect(modal.locator(".event-support")).toContainText("Supported");
+  const raw = modal.getByRole("region", { name: "Latest event" });
+  await expect(raw).toContainText("Latest event from Sensor 1");
+  await expect(raw.locator("pre")).toContainText('"state": "1"');
+  await expect(modal.locator(".live-events")).toHaveCount(0);
+  await second.click();
+  await expect(second.getByRole("button")).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
+  await expect(raw.locator("pre")).toContainText('"state": "0"');
+  send(pir("2", "1"));
+  await expect(raw.locator("pre")).toContainText('"state": "1"');
+  await expect(second).toContainText("2 events");
+  const earlier = modal.getByRole("region", { name: "Earlier events" });
+  await expect(earlier.locator(".live-events li")).toHaveCount(1);
+  await expect(earlier.locator("summary")).toContainText(
+    'Sensor 2 · state "0" · Initialized · Library: inactive (from value)',
+  );
+  await expect(earlier.locator("pre")).toBeHidden();
+  await earlier.locator("summary").click();
+  await expect(earlier.locator("pre")).toContainText('"state": "0"');
   await page.keyboard.press("Escape");
   await expect(modal).toBeHidden();
   await expect(sensor).toBeFocused();
   await list.getByRole("button", { name: "View all events" }).click();
   const all = page.getByRole("dialog", { name: "All events" });
   await expect(all.locator(".live-events li")).toHaveCount(6);
+  await expect(all.locator(".live-events summary").first()).toContainText(
+    'Sensor PIR · Sensor 2 · state "1" · Changed',
+  );
   await expect(all.locator(".live-events")).toContainText('"state": "other"');
   await all.getByRole("button", { name: "Close" }).click();
   await expect(

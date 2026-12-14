@@ -18,14 +18,104 @@ export function eventGroup(event: unknown): string {
 /** The newest events kept in memory while the Events view is open. */
 export const EVENT_HISTORY_LIMIT = 1000;
 
+/** How the library treats an event's topic, as the server reports it. */
+export type LibrarySupport = "supported" | "unsupported" | "filtered" | "";
+
 /** A received event, with what the views need computed once on arrival. */
 export type LiveEvent = {
   /** Increases with each event in a session; identifies its rendered row. */
   sequence: number;
   group: string;
+  /** Identifies the event's source within its group. */
+  source: string;
+  /** Readable source name, such as "Port 1". */
+  sourceLabel: string;
+  /** Milliseconds since the epoch when the server received the event. */
+  received: number;
+  /** The event's state or value, or "" when it is hidden or absent. */
+  state: string;
+  operation: string;
+  support: LibrarySupport;
+  /** The library's reading, such as "Active (from value)", or "". */
+  reading: string;
   text: string;
   event: unknown;
 };
+
+/** The latest event from one source and how many it has sent. */
+export type SourceSummary = {
+  latest: LiveEvent;
+  count: number;
+};
+
+function field(event: unknown, name: string): unknown {
+  return event && typeof event === "object" && !Array.isArray(event)
+    ? (event as Record<string, unknown>)[name]
+    : undefined;
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" || typeof value === "number"
+    ? String(value)
+    : "";
+}
+
+function capitalize(value: string): string {
+  return value.charAt(0).toLocaleUpperCase() + value.slice(1);
+}
+
+/** Name an event's source from its source type and index. */
+export function eventSourceLabel(event: unknown): string {
+  const source = text(field(event, "source"));
+  const id = text(field(event, "id"));
+  if (id) return `${source ? capitalize(source) : "Source"} ${id}`;
+  return source ? capitalize(source) : "No source";
+}
+
+/** Describe the library's reading of an event for library developers. */
+export function libraryReading(event: unknown): {
+  support: LibrarySupport;
+  reading: string;
+} {
+  const library = field(event, "library");
+  const support = field(library, "support");
+  if (support === "unsupported")
+    return { support, reading: "Not supported by the library" };
+  if (support === "filtered")
+    return { support, reading: "Filtered by the library" };
+  if (support !== "supported") return { support: "", reading: "" };
+  const active = field(library, "active");
+  if (typeof active !== "boolean")
+    return { support, reading: "Library reading hidden" };
+  const rule =
+    field(library, "rule") === "topic" ? "topic mapping" : "from value";
+  return {
+    support,
+    reading: `Library: ${active ? "active" : "inactive"} (${rule})`,
+  };
+}
+
+/** Explain what the library does with a topic's events. */
+export function supportDescription(support: LibrarySupport): string {
+  switch (support) {
+    case "supported":
+      return "Supported: the library delivers these events to integrations such as Home Assistant.";
+    case "unsupported":
+      return "Not supported: the library does not recognise this topic and drops its events, so integrations never receive them.";
+    case "filtered":
+      return "Filtered: the library recognises this topic but drops its events on purpose.";
+    default:
+      return "";
+  }
+}
+
+const pad = (value: number, length = 2) => String(value).padStart(length, "0");
+
+/** Format an arrival time as local hours, minutes, seconds and milliseconds. */
+export function formatReceived(received: number): string {
+  const time = new Date(received);
+  return `${pad(time.getHours())}:${pad(time.getMinutes())}:${pad(time.getSeconds())}.${pad(time.getMilliseconds(), 3)}`;
+}
 
 type Schedule = (callback: () => void) => void;
 
@@ -43,7 +133,9 @@ export class EventsController {
   /** Oldest first, at most EVENT_HISTORY_LIMIT entries. */
   entries: LiveEvent[] = [];
   groups = new Set<string>();
-  selection: { topic: string | null } | null = null;
+  /** Per group, the latest event and count of each source, in arrival order. */
+  sources = new Map<string, Map<string, SourceSummary>>();
+  selection: { topic: string | null; source: string | null } | null = null;
   received = false;
   transport: EventTransport | null = null;
   /** True after WebSocket failed and the stream fell back to RTSP. */
@@ -74,17 +166,56 @@ export class EventsController {
     return result;
   }
 
+  /** A group's sources in arrival order, each with its latest event. */
+  groupSources(group: string): [string, SourceSummary][] {
+    return [...(this.sources.get(group) ?? [])];
+  }
+
+  /** The selected source in the open topic, defaulting to its first source. */
+  selectedSource(): [string, SourceSummary] | null {
+    const { topic = null, source = null } = this.selection ?? {};
+    const sources = topic === null ? undefined : this.sources.get(topic);
+    if (!sources?.size) return null;
+    const summary = source === null ? undefined : sources.get(source);
+    if (source !== null && summary) return [source, summary];
+    return sources.entries().next().value ?? null;
+  }
+
+  /** Retained events from one source of a group, newest first. */
+  sourceHistory(group: string, source: string): LiveEvent[] {
+    return this.newestFirst(group).filter((entry) => entry.source === source);
+  }
+
   private add(event: unknown): void {
     const group = eventGroup(event);
-    this.entries.push({
+    const source = `${text(field(event, "topic"))}\u0000${text(field(event, "id"))}`;
+    const received = field(event, "received_at");
+    const entry: LiveEvent = {
       sequence: this.sequence++,
       group,
+      source,
+      sourceLabel: eventSourceLabel(event),
+      received: typeof received === "number" ? received : Date.now(),
+      state: text(field(event, "state")),
+      operation: text(field(event, "operation")),
+      ...libraryReading(event),
       text: JSON.stringify(event, null, 2),
       event,
-    });
+    };
+    this.entries.push(entry);
     if (this.entries.length > EVENT_HISTORY_LIMIT)
       this.entries.splice(0, this.entries.length - EVENT_HISTORY_LIMIT);
     this.groups.add(group);
+    let sources = this.sources.get(group);
+    if (!sources) {
+      sources = new Map();
+      this.sources.set(group, sources);
+    }
+    const summary = sources.get(source);
+    if (summary) {
+      summary.latest = entry;
+      summary.count++;
+    } else sources.set(source, { latest: entry, count: 1 });
     this.received = true;
     // Events can arrive faster than the screen refreshes; render once a frame.
     if (this.frameRequested) return;
@@ -170,7 +301,13 @@ export class EventsController {
   }
 
   select(topic: string | null): void {
-    this.selection = { topic };
+    this.selection = { topic, source: null };
+    this.changed();
+  }
+
+  selectSource(source: string): void {
+    if (!this.selection) return;
+    this.selection = { ...this.selection, source };
     this.changed();
   }
 
@@ -197,6 +334,7 @@ export class EventsController {
     this.serial = "";
     this.entries = [];
     this.groups.clear();
+    this.sources.clear();
     this.selection = null;
     this.error = "";
     this.received = false;
