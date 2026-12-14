@@ -11,7 +11,7 @@
 3. If all checks pass, confirm PR is ready for review/merge.
 
 **Special Handling:**
-- If coverage drops below 95%, block merge and report affected files.
+- If coverage drops below 100%, block merge and report affected files.
 - If pre-existing failures are unrelated to the PR, note them separately.
 - If commit hooks modify files, re-stage and re-run checks.
 

@@ -1,0 +1,33 @@
+# Web interface instructions
+
+The local web interface is a Lit and TypeScript app bundled with esbuild into
+`axis/web/static/app.js`, which the Python package serves.
+
+Read `web/FRONTEND_DESIGN.md` before changing behavior. It is the interaction
+contract (ordering, caching, freshness, refresh and error behavior); keep it in
+step with the implementation and its tests.
+
+## Commands
+
+Run from `web/` with Node.js 24 and the pnpm version pinned in `package.json`:
+
+- `pnpm install --frozen-lockfile`
+- `pnpm lint && pnpm format:check`
+- `pnpm test` (Vitest)
+- `pnpm test:e2e` (builds, then runs Playwright)
+- `pnpm build` (type-checks and regenerates `../axis/web/static/app.js`)
+
+## Rules
+
+- Never edit `axis/web/static/app.js` by hand. Rebuild it with `pnpm build` and
+  commit the regenerated bundle with the source change; CI fails when the
+  committed bundle differs from a fresh build.
+- Commit `pnpm-lock.yaml` when it changes. Keep the pnpm release-age and trust
+  policies enabled; only esbuild may run an install script.
+- Put read ordering, cancellation, cache, and error/retry combinations in Vitest
+  controller tests. Keep Playwright tests to browser integration: rendering,
+  navigation, focus, dialogs, and user actions.
+- When a WebSocket command or response changes, update
+  `web/tests/fixtures/websocket.json`; both Python and TypeScript tests check it.
+- Web-only needs (extra event fields, formatting, timestamps) belong in
+  `axis/web/` or `axis/application/`, never in the device library.

@@ -23,7 +23,7 @@ user-invocable: true
 
 **Special Handling:**
 - If tests, typing, or linting fail for unrelated reasons, note but do not block merge.
-- If coverage drops below 95%, block merge and report affected files.
+- If coverage drops below 100%, block merge and report affected files.
 - If commit hooks modify files, re-stage and re-run checks.
 
 **Scope:**

@@ -121,7 +121,7 @@ pytest-asyncio configuration warnings.
 - Split large migrations into reviewable commits with one clear objective per commit.
 - For syntax-only migrations, require full lint/type/test validation before merge.
 
-Coverage must stay at or above 95% overall. All new code you introduce must have 100% test coverage. `axis/stream_transport.py` is excluded from the threshold. `TYPE_CHECKING` blocks are automatically excluded.
+The full test suite enforces 100% statement coverage (`fail_under = 100` in `pyproject.toml`), so all new code needs complete test coverage. `TYPE_CHECKING` blocks are automatically excluded.
 
 ## Pre-commit hooks
 
@@ -745,4 +745,4 @@ If extraction is justified later, extract locally first while keeping `tests/con
 
 - Keep each PR focused. Don't mix unrelated fixes or refactors.
 - If pre-existing tests, typing, or linting fail for reasons unrelated to your change, note that clearly in the PR description rather than fixing unrelated code.
-- Ensure all required checks pass (Ruff, mypy, pytest with ≥95% coverage) before requesting review.
+- Ensure all required checks pass (Ruff, mypy, pytest with 100% coverage) before requesting review.
