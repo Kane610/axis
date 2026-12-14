@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from enum import Enum
 import math
 import re
+import time
 from typing import IO, TYPE_CHECKING, Any, Literal
 from urllib.parse import quote, quote_plus
 
@@ -50,9 +51,11 @@ from axis.errors import (
 from axis.interfaces.device_configuration.device_configuration_handler import (
     DeviceConfigurationHandler,
 )
+from axis.interfaces.events.event_manager import BLACK_LISTED_TOPICS
 from axis.interfaces.vapix import InterfaceInspectionError, UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
+from axis.models.events.event import TOPIC_TO_STATE, EventTopic
 from axis.models.firmware_management import (
     AutoCommit,
     FactoryDefaultMode,
@@ -1959,7 +1962,29 @@ def _live_event_payload(event: Event, password: str) -> dict[str, object]:
         payload.pop("id", None)
         if isinstance(details, dict):
             details.pop("source_idx", None)
+    payload["library"] = _library_reading(event, hidden="state" not in payload)
+    payload["received_at"] = round(time.time() * 1000)
     return payload
+
+
+def _library_reading(event: Event, *, hidden: bool) -> dict[str, object]:
+    """Describe what the event manager does with an event, for library developers.
+
+    Unsupported topics and filtered topics never reach subscribers such as Home
+    Assistant. For delivered events, ``active`` is the library's ``is_tripped``
+    reading and ``rule`` says whether it comes from a topic's explicit state
+    mapping or from the generic reading of the value. The reading is left out
+    when the event's value is hidden.
+    """
+    if event.topic_base is EventTopic.UNKNOWN:
+        return {"support": "unsupported"}
+    if event.topic in BLACK_LISTED_TOPICS:
+        return {"support": "filtered"}
+    reading: dict[str, object] = {"support": "supported"}
+    if not hidden:
+        reading["active"] = event.is_tripped
+        reading["rule"] = "topic" if event.topic_base in TOPIC_TO_STATE else "value"
+    return reading
 
 
 async def listen(
