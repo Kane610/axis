@@ -72,6 +72,9 @@ class OnlineFirmwareChecks:
 
     async def read(self) -> dict[str, Any]:
         """Combine last-known identity and online results without contacting devices."""
+        # Decide before reading the cache: a check that finishes during the read
+        # would otherwise report "not checking" alongside results it has not seen.
+        checking = bool(self.task and not self.task.done())
         cached = await asyncio.to_thread(self.cache.read)
         folder = self.registry.web_firmware_folder()
         devices = {}
@@ -114,7 +117,7 @@ class OnlineFirmwareChecks:
             }
         return {
             "devices": devices,
-            "checking": bool(self.task and not self.task.done()),
+            "checking": checking,
             "error": self.error,
             "folder": folder,
         }

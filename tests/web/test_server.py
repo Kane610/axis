@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from io import BytesIO
 import json
+import logging
 from pathlib import Path
 import socket
 from typing import TYPE_CHECKING
@@ -2504,6 +2505,7 @@ async def test_startup_refresh_reports_identity_and_cache_failures(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Report unverified identities and failed saves, even if a client disconnects."""
+    caplog.set_level(logging.DEBUG, logger=server.LOGGER.name)
     registry.upsert(DeviceRecord("S2", ConnectionSettings("camera2", "u", "p")))
     release = asyncio.Event()
     notified = asyncio.Event()

@@ -93,11 +93,14 @@ def _items(value: object) -> list[object]:
 
 
 def _check_private_file(info: os.stat_result) -> None:
+    # Reject extra hard links. A link count of 0 means a concurrent write
+    # atomically replaced the file after it was opened; the open descriptor
+    # still holds a complete earlier snapshot.
     if (
         not stat.S_ISREG(info.st_mode)
         or info.st_uid != os.getuid()
         or info.st_mode & 0o077
-        or info.st_nlink != 1
+        or info.st_nlink > 1
     ):
         _fail("Device view cache must be an owner-only regular file.")
 

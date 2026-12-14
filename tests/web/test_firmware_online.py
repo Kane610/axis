@@ -155,6 +155,25 @@ async def test_daily_checks_are_opt_in_and_skip_recent_models(registry, enabled)
     assert checks.start.await_count == int(enabled)
 
 
+async def test_read_reports_checking_when_check_finishes_during_read(registry):
+    """A check finishing during the cache read must not look done without its result."""
+    cache, checks = setup(registry)
+    finished = False
+    checks.task = MagicMock()
+    checks.task.done.side_effect = lambda: finished
+    real_read = cache.read
+
+    def read():
+        nonlocal finished
+        snapshot = real_read()
+        finished = True
+        return snapshot
+
+    with patch.object(cache, "read", side_effect=read):
+        assert (await checks.read())["checking"] is True
+    assert (await checks.read())["checking"] is False
+
+
 async def test_daily_storage_failure_is_reported(registry):
     """Keep the scheduler alive and make broken settings visible."""
     _, checks = setup(registry)
