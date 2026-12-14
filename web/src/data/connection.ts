@@ -272,13 +272,20 @@ type Pending = {
   unknownMessage?: string;
 };
 
-type EventStream = {
-  id: number;
+export type EventTransport = "websocket" | "rtsp";
+
+export type EventStreamHandlers = {
   onEvent: (event: unknown) => void;
   onReady: () => void;
-  onReconnecting: () => void;
   onError: (message: string) => void;
+  /** WebSocket failed; the server is retrying over RTSP. */
+  onReconnecting?: () => void;
+  onTransport?: (transport: EventTransport) => void;
+  /** Running total of events the server discarded because they arrived too quickly. */
+  onDropped?: (count: number) => void;
 };
+
+type EventStream = EventStreamHandlers & { id: number };
 
 const RESTART_UNKNOWN =
   "Restart outcome is unknown. Check the device before trying again.";
@@ -350,8 +357,14 @@ export class AxisConnection {
           this.eventStream.onEvent(message.result);
         else if (message.type === "events/ready") this.eventStream.onReady();
         else if (message.type === "events/reconnecting")
-          this.eventStream.onReconnecting();
-        else if (message.error) {
+          this.eventStream.onReconnecting?.();
+        else if (message.type === "events/transport") {
+          if (message.result === "websocket" || message.result === "rtsp")
+            this.eventStream.onTransport?.(message.result);
+        } else if (message.type === "events/dropped") {
+          if (typeof message.result === "number")
+            this.eventStream.onDropped?.(message.result);
+        } else if (message.error) {
           const stream = this.eventStream;
           this.eventStream = null;
           stream.onError(message.error.message);
@@ -408,21 +421,15 @@ export class AxisConnection {
     this.pending.clear();
   }
 
-  startEvents(
-    device: string,
-    onEvent: (event: unknown) => void,
-    onReady: () => void,
-    onError: (message: string) => void,
-    onReconnecting: () => void = () => {},
-  ): void {
+  startEvents(device: string, handlers: EventStreamHandlers): void {
     this.stopEvents();
     const socket = this.socket;
     if (socket?.readyState !== WebSocket.OPEN || !this.connected) {
-      onError("Not connected.");
+      handlers.onError("Not connected.");
       return;
     }
     const id = ++this.nextId;
-    this.eventStream = { id, onEvent, onReady, onError, onReconnecting };
+    this.eventStream = { ...handlers, id };
     socket.send(JSON.stringify({ id, type: "device/events-start", device }));
   }
 

@@ -144,6 +144,7 @@ async def test_live_events_stop_and_disconnect(
         emit: Callable[[object], None],
         ready: Callable[[], None],
         retry: Callable[[], None],
+        transport: Callable[[str], None],
     ) -> None:
         assert record.serial == "SERIAL"
         ready()
@@ -187,12 +188,11 @@ async def test_live_events_stop_and_disconnect(
     await asyncio.wait_for(stopped.wait(), 1)
 
 
-@pytest.mark.parametrize("failure", ["ended", "operation", "unexpected", "overflow"])
+@pytest.mark.parametrize("failure", ["ended", "operation", "unexpected"])
 async def test_live_events_report_stream_failures(
     registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
-    """Report transport termination, errors, and overflow without leaking exceptions."""
-    monkeypatch.setattr(server, "MAX_EVENT_QUEUE", 1)
+    """Report transport termination and errors without leaking exceptions."""
     socket = MagicMock()
     socket.closed = False
     socket.send_json = AsyncMock()
@@ -202,10 +202,8 @@ async def test_live_events_report_stream_failures(
         emit: Callable[[object], None],
         ready: Callable[[], None],
         retry: Callable[[], None],
+        transport: Callable[[str], None],
     ) -> None:
-        if failure == "overflow":
-            ready()
-            retry()
         if failure == "operation":
             msg = "Safe stream error."
             raise OperationError(msg)
@@ -224,7 +222,6 @@ async def test_live_events_report_stream_failures(
             "ended": "Event stream ended.",
             "operation": "Safe stream error.",
             "unexpected": "Event stream failed.",
-            "overflow": "Events arrived too quickly; the stream was stopped.",
         }[failure]
     )
 
@@ -243,6 +240,7 @@ async def test_live_events_handle_disconnected_socket(
         emit: Callable[[object], None],
         ready: Callable[[], None],
         retry: Callable[[], None],
+        transport: Callable[[str], None],
     ) -> None:
         if during_event:
             ready()
@@ -278,32 +276,51 @@ async def test_live_events_respect_pending_limit(
     await socket.close()
 
 
-async def test_live_events_report_overflow_and_invalid_device(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+async def test_live_events_drop_oldest_when_full(
+    registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Report a full event queue explicitly rather than silently dropping events."""
-    monkeypatch.setattr(server, "MAX_EVENT_QUEUE", 1)
+    """Keep streaming when full: drop the oldest events, keep status messages."""
+    monkeypatch.setattr(server, "MAX_EVENT_QUEUE", 2)
+    socket = MagicMock()
+    socket.closed = False
+    socket.send_json = AsyncMock()
 
     async def listen(
         record: DeviceRecord,
         emit: Callable[[object], None],
         ready: Callable[[], None],
         retry: Callable[[], None],
+        transport: Callable[[str], None],
     ) -> None:
+        transport("websocket")
+        emit({"topic": "first"})
+        retry()
+        transport("rtsp")
         ready()
-        try:
-            emit({"topic": "first"})
-        except asyncio.QueueFull:
-            msg = "Event callback failed."
-            raise OperationError(msg) from None
+        emit({"topic": "second"})
+        emit({"topic": "third"})
+        emit({"topic": "fourth"})
 
     monkeypatch.setattr(server.operations, "listen_live", listen)
-    socket = await connect(client)
-    await socket.send_json({"id": 1, "type": "device/events-start", "device": "SERIAL"})
-    assert (await socket.receive_json())["type"] == "events/ready"
-    assert (await socket.receive_json())["error"]["message"] == (
-        "Events arrived too quickly; the stream was stopped."
+    await server._stream_events(
+        socket, registry, {"id": 1, "type": "device/events-start", "device": "SERIAL"}
     )
+    sent = [call.args[0] for call in socket.send_json.call_args_list]
+    assert [(item.get("type"), item.get("result")) for item in sent[:-1]] == [
+        ("events/dropped", 2),
+        ("events/transport", "websocket"),
+        ("events/reconnecting", None),
+        ("events/transport", "rtsp"),
+        ("events/ready", None),
+        ("events/event", {"topic": "third"}),
+        ("events/event", {"topic": "fourth"}),
+    ]
+    assert sent[-1]["error"]["message"] == "Event stream ended."
+
+
+async def test_live_events_reject_invalid_device(client: TestClient) -> None:
+    """Report unknown or missing devices as stream errors."""
+    socket = await connect(client)
     await socket.send_json(
         {"id": 2, "type": "device/events-start", "device": "missing"}
     )

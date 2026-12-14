@@ -1929,15 +1929,33 @@ async def apply_account_change(
     return AccountChangeResult(intent)
 
 
+_REFERENCE_TOKEN = re.compile(r"[A-Za-z]*(?:Source|Configuration|Profile|Node)Token")
+
+
+def _reference_token(key: str) -> bool:
+    """Return whether a key names an ONVIF reference token, a public identifier.
+
+    Such tokens name a video source, profile, or configuration, for example
+    ``VideoSourceConfigurationToken``; they are not credentials.
+    """
+    return bool(_REFERENCE_TOKEN.fullmatch(key)) and not _private(
+        key.removesuffix("Token")
+    )
+
+
 def _live_event_payload(event: Event, password: str) -> dict[str, object]:
     payload = _row(event, password)
+    # is_tripped is only meaningful for topics the library maps to binary
+    # sensors; for others (such as metadata readings) it reads as an alarm.
+    payload.pop("is_tripped", None)
     details = payload.get("data")
+    if isinstance(details, dict) and not isinstance(details.get("operation"), str):
+        details.pop("operation", None)
     if _private(str(event.data.get("type", ""))):
         payload.pop("state", None)
-        payload.pop("is_tripped", None)
         if isinstance(details, dict):
             details.pop("value", None)
-    if _private(event.source):
+    if _private(event.source) and not _reference_token(event.source):
         payload.pop("id", None)
         if isinstance(details, dict):
             details.pop("source_idx", None)
@@ -2052,13 +2070,24 @@ async def listen_live(
     emit: Callable[[object], None],
     on_ready: Callable[[], None],
     on_retry: Callable[[], None] | None = None,
+    on_transport: Callable[[str], None] | None = None,
 ) -> None:
-    """Receive all decoded events, falling back from WebSocket to RTSP on failure."""
+    """Receive all decoded events, falling back from WebSocket to RTSP on failure.
+
+    ``on_transport`` receives ``websocket`` or ``rtsp`` before each connection.
+    """
     transport = ""
 
     def select_transport(selected: str) -> None:
         nonlocal transport
         transport = selected
+        if on_transport is None:
+            return
+        try:
+            on_transport(selected)
+        except Exception:  # noqa: BLE001 - callbacks must not strand the listener
+            msg = "Event callback failed."
+            raise OperationError(msg, kind=ErrorKind.OPERATION) from None
 
     try:
         await listen(
@@ -2083,4 +2112,5 @@ async def listen_live(
             stream_mode="rtsp",
             all_events=True,
             on_ready=on_ready,
+            on_transport=select_transport,
         )

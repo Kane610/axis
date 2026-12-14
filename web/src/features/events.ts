@@ -1,4 +1,4 @@
-import type { AxisConnection } from "../data/connection";
+import type { AxisConnection, EventTransport } from "../data/connection";
 
 export function eventGroup(event: unknown): string {
   if (event && typeof event === "object" && !Array.isArray(event)) {
@@ -25,6 +25,10 @@ export class EventsController {
   groups = new Set<string>();
   selection: { topic: string | null } | null = null;
   received = false;
+  transport: EventTransport | null = null;
+  /** True after WebSocket failed and the stream fell back to RTSP. */
+  fellBack = false;
+  dropped = 0;
   private active = false;
 
   constructor(
@@ -48,32 +52,59 @@ export class EventsController {
     this.state = "connecting";
     this.error = "";
     this.received = false;
+    this.transport = null;
+    this.fellBack = false;
+    this.dropped = 0;
     this.active = true;
     this.changed();
-    this.connection.startEvents(
-      this.serial,
-      (event) => {
+    this.connection.startEvents(this.serial, {
+      onEvent: (event) => {
         this.events = [...this.events.slice(-999), event];
         this.groups.add(eventGroup(event));
         this.received = true;
         this.changed();
       },
-      () => {
+      onReady: () => {
         this.state = "live";
         this.changed();
       },
-      (message) => {
+      onError: (message) => {
         this.active = false;
         this.state = "error";
         this.error = message;
         this.changed();
       },
-      () => {
+      onReconnecting: () => {
         this.state = "connecting";
         this.received = false;
+        this.fellBack = true;
         this.changed();
       },
-    );
+      onTransport: (transport) => {
+        this.transport = transport;
+        this.changed();
+      },
+      onDropped: (count) => {
+        this.dropped = count;
+        this.changed();
+      },
+    });
+  }
+
+  /** Describe the connection, including which transport delivers events. */
+  status(): string {
+    if (this.state === "error") return this.error;
+    const via =
+      this.transport === "websocket"
+        ? " via WebSocket"
+        : this.transport === "rtsp"
+          ? this.fellBack
+            ? " via RTSP (WebSocket failed)"
+            : " via RTSP"
+          : "";
+    return this.state === "connecting"
+      ? `Connecting to event stream${via}…`
+      : `Live events${via} (latest 1,000)`;
   }
 
   select(topic: string | null): void {

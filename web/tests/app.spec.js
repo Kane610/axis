@@ -825,8 +825,52 @@ test("shows live events only while the Events view is open and resumes on reconn
   );
   await expect(dialog.getByRole("alert")).toHaveText("Stream failed.");
   await expect(indicator).toHaveAttribute("state", "cached");
-  await dialog.getByRole("button", { name: "Events", exact: true }).click();
+  await dialog.getByRole("button", { name: "Retry" }).click();
   await expect.poll(() => requests.length).toBe(4);
+  await expect(dialog.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  requests[3].socket.send(
+    JSON.stringify({
+      id: requests[3].id,
+      type: "events/transport",
+      result: "websocket",
+    }),
+  );
+  requests[3].socket.send(
+    JSON.stringify({ id: requests[3].id, type: "events/reconnecting" }),
+  );
+  requests[3].socket.send(
+    JSON.stringify({
+      id: requests[3].id,
+      type: "events/transport",
+      result: "rtsp",
+    }),
+  );
+  requests[3].socket.send(
+    JSON.stringify({ id: requests[3].id, type: "events/ready" }),
+  );
+  await expect(
+    dialog.getByText("Live events via RTSP (WebSocket failed) (latest 1,000)"),
+  ).toBeVisible();
+  requests[3].socket.send(
+    JSON.stringify({
+      id: requests[3].id,
+      type: "events/dropped",
+      result: 1500,
+    }),
+  );
+  await expect(dialog.locator(".events-dropped")).toHaveText(
+    /1,500 events were dropped because events arrived faster than they could be shown\./,
+  );
+  requests[3].socket.send(
+    JSON.stringify({
+      id: requests[3].id,
+      error: { code: "events", message: "Stream failed." },
+    }),
+  );
+  await expect(dialog.getByRole("alert")).toHaveText("Stream failed.");
+  await dialog.getByRole("button", { name: "Events", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  await expect(dialog.locator(".events-dropped")).toHaveCount(0);
   await expect(indicator).toHaveAttribute("state", "cached");
   await dialog.getByRole("button", { name: "Device information" }).click();
   await expect

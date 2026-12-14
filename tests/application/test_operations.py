@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from io import BytesIO
 import json
 from ssl import SSLError
-from typing import TYPE_CHECKING, get_type_hints
+from typing import TYPE_CHECKING, Any, get_type_hints
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import quote, quote_plus
 
@@ -3675,15 +3675,21 @@ async def test_live_events_fall_back_to_rtsp(
         flags.append((device.config.websocket_enabled, device.config.websocket_force))
         callback = device.stream.connection_status_callback[0]
         if len(flags) == 1:
+            device.stream.use_websocket = False
             callback(Signal.FAILED)
         else:
             callback(Signal.PLAYING)
             device.event.subscribe_all.call_args.args[0](_event())
 
     device.stream.start.side_effect = start
+    transports: list[str] = []
     task = asyncio.create_task(
         operations.listen_live(
-            record, emitted.append, ready.set, lambda: retries.append(True)
+            record,
+            emitted.append,
+            ready.set,
+            lambda: retries.append(True),
+            transports.append,
         )
     )
     await asyncio.wait_for(ready.wait(), 1)
@@ -3692,6 +3698,7 @@ async def test_live_events_fall_back_to_rtsp(
         await task
     assert flags == [(True, False), (False, False)]
     assert retries == [True]
+    assert transports == ["websocket", "rtsp"]
     assert emitted[0]["topic"] == "Motion"
     assert device.event.subscribe_all.call_count == 2
     assert device.stream.stop.call_count == 2
@@ -3764,6 +3771,64 @@ async def test_live_events_redact_sensitive_derived_values(
             },
         }
     ]
+
+
+async def test_live_events_transport_callback_failure(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """A failing transport callback stops cleanly and is not retried over RTSP."""
+    device.stream.use_websocket = True
+
+    def fail(_: str) -> None:
+        msg = "private"
+        raise ValueError(msg)
+
+    with pytest.raises(OperationError, match="Event callback failed"):
+        await operations.listen_live(record, lambda _: None, lambda: None, None, fail)
+    device.stream.start.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("source", "visible"),
+    [
+        ("VideoSourceConfigurationToken", True),
+        ("VideoSourceToken", True),
+        ("ProfileToken", True),
+        ("AccessToken", False),
+        ("AuthToken", False),
+        ("Token", False),
+    ],
+)
+async def test_live_events_show_reference_tokens(
+    record: DeviceRecord, device: MagicMock, source: str, visible: bool
+) -> None:
+    """Show ONVIF reference-token IDs, hide credentials, and omit misleading fields."""
+    emitted: list[dict[str, Any]] = []
+
+    def start() -> None:
+        event = Event.decode(
+            {
+                "operation": {},
+                "topic": "tns1:VideoSource/tnsaxis:DayNightVision",
+                "source": source,
+                "source_idx": "1",
+                "type": "day",
+                "value": "1",
+            }
+        )
+        device.event.subscribe_all.call_args.args[0](event)
+        device.stream.connection_status_callback[0](Signal.FAILED)
+
+    device.stream.use_websocket = False
+    device.stream.start.side_effect = start
+    with pytest.raises(OperationError, match="connection failed"):
+        await operations.listen_live(record, emitted.append, lambda: None)
+    (payload,) = emitted
+    assert ("id" in payload) is visible
+    assert ("source_idx" in payload["data"]) is visible
+    assert "is_tripped" not in payload
+    assert "operation" not in payload["data"]
+    assert payload["state"] == "1"
 
 
 async def test_live_events_ready_callback_failure(

@@ -1625,14 +1625,27 @@ class AxisApp extends LitElement {
       <section aria-label="Live events">
         <h2>Events</h2>
         <p role=${this.events.state === "error" ? "alert" : "status"}>
-          ${
-            this.events.state === "error"
-              ? this.events.error
-              : this.events.state === "connecting"
-                ? "Connecting to event stream…"
-                : "Live events (latest 1,000)"
-          }
+          ${this.events.status()}
         </p>
+        ${
+          this.events.state === "error"
+            ? html`<axis-button
+                data-event-retry
+                ?disabled=${this.status !== "connected"}
+                @click=${() => this.events.start()}
+                >Retry</axis-button
+              >`
+            : nothing
+        }
+        ${
+          this.events.dropped
+            ? html`<p class="events-dropped">
+                ${this.events.dropped.toLocaleString("en-US")}
+                ${this.events.dropped === 1 ? "event was" : "events were"}
+                dropped because events arrived faster than they could be shown.
+              </p>`
+            : nothing
+        }
         ${
           this.events.state === "live" && !this.events.events.length
             ? html`<p>Waiting for events.</p>`

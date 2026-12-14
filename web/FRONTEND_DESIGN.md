@@ -46,9 +46,11 @@ and version choices newest first; action controls retain their workflow order.
 The Events view owns one transient stream for the selected device. Start it only
 while the view is visible, stop it when leaving or changing devices, and resume
 it after reconnecting. Keep at most the latest 1,000 decoded events in memory;
-never write them to the device cache. Show connection and failure states,
-including queue overflow. Device transport prefers an advertised WebSocket and
-falls back to RTSP on failure. A reconnect cannot recover events missed while
+never write them to the device cache. Show connection and failure states, with
+a Retry button after a failure. Device transport prefers an advertised WebSocket
+and falls back to RTSP on failure; the status line names the transport and the
+fallback. When the server falls behind it drops the oldest pending events and
+keeps streaming; show the dropped total. A reconnect cannot recover events missed while
 disconnected. Unknown and normally filtered topics are included without
 changing the library's regular event subscriptions.
 The Events button uses the shared status bar: green after the active stream
