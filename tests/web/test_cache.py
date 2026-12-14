@@ -680,6 +680,25 @@ def test_cache_file_rejects_untrusted_owner_and_hard_links(
         cache.read()
 
 
+def test_cache_read_accepts_file_replaced_by_concurrent_write(
+    cache: DeviceViewCache, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A write that replaces the file mid-read leaves the earlier snapshot readable."""
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    real_fstat = os.fstat
+
+    def replaced_fstat(descriptor: int) -> os.stat_result:
+        monkeypatch.setattr(cache_module.os, "fstat", real_fstat)
+        cache.write_view("OTHER", "health", _health("OTHER"), 2000)
+        info = real_fstat(descriptor)
+        assert info.st_nlink == 0
+        return info
+
+    monkeypatch.setattr(cache_module.os, "fstat", replaced_fstat)
+    assert set(cache.read()["devices"]) == {"SERIAL"}
+    assert set(cache.read()["devices"]) == {"SERIAL", "OTHER"}
+
+
 def test_cache_clear_reports_invalid_paths_and_missing_cache_is_a_noop(
     cache: DeviceViewCache,
 ) -> None:
