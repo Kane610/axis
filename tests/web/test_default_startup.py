@@ -16,6 +16,9 @@ import pytest
 
 from axis.cli.commands import Runtime, cli
 from axis.web import server
+from axis.web.server import (
+    launch as server_launch,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -38,13 +41,13 @@ def start(
     runtime: Runtime, monkeypatch: pytest.MonkeyPatch
 ) -> tuple[MagicMock, MagicMock, str]:
     """Run `axis web` without options and capture how the server starts."""
-    monkeypatch.setattr(server, "Thread", MagicMock())
+    monkeypatch.setattr(server_launch, "Thread", MagicMock())
     create_app = MagicMock(wraps=server.create_app)
-    monkeypatch.setattr(server, "create_app", create_app)
+    monkeypatch.setattr(server_launch, "create_app", create_app)
     run_app = MagicMock(
         side_effect=lambda *_args, **kwargs: kwargs["print"]("listening")
     )
-    monkeypatch.setattr(server.web, "run_app", run_app)
+    monkeypatch.setattr(server_launch.web, "run_app", run_app)
     result = CliRunner().invoke(cli, ["web"], obj=runtime)
     assert result.exit_code == 0, result.output
     return create_app, run_app, result.output

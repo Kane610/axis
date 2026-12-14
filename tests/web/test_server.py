@@ -15,6 +15,7 @@ from urllib.parse import quote
 from aiohttp import WSMsgType
 import pytest
 
+from axis.application import operations
 from axis.application.errors import ErrorKind, OperationError, StorageError
 from axis.application.records import (
     ConnectionSettings,
@@ -28,6 +29,19 @@ from axis.models.api_discovery import Api, ApiId, ApiStatus
 from axis.web import network, server
 from axis.web.cache import DeviceViewCache
 from axis.web.network import NetworkInterface
+from axis.web.server import (
+    app as server_app,
+    catalogs as server_catalogs,
+    commands as server_commands,
+    coordination as server_coordination,
+    device_commands as server_device_commands,
+    discovery as server_discovery,
+    events as server_events,
+    launch as server_launch,
+    settings as server_settings,
+    view_cache as server_view_cache,
+    websocket as server_websocket,
+)
 
 from tests.application.test_acap_catalog import create_package
 from tests.application.test_firmware_catalog import create_archive
@@ -155,7 +169,7 @@ async def test_live_events_stop_and_disconnect(
         finally:
             stopped.set()
 
-    monkeypatch.setattr(server.operations, "listen_live", listen)
+    monkeypatch.setattr(operations, "listen_live", listen)
     socket = await connect(client)
     await socket.send_json(
         {"id": 10, "type": "device/events-start", "device": "SERIAL"}
@@ -212,8 +226,8 @@ async def test_live_events_report_stream_failures(
             msg = "private-password"
             raise RuntimeError(msg)
 
-    monkeypatch.setattr(server.operations, "listen_live", listen)
-    await server._stream_events(
+    monkeypatch.setattr(operations, "listen_live", listen)
+    await server_events._stream_events(
         socket, registry, {"id": 1, "type": "device/events-start", "device": "SERIAL"}
     )
     error = socket.send_json.call_args_list[-1].args[0]["error"]["message"]
@@ -249,8 +263,8 @@ async def test_live_events_handle_disconnected_socket(
         msg = "Stream failed."
         raise OperationError(msg)
 
-    monkeypatch.setattr(server.operations, "listen_live", listen)
-    await server._stream_events(
+    monkeypatch.setattr(operations, "listen_live", listen)
+    await server_events._stream_events(
         socket, registry, {"id": 1, "type": "device/events-start", "device": "SERIAL"}
     )
     socket.send_json.assert_awaited_once()
@@ -260,7 +274,7 @@ async def test_live_events_respect_pending_limit(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Event streams cannot bypass the per-browser concurrent request limit."""
-    monkeypatch.setattr(server, "MAX_PENDING", 1)
+    monkeypatch.setattr(server_app, "MAX_PENDING", 1)
     started = asyncio.Event()
 
     async def execute(*args: object) -> object:
@@ -268,7 +282,7 @@ async def test_live_events_respect_pending_limit(
         await asyncio.Event().wait()
         return None
 
-    monkeypatch.setattr(server, "_execute", execute)
+    monkeypatch.setattr(server_websocket, "_execute", execute)
     socket = await connect(client)
     await socket.send_json({"id": 1, "type": "device/health", "device": "SERIAL"})
     await asyncio.wait_for(started.wait(), 1)
@@ -281,7 +295,7 @@ async def test_live_events_drop_oldest_when_full(
     registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Keep streaming when full: drop the oldest events, keep status messages."""
-    monkeypatch.setattr(server, "MAX_EVENT_QUEUE", 2)
+    monkeypatch.setattr(server_events, "MAX_EVENT_QUEUE", 2)
     socket = MagicMock()
     socket.closed = False
     socket.send_json = AsyncMock()
@@ -302,8 +316,8 @@ async def test_live_events_drop_oldest_when_full(
         emit({"topic": "third"})
         emit({"topic": "fourth"})
 
-    monkeypatch.setattr(server.operations, "listen_live", listen)
-    await server._stream_events(
+    monkeypatch.setattr(operations, "listen_live", listen)
+    await server_events._stream_events(
         socket, registry, {"id": 1, "type": "device/events-start", "device": "SERIAL"}
     )
     sent = [call.args[0] for call in socket.send_json.call_args_list]
@@ -333,7 +347,7 @@ async def test_live_events_reject_invalid_device(client: TestClient) -> None:
 
 async def test_device_read_coordinator_shares_matching_inflight_reads() -> None:
     """Share only overlapping equivalent reads and shield the shared task."""
-    coordinator = server._DeviceReadCoordinator()
+    coordinator = server_coordination._DeviceReadCoordinator()
     started = asyncio.Event()
     release = asyncio.Event()
     calls = 0
@@ -370,7 +384,7 @@ async def test_device_read_coordinator_shares_matching_inflight_reads() -> None:
 
 async def test_device_mutation_prevents_old_read_from_being_saved() -> None:
     """Discard a read result that overlaps a write, then allow the next refresh."""
-    coordinator = server._DeviceReadCoordinator()
+    coordinator = server_coordination._DeviceReadCoordinator()
     started = asyncio.Event()
     release = asyncio.Event()
     saved: list[object] = []
@@ -411,7 +425,7 @@ async def test_device_mutation_prevents_old_read_from_being_saved() -> None:
 
 async def test_device_coordinator_tracks_overlapping_mutations() -> None:
     """Keep the mutation count until every overlapping write has completed."""
-    coordinator = server._DeviceReadCoordinator()
+    coordinator = server_coordination._DeviceReadCoordinator()
     first_started = asyncio.Event()
     second_started = asyncio.Event()
     release_first = asyncio.Event()
@@ -476,10 +490,10 @@ async def test_coordinated_operation_keeps_original_resolved_device(
         assert confirmed
         records.append(record)
 
-    monkeypatch.setattr(server.operations, "list_apis", list_apis)
-    monkeypatch.setattr(server.operations, "restart_device", restart)
+    monkeypatch.setattr(operations, "list_apis", list_apis)
+    monkeypatch.setattr(operations, "restart_device", restart)
 
-    class ReassignAlias(server._DeviceReadCoordinator):
+    class ReassignAlias(server_coordination._DeviceReadCoordinator):
         def reassign(self) -> None:
             original = registry.resolve("SERIAL")
             registry.update_settings(
@@ -495,7 +509,7 @@ async def test_coordinated_operation_keeps_original_resolved_device(
             self.reassign()
             return await super().mutate(*args, **kwargs)
 
-    result = await server._execute(
+    result = await server_commands._execute(
         MagicMock(),
         registry,
         {"type": kind, "device": "Front", "confirmed": True},
@@ -520,7 +534,7 @@ async def test_coordinated_operation_keeps_original_resolved_device(
 
 async def test_device_coordinator_invalidates_removed_device_reads() -> None:
     """Do not save a pending read after its device leaves the registry."""
-    coordinator = server._DeviceReadCoordinator()
+    coordinator = server_coordination._DeviceReadCoordinator()
     started = asyncio.Event()
     release = asyncio.Event()
     saved: list[object] = []
@@ -550,7 +564,7 @@ async def test_device_coordinator_invalidates_removed_device_reads() -> None:
 
 async def test_cache_read_retries_after_cache_clear() -> None:
     """Do not return a saved-view snapshot captured before a concurrent clear."""
-    coordinator = server._DeviceReadCoordinator()
+    coordinator = server_coordination._DeviceReadCoordinator()
     started = asyncio.Event()
     finish_first_read = asyncio.Event()
     calls = 0
@@ -582,7 +596,7 @@ async def test_restart_requires_confirmation_and_reports_unknown(
 ) -> None:
     """The authenticated command requires confirmation and preserves uncertainty."""
     restart = AsyncMock()
-    monkeypatch.setattr(server.operations, "restart_device", restart)
+    monkeypatch.setattr(operations, "restart_device", restart)
     socket = await connect(client)
     for confirmation in (None, False, 1, "true"):
         result = await command(
@@ -617,8 +631,8 @@ async def test_firmware_commands_require_confirmation(
     """Firmware status is readable and actions require reviewed confirmation."""
     read = AsyncMock(return_value={"status": {"active_firmware_version": "12"}})
     action = AsyncMock()
-    monkeypatch.setattr(server.operations, "read_firmware", read)
-    monkeypatch.setattr(server.operations, "firmware_action", action)
+    monkeypatch.setattr(operations, "read_firmware", read)
+    monkeypatch.setattr(operations, "firmware_action", action)
     socket = await connect(client)
     result = await command(socket, type="device/firmware", device="SERIAL")
     assert result["result"]["status"]["active_firmware_version"] == "12"
@@ -654,7 +668,7 @@ async def test_legacy_firmware_wire_response(
     async def open_device(_settings: ConnectionSettings) -> AsyncIterator[MagicMock]:
         yield device
 
-    monkeypatch.setattr(server.operations, "_device", open_device)
+    monkeypatch.setattr(operations, "_device", open_device)
     socket = await connect(client)
     assert (await command(socket, type="device/firmware", device="SERIAL"))[
         "result"
@@ -671,7 +685,7 @@ async def test_firmware_upload_security_and_contents(
     async def upload(record, file, previous, **kwargs):
         uploaded.append((record.serial, file.read(), previous, kwargs))
 
-    monkeypatch.setattr(server.operations, "upgrade_firmware", upload)
+    monkeypatch.setattr(operations, "upgrade_firmware", upload)
     options = {
         "previous": {"active_firmware_version": "12"},
         "factory_default_mode": "none",
@@ -745,7 +759,7 @@ async def test_firmware_upload_rejects_mismatched_stream_length(
 ):
     """Incomplete or overlong uploads are never sent to the device."""
     write = AsyncMock()
-    monkeypatch.setattr(server.operations, "upgrade_firmware", write)
+    monkeypatch.setattr(operations, "upgrade_firmware", write)
     request = MagicMock()
     request.headers = firmware_upload_headers
     request.content_length = 3
@@ -775,7 +789,7 @@ async def test_firmware_upload_busy_and_failure(
         msg = "Firmware outcome unknown."
         raise OperationError(msg, outcome_unknown=True)
 
-    monkeypatch.setattr(server.operations, "upgrade_firmware", upload)
+    monkeypatch.setattr(operations, "upgrade_firmware", upload)
     first = asyncio.create_task(
         client.post(
             "/api/firmware-upload", headers=firmware_upload_headers, data=b"image"
@@ -790,7 +804,7 @@ async def test_firmware_upload_busy_and_failure(
     finish.set()
     response = await first
     assert (await response.json())["error"]["outcome_unknown"] is True
-    monkeypatch.setattr(server, "TemporaryFile", MagicMock(side_effect=OSError()))
+    monkeypatch.setattr(server_app, "TemporaryFile", MagicMock(side_effect=OSError()))
     response = await client.post(
         "/api/firmware-upload", headers=firmware_upload_headers, data=b"image"
     )
@@ -802,9 +816,9 @@ async def test_firmware_upload_aborts_if_cache_cannot_be_invalidated(
 ):
     """Do not write if old persistent views cannot be removed."""
     write = AsyncMock()
-    monkeypatch.setattr(server.operations, "upgrade_firmware", write)
+    monkeypatch.setattr(operations, "upgrade_firmware", write)
     monkeypatch.setattr(
-        server.DeviceViewCache,
+        server_app.DeviceViewCache,
         "invalidate_device",
         MagicMock(side_effect=StorageError("Cache unavailable")),
     )
@@ -817,7 +831,7 @@ async def test_firmware_upload_aborts_if_cache_cannot_be_invalidated(
 
 async def test_firmware_mutations_exclude_other_device_writes() -> None:
     """A firmware mutation excludes overlapping writes on the same device."""
-    coordinator = server._DeviceReadCoordinator()
+    coordinator = server_coordination._DeviceReadCoordinator()
     started = asyncio.Event()
     release = asyncio.Event()
 
@@ -840,7 +854,7 @@ async def test_pir_sensitivity_command_requires_valid_arguments(
 ) -> None:
     """Route confirmed, typed PIR writes through the saved-device operation."""
     write = AsyncMock()
-    monkeypatch.setattr(server.operations, "set_pir_sensitivity", write)
+    monkeypatch.setattr(operations, "set_pir_sensitivity", write)
     socket = await connect(client)
     for patch in ({"confirmed": False}, {"sensor_id": True}, {"previous": "0.5"}):
         args = {"sensor_id": 0, "previous": 0.5, "sensitivity": 0.8, "confirmed": True}
@@ -869,7 +883,7 @@ async def test_mdnssd_setting_command(
 ) -> None:
     """Route confirmed mDNS-SD changes through the saved-device operation."""
     write = AsyncMock()
-    monkeypatch.setattr(server.operations, "set_mdnssd_setting", write)
+    monkeypatch.setattr(operations, "set_mdnssd_setting", write)
     socket = await connect(client)
     args = {
         "field": "friendly_name",
@@ -907,7 +921,7 @@ async def test_mdnssd_writes_exclude_other_device_writes(
         started.set()
         await release.wait()
 
-    monkeypatch.setattr(server.operations, "set_mdnssd_setting", write)
+    monkeypatch.setattr(operations, "set_mdnssd_setting", write)
     first = await connect(client)
     second = await connect(client)
     args = {
@@ -936,8 +950,8 @@ async def test_mdnssd_property_and_discovery_commands(
     """Validate and route individual property reads and confirmed scans."""
     read = AsyncMock(return_value="Camera")
     scan = AsyncMock(return_value=[])
-    monkeypatch.setattr(server.operations, "read_mdnssd_property", read)
-    monkeypatch.setattr(server.operations, "discover_mdnssd", scan)
+    monkeypatch.setattr(operations, "read_mdnssd_property", read)
+    monkeypatch.setattr(operations, "discover_mdnssd", scan)
     socket = await connect(client)
     result = await command(
         socket, type="device/mdnssd-property", device="SERIAL", field="friendly_name"
@@ -982,7 +996,7 @@ async def test_mdnssd_scan_excludes_other_scans(
         await release.wait()
         return []
 
-    monkeypatch.setattr(server.operations, "discover_mdnssd", scan)
+    monkeypatch.setattr(operations, "discover_mdnssd", scan)
     first, second = await connect(client), await connect(client)
     args = {
         "type": "device/mdnssd-discover",
@@ -1008,7 +1022,7 @@ async def test_port_configuration_command_requires_valid_arguments(
 ) -> None:
     """Route confirmed port changes through the serialized device operation."""
     write = AsyncMock()
-    monkeypatch.setattr(server.operations, "set_port_configuration", write)
+    monkeypatch.setattr(operations, "set_port_configuration", write)
     socket = await connect(client)
     args = {
         "port_id": "0",
@@ -1050,7 +1064,7 @@ async def test_managed_port_command_requires_valid_arguments(
 ) -> None:
     """Route confirmed managed-port writes through the device coordinator."""
     write = AsyncMock()
-    monkeypatch.setattr(server.operations, "set_managed_port", write)
+    monkeypatch.setattr(operations, "set_managed_port", write)
     socket = await connect(client)
     args = {
         "port_id": "relay",
@@ -1086,8 +1100,8 @@ async def test_port_output_commands(
     """Expose output reads and route only confirmed boolean changes."""
     read = AsyncMock(return_value={"0": False})
     write = AsyncMock()
-    monkeypatch.setattr(server.operations, "read_port_states", read)
-    monkeypatch.setattr(server.operations, "set_port_state", write)
+    monkeypatch.setattr(operations, "read_port_states", read)
+    monkeypatch.setattr(operations, "set_port_state", write)
     socket = await connect(client)
     result = await command(socket, type="device/port-states", device="SERIAL")
     assert result == {"id": 1, "result": {"0": False}}
@@ -1111,7 +1125,7 @@ async def test_application_action_requires_confirmation(
 ) -> None:
     """Only explicit confirmed application actions reach the device operation."""
     action = AsyncMock()
-    monkeypatch.setattr(server.operations, "control_application", action)
+    monkeypatch.setattr(operations, "control_application", action)
     socket = await connect(client)
     request = {
         "type": "device/application-action",
@@ -1135,7 +1149,7 @@ async def test_application_support_command(
 ) -> None:
     """Return lightweight support results and propagate unavailable discovery."""
     support = AsyncMock(return_value={"apis": [], "supported": True})
-    monkeypatch.setattr(server.operations, "application_support", support)
+    monkeypatch.setattr(operations, "application_support", support)
     socket = await connect(client)
     assert await command(
         socket, type="device/application-support", device="SERIAL"
@@ -1155,14 +1169,12 @@ async def test_application_policy_and_license_commands(
     """Require confirmation for policy and license writes over the authenticated socket."""
     policy = AsyncMock()
     license_write = AsyncMock()
-    monkeypatch.setattr(server.operations, "set_application_policy", policy)
-    monkeypatch.setattr(server.operations, "manage_application_license", license_write)
+    monkeypatch.setattr(operations, "set_application_policy", policy)
+    monkeypatch.setattr(operations, "manage_application_license", license_write)
     monkeypatch.setattr(
-        server.operations, "application_sdks", AsyncMock(return_value=["acap3"])
+        operations, "application_sdks", AsyncMock(return_value=["acap3"])
     )
-    monkeypatch.setattr(
-        server.operations, "application_policy", AsyncMock(return_value=False)
-    )
+    monkeypatch.setattr(operations, "application_policy", AsyncMock(return_value=False))
     socket = await connect(client)
     assert await command(socket, type="device/application-sdks", device="SERIAL") == {
         "id": 1,
@@ -1222,7 +1234,7 @@ async def test_license_upload_authentication_validation_and_contents(
             )
         )
 
-    monkeypatch.setattr(server.operations, "manage_application_license", upload)
+    monkeypatch.setattr(operations, "manage_application_license", upload)
     headers = {
         **HEADERS,
         "X-Axis-Token": TOKEN,
@@ -1278,7 +1290,7 @@ async def test_license_upload_rejects_mismatched_stream_length(
 ):
     """Interrupted or overflowing license streams never reach the device."""
     write = AsyncMock()
-    monkeypatch.setattr(server.operations, "manage_application_license", write)
+    monkeypatch.setattr(operations, "manage_application_license", write)
     request = MagicMock()
     request.headers = {
         **HEADERS,
@@ -1319,7 +1331,7 @@ async def test_license_upload_busy_and_errors(client, monkeypatch):
         msg = "Check license before retrying."
         raise OperationError(msg, outcome_unknown=True)
 
-    monkeypatch.setattr(server.operations, "manage_application_license", upload)
+    monkeypatch.setattr(operations, "manage_application_license", upload)
     first = asyncio.create_task(
         client.post("/api/application-license", headers=headers, data=b"key")
     )
@@ -1331,7 +1343,7 @@ async def test_license_upload_busy_and_errors(client, monkeypatch):
     response = await first
     assert response.status == 400
     assert (await response.json())["error"]["outcome_unknown"] is True
-    monkeypatch.setattr(server, "TemporaryFile", MagicMock(side_effect=OSError()))
+    monkeypatch.setattr(server_app, "TemporaryFile", MagicMock(side_effect=OSError()))
     response = await client.post(
         "/api/application-license", headers=headers, data=b"key"
     )
@@ -1344,7 +1356,7 @@ async def test_application_upload_authentication_and_validation(
 ) -> None:
     """Only authenticated, confirmed, bounded packages reach a saved device."""
     upload = AsyncMock()
-    monkeypatch.setattr(server.operations, "install_application", upload)
+    monkeypatch.setattr(operations, "install_application", upload)
     headers = {
         **HEADERS,
         "X-Axis-Token": TOKEN,
@@ -1375,8 +1387,8 @@ async def test_application_upload_authentication_and_validation(
         assert response.status == 400
     response = await client.post("/api/application-upload", headers=headers, data=b"")
     assert response.status == 400
-    assert server.MAX_APPLICATION_PACKAGE_SIZE == 1024 * 1024 * 1024
-    monkeypatch.setattr(server, "MAX_APPLICATION_PACKAGE_SIZE", 3)
+    assert server_app.MAX_APPLICATION_PACKAGE_SIZE == 1024 * 1024 * 1024
+    monkeypatch.setattr(server_app, "MAX_APPLICATION_PACKAGE_SIZE", 3)
     response = await client.post(
         "/api/application-upload", headers=headers, data=b"abcd"
     )
@@ -1397,7 +1409,7 @@ async def test_application_upload_authentication_and_validation(
     assert captured[0][:3] == ("SERIAL", b"abc", True)
     assert captured[0][3].closed
 
-    monkeypatch.setattr(server, "MAX_APPLICATION_PACKAGE_SIZE", 20000)
+    monkeypatch.setattr(server_app, "MAX_APPLICATION_PACKAGE_SIZE", 20000)
     response = await client.post(
         "/api/application-upload", headers=headers, data=b"x" * 20000
     )
@@ -1411,7 +1423,7 @@ async def test_application_upload_rejects_mismatched_stream_length(
 ) -> None:
     """Reject interrupted or overflowing request streams before device dispatch."""
     upload = AsyncMock()
-    monkeypatch.setattr(server.operations, "install_application", upload)
+    monkeypatch.setattr(operations, "install_application", upload)
     request = MagicMock()
     request.headers = {
         **HEADERS,
@@ -1441,8 +1453,8 @@ async def test_application_upload_reports_temporary_storage_failure(
 ) -> None:
     """A full or unavailable temporary filesystem does not dispatch a write."""
     upload = AsyncMock()
-    monkeypatch.setattr(server.operations, "install_application", upload)
-    monkeypatch.setattr(server, "TemporaryFile", MagicMock(side_effect=OSError()))
+    monkeypatch.setattr(operations, "install_application", upload)
+    monkeypatch.setattr(server_app, "TemporaryFile", MagicMock(side_effect=OSError()))
     headers = {
         **HEADERS,
         "X-Axis-Token": TOKEN,
@@ -1471,7 +1483,7 @@ async def test_application_upload_busy_and_unknown_outcome(
         msg = "Check applications before trying again."
         raise OperationError(msg, outcome_unknown=True)
 
-    monkeypatch.setattr(server.operations, "install_application", install)
+    monkeypatch.setattr(operations, "install_application", install)
     headers = {
         **HEADERS,
         "X-Axis-Token": TOKEN,
@@ -1568,7 +1580,7 @@ async def test_architecture_command_reads_saved_device(
 ) -> None:
     """Expose the reported architecture through the authenticated protocol."""
     read = AsyncMock(return_value="armv7hf")
-    monkeypatch.setattr(server.operations, "read_architecture", read)
+    monkeypatch.setattr(operations, "read_architecture", read)
     socket = await connect(client)
     assert await command(socket, type="device/architecture", device="SERIAL") == {
         "id": 1,
@@ -1583,7 +1595,7 @@ async def test_settings_only_change_the_alias_without_contacting_device(
     """Keep passwords server-side and save alias changes without a live read."""
     original = registry.resolve("SERIAL")
     identify = AsyncMock()
-    monkeypatch.setattr(server.operations, "identify", identify)
+    monkeypatch.setattr(operations, "identify", identify)
     socket = await connect(client)
     invalid = await command(socket, type="device/settings", device="")
     assert invalid["error"]["code"] == "invalid_request"
@@ -1632,7 +1644,7 @@ async def test_connection_settings_require_verified_identity(
     }
     socket = await connect(client)
     identify = AsyncMock()
-    monkeypatch.setattr(server.operations, "identify", identify)
+    monkeypatch.setattr(operations, "identify", identify)
     for overrides in ({"password": ""}, {"host": "user@camera.local"}):
         response = await command(socket, **(args | overrides))
         assert response["error"]["code"] == "validation"
@@ -1680,7 +1692,7 @@ async def test_discovery_is_explicit_and_does_not_update_registry(
 ) -> None:
     """Return announced devices without changing the saved device configuration."""
     discover = AsyncMock(return_value=wire_results["devices/discover"])
-    monkeypatch.setattr(server, "discover_axis_devices", discover)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", discover)
     before = registry.load()
     socket = await connect(client)
     assert await command(socket, type="devices/list") == {
@@ -1715,7 +1727,7 @@ async def test_streams_discovery_without_authorizing_provisional_devices(
         await finish.wait()
         return [entry]
 
-    monkeypatch.setattr(server, "discover_axis_devices", discover)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", discover)
     socket = await connect(client)
     await socket.send_json({"id": 2, "type": "devices/discover", "stream": True})
     assert await socket.receive_json(timeout=2) == {
@@ -1746,9 +1758,10 @@ async def test_web_network_settings_control_discovery(
         NetworkInterface("vpn", "VPN", ("192.0.2.30",), False),
         NetworkInterface("other", "Other", ("192.0.2.20",), True),
     ]
-    monkeypatch.setattr(server, "network_interfaces", lambda: adapters)
+    monkeypatch.setattr(server_discovery, "network_interfaces", lambda: adapters)
+    monkeypatch.setattr(server_settings, "network_interfaces", lambda: adapters)
     discover = AsyncMock(return_value=[])
-    monkeypatch.setattr(server, "discover_axis_devices", discover)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", discover)
     socket = await connect(client)
     assert (await command(socket, type="server/settings"))["result"]["selected"] is None
     for invalid in (
@@ -1874,7 +1887,12 @@ async def test_partial_server_settings_preserve_other_tabs(
 ) -> None:
     """Save each group without overwriting newer settings from another tab."""
     monkeypatch.setattr(
-        server,
+        server_discovery,
+        "network_interfaces",
+        lambda: [NetworkInterface("lan", "Ethernet", ("192.0.2.10",), True)],
+    )
+    monkeypatch.setattr(
+        server_settings,
         "network_interfaces",
         lambda: [NetworkInterface("lan", "Ethernet", ("192.0.2.10",), True)],
     )
@@ -1902,11 +1920,11 @@ async def test_catalog_discards_scans_when_folder_changes(
     registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Retry a scan if settings changed, and report repeated changes."""
-    catalog = server._AcapCatalog(registry)
+    catalog = server_catalogs._AcapCatalog(registry)
     folders = MagicMock(side_effect=["old", "new", "new", "new", "new", "new"])
     monkeypatch.setattr(registry, "web_acap_folder", folders)
     scan = MagicMock(return_value={"packages": [], "errors": []})
-    monkeypatch.setattr(server, "scan_folder", scan)
+    monkeypatch.setattr(server_catalogs, "scan_folder", scan)
     result = await catalog.scan()
     assert result["folder"] == "new"
     assert scan.call_args_list[0].args == ("old",)
@@ -1923,11 +1941,11 @@ async def test_catalog_background_reports_settings_failure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Log settings errors without terminating periodic catalog scans."""
-    catalog = server._AcapCatalog(registry)
+    catalog = server_catalogs._AcapCatalog(registry)
     scan = AsyncMock(side_effect=StorageError("unavailable"))
     monkeypatch.setattr(catalog, "scan", scan)
     monkeypatch.setattr(
-        server.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError)
+        server_catalogs.asyncio, "sleep", AsyncMock(side_effect=asyncio.CancelledError)
     )
     with pytest.raises(asyncio.CancelledError):
         await catalog.run()
@@ -1944,12 +1962,12 @@ async def test_catalog_cleanup_cancels_pending_scan(
     started = asyncio.Event()
     release = asyncio.Event()
 
-    async def blocked_scan(self: server._AcapCatalog) -> dict[str, Any]:
+    async def blocked_scan(self: server_catalogs._AcapCatalog) -> dict[str, Any]:
         started.set()
         await release.wait()
         return {"folder": None, "packages": [], "errors": [], "error": ""}
 
-    monkeypatch.setattr(server._AcapCatalog, "_scan", blocked_scan)
+    monkeypatch.setattr(server_catalogs._AcapCatalog, "_scan", blocked_scan)
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     await asyncio.wait_for(started.wait(), 2)
     await client.close()
@@ -1961,10 +1979,12 @@ async def test_catalog_commands_validate_context_and_device(
 ) -> None:
     """Reject catalog commands without a catalog or a valid device identifier."""
     with pytest.raises(ValueError, match=r"^$"):
-        await server._execute(MagicMock(), registry, {"type": "acap/catalog"}, {})
-    catalog = server._AcapCatalog(registry)
+        await server_commands._execute(
+            MagicMock(), registry, {"type": "acap/catalog"}, {}
+        )
+    catalog = server_catalogs._AcapCatalog(registry)
     with pytest.raises(ValueError, match=r"^$"):
-        await server._execute(
+        await server_commands._execute(
             MagicMock(),
             registry,
             {"type": "device/acap-updates", "device": ""},
@@ -1977,9 +1997,11 @@ def test_catalog_folder_permission_failure(
     registry: DeviceRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Reject folder settings if its directory cannot be read."""
-    monkeypatch.setattr(server.os, "scandir", MagicMock(side_effect=PermissionError))
+    monkeypatch.setattr(
+        server_catalogs.os, "scandir", MagicMock(side_effect=PermissionError)
+    )
     with pytest.raises(OperationError, match="Cannot read ACAP folder"):
-        server._configure_server(
+        server_settings._configure_server(
             registry,
             {
                 "type": "server/configure",
@@ -1997,34 +2019,39 @@ def test_snapshot_rejects_nonregular_growing_and_unreadable_packages(
     path.touch()
     with (
         BytesIO() as snapshot,
-        pytest.raises(server.PackageError, match="non-empty regular"),
+        pytest.raises(server_catalogs.PackageError, match="non-empty regular"),
     ):
-        server._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
+        server_app._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
     path.write_bytes(b"content")
     with monkeypatch.context() as patch:
-        patch.setattr(server, "MAX_PACKAGE_SIZE", 4)
+        patch.setattr(server_catalogs, "MAX_PACKAGE_SIZE", 4)
         patch.setattr(
-            server.os,
-            "fstat",
-            MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
-        )
-        with BytesIO() as snapshot, pytest.raises(server.PackageError, match="exceeds"):
-            server._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
-    with monkeypatch.context() as patch:
-        source = MagicMock()
-        source.__enter__.return_value = source
-        source.read.side_effect = OSError("private")
-        patch.setattr(server, "open_package", lambda *_: source)
-        patch.setattr(
-            server.os,
+            server_catalogs.os,
             "fstat",
             MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
         )
         with (
             BytesIO() as snapshot,
-            pytest.raises(server.PackageError, match="check folder permissions"),
+            pytest.raises(server_catalogs.PackageError, match="exceeds"),
         ):
-            server._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
+            server_app._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
+    with monkeypatch.context() as patch:
+        source = MagicMock()
+        source.__enter__.return_value = source
+        source.read.side_effect = OSError("private")
+        patch.setattr(server_catalogs, "open_package", lambda *_: source)
+        patch.setattr(
+            server_catalogs.os,
+            "fstat",
+            MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
+        )
+        with (
+            BytesIO() as snapshot,
+            pytest.raises(
+                server_catalogs.PackageError, match="check folder permissions"
+            ),
+        ):
+            server_app._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
 
 
 async def test_browse_server_folders(client: TestClient, tmp_path: Path) -> None:
@@ -2068,12 +2095,14 @@ def test_folder_browser_reports_limits_and_permission_errors(
     """Report oversized and inaccessible directories instead of hiding entries."""
     (tmp_path / "one").mkdir()
     (tmp_path / "two").mkdir()
-    monkeypatch.setattr(server, "MAX_FOLDER_ENTRIES", 1)
+    monkeypatch.setattr(server_settings, "MAX_FOLDER_ENTRIES", 1)
     with pytest.raises(OperationError, match="too many entries"):
-        server._browse_folders(str(tmp_path))
-    monkeypatch.setattr(server.os, "scandir", MagicMock(side_effect=PermissionError))
+        server_settings._browse_folders(str(tmp_path))
+    monkeypatch.setattr(
+        server_catalogs.os, "scandir", MagicMock(side_effect=PermissionError)
+    )
     with pytest.raises(OperationError, match="check its path and permissions"):
-        server._browse_folders(str(tmp_path))
+        server_settings._browse_folders(str(tmp_path))
 
 
 async def test_acap_updates_require_auth_confirmation_and_unchanged_file(
@@ -2092,14 +2121,14 @@ async def test_acap_updates_require_auth_confirmation_and_unchanged_file(
     result = await command(socket, type="acap/scan")
     digest = result["result"]["packages"][0]["digest"]
     check = AsyncMock(return_value=[])
-    monkeypatch.setattr(server.operations, "application_updates", check)
+    monkeypatch.setattr(operations, "application_updates", check)
     assert await command(socket, type="device/acap-updates", device="SERIAL") == {
         "id": 1,
         "result": [],
     }
     assert check.await_args.args[1][0].digest == digest
     update = AsyncMock()
-    monkeypatch.setattr(server.operations, "update_application", update)
+    monkeypatch.setattr(operations, "update_application", update)
     headers = {**HEADERS, "X-Axis-Token": TOKEN}
     body = {
         "device": "SERIAL",
@@ -2155,7 +2184,7 @@ async def test_acap_updates_require_auth_confirmation_and_unchanged_file(
     response = await client.post("/api/application-update", json=body, headers=headers)
     assert (await response.json())["error"]["device_code"] == 27
     replace_app = AsyncMock()
-    monkeypatch.setattr(server.operations, "replace_catalog_application", replace_app)
+    monkeypatch.setattr(operations, "replace_catalog_application", replace_app)
     replace_body = {**body, "remove": True, "install_warnings": []}
     response = await client.post(
         "/api/application-replace",
@@ -2216,7 +2245,7 @@ async def test_firmware_catalog_upgrade_uses_reviewed_snapshot(
         },
     }
     upgrade = AsyncMock()
-    monkeypatch.setattr(server.operations, "upgrade_firmware", upgrade)
+    monkeypatch.setattr(operations, "upgrade_firmware", upgrade)
     headers = {**HEADERS, "X-Axis-Token": TOKEN}
     response = await client.post(
         "/api/firmware-catalog-upgrade", json=body, headers=HEADERS
@@ -2247,7 +2276,7 @@ async def test_firmware_catalog_handles_changed_folder_and_scan_errors(
     registry: DeviceRegistry, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Report inaccessible folders and avoid caching results for changed settings."""
-    catalog = server._FirmwareCatalog(registry)
+    catalog = server_catalogs._FirmwareCatalog(registry)
     registry.update_web_settings(
         None,
         None,
@@ -2271,7 +2300,9 @@ async def test_firmware_catalog_command_requires_catalog(
 ) -> None:
     """Do not execute the command without its server catalog service."""
     with pytest.raises(ValueError, match=r"^$"):
-        await server._execute(MagicMock(), registry, {"type": "firmware/catalog"}, {})
+        await server_commands._execute(
+            MagicMock(), registry, {"type": "firmware/catalog"}, {}
+        )
 
 
 async def test_firmware_catalog_wire_response(
@@ -2402,7 +2433,7 @@ async def test_startup_refreshes_all_devices_and_notifies_only_authenticated_cli
         calls.append(record.serial)
         active += 1
         maximum = max(maximum, active)
-        if active == server.STARTUP_DEVICE_READ_CONCURRENCY:
+        if active == server_app.STARTUP_DEVICE_READ_CONCURRENCY:
             started.set()
         try:
             await release.wait()
@@ -2420,7 +2451,7 @@ async def test_startup_refreshes_all_devices_and_notifies_only_authenticated_cli
         finally:
             active -= 1
 
-    monkeypatch.setattr(server.operations, "read_health", read)
+    monkeypatch.setattr(operations, "read_health", read)
     client = await aiohttp_client(
         server.create_app(registry, TOKEN, 8765, startup_device_refresh=True)
     )
@@ -2435,7 +2466,7 @@ async def test_startup_refreshes_all_devices_and_notifies_only_authenticated_cli
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(unauthenticated.receive(), 0.05)
     assert set(calls) == {"SERIAL", *(f"S{index}" for index in range(5))}
-    assert maximum == server.STARTUP_DEVICE_READ_CONCURRENCY
+    assert maximum == server_app.STARTUP_DEVICE_READ_CONCURRENCY
     result = (await command(socket, type="firmware/catalog"))["result"]
     assert result["devices"]["SERIAL"]["firmware_version"] == "1.0"
     assert "refresh failed" in result["devices"]["SERIAL"]["refresh_error"]
@@ -2466,11 +2497,11 @@ async def test_cache_clear_cancels_queued_startup_reads_and_discards_inflight_re
     async def read(record: DeviceRecord) -> HealthSnapshot:
         nonlocal finished
         calls.append(record.serial)
-        if len(calls) == server.STARTUP_DEVICE_READ_CONCURRENCY:
+        if len(calls) == server_app.STARTUP_DEVICE_READ_CONCURRENCY:
             started.set()
         await release.wait()
         finished += 1
-        if finished == server.STARTUP_DEVICE_READ_CONCURRENCY:
+        if finished == server_app.STARTUP_DEVICE_READ_CONCURRENCY:
             all_finished.set()
         return HealthSnapshot(
             "2.0",
@@ -2481,7 +2512,7 @@ async def test_cache_clear_cancels_queued_startup_reads_and_discards_inflight_re
             record.summary(),
         )
 
-    monkeypatch.setattr(server.operations, "read_health", read)
+    monkeypatch.setattr(operations, "read_health", read)
     client = await aiohttp_client(
         server.create_app(registry, TOKEN, 8765, startup_device_refresh=True)
     )
@@ -2493,7 +2524,7 @@ async def test_cache_clear_cancels_queued_startup_reads_and_discards_inflight_re
     release.set()
     await asyncio.wait_for(all_finished.wait(), 2)
     await asyncio.sleep(0.05)
-    assert len(calls) == server.STARTUP_DEVICE_READ_CONCURRENCY
+    assert len(calls) == server_app.STARTUP_DEVICE_READ_CONCURRENCY
     assert DeviceViewCache(registry.path).read()["devices"] == {}
     await socket.close()
 
@@ -2505,7 +2536,7 @@ async def test_startup_refresh_reports_identity_and_cache_failures(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Report unverified identities and failed saves, even if a client disconnects."""
-    caplog.set_level(logging.DEBUG, logger=server.LOGGER.name)
+    caplog.set_level(logging.DEBUG, logger="axis.web.server")
     registry.upsert(DeviceRecord("S2", ConnectionSettings("camera2", "u", "p")))
     release = asyncio.Event()
     notified = asyncio.Event()
@@ -2532,10 +2563,10 @@ async def test_startup_refresh_reports_identity_and_cache_failures(
             raise StorageError(msg)
         original_write(cache, serial, view, value, timestamp)
 
-    original_send = server.web.WebSocketResponse.send_json
+    original_send = server_launch.web.WebSocketResponse.send_json
 
     async def send(
-        socket: server.web.WebSocketResponse, data: object, **kwargs: Any
+        socket: server_launch.web.WebSocketResponse, data: object, **kwargs: Any
     ) -> None:
         nonlocal notifications
         if data == {"type": "device/identity-updated"}:
@@ -2545,9 +2576,9 @@ async def test_startup_refresh_reports_identity_and_cache_failures(
             raise ConnectionError
         await original_send(socket, data, **kwargs)
 
-    monkeypatch.setattr(server.operations, "read_health", read)
+    monkeypatch.setattr(operations, "read_health", read)
     monkeypatch.setattr(DeviceViewCache, "write_view", write)
-    monkeypatch.setattr(server.web.WebSocketResponse, "send_json", send)
+    monkeypatch.setattr(server_launch.web.WebSocketResponse, "send_json", send)
     client = await aiohttp_client(
         server.create_app(registry, TOKEN, 8765, startup_device_refresh=True)
     )
@@ -2596,12 +2627,12 @@ async def test_firmware_catalog_stops_pending_scan_on_shutdown(
     """Cancel a still-running scan when the web application shuts down."""
     started = asyncio.Event()
 
-    async def hold(_catalog: server._FirmwareCatalog) -> dict[str, Any]:
+    async def hold(_catalog: server_catalogs._FirmwareCatalog) -> dict[str, Any]:
         started.set()
         await asyncio.Event().wait()
         return {}
 
-    monkeypatch.setattr(server._FirmwareCatalog, "_scan", hold)
+    monkeypatch.setattr(server_catalogs._FirmwareCatalog, "_scan", hold)
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     await asyncio.wait_for(started.wait(), 2)
     await client.close()
@@ -2613,7 +2644,7 @@ async def test_firmware_catalog_background_reports_storage_failure(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """An invalid registry does not silently stop background scanning."""
-    catalog = server._FirmwareCatalog(registry)
+    catalog = server_catalogs._FirmwareCatalog(registry)
     monkeypatch.setattr(
         catalog, "scan", AsyncMock(side_effect=StorageError("bad settings"))
     )
@@ -2631,33 +2662,35 @@ def test_firmware_snapshot_limits_and_errors(
     path = tmp_path / "P_1_2.bin"
     path.write_bytes(b"123")
     with path.open("rb") as source:
-        image = server.inspect_image(source, path.name)
+        image = server_catalogs.inspect_image(source, path.name)
     path.write_bytes(b"")
     with (
         BytesIO() as snapshot,
-        pytest.raises(server.FirmwareCatalogError, match="non-empty"),
+        pytest.raises(server_catalogs.FirmwareCatalogError, match="non-empty"),
     ):
-        server._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+        server_app._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
     path.write_bytes(b"123")
-    monkeypatch.setattr(server, "MAX_IMAGE_SIZE", 2)
+    monkeypatch.setattr(server_catalogs, "MAX_IMAGE_SIZE", 2)
     monkeypatch.setattr(
-        server.os,
+        server_catalogs.os,
         "fstat",
         MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
     )
     with (
         BytesIO() as snapshot,
-        pytest.raises(server.FirmwareCatalogError, match="exceeds"),
+        pytest.raises(server_catalogs.FirmwareCatalogError, match="exceeds"),
     ):
-        server._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+        server_app._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
     monkeypatch.setattr(
-        server, "open_image", MagicMock(side_effect=OSError("private path"))
+        server_catalogs, "open_image", MagicMock(side_effect=OSError("private path"))
     )
     with (
         BytesIO() as snapshot,
-        pytest.raises(server.FirmwareCatalogError, match="check folder permissions"),
+        pytest.raises(
+            server_catalogs.FirmwareCatalogError, match="check folder permissions"
+        ),
     ):
-        server._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+        server_app._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
 
 
 async def test_catalog_firmware_write_failures_and_exclusivity(
@@ -2670,7 +2703,7 @@ async def test_catalog_firmware_write_failures_and_exclusivity(
     path = tmp_path / "P_1_2.bin"
     path.write_bytes(b"firmware")
     with path.open("rb") as source:
-        image = server.inspect_image(source, path.name)
+        image = server_catalogs.inspect_image(source, path.name)
     body = {
         "device": "SERIAL",
         "filename": path.name,
@@ -2692,7 +2725,7 @@ async def test_catalog_firmware_write_failures_and_exclusivity(
     registry.update_web_settings(
         None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
     )
-    original = server._snapshot_firmware
+    original = server_app._snapshot_firmware
 
     def snapshot(*args: Any) -> Any:
         result = original(*args)
@@ -2701,13 +2734,13 @@ async def test_catalog_firmware_write_failures_and_exclusivity(
         )
         return result
 
-    monkeypatch.setattr(server, "_snapshot_firmware", snapshot)
+    monkeypatch.setattr(server_app, "_snapshot_firmware", snapshot)
     response = await client.post(endpoint, json=body, headers=headers)
     assert "folder changed" in (await response.json())["error"]["message"]
     registry.update_web_settings(
         None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
     )
-    monkeypatch.setattr(server, "_snapshot_firmware", original)
+    monkeypatch.setattr(server_app, "_snapshot_firmware", original)
     started, release = asyncio.Event(), asyncio.Event()
 
     async def hold(*args: object, **kwargs: object) -> None:
@@ -2716,7 +2749,7 @@ async def test_catalog_firmware_write_failures_and_exclusivity(
         msg = "Outcome unknown."
         raise OperationError(msg, outcome_unknown=True)
 
-    monkeypatch.setattr(server.operations, "upgrade_firmware", hold)
+    monkeypatch.setattr(operations, "upgrade_firmware", hold)
     first = asyncio.create_task(client.post(endpoint, json=body, headers=headers))
     try:
         await asyncio.wait_for(started.wait(), 2)
@@ -2727,7 +2760,7 @@ async def test_catalog_firmware_write_failures_and_exclusivity(
         response = await first
     assert (await response.json())["error"]["outcome_unknown"] is True
     monkeypatch.setattr(
-        server, "_snapshot_firmware", MagicMock(side_effect=OSError("private path"))
+        server_app, "_snapshot_firmware", MagicMock(side_effect=OSError("private path"))
     )
     response = await client.post(endpoint, json=body, headers=headers)
     assert (await response.json())["error"][
@@ -2768,7 +2801,7 @@ async def test_catalog_write_validates_requests_and_serializes_uploads(
     create_package(path, signed=True)
     registry.update_web_settings(None, str(folder))
     with path.open("rb") as package:
-        body["digest"] = server.inspect_package(package, path.name).digest
+        body["digest"] = server_catalogs.inspect_package(package, path.name).digest
     started = asyncio.Event()
     release = asyncio.Event()
 
@@ -2776,7 +2809,7 @@ async def test_catalog_write_validates_requests_and_serializes_uploads(
         started.set()
         await release.wait()
 
-    monkeypatch.setattr(server.operations, "update_application", hold_update)
+    monkeypatch.setattr(operations, "update_application", hold_update)
     first = asyncio.create_task(
         client.post("/api/application-update", json=body, headers=headers)
     )
@@ -2806,17 +2839,17 @@ async def test_catalog_write_rejects_folder_change_during_snapshot(
     create_package(path, signed=True)
     registry.update_web_settings(None, str(folder))
     with path.open("rb") as package:
-        digest = server.inspect_package(package, path.name).digest
-    original = server._snapshot_acap
+        digest = server_catalogs.inspect_package(package, path.name).digest
+    original = server_app._snapshot_acap
 
     def snapshot(*args: Any) -> Any:
         package = original(*args)
         registry.update_web_settings(None, None)
         return package
 
-    monkeypatch.setattr(server, "_snapshot_acap", snapshot)
+    monkeypatch.setattr(server_app, "_snapshot_acap", snapshot)
     install = AsyncMock()
-    monkeypatch.setattr(server.operations, "install_catalog_application", install)
+    monkeypatch.setattr(operations, "install_catalog_application", install)
     response = await client.post(
         "/api/application-catalog-install",
         json={
@@ -2863,13 +2896,13 @@ async def test_catalog_install_uses_reviewed_snapshot_and_confirmation(
         "digest"
     ]
     check = AsyncMock(return_value=[])
-    monkeypatch.setattr(server.operations, "application_install_candidates", check)
+    monkeypatch.setattr(operations, "application_install_candidates", check)
     assert (
         await command(socket, type="device/acap-install-candidates", device="SERIAL")
     )["result"] == []
     assert check.await_args.args[1][0].digest == digest
     install = AsyncMock()
-    monkeypatch.setattr(server.operations, "install_catalog_application", install)
+    monkeypatch.setattr(operations, "install_catalog_application", install)
     body = {
         "device": "SERIAL",
         "filename": path.name,
@@ -2912,7 +2945,16 @@ async def test_network_settings_report_inventory_failures(
 ) -> None:
     """Keep local interface errors distinct from device connection errors."""
     monkeypatch.setattr(
-        server,
+        server_discovery,
+        "network_interfaces",
+        MagicMock(
+            side_effect=OperationError(
+                "Cannot list local network interfaces.", kind=ErrorKind.CONNECTION
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        server_settings,
         "network_interfaces",
         MagicMock(
             side_effect=OperationError(
@@ -2945,9 +2987,14 @@ async def test_changed_network_settings_do_not_reuse_startup_scan(
         return []
 
     mock = AsyncMock(side_effect=discover)
-    monkeypatch.setattr(server, "discover_axis_devices", mock)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", mock)
     monkeypatch.setattr(
-        server,
+        server_discovery,
+        "network_interfaces",
+        lambda: [NetworkInterface("lan", "LAN", ("192.0.2.10",), True)],
+    )
+    monkeypatch.setattr(
+        server_settings,
         "network_interfaces",
         lambda: [NetworkInterface("lan", "LAN", ("192.0.2.10",), True)],
     )
@@ -2974,7 +3021,12 @@ async def test_startup_warning_is_replayed_to_late_client(
     """An authenticated late client receives the startup scan warning."""
     registry.update_web_discovery_interfaces(["lan", "vpn"])
     monkeypatch.setattr(
-        server,
+        server_discovery,
+        "network_interfaces",
+        lambda: [NetworkInterface("lan", "LAN", ("192.0.2.10",), True)],
+    )
+    monkeypatch.setattr(
+        server_settings,
         "network_interfaces",
         lambda: [NetworkInterface("lan", "LAN", ("192.0.2.10",), True)],
     )
@@ -2984,7 +3036,7 @@ async def test_startup_warning_is_replayed_to_late_client(
         done.set()
         return []
 
-    monkeypatch.setattr(server, "discover_axis_devices", discover)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", discover)
     client = await aiohttp_client(
         server.create_app(registry, TOKEN, 8765, startup_discovery=True)
     )
@@ -3011,8 +3063,8 @@ async def test_startup_warning_is_streamed_to_waiting_client(
         await warn("An interface is unavailable.")
         return []
 
-    monkeypatch.setattr(server, "_web_discovery", discover)
-    startup = server._StartupDiscovery(registry)
+    monkeypatch.setattr(server_discovery, "_web_discovery", discover)
+    startup = server_discovery._StartupDiscovery(registry)
     warn = AsyncMock()
     waiting = asyncio.create_task(startup.results(AsyncMock(), warn))
     await asyncio.sleep(0)
@@ -3043,7 +3095,7 @@ async def test_startup_discovery_is_shared_and_authorized_per_socket(
         return [first, second]
 
     mock = AsyncMock(side_effect=discover)
-    monkeypatch.setattr(server, "discover_axis_devices", mock)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", mock)
     client = await aiohttp_client(
         server.create_app(registry, TOKEN, 8765, startup_discovery=True)
     )
@@ -3069,7 +3121,7 @@ async def test_startup_discovery_is_shared_and_authorized_per_socket(
     identify = AsyncMock(
         return_value=DeviceRecord("NEW", ConnectionSettings("x", "x", "x"))
     )
-    monkeypatch.setattr(server.operations, "identify", identify)
+    monkeypatch.setattr(operations, "identify", identify)
     finish.set()
     assert await other.receive_json(timeout=2) == {"id": 3, "result": [first, second]}
     assert await command(other, **args) == {"id": 1, "result": "NEW"}
@@ -3120,8 +3172,8 @@ async def test_startup_discovery_expires_and_manual_scans_are_fresh(
         await on_device(entry)
         return [entry]
 
-    monkeypatch.setattr(server, "discover_axis_devices", discover)
-    monkeypatch.setattr(server, "STARTUP_DISCOVERY_MAX_AGE", 0.0)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", discover)
+    monkeypatch.setattr(server_discovery, "STARTUP_DISCOVERY_MAX_AGE", 0.0)
     client = await aiohttp_client(
         server.create_app(registry, TOKEN, 8765, startup_discovery=True)
     )
@@ -3142,7 +3194,7 @@ async def test_startup_discovery_failure_and_shutdown(
 ) -> None:
     """Report startup failures and cancel a running scan on application cleanup."""
     failure = AsyncMock(side_effect=OperationError("failed", kind=ErrorKind.CONNECTION))
-    monkeypatch.setattr(server, "discover_axis_devices", failure)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", failure)
     client = await aiohttp_client(
         server.create_app(registry, TOKEN, 8765, startup_discovery=True)
     )
@@ -3164,7 +3216,7 @@ async def test_startup_discovery_failure_and_shutdown(
             cancelled.set()
         return []
 
-    monkeypatch.setattr(server, "discover_axis_devices", running)
+    monkeypatch.setattr(server_discovery, "discover_axis_devices", running)
     client = await aiohttp_client(
         server.create_app(registry, TOKEN, 8765, startup_discovery=True)
     )
@@ -3192,7 +3244,9 @@ async def test_discovery_errors(
     message: str,
 ) -> None:
     """Report scan failures without suggesting edits to a saved device."""
-    monkeypatch.setattr(server, "discover_axis_devices", AsyncMock(side_effect=failure))
+    monkeypatch.setattr(
+        server_discovery, "discover_axis_devices", AsyncMock(side_effect=failure)
+    )
     socket = await connect(client)
     assert await command(socket, type="devices/discover") == {
         "id": 1,
@@ -3216,7 +3270,7 @@ async def test_save_authenticates_discovered_target_without_overwriting(
 ) -> None:
     """Require the current socket's scan and use live identity, not advertised serial."""
     monkeypatch.setattr(
-        server,
+        server_discovery,
         "discover_axis_devices",
         AsyncMock(return_value=wire_results["devices/discover"]),
     )
@@ -3225,7 +3279,7 @@ async def test_save_authenticates_discovered_target_without_overwriting(
         return DeviceRecord("LIVE-SERIAL", settings, model="Live model")
 
     login = AsyncMock(side_effect=identify)
-    monkeypatch.setattr(server.operations, "identify", login)
+    monkeypatch.setattr(operations, "identify", login)
     args = {
         "type": "devices/save",
         "host": "192.0.2.2",
@@ -3281,7 +3335,7 @@ async def test_connection_checks_do_not_save(
 ) -> None:
     """Test discovered and saved connections using the same guards as saving."""
     monkeypatch.setattr(
-        server,
+        server_discovery,
         "discover_axis_devices",
         AsyncMock(return_value=wire_results["devices/discover"]),
     )
@@ -3289,7 +3343,7 @@ async def test_connection_checks_do_not_save(
     original = before["SERIAL"]
     config = original.config
     identify = AsyncMock(return_value=original)
-    monkeypatch.setattr(server.operations, "identify", identify)
+    monkeypatch.setattr(operations, "identify", identify)
     socket = await connect(client)
     args = {
         "host": config.host,
@@ -3330,12 +3384,12 @@ async def test_save_failure_does_not_change_registry(
 ) -> None:
     """An HTTPS failure leaves the device unsaved and informs the user."""
     monkeypatch.setattr(
-        server,
+        server_discovery,
         "discover_axis_devices",
         AsyncMock(return_value=wire_results["devices/discover"]),
     )
     monkeypatch.setattr(
-        server.operations,
+        operations,
         "identify",
         AsyncMock(
             side_effect=OperationError("Unavailable.", kind=ErrorKind.CONNECTION)
@@ -3411,9 +3465,9 @@ async def test_health_and_api_reads(
         yield device
 
     read = AsyncMock(return_value={"state": "on"})
-    monkeypatch.setattr(server.operations, "read_health", health)
-    monkeypatch.setattr(server.operations, "_device", open_device)
-    monkeypatch.setattr(server.operations, "read_interface", read)
+    monkeypatch.setattr(operations, "read_health", health)
+    monkeypatch.setattr(operations, "_device", open_device)
+    monkeypatch.setattr(operations, "read_interface", read)
     socket = await connect(client)
     for kind in ("device/health", "device/apis", "device/interfaces", "device/read"):
         args = {"name": "light_control"} if kind == "device/read" else {}
@@ -3434,7 +3488,7 @@ async def test_read_configuration_interface(
 ) -> None:
     """Route the nested read-only interface name to shared operations."""
     read = AsyncMock(return_value={"0": {"allow_anonymous": True}})
-    monkeypatch.setattr(server.operations, "read_interface", read)
+    monkeypatch.setattr(operations, "read_interface", read)
     socket = await connect(client)
     result = await command(socket, type="device/read", device="SERIAL", name=name)
     assert result == {"id": 1, "result": {"0": {"allow_anonymous": True}}}
@@ -3447,7 +3501,7 @@ async def test_read_configuration_resource(
 ) -> None:
     """Dispatch only valid resource selectors for saved devices."""
     read = AsyncMock(return_value={"status": "success"})
-    monkeypatch.setattr(server.operations, "read_configuration_resource", read)
+    monkeypatch.setattr(operations, "read_configuration_resource", read)
     socket = await connect(client)
     args = {
         "device": "SERIAL",
@@ -3490,7 +3544,7 @@ async def test_concurrent_health_requests_share_one_device_read(
         return snapshot
 
     health = AsyncMock(side_effect=read_health)
-    monkeypatch.setattr(server.operations, "read_health", health)
+    monkeypatch.setattr(operations, "read_health", health)
     first_socket = await connect(client)
     second_socket = await connect(client)
     first = asyncio.create_task(
@@ -3567,12 +3621,8 @@ async def test_health_identity_change_invalidates_an_inflight_view_read(
         serial="SERIAL",
         target=registry.resolve("SERIAL").summary(),
     )
-    monkeypatch.setattr(
-        server.operations, "list_apis", AsyncMock(side_effect=read_apis)
-    )
-    monkeypatch.setattr(
-        server.operations, "read_health", AsyncMock(return_value=snapshot)
-    )
+    monkeypatch.setattr(operations, "list_apis", AsyncMock(side_effect=read_apis))
+    monkeypatch.setattr(operations, "read_health", AsyncMock(return_value=snapshot))
     api_socket = await connect(client)
     health_socket = await connect(client)
     api_request = asyncio.create_task(
@@ -3607,9 +3657,7 @@ async def test_successful_health_read_is_persisted_without_device_target(
         serial="SERIAL",
         target=registry.resolve("SERIAL").summary(),
     )
-    monkeypatch.setattr(
-        server.operations, "read_health", AsyncMock(return_value=snapshot)
-    )
+    monkeypatch.setattr(operations, "read_health", AsyncMock(return_value=snapshot))
     socket = await connect(client)
     health_result = await command(socket, type="device/health", device="SERIAL")
     assert health_result["result"]["serial"] == "SERIAL"
@@ -3643,9 +3691,7 @@ async def test_cache_write_failure_keeps_successful_device_result(
         serial="SERIAL",
         target=registry.resolve("SERIAL").summary(),
     )
-    monkeypatch.setattr(
-        server.operations, "read_health", AsyncMock(return_value=snapshot)
-    )
+    monkeypatch.setattr(operations, "read_health", AsyncMock(return_value=snapshot))
 
     def fail_write(*_args: object, **_kwargs: object) -> None:
         message = "cache disk full"
@@ -3676,9 +3722,7 @@ async def test_unavailable_cache_is_reported_without_blocking_live_reads(
         serial="SERIAL",
         target=registry.resolve("SERIAL").summary(),
     )
-    monkeypatch.setattr(
-        server.operations, "read_health", AsyncMock(return_value=snapshot)
-    )
+    monkeypatch.setattr(operations, "read_health", AsyncMock(return_value=snapshot))
     socket = await connect(client)
     listed = await command(socket, type="devices/list")
     assert len(listed["result"]) == 1
@@ -3713,7 +3757,7 @@ async def test_connection_change_removes_persisted_views(
         1000,
     )
     monkeypatch.setattr(
-        server,
+        server_commands,
         "_configure_saved",
         AsyncMock(
             return_value={
@@ -3737,7 +3781,7 @@ async def test_connection_change_reports_cache_removal_failure(
         "connection_changed": True,
     }
     monkeypatch.setattr(
-        server, "_configure_saved", AsyncMock(return_value=configure_result)
+        server_commands, "_configure_saved", AsyncMock(return_value=configure_result)
     )
     monkeypatch.setattr(
         DeviceViewCache,
@@ -3777,7 +3821,7 @@ async def test_device_cache_and_interface_read_validate_inputs(
     """Reject missing device identifiers and interface names at the operation boundary."""
     cache = DeviceViewCache(registry.path)
     with pytest.raises(ValueError, match=r"^$"):
-        await server._execute(
+        await server_commands._execute(
             MagicMock(),
             registry,
             {"type": "device/cache", "device": ""},
@@ -3785,7 +3829,9 @@ async def test_device_cache_and_interface_read_validate_inputs(
             cache=cache,
         )
     with pytest.raises(ValueError, match=r"^$"):
-        await server._saved_operation(registry, "device/read", {"device": "SERIAL"})
+        await server_device_commands._saved_operation(
+            registry, "device/read", {"device": "SERIAL"}
+        )
 
 
 @pytest.mark.parametrize(
@@ -3802,12 +3848,12 @@ async def test_device_cache_and_interface_read_validate_inputs(
 def test_cache_view_data_rejects_invalid_update_results(result: object) -> None:
     """Reject malformed update and candidate records before persisting them."""
     with pytest.raises(StorageError, match="invalid format"):
-        server._cache_view_data("updates", result)
+        server_view_cache._cache_view_data("updates", result)
 
 
 def test_cache_view_data_persists_candidate_versions() -> None:
     """Keep only the update fields needed to show available versions."""
-    result = server._cache_view_data(
+    result = server_view_cache._cache_view_data(
         "updates",
         [
             {
@@ -3853,7 +3899,7 @@ async def test_safe_operation_error(
 ) -> None:
     """Network failures give recovery advice while other safe errors are preserved."""
     monkeypatch.setattr(
-        server.operations,
+        operations,
         "read_health",
         AsyncMock(side_effect=OperationError("Device unavailable.", kind=kind)),
     )
@@ -3877,7 +3923,7 @@ async def test_disconnect_cancels_operation(
         finally:
             cancelled.set()
 
-    monkeypatch.setattr(server.operations, "read_health", blocked)
+    monkeypatch.setattr(operations, "read_health", blocked)
     socket = await connect(client)
     await socket.send_json({"id": 1, "type": "device/health", "device": "SERIAL"})
     await asyncio.wait_for(started.wait(), 2)
@@ -3897,9 +3943,10 @@ async def test_unresponsive_device_times_out_and_allows_retry(
         finally:
             cancelled.set()
 
-    original_timeout = server.COMMAND_TIMEOUT
-    monkeypatch.setattr(server, "COMMAND_TIMEOUT", 0.1)
-    monkeypatch.setattr(server.operations, "read_health", blocked)
+    original_timeout = server_websocket.COMMAND_TIMEOUT
+    monkeypatch.setattr(server_coordination, "COMMAND_TIMEOUT", 0.1)
+    monkeypatch.setattr(server_websocket, "COMMAND_TIMEOUT", 0.1)
+    monkeypatch.setattr(operations, "read_health", blocked)
     socket = await connect(client)
     response = await asyncio.wait_for(
         command(socket, type="device/health", device="SERIAL"), 2
@@ -3909,7 +3956,8 @@ async def test_unresponsive_device_times_out_and_allows_retry(
         "message": "The device did not respond in time. Check its connection and try again.",
     }
     assert cancelled.is_set()
-    monkeypatch.setattr(server, "COMMAND_TIMEOUT", original_timeout)
+    monkeypatch.setattr(server_coordination, "COMMAND_TIMEOUT", original_timeout)
+    monkeypatch.setattr(server_websocket, "COMMAND_TIMEOUT", original_timeout)
     response = await asyncio.wait_for(command(socket, type="devices/list"), 2)
     assert response.get("result"), response
     assert response["result"][0]["serial"] == "SERIAL"
@@ -3926,7 +3974,7 @@ async def test_duplicate_request_id_closes_socket(
         started.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(server.operations, "read_health", blocked)
+    monkeypatch.setattr(operations, "read_health", blocked)
     socket = await connect(client)
     message = {"id": 7, "type": "device/health", "device": "SERIAL"}
     await socket.send_json(message)
@@ -3968,8 +4016,8 @@ async def test_busy_connection(
         started.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(server, "MAX_PENDING", 1)
-    monkeypatch.setattr(server.operations, "read_health", blocked)
+    monkeypatch.setattr(server_app, "MAX_PENDING", 1)
+    monkeypatch.setattr(operations, "read_health", blocked)
     socket = await connect(client)
     await socket.send_json({"id": 1, "type": "device/health", "device": "SERIAL"})
     await asyncio.wait_for(started.wait(), 2)
@@ -3990,9 +4038,7 @@ async def test_unexpected_and_timeout_errors_are_safe(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Timeouts and unexpected exceptions produce safe, actionable responses."""
-    monkeypatch.setattr(
-        server.operations, "read_health", AsyncMock(side_effect=failure)
-    )
+    monkeypatch.setattr(operations, "read_health", AsyncMock(side_effect=failure))
     socket = await connect(client)
     response = await command(socket, type="device/health", device="SERIAL")
     assert response["error"]["code"] == code
@@ -4006,7 +4052,9 @@ async def test_response_lost_during_send(registry: DeviceRegistry) -> None:
     socket = MagicMock(
         closed=False, send_json=AsyncMock(side_effect=ConnectionResetError)
     )
-    await server._respond(socket, registry, {"id": 1, "type": "devices/list"}, {})
+    await server_websocket._respond(
+        socket, registry, {"id": 1, "type": "devices/list"}, {}
+    )
     socket.send_json.assert_awaited_once()
 
 
@@ -4014,7 +4062,7 @@ async def test_only_authenticated_clients_prevent_browser_launch(
     aiohttp_client: Callable[..., Any], registry: DeviceRegistry
 ) -> None:
     """A rejected connection must not count as an existing authorized tab."""
-    event = server.Event()
+    event = server_launch.Event()
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765, event))
     invalid = await client.ws_connect("/api/websocket", headers=HEADERS)
     await invalid.send_json({"token": "wrong"})
@@ -4039,16 +4087,16 @@ async def test_existing_tab_reconnects_after_server_restart(
     await socket.close()
     await first.close()
 
-    event = server.Event()
+    event = server_launch.Event()
     second_token = DeviceRegistry(registry.path).web_access_token()
     second = await aiohttp_client(
         server.create_app(registry, second_token, 8765, event)
     )
     browser = MagicMock()
-    monkeypatch.setattr(server, "_open_browser", browser)
+    monkeypatch.setattr(server_launch, "_open_browser", browser)
     waiting = asyncio.create_task(
         asyncio.to_thread(
-            server._open_if_no_client, "http://127.0.0.1:8765/#test", event
+            server_launch._open_if_no_client, "http://127.0.0.1:8765/#test", event
         )
     )
     socket = await second.ws_connect("/api/websocket", headers=HEADERS)
@@ -4067,9 +4115,9 @@ def test_open_browser_only_without_reconnected_client(
     event = MagicMock()
     event.wait.return_value = connected
     browser = MagicMock()
-    monkeypatch.setattr(server, "_open_browser", browser)
-    server._open_if_no_client("http://127.0.0.1:8765/#test-token", event)
-    event.wait.assert_called_once_with(server.BROWSER_RECONNECT_WAIT)
+    monkeypatch.setattr(server_launch, "_open_browser", browser)
+    server_launch._open_if_no_client("http://127.0.0.1:8765/#test-token", event)
+    event.wait.assert_called_once_with(server_launch.BROWSER_RECONNECT_WAIT)
     if connected:
         browser.assert_not_called()
     else:
@@ -4083,9 +4131,9 @@ def test_slow_reconnecting_tab_prevents_browser_launch(
     event = MagicMock()
     event.wait.side_effect = lambda timeout: timeout >= 5
     browser = MagicMock()
-    monkeypatch.setattr(server, "_open_browser", browser)
+    monkeypatch.setattr(server_launch, "_open_browser", browser)
 
-    server._open_if_no_client("http://127.0.0.1:8765/#test-token", event)
+    server_launch._open_if_no_client("http://127.0.0.1:8765/#test-token", event)
 
     browser.assert_not_called()
 
@@ -4096,20 +4144,20 @@ def test_server_starts_only_on_loopback(
     """Only after listening, print the private link and open it in a browser."""
     browser_thread = MagicMock()
     thread_factory = MagicMock(return_value=browser_thread)
-    monkeypatch.setattr(server, "Thread", thread_factory)
+    monkeypatch.setattr(server_launch, "Thread", thread_factory)
     runner = MagicMock(side_effect=lambda *args, **kwargs: kwargs["print"]("listening"))
-    monkeypatch.setattr(server.web, "run_app", runner)
+    monkeypatch.setattr(server_launch.web, "run_app", runner)
     monkeypatch.setattr(
-        server.DeviceRegistry, "web_access_token", lambda _: "temporary-token"
+        server_launch.DeviceRegistry, "web_access_token", lambda _: "temporary-token"
     )
     server.run_server(tmp_path / "test", 8766)
     assert "http://127.0.0.1:8766/#temporary-token" in capsys.readouterr().out
     assert runner.call_args.kwargs["host"] == "127.0.0.1"
     assert runner.call_args.kwargs["port"] == 8766
     event = thread_factory.call_args.kwargs["args"][1]
-    assert isinstance(event, server.Event)
+    assert isinstance(event, server_launch.Event)
     thread_factory.assert_called_once_with(
-        target=server._open_if_no_client,
+        target=server_launch._open_if_no_client,
         args=("http://127.0.0.1:8766/#temporary-token", event),
         daemon=True,
     )
@@ -4117,7 +4165,8 @@ def test_server_starts_only_on_loopback(
 
 
 @pytest.mark.parametrize(
-    "failure", [False, OSError("no browser"), server.webbrowser.Error("no browser")]
+    "failure",
+    [False, OSError("no browser"), server_launch.webbrowser.Error("no browser")],
 )
 def test_browser_launch_failure(
     monkeypatch: pytest.MonkeyPatch,
@@ -4130,8 +4179,8 @@ def test_browser_launch_failure(
         browser.side_effect = failure
     else:
         browser.return_value = failure
-    monkeypatch.setattr(server.webbrowser, "open", browser)
-    server._open_browser("http://127.0.0.1:8766/#private-token")
+    monkeypatch.setattr(server_launch.webbrowser, "open", browser)
+    server_launch._open_browser("http://127.0.0.1:8766/#private-token")
     browser.assert_called_once_with("http://127.0.0.1:8766/#private-token")
     assert "use the private URL above" in capsys.readouterr().err
 
@@ -4139,8 +4188,8 @@ def test_browser_launch_failure(
 def test_browser_launch_success(monkeypatch: pytest.MonkeyPatch) -> None:
     """The browser receives the complete private URL."""
     browser = MagicMock(return_value=True)
-    monkeypatch.setattr(server.webbrowser, "open", browser)
-    server._open_browser("http://127.0.0.1:8766/#private-token")
+    monkeypatch.setattr(server_launch.webbrowser, "open", browser)
+    server_launch._open_browser("http://127.0.0.1:8766/#private-token")
     browser.assert_called_once_with("http://127.0.0.1:8766/#private-token")
 
 
@@ -4151,7 +4200,7 @@ def test_server_does_not_open_browser_when_port_is_busy(
 ) -> None:
     """A bind failure must not launch a link to another process on that port."""
     thread_factory = MagicMock()
-    monkeypatch.setattr(server, "Thread", thread_factory)
+    monkeypatch.setattr(server_launch, "Thread", thread_factory)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()

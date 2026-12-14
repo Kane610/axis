@@ -562,8 +562,12 @@ events through typed callbacks; features do not receive the whole application.
 Do not mirror a feature's state back into shell fields or introduce a second
 store of selected data.
 
-The [server](../axis/web/server.py) coordinates device reads and binds them to
-resolved device records. The [cache](../axis/web/cache.py) owns the allowlisted
+The [server](../axis/web/server/) coordinates device reads and binds them to
+resolved device records. It has one module per feature: `app.py` creates the
+routes, access checks, and uploads; `commands.py` dispatches WebSocket
+commands to `devices.py`, `device_commands.py`, `settings.py`,
+`discovery.py`, `catalogs.py`, `view_cache.py`, and `events.py`; and
+`coordination.py` shares identical in-flight reads. The [cache](../axis/web/cache.py) owns the allowlisted
 schema and owner-restricted atomic file boundary. These remain separate from
 frontend state; cached data is never authority for a device write.
 
