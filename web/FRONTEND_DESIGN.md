@@ -510,7 +510,8 @@ Preserve current confirmation, pending-operation, and verification safeguards.
 The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
 [the device list](src/components/axis-device-list.ts), and
 [the device-information view](src/components/axis-device-health.ts). The
-[browser tests](tests/app.spec.js) provide regression examples.
+[browser tests](tests/e2e/) provide regression examples, one file per feature
+with shared setup in [helpers.js](tests/e2e/helpers.js).
 
 | Screen or workflow               | Purpose and important behavior                                                                                                                                             |
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

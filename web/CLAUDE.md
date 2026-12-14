@@ -32,7 +32,9 @@ Run from `web/` with Node.js 24 and the pnpm version pinned in `package.json`:
   policies enabled; only esbuild may run an install script.
 - Put read ordering, cancellation, cache, and error/retry combinations in Vitest
   controller tests. Keep Playwright tests to browser integration: rendering,
-  navigation, focus, dialogs, and user actions.
+  navigation, focus, dialogs, and user actions. Add them to the matching
+  `tests/e2e/<feature>.spec.js`, using the mocked server in
+  `tests/e2e/helpers.js`.
 - When a WebSocket command or response changes, update
   `web/tests/fixtures/websocket.json`; both Python and TypeScript tests check it.
 - Web-only needs (extra event fields, formatting, timestamps) belong in
