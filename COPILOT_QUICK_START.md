@@ -185,7 +185,7 @@ uv run pytest --cov=axis --cov-report=html
 # Open htmlcov/index.html
 
 # Pre-commit hooks
-uv run pre-commit install
+uv run prek install
 ```
 
 ## How to Ask Copilot for High-Quality Work

@@ -38,6 +38,11 @@ cost on the event path is paid by all of them.
 - Work on a feature branch and open a pull request; never commit or push to
   `master`. A hook in `.claude/settings.json` blocks commits and pushes on
   `master`.
+- Run the pre-commit hooks before every push: `uv run prek run --all-files`.
+  Fix failures, commit any files the hooks changed, and run them again until
+  they pass. If `.git/hooks/pre-commit` is missing, run `uv run prek install`
+  so commits are checked too. A hook in `.claude/settings.json` runs the same
+  check and blocks the push when it fails.
 - Do not merge pull requests unless asked to.
 - Fill in `.github/pull_request_template.md` when opening a pull request.
 - Review agents: `axis-review` (read-only review) and `axis-review-verify`

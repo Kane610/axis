@@ -132,7 +132,7 @@ findings. Setup or execution errors still fail the hook. The bootstrap script
 installs the hooks automatically; for manual environment setup, install them with:
 
 ```bash
-uv run pre-commit install
+uv run prek install
 ```
 
 If a hook modifies files, stage the changes and re-run the commit:
