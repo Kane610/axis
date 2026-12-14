@@ -1,3 +1,4 @@
+import type { AppState } from "../controllers/app-state";
 import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
@@ -267,14 +268,12 @@ type InterfacesState = {
 };
 
 type InterfacesHost = {
-  select(serial: string, view: "APIs" | "Interfaces"): void;
-  view(): StatusView;
+  /** Shell state: connection, selected device and view, loading, error. */
+  readonly state: AppState;
   exists(serial: string): boolean;
   requestUpdate(): void;
   updateComplete(): Promise<boolean>;
   root(): Pick<ParentNode, "querySelector" | "querySelectorAll">;
-  clearError(): void;
-  clearLoading(): void;
   syncLoading(): void;
   openApplications(serial: string): Promise<void>;
   showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
@@ -407,7 +406,8 @@ export class InterfacesController {
       visible &&
       this.state.detailsOpen &&
       this.state.selected &&
-      (this.host.view() === "Interfaces" || this.host.view() === "APIs"),
+      (this.host.state.deviceView === "Interfaces" ||
+        this.host.state.deviceView === "APIs"),
     );
     this.host
       .root()
@@ -435,7 +435,8 @@ export class InterfacesController {
           visible &&
           this.state.configurationApi !== null &&
           ((active && this.state.selected === "device_configuration") ||
-            (this.host.view() === "APIs" && this.state.configurationApiPage)),
+            (this.host.state.deviceView === "APIs" &&
+              this.state.configurationApiPage)),
         ),
       );
     this.host
@@ -631,10 +632,9 @@ export class InterfacesController {
     }
     const refresh =
       forceRefresh || (this.state.detailsOpen && this.state.selected === name);
-    this.host.select(
-      serial,
-      this.host.view() === "APIs" ? "APIs" : "Interfaces",
-    );
+    this.host.state.selected = serial;
+    this.host.state.deviceView =
+      this.host.state.deviceView === "APIs" ? "APIs" : "Interfaces";
     this.update({ selected: name, detailsOpen: true });
     const key = this.readKey(name);
     if (!refresh && this.views.pending(serial, key)) return;
@@ -643,10 +643,10 @@ export class InterfacesController {
       (this.views.data(serial).interfaceResults?.has(name) ||
         this.views.resultRefresh(serial, name)?.error)
     ) {
-      this.host.clearError();
+      this.host.state.error = "";
       return;
     }
-    this.host.clearError();
+    this.host.state.error = "";
     await this.read(serial, name);
   };
 
@@ -1158,7 +1158,7 @@ export class InterfacesController {
   restart = async (device: Device): Promise<void> => {
     if (this.state.restartPending || !this.state.restartConfirming) return;
     this.update({ restartPending: true, restartMessage: "" });
-    this.host.clearLoading();
+    this.host.state.loading = null;
     try {
       await restartDevice(this.connection, device.serial);
       this.update({

@@ -1,3 +1,4 @@
+import type { AppState } from "../controllers/app-state";
 import {
   ApplicationWriteError,
   type AxisConnection,
@@ -98,17 +99,13 @@ export type ApplicationsHost = {
   readonly connection: AxisConnection;
   readonly deviceViews: DeviceViews;
   readonly capabilities: Map<string, DeviceCapabilities>;
+  /** Shell state: connection, selected device and view, loading, error. */
+  readonly state: AppState;
   root(): Pick<ParentNode, "querySelector" | "querySelectorAll">;
-  selected(): string;
   selectedInterface(): string | null;
   setSelectedInterface(value: string | null): void;
-  deviceView(): StatusView;
-  viewLoading(): "view" | "interface" | null;
-  connectionStatus(): ConnectionStatus | "link-required";
   requestUpdate(): void;
   updateComplete(): Promise<boolean>;
-  clearError(): void;
-  setLoading(value: "view" | "interface" | null): void;
   broadcastCacheMessage(message: {
     type: "device-changed";
     serial: string;
@@ -230,7 +227,7 @@ export class ApplicationsController {
     });
   }
 
-  private record(serial = this.host.selected()): ApplicationRecord {
+  private record(serial = this.host.state.selected): ApplicationRecord {
     let record = this.records.get(serial);
     if (!record) {
       record = emptyApplicationRecord();
@@ -388,7 +385,7 @@ export class ApplicationsController {
     if (record.updates.length || record.cachedUpdates)
       record.updatesStale = true;
     this.host.capabilities.delete(serial);
-    if (this.host.selected() === serial) {
+    if (this.host.state.selected === serial) {
       this.applicationsStale =
         this.applications !== null || record.cachedSummary !== undefined;
       this.applicationPolicyStale = this.applicationPolicy !== null;
@@ -398,7 +395,7 @@ export class ApplicationsController {
   }
 
   refreshActive(serial: string): void {
-    if (this.host.selected() !== serial || !this.applicationsOpen) return;
+    if (this.host.state.selected !== serial || !this.applicationsOpen) return;
     if (this.updateRecovery) {
       void this.refreshUpdateRecovery(serial);
       return;
@@ -490,7 +487,7 @@ export class ApplicationsController {
 
   dismiss(): void {
     if (this.applicationPending) return;
-    const serial = this.host.selected();
+    const serial = this.host.state.selected;
     ++this.recoveryRequest;
     if (serial) this.clearCachedApplicationViews(serial);
     const hadRecord = this.records.has(serial);
@@ -577,8 +574,8 @@ export class ApplicationsController {
   }
 
   reconnect(): void {
-    if (!this.applicationsOpen || !this.host.selected()) return;
-    const serial = this.host.selected();
+    if (!this.applicationsOpen || !this.host.state.selected) return;
+    const serial = this.host.state.selected;
     const record = this.record(serial);
     const refresh = ++record.refreshRequest;
     this.beginApplicationRefresh(serial);
@@ -591,7 +588,10 @@ export class ApplicationsController {
       )
         return;
       this.finishApplicationSupport(serial);
-      if (this.host.selected() !== serial || this.applicationSupported !== true)
+      if (
+        this.host.state.selected !== serial ||
+        this.applicationSupported !== true
+      )
         return;
       if (this.applicationPending) {
         this.stopApplicationRefresh(serial);
@@ -608,7 +608,7 @@ export class ApplicationsController {
     });
   }
 
-  resetApplicationSupport(serial = this.host.selected()): void {
+  resetApplicationSupport(serial = this.host.state.selected): void {
     const record = this.record(serial);
     ++record.supportRequest;
     record.supportPending = null;
@@ -629,7 +629,7 @@ export class ApplicationsController {
         ({ apis, supported }) => {
           if (
             request !== record.supportRequest ||
-            this.host.selected() !== serial
+            this.host.state.selected !== serial
           )
             return;
           record.supported = supported;
@@ -638,8 +638,8 @@ export class ApplicationsController {
             !this.host.deviceViews.data(serial).apis &&
             !this.host.deviceViews.refresh(serial, "APIs") &&
             !(
-              this.host.deviceView() === "APIs" &&
-              this.host.viewLoading() === "view"
+              this.host.state.deviceView === "APIs" &&
+              this.host.state.loading === "view"
             );
           if (apis && useApis) {
             this.host.deviceViews.setRefresh(serial, "APIs", {
@@ -656,7 +656,7 @@ export class ApplicationsController {
         (error: Error) => {
           if (
             request === record.supportRequest &&
-            this.host.selected() === serial
+            this.host.state.selected === serial
           )
             record.supportError = error.message;
         },
@@ -725,7 +725,7 @@ export class ApplicationsController {
 
   finishApplicationSupport(serial: string): void {
     const refresh = this.record(serial).refresh;
-    if (!refresh || this.host.selected() !== serial) return;
+    if (!refresh || this.host.state.selected !== serial) return;
     const supported = this.record(serial).supported;
     if (supported !== true) {
       refresh.parts.list = "stale";
@@ -761,14 +761,14 @@ export class ApplicationsController {
     if (this.applicationPending) return;
     void this.host.loadDeviceCache(serial);
     ++this.recoveryRequest;
-    this.host.setLoading(null);
+    this.host.state.loading = null;
     this.applicationsOpen = true;
     this.host.clearRestartConfirmation();
     if (this.applicationContextSerial !== serial) {
       this.applicationContextSerial = serial;
     }
     this.selectedApplication = null;
-    this.host.clearError();
+    this.host.state.error = "";
     this.applicationMessage = "";
     this.applicationConfirmation = null;
     this.policyConfirmation = null;
@@ -789,7 +789,10 @@ export class ApplicationsController {
     if (refresh && this.applicationSupported !== true)
       this.resetApplicationSupport();
     await this.ensureApplicationSupport(serial);
-    if (record.refreshRequest !== request || this.host.selected() !== serial)
+    if (
+      record.refreshRequest !== request ||
+      this.host.state.selected !== serial
+    )
       return;
     this.finishApplicationSupport(serial);
     if (this.applicationSupported !== true) return;
@@ -800,7 +803,7 @@ export class ApplicationsController {
   async refreshApplications(serial: string): Promise<void> {
     if (
       this.applicationPending ||
-      this.host.selected() !== serial ||
+      this.host.state.selected !== serial ||
       !this.applicationsOpen
     )
       return;
@@ -818,7 +821,10 @@ export class ApplicationsController {
     this.beginApplicationRefresh(serial);
     this.resetApplicationSupport();
     await this.ensureApplicationSupport(serial);
-    if (record.refreshRequest !== request || this.host.selected() !== serial)
+    if (
+      record.refreshRequest !== request ||
+      this.host.state.selected !== serial
+    )
       return;
     this.finishApplicationSupport(serial);
     if (this.applicationSupported !== true) {
@@ -843,7 +849,7 @@ export class ApplicationsController {
     this.applicationUpdatesLoading = false;
     this.staleApplicationRefresh(serial);
     this.host.capabilities.delete(serial);
-    if (this.host.selected() === serial && !keepSelectedInterface) {
+    if (this.host.state.selected === serial && !keepSelectedInterface) {
       this.host.setSelectedInterface(null);
     }
   }
@@ -871,7 +877,7 @@ export class ApplicationsController {
       );
       if (
         record.listRequest === request &&
-        this.host.selected() === serial &&
+        this.host.state.selected === serial &&
         (!this.applicationPending || afterWrite)
       ) {
         const record = this.record(serial);
@@ -893,7 +899,7 @@ export class ApplicationsController {
     } catch (error) {
       if (
         record.listRequest === request &&
-        this.host.selected() === serial &&
+        this.host.state.selected === serial &&
         (!this.applicationPending || afterWrite)
       ) {
         const record = this.record(serial);
@@ -981,7 +987,7 @@ export class ApplicationsController {
           : [];
       if (
         request === record.updatesRequest &&
-        this.host.selected() === serial
+        this.host.state.selected === serial
       ) {
         const ordered = updates.map((update) => ({
           ...update,
@@ -998,7 +1004,7 @@ export class ApplicationsController {
     } catch (error) {
       if (
         request === record.updatesRequest &&
-        this.host.selected() === serial
+        this.host.state.selected === serial
       ) {
         record.updatesError = (error as Error).message;
         record.updatesStale = true;
@@ -1042,7 +1048,7 @@ export class ApplicationsController {
       );
       if (
         policyRequest === record.policyRequest &&
-        this.host.selected() === serial
+        this.host.state.selected === serial
       ) {
         const record = this.record(serial);
         if (policy !== record.policy) this.policyConfirmation = null;
@@ -1054,7 +1060,7 @@ export class ApplicationsController {
     } catch (error) {
       if (
         policyRequest === record.policyRequest &&
-        this.host.selected() === serial
+        this.host.state.selected === serial
       ) {
         const record = this.record(serial);
         record.policyStale = true;
@@ -1087,7 +1093,7 @@ export class ApplicationsController {
       this.applicationsStale ||
       this.applicationSupported !== true ||
       this.applicationPending ||
-      this.host.connectionStatus() !== "connected"
+      this.host.state.status !== "connected"
     )
       return;
     ++this.record(device.serial).policyRequest;
@@ -1126,7 +1132,7 @@ export class ApplicationsController {
       this.licenseAppName !== selection.name ||
       !this.applications?.includes(selection) ||
       this.applicationPending ||
-      this.host.connectionStatus() !== "connected"
+      this.host.state.status !== "connected"
     )
       return;
     this.applicationPending = true;
@@ -1215,7 +1221,7 @@ export class ApplicationsController {
       !app ||
       this.licenseSelection ||
       this.applicationPending ||
-      this.host.connectionStatus() !== "connected"
+      this.host.state.status !== "connected"
     )
       return;
     this.applicationPending = true;
@@ -1295,10 +1301,10 @@ export class ApplicationsController {
               .querySelector<HTMLElement>(".device-views axis-button.active")
           )?.focus(),
         );
-      if (this.host.selected() && this.host.connectionStatus() === "connected")
+      if (this.host.state.selected && this.host.state.status === "connected")
         void this.host.showDeviceView(
-          this.host.selected(),
-          this.host.deviceView(),
+          this.host.state.selected,
+          this.host.state.deviceView,
         );
     }
   }
@@ -1312,8 +1318,8 @@ export class ApplicationsController {
       !this.applications?.includes(selection.app) ||
       this.applicationsStale ||
       this.applicationSupported !== true ||
-      this.host.connectionStatus() !== "connected" ||
-      this.host.selected() !== device.serial ||
+      this.host.state.status !== "connected" ||
+      this.host.state.selected !== device.serial ||
       this.applicationPending
     )
       return;
@@ -1379,7 +1385,7 @@ export class ApplicationsController {
           update.candidates.includes(selection.candidate),
       ) ||
       this.applicationPending ||
-      this.host.connectionStatus() !== "connected"
+      this.host.state.status !== "connected"
     )
       return;
     this.applicationPending = true;
@@ -1403,9 +1409,7 @@ export class ApplicationsController {
         eligible:
           error instanceof ApplicationWriteError && error.deviceCode === 27,
         status:
-          this.host.connectionStatus() === "connected"
-            ? "checking"
-            : "unavailable",
+          this.host.state.status === "connected" ? "checking" : "unavailable",
         confirming: false,
         refreshError: "",
       };
@@ -1417,8 +1421,7 @@ export class ApplicationsController {
   }
 
   async refreshUpdateRecovery(serial: string): Promise<void> {
-    if (!this.updateRecovery || this.host.connectionStatus() !== "connected")
-      return;
+    if (!this.updateRecovery || this.host.state.status !== "connected") return;
     this.applicationsStale = true;
     const recovery = (this.updateRecovery = {
       ...this.updateRecovery,
@@ -1475,7 +1478,7 @@ export class ApplicationsController {
       !recovery.candidate.replacement ||
       !["installed", "missing"].includes(recovery.status) ||
       this.applicationPending ||
-      this.host.connectionStatus() !== "connected" ||
+      this.host.state.status !== "connected" ||
       this.applicationsStale
     )
       return;
@@ -1499,9 +1502,7 @@ export class ApplicationsController {
         ...recovery,
         message: (error as Error).message,
         status:
-          this.host.connectionStatus() === "connected"
-            ? "checking"
-            : "unavailable",
+          this.host.state.status === "connected" ? "checking" : "unavailable",
         confirming: false,
         refreshError: "",
       };
@@ -1573,7 +1574,7 @@ export class ApplicationsController {
       if (
         request === this.installCandidatesRequest &&
         this.installationOpen &&
-        this.host.selected() === serial
+        this.host.state.selected === serial
       ) {
         this.installCandidates = [...candidates].sort((a, b) =>
           compareApplicationVersions(a.package.version, b.package.version),
@@ -1658,7 +1659,7 @@ export class ApplicationsController {
     if (
       (!file && !candidate) ||
       this.applicationPending ||
-      this.host.connectionStatus() !== "connected"
+      this.host.state.status !== "connected"
     )
       return;
     this.applicationPending = true;

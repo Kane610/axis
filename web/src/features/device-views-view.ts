@@ -1,3 +1,4 @@
+import type { AppState } from "../controllers/app-state";
 import { css, html, nothing } from "lit";
 import type { Device, DeviceInterface } from "../data/devices";
 import { deviceName } from "../device-name";
@@ -736,8 +737,8 @@ function documentationUrl(value: string): URL | null {
 
 type ViewHost = {
   online: OnlineFirmwareController;
-  view(): StatusView;
-  loading(): "view" | "interface" | null;
+  /** Shell state: connection, selected device and view, loading, error. */
+  readonly state: AppState;
   showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
   readonly eventContext: HTMLElement;
 };
@@ -1591,14 +1592,14 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
   }
 
   renderSavedView(device: Device, connected: boolean) {
-    if (this.host.view() === "Health") {
+    if (this.host.state.deviceView === "Health") {
       const error = this.views.refresh(device.serial, "Health")?.error;
       return html`
         ${
           error
             ? html`<p class="error" role="alert">${error}</p>
                 <axis-button
-                  ?disabled=${!connected || this.host.loading() === "view"}
+                  ?disabled=${!connected || this.host.state.loading === "view"}
                   @click=${() => this.host.showView(device.serial, "Health", true)}
                   >Retry device information</axis-button
                 >`
@@ -1607,7 +1608,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
         <axis-device-health
           .device=${device}
           .health=${this.views.data(device.serial).health ?? null}
-          .loading=${this.host.loading() === "view"}
+          .loading=${this.host.state.loading === "view"}
         ></axis-device-health>
       `;
     }
@@ -1734,7 +1735,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
     return html`
       <axis-card>
         ${
-          this.host.view() === "APIs"
+          this.host.state.deviceView === "APIs"
             ? html`<div class="api-heading">
                 <h3>APIs</h3>
                 <div
@@ -1760,31 +1761,31 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
                   >
                 </div>
               </div>`
-            : html`<h3>${this.host.view()}</h3>`
+            : html`<h3>${this.host.state.deviceView}</h3>`
         }
         ${
-          this.host.view() === "APIs" &&
+          this.host.state.deviceView === "APIs" &&
           this.views.refresh(device.serial, "APIs")?.error
             ? html`<p class="error" role="alert">
                   ${this.views.refresh(device.serial, "APIs")?.error}
                 </p>
                 <axis-button
-                  ?disabled=${!connected || this.host.loading() === "view"}
+                  ?disabled=${!connected || this.host.state.loading === "view"}
                   @click=${() => this.host.showView(device.serial, "APIs", true)}
                   >Retry APIs</axis-button
                 >`
             : nothing
         }
-        ${this.host.view() === "APIs" && apis?.length === 0 ? html`<p>No APIs reported by the device.</p>` : nothing}
+        ${this.host.state.deviceView === "APIs" && apis?.length === 0 ? html`<p>No APIs reported by the device.</p>` : nothing}
         ${
-          this.host.view() === "APIs" &&
+          this.host.state.deviceView === "APIs" &&
           !this.interfaces.state.showDiscoveryApis &&
           !this.interfaces.state.showConfigurationApis
             ? html`<p>Enable a source to see its APIs.</p>`
             : nothing
         }
         ${
-          this.host.view() === "APIs" &&
+          this.host.state.deviceView === "APIs" &&
           configurationAdvertised &&
           configurationError
             ? html`<p class="error" role="alert">
@@ -1798,7 +1799,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             : nothing
         }
         ${
-          this.host.view() === "APIs" &&
+          this.host.state.deviceView === "APIs" &&
           configurationAdvertised &&
           this.views.pending(
             device.serial,
@@ -1808,7 +1809,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             : nothing
         }
         ${
-          this.host.view() === "APIs" &&
+          this.host.state.deviceView === "APIs" &&
           configurationAdvertised &&
           configurationCatalog !== undefined &&
           (!configurationCatalog ||
@@ -1822,21 +1823,21 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             : nothing
         }
         ${
-          this.host.view() === "Interfaces" &&
+          this.host.state.deviceView === "Interfaces" &&
           this.views.refresh(device.serial, "Interfaces")?.error
             ? html`<p class="error" role="alert">
                   ${this.views.refresh(device.serial, "Interfaces")?.error}
                 </p>
                 <axis-button
-                  ?disabled=${!connected || this.host.loading() === "view" || this.interfaces.state.restartPending}
+                  ?disabled=${!connected || this.host.state.loading === "view" || this.interfaces.state.restartPending}
                   @click=${() => this.host.showView(device.serial, "Interfaces", true)}
                   >Retry interfaces</axis-button
                 >`
             : nothing
         }
-        ${this.host.view() === "Interfaces" && interfaces?.length === 0 ? html`<p>No interfaces reported by the device.</p>` : nothing}
+        ${this.host.state.deviceView === "Interfaces" && interfaces?.length === 0 ? html`<p>No interfaces reported by the device.</p>` : nothing}
         ${
-          this.host.view() === "Interfaces"
+          this.host.state.deviceView === "Interfaces"
             ? html`
                 ${
                   this.interfaces.state.restartConfirming
@@ -1879,7 +1880,8 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             : nothing
         }
         ${
-          this.host.view() === "Interfaces" && availableInterfaces.length
+          this.host.state.deviceView === "Interfaces" &&
+          availableInterfaces.length
             ? html`<axis-button-list
                 .eventContext=${this.host.eventContext}
                 .label=${"Interfaces"}
@@ -1888,7 +1890,8 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             : nothing
         }
         ${
-          this.host.view() === "Interfaces" && unsupportedInterfaces.length
+          this.host.state.deviceView === "Interfaces" &&
+          unsupportedInterfaces.length
             ? html`<details class="unsupported-interfaces">
                 <summary>
                   Unsupported interfaces (${unsupportedInterfaces.length})
@@ -1902,7 +1905,7 @@ ${JSON.stringify(results.get(name), null, 2)}</pre>`)
             : nothing
         }
         ${
-          this.host.view() === "APIs" && apis
+          this.host.state.deviceView === "APIs" && apis
             ? html`<axis-button-list
                 .eventContext=${this.host.eventContext}
                 .label=${"APIs"}
