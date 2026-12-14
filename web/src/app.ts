@@ -1674,9 +1674,7 @@ class AxisApp extends LitElement {
                 (total, [, summary]) => total + summary.count,
                 0,
               );
-              const unsupported =
-                latest?.support === "unsupported" ||
-                latest?.support === "filtered";
+              const status = this.events.groupStatus(topic);
               return html`<li>
                 <axis-button
                   data-live-event-topic=${topic}
@@ -1693,9 +1691,9 @@ class AxisApp extends LitElement {
                           >`
                         : nothing
                     }${
-                      unsupported
+                      status
                         ? html`<span class="application-meta event-unsupported"
-                            >${latest?.reading}</span
+                            >${status}</span
                           >`
                         : nothing
                     }</span
@@ -1779,10 +1777,11 @@ class AxisApp extends LitElement {
     const sources = this.events.groupSources(topic);
     const selected = this.events.selectedSource();
     if (!selected) return html`<p>No events in the current history.</p>`;
-    const [key, { latest }] = selected;
+    const [key, { latest, count: total }] = selected;
     const earlier = this.events
       .sourceHistory(topic, key)
       .filter((entry) => entry.sequence !== latest.sequence);
+    const evicted = total - 1 - earlier.length;
     const description = supportDescription(latest.support);
     return html`
       <div class="event-sources">
@@ -1821,16 +1820,25 @@ class AxisApp extends LitElement {
         ></axis-button-list>
       </div>
       ${description ? html`<p class="event-support">${description}</p>` : nothing}
-      <p>Topic: <code>${topic}</code></p>
+      <p>Topic: <code>${latest.topic || topic}</code></p>
       <section class="event-raw" aria-label="Latest event">
         <h3>Latest event from ${latest.sourceLabel}</h3>
         <p>Received at <time>${formatReceived(latest.received)}</time></p>
         <pre>${latest.text}</pre>
       </section>
       ${
-        earlier.length
+        earlier.length || evicted
           ? html`<section aria-label="Earlier events">
               <h3>Earlier events from ${latest.sourceLabel}</h3>
+              ${
+                evicted
+                  ? html`<p class="events-evicted">
+                      ${evicted.toLocaleString("en-US")} earlier
+                      ${evicted === 1 ? "event is" : "events are"} no longer in
+                      the 1,000-event history.
+                    </p>`
+                  : nothing
+              }
               <ol class="live-events">
                 ${repeat(
                   earlier,

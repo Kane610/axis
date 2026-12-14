@@ -165,6 +165,7 @@ test("formats each event once and lists entries newest first by group", () => {
     group: "a",
     source: "a/1\u0000",
     sourceLabel: "No source",
+    topic: "a/1",
     received: expect.any(Number),
     state: "",
     operation: "",
@@ -286,4 +287,34 @@ test("names sources and describes the library's reading", () => {
   expect(formatReceived(new Date(2026, 0, 1, 9, 5, 7, 42).getTime())).toBe(
     "09:05:07.042",
   );
+});
+
+test("flags groups whose sources the library does not all deliver", () => {
+  const connection = new AxisConnection(vi.fn());
+  const start = vi
+    .spyOn(connection, "startEvents")
+    .mockImplementation(() => {});
+  const controller = new EventsController(connection, vi.fn(), () => {});
+  controller.show("A");
+  const { onEvent: event } = start.mock.calls[0][1];
+  const vmd = "tns1:RuleEngine/tnsaxis:VMD3";
+  const send = (topic: string, id: string, support: string) =>
+    event({ topic, topic_base: vmd, id, library: { support } });
+  send(vmd, "1", "supported");
+  expect(controller.groupStatus(vmd)).toBe("");
+  send(`${vmd}/timer`, "timer", "filtered");
+  expect(controller.groupStatus(vmd)).toBe(
+    "Some sources are not delivered by the library",
+  );
+  event({ topic: "custom/a", library: { support: "unsupported" } });
+  expect(controller.groupStatus("custom/a")).toBe(
+    "Not supported by the library",
+  );
+  event({ topic: "custom/b", library: { support: "filtered" } });
+  expect(controller.groupStatus("custom/b")).toBe("Filtered by the library");
+  event({ topic: "custom/c" });
+  expect(controller.groupStatus("custom/c")).toBe("");
+  expect(controller.groupStatus("missing")).toBe("");
+  expect(controller.groupSources(vmd)[1][1].latest.topic).toBe(`${vmd}/timer`);
+  controller.close();
 });

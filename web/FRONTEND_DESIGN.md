@@ -61,7 +61,8 @@ buttons that appear as events arrive. Keep every observed topic button until
 the view is closed, independently of the 1,000-event history limit. Unknown
 bases use the full topic rather than combining unrelated events. Each topic
 button shows its event count and last arrival time, and says when the library
-does not support or filters the topic. Each button opens a live-updating
+does not support or filters the topic, judged from every source's latest event,
+or when only some of its sources are delivered. Each button opens a live-updating
 modal; closing it returns focus to that button.
 
 The view is a library development tool, so it shows how the library reads each
@@ -75,9 +76,9 @@ time, topic, source, state, operation, library reading) that expand to the
 event's JSON. A topic modal shows one button per source (topic and source id)
 with the library's reading, state, operation, last arrival time and count of
 its latest event; the first source is selected by default. Below them it
-explains the topic's library support, then shows the selected source's latest
-event as JSON, replaced in place, and its earlier retained events as expandable
-rows. Source summaries, like topic buttons, outlive the 1,000-event history.
+explains the selected source's library support and full topic, then shows its
+latest event as JSON, replaced in place, and its earlier retained events as
+expandable rows, saying how many earlier events left the history. Source summaries, like topic buttons, outlive the 1,000-event history.
 
 ### API list
 

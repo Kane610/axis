@@ -30,6 +30,8 @@ export type LiveEvent = {
   source: string;
   /** Readable source name, such as "Port 1". */
   sourceLabel: string;
+  /** The event's full topic, which can differ from its group's topic base. */
+  topic: string;
   /** Milliseconds since the epoch when the server received the event. */
   received: number;
   /** The event's state or value, or "" when it is hidden or absent. */
@@ -99,7 +101,7 @@ export function libraryReading(event: unknown): {
 export function supportDescription(support: LibrarySupport): string {
   switch (support) {
     case "supported":
-      return "Supported: the library delivers these events to integrations such as Home Assistant.";
+      return "Supported: the library passes these events to subscribers whose topic filters match, such as the Home Assistant integration.";
     case "unsupported":
       return "Not supported: the library does not recognise this topic and drops its events, so integrations never receive them.";
     case "filtered":
@@ -171,6 +173,22 @@ export class EventsController {
     return [...(this.sources.get(group) ?? [])];
   }
 
+  /** Flag a group whose sources the library does not all deliver, or "". */
+  groupStatus(group: string): string {
+    const supports = new Set(
+      [...(this.sources.get(group)?.values() ?? [])].map(
+        (summary) => summary.latest.support,
+      ),
+    );
+    if (supports.size === 1 && supports.has("unsupported"))
+      return "Not supported by the library";
+    if (supports.size === 1 && supports.has("filtered"))
+      return "Filtered by the library";
+    if (supports.has("unsupported") || supports.has("filtered"))
+      return "Some sources are not delivered by the library";
+    return "";
+  }
+
   /** The selected source in the open topic, defaulting to its first source. */
   selectedSource(): [string, SourceSummary] | null {
     const { topic = null, source = null } = this.selection ?? {};
@@ -195,6 +213,7 @@ export class EventsController {
       group,
       source,
       sourceLabel: eventSourceLabel(event),
+      topic: text(field(event, "topic")),
       received: typeof received === "number" ? received : Date.now(),
       state: text(field(event, "state")),
       operation: text(field(event, "operation")),
