@@ -46,3 +46,10 @@ cost on the event path is paid by all of them.
   `.claude/skills/`.
 - Working notes and investigation write-ups go in `docs/notes/`, not the
   repository root.
+
+## Device credentials
+
+`~/.axis/config.toml` stores device hosts, usernames, and passwords in plain
+text. Do not read, print, or copy it, including through shell commands; ask the
+user for the specific non-secret value you need. Use the test fixtures, not
+real credentials, in tests and examples.

@@ -20,7 +20,8 @@
     ],
     "deny": [
       "Edit(axis/web/static/app.js)",
-      "Write(axis/web/static/app.js)"
+      "Write(axis/web/static/app.js)",
+      "Read(~/.axis/**)"
     ]
   },
   "hooks": {
