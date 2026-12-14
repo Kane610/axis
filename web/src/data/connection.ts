@@ -348,7 +348,8 @@ export class AxisConnection {
 
   private openSocket(token: string): void {
     this.token = token;
-    const socket = new WebSocket(`ws://${location.host}/api/websocket`);
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const socket = new WebSocket(`${scheme}://${location.host}/api/websocket`);
     this.socket = socket;
     socket.onopen = () => {
       if (this.socket === socket) socket.send(JSON.stringify({ token }));

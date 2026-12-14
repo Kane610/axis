@@ -23,9 +23,10 @@ Remote access is opt-in. The device library and its event path are not changed.
   `device-views-view.ts` decides per-interface behavior with about 54 checks
   against interface names, scattered through the file.
 - `server.py` holds every WebSocket command in one 113 KB module.
-- Cross-tab updates use `BroadcastChannel`, which does not reach browsers on
-  other machines.
-- The server accepts only `127.0.0.1`, without TLS.
+- Cross-tab updates used `BroadcastChannel`, which does not reach browsers on
+  other machines (replaced in Phase 6).
+- The server accepted only `127.0.0.1`, without TLS (opt-in network access
+  and HTTPS added in Phase 6).
 
 ## Plan
 
@@ -72,12 +73,37 @@ the rules stay where they are enforced.
 
 ### Phase 6: Opt-in remote access
 
-1. Server-pushed change notifications in place of `BroadcastChannel` (M).
-2. `--bind` and allowed origins, defaulting to the current behavior (M).
-3. TLS, built in or through a reverse proxy (M). Open decision.
-4. `axis web --rotate-token` (S).
-5. Large uploads over slow links (S).
-6. Security review and deployment documentation (M).
+1. Done: browsers tell each other about cleared caches and changed or removed
+   devices through the server (`cache/notify`, forwarded as `cache/changed`)
+   instead of `BroadcastChannel`, so browsers on other computers hear about
+   them too.
+2. Done: `--bind` and repeatable `--allow-host`. `axis web` without them is
+   unchanged; `tests/web/test_default_startup.py` guards that.
+3. Done, built in: `--certfile` and `--keyfile` serve HTTPS and `wss`. Plain
+   HTTP on the home network stays allowed, at the maintainer's request (home
+   use only for now); the server prints a warning when it is used.
+4. Not done: `--rotate-token`. Removing the token file while the server is
+   stopped already revokes the link (README), which is enough for home use.
+5. No change: uploads already allow 30 minutes and stream to a temporary file;
+   a home network moves a 1 GB package well inside that.
+6. Done: README section and the threat model below.
+
+#### Threat model for home-network access
+
+- Who can reach it: anything on the network that can connect to the port.
+  Requests must name an allowed host (stops DNS rebinding from web pages), the
+  WebSocket and uploads must come from an allowed origin (stops other sites
+  from driving it), and every connection must present the token.
+- The token is the only credential. Over plain HTTP anyone who can watch the
+  network traffic can copy it and then control every saved device; HTTPS
+  prevents that. The token lives in the URL fragment, so it is not sent in
+  requests or written to server logs.
+- One token gives full control; there are no users or read-only access. Full
+  login sessions remain out of scope.
+- Not for the internet: no rate limiting, no lockout, and a self-signed
+  certificate is the expected setup.
+- The menu entry and plain `axis web` stay loopback-only, so nobody exposes
+  the server by accident.
 
 ## Not planned
 

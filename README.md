@@ -196,9 +196,27 @@ Ctrl-C. The link contains an access token; do not share it. The token persists
 in an owner-only file next to the selected registry so an existing tab can
 reconnect after restart. Removing that file while the server is stopped revokes
 the old link; the next start creates a new token. Opening a new private link in
-an existing tab reconnects it without requiring a reload. The server binds to IPv4 loopback only; it is
-not intended for remote or multi-user access. Use `axis web --port 8766` to choose
-another port.
+an existing tab reconnects it without requiring a reload. By default the server
+listens on IPv4 loopback only, so only this computer can open it. Use
+`axis web --port 8766` to choose another port.
+
+To open the interface from another computer on your home network, start it with
+the address to listen on and the names other browsers will use:
+
+```bash
+axis web --bind 0.0.0.0 --allow-host axis-server.local --allow-host 192.168.1.20
+```
+
+`--bind` with a specific address, such as `--bind 192.168.1.20`, accepts that
+address without `--allow-host`. The server refuses requests under any name it
+was not given, and the private URL's token is still required. It prints one URL
+per name and does not open a browser. The connection is plain HTTP unless you
+add `--certfile cert.pem` (and `--keyfile key.pem` if the key is separate),
+which serves HTTPS; browsers warn about a self-signed certificate. Without
+HTTPS, anyone on the network who can watch the traffic can read the token and
+your device data, so use plain HTTP only on a network you trust, and do not
+expose the port to the internet. The **Open web interface** menu entry always
+serves this computer only.
 The local registry stores device credentials as plaintext in owner-only files.
 
 The web application uses an authenticated local WebSocket. Device details
@@ -489,8 +507,8 @@ device registry and apply on the next web scan, including after server restart.
 Selected interfaces that are down, missing, or have no IPv4 address are skipped
 with a warning; if none can be used, discovery fails instead of silently scanning
 other interfaces. Interface names are resolved to their current IPv4 addresses for
-each scan. This setting does not affect terminal discovery, the loopback web
-server, or how the operating system routes connections to saved devices.
+each scan. This setting does not affect terminal discovery, the address the web
+server listens on, or how the operating system routes connections to saved devices.
 Choose **Discover devices** below
 the list in the **Devices** card to scan again.
 The button shows the scan progress and result. Its dashed outline stays still

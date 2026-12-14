@@ -1,7 +1,7 @@
 """Guard the default behavior of `axis web` started without options.
 
-Remote access is planned as an opt-in feature. Until a user asks for it, the
-command must keep listening only on loopback over plain HTTP, reuse the saved
+Remote access is opt-in (``--bind``, ``--allow-host``, ``--certfile``). Without
+those options the command must keep listening only on loopback over plain HTTP, reuse the saved
 access token, print the same private link, and reject other hosts and origins.
 """
 
@@ -17,6 +17,7 @@ import pytest
 from axis.cli.commands import Runtime, cli
 from axis.web import server
 from axis.web.server import launch as server_launch
+from axis.web.server.access import WebAccess
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -64,7 +65,14 @@ def test_default_start_listens_on_loopback_over_http(
     assert f"http://{AUTHORITY}/#{token}" in output
     args, kwargs = create_app.call_args
     assert args[1:3] == (token, 8765)
-    assert kwargs == {"startup_discovery": True, "startup_device_refresh": True}
+    assert kwargs == {
+        "startup_discovery": True,
+        "startup_device_refresh": True,
+        "access": WebAccess(8765),
+    }
+    assert kwargs["access"].authorities == {AUTHORITY}
+    assert kwargs["access"].origins == {f"http://{AUTHORITY}"}
+    assert not kwargs["access"].remote
 
 
 def test_default_start_reuses_the_saved_token(

@@ -27,6 +27,7 @@ from axis.application.firmware_updates import (
 )
 from axis.web.cache import DeviceViewCache
 from axis.web.firmware_online import OnlineFirmwareChecks
+from axis.web.server.access import WebAccess
 from axis.web.server.catalogs import (
     _AcapCatalog,
     _FirmwareCatalog,
@@ -64,11 +65,17 @@ def create_app(  # noqa: C901
     *,
     startup_discovery: bool = False,
     startup_device_refresh: bool = False,
+    access: WebAccess | None = None,
 ) -> web.Application:
-    """Create a loopback-only web application."""
+    """Create the web application, reachable only under the names in ``access``.
+
+    Without ``access`` it answers only browsers that use 127.0.0.1 and ``port``.
+    """
     app = web.Application(client_max_size=MAX_MESSAGE_SIZE)
-    authority = f"127.0.0.1:{port}"
-    origin = f"http://{authority}"
+    access = access or WebAccess(port)
+    authorities = access.authorities
+    origins = access.origins
+    connect_sources = access.connect_sources()
 
     sockets: set[web.WebSocketResponse] = set()
     authenticated: set[web.WebSocketResponse] = set()
@@ -311,13 +318,13 @@ def create_app(  # noqa: C901
         request: web.Request,
         handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
     ) -> web.StreamResponse:
-        if request.host != authority:
+        if request.host not in authorities:
             raise web.HTTPForbidden
         response = await handler(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = (
-            f"default-src 'self'; connect-src 'self' ws://{authority}; "
+            f"default-src 'self'; connect-src 'self' {connect_sources}; "
             "style-src 'self' 'unsafe-inline'; object-src 'none'; "
             "base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
         )
@@ -340,7 +347,7 @@ def create_app(  # noqa: C901
     async def upload_application(request: web.Request) -> web.Response:  # noqa: PLR0911
         supplied = request.headers.get("X-Axis-Token", "")
         if (
-            request.headers.get("Origin") != origin
+            request.headers.get("Origin") not in origins
             or not supplied.isascii()
             or not secrets.compare_digest(supplied, token)
         ):
@@ -437,7 +444,7 @@ def create_app(  # noqa: C901
     async def upload_firmware(request: web.Request) -> web.Response:  # noqa: PLR0911
         supplied = request.headers.get("X-Axis-Token", "")
         if (
-            request.headers.get("Origin") != origin
+            request.headers.get("Origin") not in origins
             or not supplied.isascii()
             or not secrets.compare_digest(supplied, token)
         ):
@@ -554,7 +561,7 @@ def create_app(  # noqa: C901
     async def catalog_firmware(request: web.Request) -> web.Response:
         supplied = request.headers.get("X-Axis-Token", "")
         if (
-            request.headers.get("Origin") != origin
+            request.headers.get("Origin") not in origins
             or not supplied.isascii()
             or not secrets.compare_digest(supplied, token)
         ):
@@ -652,7 +659,7 @@ def create_app(  # noqa: C901
         replacing = request.path == "/api/application-replace"
         supplied = request.headers.get("X-Axis-Token", "")
         if (
-            request.headers.get("Origin") != origin
+            request.headers.get("Origin") not in origins
             or not supplied.isascii()
             or not secrets.compare_digest(supplied, token)
         ):
@@ -792,7 +799,7 @@ def create_app(  # noqa: C901
     async def upload_license(request: web.Request) -> web.Response:
         supplied = request.headers.get("X-Axis-Token", "")
         if (
-            request.headers.get("Origin") != origin
+            request.headers.get("Origin") not in origins
             or not supplied.isascii()
             or not secrets.compare_digest(supplied, token)
         ):
@@ -886,7 +893,7 @@ def create_app(  # noqa: C901
         return web.json_response({"result": None})
 
     async def websocket(request: web.Request) -> web.WebSocketResponse:
-        if request.headers.get("Origin") != origin:
+        if request.headers.get("Origin") not in origins:
             raise web.HTTPForbidden
         socket = web.WebSocketResponse(max_msg_size=MAX_MESSAGE_SIZE, heartbeat=30)
         await socket.prepare(request)

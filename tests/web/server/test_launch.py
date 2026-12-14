@@ -10,8 +10,11 @@ import pytest
 from axis.application.storage import DeviceRegistry
 from axis.web import server
 from axis.web.server import launch as server_launch
+from axis.web.server.access import WebAccess
 
 from tests.web.helpers import HEADERS, TOKEN, connect
+
+ALL_INTERFACES = "0.0.0.0"  # noqa: S104 - tests the opt-in home-network listener
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -170,3 +173,48 @@ def test_server_does_not_open_browser_when_port_is_busy(
             server.run_server(tmp_path / "test", port)
     thread_factory.assert_not_called()
     assert "private URL" not in capsys.readouterr().out
+
+
+def test_home_network_server_prints_urls_without_opening_a_browser(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A server for other computers lists its URLs and warns about plain HTTP."""
+    thread_factory = MagicMock()
+    monkeypatch.setattr(server_launch, "Thread", thread_factory)
+    runner = MagicMock(side_effect=lambda *args, **kwargs: kwargs["print"]("listening"))
+    monkeypatch.setattr(server_launch.web, "run_app", runner)
+    monkeypatch.setattr(
+        server_launch.DeviceRegistry, "web_access_token", lambda _: "temporary-token"
+    )
+    access = WebAccess.choose(8766, ALL_INTERFACES, ("axis.local",))
+    server.run_server(tmp_path / "test", 8766, access)
+    output = capsys.readouterr().out
+    assert "  http://axis.local:8766/#temporary-token" in output
+    assert "  http://127.0.0.1:8766/#temporary-token" in output
+    assert "not encrypted" in output
+    assert runner.call_args.kwargs["host"] == ALL_INTERFACES
+    assert "ssl_context" not in runner.call_args.kwargs
+    thread_factory.assert_not_called()
+
+
+def test_secure_server_loads_the_certificate(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """With a certificate the server listens over TLS and prints HTTPS URLs."""
+    runner = MagicMock(side_effect=lambda *args, **kwargs: kwargs["print"]("listening"))
+    monkeypatch.setattr(server_launch.web, "run_app", runner)
+    context = MagicMock()
+    create_context = MagicMock(return_value=context)
+    monkeypatch.setattr(server_launch.ssl, "create_default_context", create_context)
+    monkeypatch.setattr(
+        server_launch.DeviceRegistry, "web_access_token", lambda _: "temporary-token"
+    )
+    access = WebAccess.choose(8443, "192.0.2.10", secure=True)
+    cert, key = tmp_path / "cert.pem", tmp_path / "key.pem"
+    server.run_server(tmp_path / "test", 8443, access, cert, key)
+    create_context.assert_called_once_with(server_launch.ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain.assert_called_once_with(cert, key)
+    assert runner.call_args.kwargs["ssl_context"] is context
+    output = capsys.readouterr().out
+    assert "https://192.0.2.10:8443/#temporary-token" in output
+    assert "not encrypted" not in output

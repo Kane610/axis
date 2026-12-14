@@ -70,6 +70,16 @@ test("delivers firmware progress notifications without an open pane or pending c
   connection.disconnect();
 });
 
+test("connects over wss when the page is served over https", () => {
+  vi.stubGlobal("location", { host: "axis.local:8443", protocol: "https:" });
+  const connection = new AxisConnection(vi.fn());
+  connection.connect("token");
+  expect(MockSocket.instances.at(-1)!.url).toBe(
+    "wss://axis.local:8443/api/websocket",
+  );
+  connection.disconnect();
+});
+
 test("sends cache notices only when connected and ignores their replies", () => {
   const changed = vi.fn();
   const connection = new AxisConnection(vi.fn(), vi.fn(), vi.fn(), changed);

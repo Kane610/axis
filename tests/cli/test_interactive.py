@@ -18,6 +18,7 @@ from axis.cli import commands, interactive
 from axis.cli.commands import Runtime, cli
 from axis.cli.storage import ConnectionSettings, DeviceRecord, StorageError
 from axis.web import server as web_server
+from axis.web.server.access import WebAccess
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -814,7 +815,9 @@ def test_launcher_web_needs_no_device_and_returns_to_menu(
         patch.object(interactive, "select_device") as select,
     ):
         interactive.launch(runtime, cli)
-    launch.assert_called_once_with(runtime.config_path, 8765)
+    launch.assert_called_once_with(
+        runtime.config_path, 8765, WebAccess(8765), None, None
+    )
     select.assert_not_called()
     assert prompt.call_count == 2
     output = capsys.readouterr().out
