@@ -35,39 +35,14 @@ cost on the event path is paid by all of them.
 
 ## Feature workflow
 
-Every new feature or fix follows these steps, so the user can follow the work
-on GitHub as it happens:
+Follow the Feature Workflow in `.github/copilot-instructions.md` (imported
+above). In Claude Code:
 
-1. **Start a branch.** Update `master` (`git fetch origin master`) and create a
-   branch from it, named `feat/<short-description>` or `fix/<short-description>`.
-   Never commit or push to `master`; a hook in `.claude/settings.json` blocks it.
-2. **Publish the plan as a draft pull request before writing code.** Make an
-   empty commit (`git commit --allow-empty -m "Start <feature>"`; GitHub needs
-   one commit to open a pull request, and squash merging drops it), push, and
-   open a **draft** pull request against `master` (`/pr plan`). Put the plan in
-   the description under a `## Plan` heading: the goal, the approach, the files
-   and layers it touches, the planned commits as a checklist, the tests, and
-   open questions. Fill in the rest of `.github/pull_request_template.md` as
-   far as it applies. Give the user the link. For larger features or when the
-   approach is uncertain, wait for their go-ahead before implementing.
-3. **Commit in small steps**, following the plan's checklist. Each commit is
-   one reviewable change with its tests, and leaves the branch passing. Don't
-   batch unrelated changes.
-4. **Push after every commit.** Run the pre-commit hooks first:
-   `uv run prek run --all-files`. Fix failures, commit any files the hooks
-   changed, and run them again until they pass. If `.git/hooks/pre-commit` is
-   missing, run `uv run prek install` so commits are checked too. A hook in
-   `.claude/settings.json` runs the same check and blocks the push when it
-   fails.
-5. **Update the pull request description after every push.** Add what the
-   increment changed, keep the checklist truthful (tick only checks that ran and
-   passed), tick finished items in the plan, and update the plan when it
-   changes, saying why. Record decisions, open questions, and anything not yet
-   done. The description describes the whole branch as it is now, not a log of
-   pushes.
-6. **Finish.** When the work is complete, run `/code-review` and address the
-   findings, then mark the pull request ready for review and tell the user.
-   Never merge unless the user asks.
+- `/pr plan` publishes the plan as a draft pull request (step 2), and `/pr`
+  updates the description after each push (step 5).
+- At the finish (step 6), run `/code-review` for the regression review.
+- Hooks in `.claude/settings.json` block commits and pushes on `master` and
+  run the pre-commit hooks before every push (step 4).
 
 ## Working style
 

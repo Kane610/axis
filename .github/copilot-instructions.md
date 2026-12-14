@@ -68,12 +68,45 @@
 
 ## Git Workflow
 
-- Never create commits on the `master` branch.
-- Never push commits directly to the `master` branch.
-- Before any commit or push, check the current branch and confirm it is not `master`.
-- If work is currently on `master`, create or switch to a feature branch before committing.
-- If asked to commit or push from `master`, explain that the change must go through a feature branch and pull request.
-- For any requested git operation, verify branch state first and summarize what will happen before committing or pushing.
+- Never commit or push to `master`. Before any commit or push, check the
+  current branch; if it is `master`, create or switch to a feature branch. If
+  asked to commit or push from `master`, explain that the change must go
+  through a feature branch and pull request.
+- For any requested git operation, verify branch state first and summarize
+  what will happen before committing or pushing.
+
+## Feature Workflow
+
+Every new feature or fix follows these steps, so the maintainer can follow the
+work on GitHub as it happens:
+
+1. **Start a branch.** Fetch the latest `master` and create a branch from it,
+   named `feat/<short-description>` or `fix/<short-description>`.
+2. **Publish the plan as a draft pull request before writing code.** Make an
+   empty commit (`git commit --allow-empty -m "Start <feature>"`; GitHub needs
+   one commit to open a pull request, and squash merging drops it), push, and
+   open a **draft** pull request against `master`. Put the plan in the
+   description under a `## Plan` heading: the goal, the approach, the files
+   and layers it touches, the planned commits as a checklist, the tests, and
+   open questions. Fill in the rest of `.github/pull_request_template.md` as
+   far as it applies. Share the link. For larger features or when the approach
+   is uncertain, wait for the maintainer's go-ahead before implementing.
+3. **Commit in small steps**, following the plan's checklist. Each commit is
+   one reviewable change with its tests, and leaves the branch passing. Don't
+   batch unrelated changes.
+4. **Push after every commit.** Run the pre-commit hooks first:
+   `uv run prek run --all-files`. Fix failures, commit any files the hooks
+   changed, and run them again until they pass. If `.git/hooks/pre-commit` is
+   missing, run `uv run prek install` so commits are checked too.
+5. **Update the pull request description after every push.** Add what the
+   increment changed, keep the checklist truthful (tick only checks that ran
+   and passed), tick finished items in the plan, and update the plan when it
+   changes, saying why. Record decisions, open questions, and anything not yet
+   done. The description describes the whole branch as it is now, not a log of
+   pushes.
+6. **Finish.** When the work is complete, review the full diff for
+   regressions and address the findings, then mark the pull request ready for
+   review and tell the maintainer. Never merge unless asked.
 
 ## Request Templates And Troubleshooting
 
