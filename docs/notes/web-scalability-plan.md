@@ -57,12 +57,18 @@ items. Sizes: S is under a day, M is a few days, L is a week or more.
 1. Shared typed app state in place of controller callback lists (M).
 2. Named conditions in `render()`, and focus targets owned by features (M).
 
-### Phase 5: Device rules and interpretation in Python
+### Phase 5: Interface presentation
 
-1. Interface descriptions from the server, and a frontend table of custom
-   interface renderers (L).
-2. I/O port interpretation in `axis/application/` (M).
-3. PIR, mDNS-SD, and temperature control interpretation on the server (M).
+1. One frontend table entry per interface for its details dialog, replacing
+   the checks of interface names spread through `device-views-view.ts` (M).
+
+Changed during implementation: the plan was to have the server describe
+interfaces and to move I/O port, PIR, mDNS-SD, and temperature control rules
+into Python. The server already enforces every port and PIR write rule; the
+frontend repeats only the field options and editability to build its forms.
+Moving them would change the WebSocket responses, cached interface data, and
+the browser-test fakes for little gain, so the table stays in the frontend and
+the rules stay where they are enforced.
 
 ### Phase 6: Opt-in remote access
 

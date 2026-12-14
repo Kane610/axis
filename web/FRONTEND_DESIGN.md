@@ -566,6 +566,13 @@ mirror a feature's state back into shell fields or introduce a second store of
 selected data. To return focus after a dialog or editor closes, use
 [restoreFocus](src/components/focus.ts).
 
+Each interface's details dialog is described by one entry in the interface
+table in [the device-view presentation](src/features/device-views-view.ts):
+its description, button hint, notices, covering child dialog, and result
+renderer. Interfaces without an entry get a read-only description and their
+reported fields or JSON. Add or change an interface's presentation there
+rather than adding checks of its name elsewhere.
+
 The [server](../axis/web/server/) coordinates device reads and binds them to
 resolved device records. It has one module per feature: `app.py` creates the
 routes, access checks, and uploads; `commands.py` dispatches WebSocket
