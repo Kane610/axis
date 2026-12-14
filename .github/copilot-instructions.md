@@ -40,6 +40,17 @@
   checklist in `CONTRIBUTING.md`.
 - Prefer boundary normalization for incoming values (for example, enum coercion and defaults in model constructors/post-init).
 
+## Device Library Performance Comes First
+
+Home Assistant and other integrations use the device library directly, so every
+cost on the event path is paid by all of them.
+
+- Do not add work, fields, or formatting to `Event`, `EventManager`, or the
+  stream transports unless the library itself needs it. Put web or CLI needs in
+  `axis/application/` or `axis/web/` instead.
+- Keep library changes backward compatible. When a change touches the library's
+  public API or per-event work, say so explicitly and explain the cost.
+
 ## Conventions
 - Write purpose-first, human-readable descriptions throughout the repository.
   Follow `CONTRIBUTING.md`'s "Writing descriptions readers can use" section:

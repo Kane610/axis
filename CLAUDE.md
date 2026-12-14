@@ -22,17 +22,6 @@ moving functionality.
   `--no-cov` fails on coverage even when every test passes.
 - Frontend work has its own instructions in `web/CLAUDE.md`.
 
-## Device library performance comes first
-
-Home Assistant and other integrations use the device library directly, so every
-cost on the event path is paid by all of them.
-
-- Do not add work, fields, or formatting to `Event`, `EventManager`, or the
-  stream transports unless the library itself needs it. Put web or CLI needs in
-  `axis/application/` or `axis/web/` instead.
-- Keep library changes backward compatible. When a change touches the library's
-  public API or per-event work, say so explicitly and explain the cost.
-
 ## Feature workflow
 
 Follow the Feature Workflow in `.github/copilot-instructions.md` (imported
