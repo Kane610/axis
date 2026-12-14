@@ -316,7 +316,7 @@ export class EventsController {
           : "";
     return this.state === "connecting"
       ? `Connecting to event stream${via}…`
-      : `Live events${via} (latest 1,000)`;
+      : `Live events${via}`;
   }
 
   select(topic: string | null): void {

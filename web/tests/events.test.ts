@@ -94,13 +94,11 @@ test("reports the transport, the RTSP fallback, and dropped events", () => {
   handlers.onTransport?.("websocket");
   expect(controller.status()).toBe("Connecting to event stream via WebSocket…");
   handlers.onReady();
-  expect(controller.status()).toBe("Live events via WebSocket (latest 1,000)");
+  expect(controller.status()).toBe("Live events via WebSocket");
   handlers.onReconnecting?.();
   handlers.onTransport?.("rtsp");
   handlers.onReady();
-  expect(controller.status()).toBe(
-    "Live events via RTSP (WebSocket failed) (latest 1,000)",
-  );
+  expect(controller.status()).toBe("Live events via RTSP (WebSocket failed)");
   expect(controller.droppedMessage()).toBe("");
   handlers.onDropped?.(1);
   expect(controller.droppedMessage()).toBe(
@@ -119,7 +117,7 @@ test("reports the transport, the RTSP fallback, and dropped events", () => {
   const restarted = start.mock.calls[1][1];
   restarted.onTransport?.("rtsp");
   restarted.onReady();
-  expect(controller.status()).toBe("Live events via RTSP (latest 1,000)");
+  expect(controller.status()).toBe("Live events via RTSP");
   controller.close();
 });
 

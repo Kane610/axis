@@ -78,7 +78,9 @@ with the library's reading, state, operation, last arrival time and count of
 its latest event; the first source is selected by default. Below them it
 explains the selected source's library support and full topic, then shows its
 latest event as JSON, replaced in place, and its earlier retained events as
-expandable rows, saying how many earlier events left the history. Source summaries, like topic buttons, outlive the 1,000-event history.
+expandable rows. Source summaries, like topic buttons, outlive the event
+history. The interface does not mention the history limit; the latest data is
+what most use needs.
 
 ### API list
 

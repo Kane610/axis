@@ -1758,11 +1758,7 @@ class AxisApp extends LitElement {
   private renderAllEvents() {
     const events = this.events.newestFirst(null);
     return html`
-      <p>
-        Showing the latest 1,000 events received while this view is open. Select
-        an event to see its raw data.
-      </p>
-      ${events.length === 0 ? html`<p>No events in the current history.</p>` : nothing}
+      ${events.length === 0 ? html`<p>No events received yet.</p>` : nothing}
       <ol class="live-events">
         ${repeat(
           events,
@@ -1776,12 +1772,11 @@ class AxisApp extends LitElement {
   private renderTopicEvents(topic: string) {
     const sources = this.events.groupSources(topic);
     const selected = this.events.selectedSource();
-    if (!selected) return html`<p>No events in the current history.</p>`;
-    const [key, { latest, count: total }] = selected;
+    if (!selected) return html`<p>No events received yet.</p>`;
+    const [key, { latest }] = selected;
     const earlier = this.events
       .sourceHistory(topic, key)
       .filter((entry) => entry.sequence !== latest.sequence);
-    const evicted = total - 1 - earlier.length;
     const description = supportDescription(latest.support);
     return html`
       <div class="event-sources">
@@ -1827,18 +1822,9 @@ class AxisApp extends LitElement {
         <pre>${latest.text}</pre>
       </section>
       ${
-        earlier.length || evicted
+        earlier.length
           ? html`<section aria-label="Earlier events">
               <h3>Earlier events from ${latest.sourceLabel}</h3>
-              ${
-                evicted
-                  ? html`<p class="events-evicted">
-                      ${evicted.toLocaleString("en-US")} earlier
-                      ${evicted === 1 ? "event is" : "events are"} no longer in
-                      the 1,000-event history.
-                    </p>`
-                  : nothing
-              }
               <ol class="live-events">
                 ${repeat(
                   earlier,
