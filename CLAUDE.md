@@ -44,6 +44,10 @@ cost on the event path is paid by all of them.
   (review backed by targeted checks) in `.claude/agents/`.
 - Workflow skills: `add-vapix-handler` and `add-device-configuration-api` in
   `.claude/skills/`.
+- Commands: `/check` runs the checks for what the branch changed (`/check full`
+  runs everything CI runs), and `/pr` opens a pull request from the template.
+  Run `/code-review` before `/pr`; the `Claude review` workflow also reviews
+  each pull request once its secret is configured.
 - Working notes and investigation write-ups go in `docs/notes/`, not the
   repository root.
 
