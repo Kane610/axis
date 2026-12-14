@@ -21,7 +21,9 @@ Run from `web/` with Node.js 24 and the pnpm version pinned in `package.json`:
 
 - Never edit `axis/web/static/app.js` by hand. Rebuild it with `pnpm build` and
   commit the regenerated bundle with the source change; CI fails when the
-  committed bundle differs from a fresh build.
+  committed bundle differs from a fresh build. Git shows the bundle without a
+  line diff; resolve a merge conflict in it by finishing the merge of the
+  sources and running `pnpm build` again.
 - Commit `pnpm-lock.yaml` when it changes. Keep the pnpm release-age and trust
   policies enabled; only esbuild may run an install script.
 - Put read ordering, cancellation, cache, and error/retry combinations in Vitest
