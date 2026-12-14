@@ -20,11 +20,7 @@ from axis.web.server import (
     commands as server_commands,
 )
 
-from tests.web import test_server
-from tests.web.test_server import TOKEN, command, connect
-
-registry = test_server.registry
-wire_results = test_server.wire_results
+from tests.web.helpers import TOKEN, command, connect
 
 if TYPE_CHECKING:
     from collections.abc import Callable

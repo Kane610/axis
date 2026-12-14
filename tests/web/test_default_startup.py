@@ -16,9 +16,7 @@ import pytest
 
 from axis.cli.commands import Runtime, cli
 from axis.web import server
-from axis.web.server import (
-    launch as server_launch,
-)
+from axis.web.server import launch as server_launch
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

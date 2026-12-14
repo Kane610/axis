@@ -580,7 +580,7 @@ alphabetical lists, focus, dismissal, and scrolling. Keep Python and TypeScript
 wire contracts aligned when commands change.
 
 The [cache tests](../tests/web/test_cache.py) exercise persistence, size limits,
-and failed writes; the [server tests](../tests/web/test_server.py) exercise
+and failed writes; the [server tests](../tests/web/server/) exercise
 partial settings, shared-read behavior, and resolved device identity. Follow
 the commands in [CONTRIBUTING.md](../CONTRIBUTING.md) and regenerate the packaged
 bundle through the frontend build rather than editing it manually.
