@@ -10,3 +10,6 @@ relates to.
 - [ha-core-169953-websocket-ssl.md](ha-core-169953-websocket-ssl.md): Home
   Assistant Core websocket SSL regression with self-signed certificates
   (issue 169953).
+- [web-scalability-plan.md](web-scalability-plan.md): plan for web
+  interface performance, maintainability, and opt-in remote access
+  (December 2026).
