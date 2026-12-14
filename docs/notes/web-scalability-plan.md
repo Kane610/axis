@@ -44,7 +44,9 @@ items. Sizes: S is under a day, M is a few days, L is a week or more.
 
 1. Fixed-size history, events formatted once, keyed rendering, and at most one
    update per animation frame (M).
-2. Only if needed after measuring: the event log as its own element (M).
+2. Only if needed after measuring: the event log as its own element (M). Not
+   needed: after item 1 the log keeps up at 50 events per second without long
+   tasks (see [web-live-events-performance.md](web-live-events-performance.md)).
 
 ### Phase 3: Server structure
 
