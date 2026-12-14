@@ -33,26 +33,44 @@ cost on the event path is paid by all of them.
 - Keep library changes backward compatible. When a change touches the library's
   public API or per-event work, say so explicitly and explain the cost.
 
+## Feature workflow
+
+Every new feature or fix follows these steps, so the user can follow the work
+on GitHub as it happens:
+
+1. **Start a branch.** Update `master` (`git fetch origin master`) and create a
+   branch from it, named `feat/<short-description>` or `fix/<short-description>`.
+   Never commit or push to `master`; a hook in `.claude/settings.json` blocks it.
+2. **Open the pull request early.** After the first commit, push the branch and
+   open a pull request against `master` (`/pr`), filling in
+   `.github/pull_request_template.md` with what exists so far.
+3. **Commit in small steps.** Each commit is one reviewable change with its
+   tests, and leaves the branch passing. Don't batch unrelated changes.
+4. **Push after every commit.** Run the pre-commit hooks first:
+   `uv run prek run --all-files`. Fix failures, commit any files the hooks
+   changed, and run them again until they pass. If `.git/hooks/pre-commit` is
+   missing, run `uv run prek install` so commits are checked too. A hook in
+   `.claude/settings.json` runs the same check and blocks the push when it
+   fails.
+5. **Update the pull request description after every push.** Add what the
+   increment changed, keep the checklist truthful (tick only checks that ran and
+   passed), and record decisions, open questions, and anything not yet done.
+   The description describes the whole branch as it is now, not a log of
+   pushes.
+6. **Never merge** unless the user asks. When the work is complete, run
+   `/code-review`, address the findings, and tell the user it is ready.
+
 ## Working style
 
-- Work on a feature branch and open a pull request; never commit or push to
-  `master`. A hook in `.claude/settings.json` blocks commits and pushes on
-  `master`.
-- Run the pre-commit hooks before every push: `uv run prek run --all-files`.
-  Fix failures, commit any files the hooks changed, and run them again until
-  they pass. If `.git/hooks/pre-commit` is missing, run `uv run prek install`
-  so commits are checked too. A hook in `.claude/settings.json` runs the same
-  check and blocks the push when it fails.
-- Do not merge pull requests unless asked to.
-- Fill in `.github/pull_request_template.md` when opening a pull request.
+
 - Review agents: `axis-review` (read-only review) and `axis-review-verify`
   (review backed by targeted checks) in `.claude/agents/`.
 - Workflow skills: `add-vapix-handler` and `add-device-configuration-api` in
   `.claude/skills/`.
 - Commands: `/check` runs the checks for what the branch changed (`/check full`
-  runs everything CI runs), and `/pr` opens a pull request from the template.
-  Run `/code-review` before `/pr`; the `Claude review` workflow also reviews
-  each pull request once its secret is configured.
+  runs everything CI runs), and `/pr` opens the branch's pull request or, if
+  one exists, updates its description. The `Claude review` workflow also
+  reviews each pull request once its secret is configured.
 - Working notes and investigation write-ups go in `docs/notes/`, not the
   repository root.
 

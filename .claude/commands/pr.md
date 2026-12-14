@@ -1,9 +1,9 @@
 ---
-description: Open a pull request for the current branch using the repository template
+description: Open the pull request for the current branch, or update its description if one exists
 argument-hint: "[extra notes for reviewers]"
 ---
 
-Open a pull request for the current branch against `master`.
+Open or update the pull request for the current branch against `master`.
 
 1. Check the branch. If it is `master`, stop and say a feature branch is
    needed. If there are uncommitted changes, list them and ask whether to
@@ -16,7 +16,12 @@ Open a pull request for the current branch against `master`.
      and saw pass. Otherwise leave the box unticked and say what was run or
      why it does not apply.
    - Under Notes for Reviewers, include anything that changes the library's
-     public API or per-event work, and what it costs. Add these notes from the
-     user: $ARGUMENTS
-4. Push the branch with `git push -u origin <branch>`, then create the pull
-   request with the GitHub CLI. Show the link. Do not merge it.
+     public API or per-event work, and what it costs, plus decisions, open
+     questions, and work not yet done. Add these notes from the user:
+     $ARGUMENTS
+4. Push the branch with `git push -u origin <branch>` (the pre-push hook runs
+   the pre-commit checks first).
+5. If the branch has no open pull request, create one with the GitHub CLI. If
+   it has one, rewrite its description so it describes the whole branch as it
+   is now, keeping accurate content from the existing description and any
+   notes a person added. Show the link. Do not merge it.
