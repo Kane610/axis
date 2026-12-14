@@ -28,6 +28,16 @@ export function assessedCandidate(candidate) {
   };
 }
 
+// Pages opened in one browser context share a server, which forwards cache
+// notices from one page's socket to the others.
+const contextSockets = new WeakMap();
+
+function relaySockets(page) {
+  const context = page.context();
+  if (!contextSockets.has(context)) contextSockets.set(context, new Set());
+  return contextSockets.get(context);
+}
+
 export async function openApp(
   page,
   savedDevices = devices,
@@ -86,8 +96,11 @@ export async function openApp(
       },
     });
   });
+  const relay = relaySockets(page);
   await page.routeWebSocket("ws://axis.test/api/websocket", (socket) => {
     sockets.push(socket);
+    relay.add(socket);
+    socket.onClose(() => relay.delete(socket));
     let firstDiscovery = true;
     socket.onMessage((raw) => {
       const message = JSON.parse(raw);
@@ -198,6 +211,13 @@ export async function openApp(
         );
       } else if (message.type === "device/application-policy" && !holdPolicy) {
         socket.send(JSON.stringify({ id: message.id, result: false }));
+      } else if (message.type === "cache/notify") {
+        for (const other of relay)
+          if (other !== socket)
+            other.send(
+              JSON.stringify({ type: "cache/changed", result: message.change }),
+            );
+        socket.send(JSON.stringify({ id: message.id, result: null }));
       } else if (message.type === "device/cache") {
         cacheRequests.push({ ...message, socket });
         socket.send(

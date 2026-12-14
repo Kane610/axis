@@ -424,7 +424,7 @@ successful live read into a failure.
 - If saving fails, keep current data usable but report that it may not survive
   a restart.
 
-### Connections and multiple tabs
+### Connections, tabs, and other computers
 
 Treat a server restart and temporary connection interruption alike. Retain
 displayed data, mark it yellow, and refresh the active view after reconnecting.
@@ -432,10 +432,13 @@ Other views remain yellow until explicitly refreshed or first opened after a
 restart. Do not automatically retry interrupted writes; preserve their
 uncertain-outcome warnings.
 
-Device changes and cache clearing notify other connected tabs so they
-invalidate or mark affected data yellow as appropriate. An affected active
-view refreshes; no write is repeated. Each tab retains its own navigation and
-scroll position.
+Device changes and cache clearing notify every other connected tab, in this
+browser or on another computer, so they invalidate or mark affected data
+yellow as appropriate. The tab that saw the change sends `cache/notify`, and
+the server forwards it as `cache/changed` to the other connections; a tab that
+is disconnected at that moment misses it and relies on the refresh after it
+reconnects. An affected active view refreshes; no write is repeated. Each tab
+retains its own navigation and scroll position.
 
 Share identical in-flight reads for the same device and view across tabs.
 Different views can load independently; a later explicit refresh starts a new

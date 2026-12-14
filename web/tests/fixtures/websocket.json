@@ -177,5 +177,9 @@
   "device/read": {
     "state": "on"
   },
-  "device/mdnssd-setting": null
+  "device/mdnssd-setting": null,
+  "cache/changed": {
+    "type": "device-changed",
+    "serial": "SERIAL"
+  }
 }

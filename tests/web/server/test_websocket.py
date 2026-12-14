@@ -12,6 +12,7 @@ from axis.application.errors import ErrorKind, OperationError
 from axis.web.server import (
     app as server_app,
     coordination as server_coordination,
+    notices as server_notices,
     websocket as server_websocket,
 )
 
@@ -260,3 +261,73 @@ async def test_response_lost_during_send(registry: DeviceRegistry) -> None:
         socket, registry, {"id": 1, "type": "devices/list"}, {}
     )
     socket.send_json.assert_awaited_once()
+
+
+async def test_cache_notice_reaches_other_connections(
+    client: TestClient, wire_results: dict[str, object]
+) -> None:
+    """A cache notice goes to every other connection, not back to its sender."""
+    sender = await connect(client)
+    other = await connect(client)
+    change = wire_results["cache/changed"]
+    assert await command(
+        sender, type="cache/notify", change={**change, "extra": "dropped"}
+    ) == {"id": 1, "result": None}
+    assert await other.receive_json() == {"type": "cache/changed", "result": change}
+    assert "type" not in await command(other, type="devices/list")
+    assert "type" not in await command(sender, type="devices/list")
+    await other.close()
+    assert await command(
+        sender, type="cache/notify", change={"type": "cache-cleared"}
+    ) == {"id": 1, "result": None}
+    await sender.close()
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        None,
+        "cache-cleared",
+        {"type": "unknown"},
+        {"type": "device-changed"},
+        {"type": "device-removed", "serial": ""},
+        {"type": "device-removed", "serial": 7},
+        {"type": "device-changed", "serial": "S" * 129},
+    ],
+)
+async def test_invalid_cache_notice_is_rejected(
+    client: TestClient, change: object
+) -> None:
+    """A malformed notice is refused and nothing is forwarded."""
+    sender = await connect(client)
+    other = await connect(client)
+    assert await command(sender, type="cache/notify", change=change) == {
+        "id": 1,
+        "error": {
+            "code": "invalid_request",
+            "message": "Invalid command or arguments.",
+        },
+    }
+    assert "type" not in await command(other, type="devices/list")
+    await sender.close()
+    await other.close()
+
+
+async def test_cache_notice_skips_a_closed_connection() -> None:
+    """A connection that drops while a notice is sent does not stop the others."""
+    sender = MagicMock()
+    gone = MagicMock(closed=False)
+    gone.send_json = AsyncMock(side_effect=ConnectionResetError)
+    closed = MagicMock(closed=True)
+    closed.send_json = AsyncMock()
+    present = MagicMock(closed=False)
+    present.send_json = AsyncMock()
+    change = {"type": "cache-cleared"}
+    await server_notices._relay_cache_change(
+        [sender, gone, closed, present], sender, change
+    )
+    sender.send_json.assert_not_called()
+    closed.send_json.assert_not_called()
+    present.send_json.assert_awaited_once_with(
+        {"type": "cache/changed", "result": change}
+    )

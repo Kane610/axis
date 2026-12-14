@@ -37,6 +37,7 @@ from axis.web.server.commands import _execute
 from axis.web.server.coordination import _DeviceReadCoordinator, _WebResult
 from axis.web.server.discovery import _initial_scan_for_request, _StartupDiscovery
 from axis.web.server.events import _stream_events
+from axis.web.server.notices import _cache_change, _relay_cache_change
 from axis.web.server.websocket import _respond
 
 if TYPE_CHECKING:
@@ -950,6 +951,22 @@ def create_app(  # noqa: C901
                             event_task.cancel()
                             await asyncio.gather(event_task, return_exceptions=True)
                         event_request_id = None
+                    await socket.send_json({"id": message["id"], "result": None})
+                    continue
+                if message.get("type") == "cache/notify":
+                    change = _cache_change(message.get("change"))
+                    if change is None:
+                        await socket.send_json(
+                            {
+                                "id": message["id"],
+                                "error": {
+                                    "code": "invalid_request",
+                                    "message": "Invalid command or arguments.",
+                                },
+                            }
+                        )
+                        continue
+                    await _relay_cache_change(authenticated, socket, change)
                     await socket.send_json({"id": message["id"], "result": None})
                     continue
                 if message.get("type") == "device/events-start":

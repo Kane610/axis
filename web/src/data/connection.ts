@@ -302,6 +302,23 @@ const LICENSE_UNKNOWN =
 const PIR_UNKNOWN =
   "PIR sensitivity change outcome is unknown. Refresh before trying again.";
 
+/** A change one browser saw that every other browser must act on. */
+export type CacheChange =
+  | { type: "cache-cleared" }
+  | { type: "device-changed"; serial: string }
+  | { type: "device-removed"; serial: string };
+
+export function isCacheChange(value: unknown): value is CacheChange {
+  if (!value || typeof value !== "object" || !("type" in value)) return false;
+  if (value.type === "cache-cleared") return true;
+  return (
+    (value.type === "device-changed" || value.type === "device-removed") &&
+    "serial" in value &&
+    typeof value.serial === "string" &&
+    value.serial.length > 0
+  );
+}
+
 export type ConnectionStatus =
   "connecting" | "connected" | "reconnecting" | "denied";
 
@@ -320,6 +337,7 @@ export class AxisConnection {
     private readonly onFirmwareUpdates: (
       progress: FirmwareUpdateProgress,
     ) => void = () => {},
+    private readonly onCacheChanged: (change: CacheChange) => void = () => {},
   ) {}
 
   connect(token: string): void {
@@ -349,6 +367,10 @@ export class AxisConnection {
       }
       if (message.type === "firmware/updates-changed") {
         this.onFirmwareUpdates(message.result as FirmwareUpdateProgress);
+        return;
+      }
+      if (message.type === "cache/changed") {
+        if (isCacheChange(message.result)) this.onCacheChanged(message.result);
         return;
       }
       if (message.id === undefined) return;
@@ -443,6 +465,14 @@ export class AxisConnection {
           type: "device/events-stop",
           stream: stream.id,
         }),
+      );
+  }
+
+  /** Tell the other connected browsers about a change; nothing waits for the reply. */
+  notifyCache(change: CacheChange): void {
+    if (this.socket?.readyState === WebSocket.OPEN && this.connected)
+      this.socket.send(
+        JSON.stringify({ id: ++this.nextId, type: "cache/notify", change }),
       );
   }
 

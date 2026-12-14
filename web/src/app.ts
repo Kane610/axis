@@ -2,7 +2,11 @@ import { LitElement, css, html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
 import { restoreFocus } from "./components/focus";
-import { AxisConnection, type ConnectionStatus } from "./data/connection";
+import {
+  AxisConnection,
+  type CacheChange,
+  type ConnectionStatus,
+} from "./data/connection";
 import {
   configureDevice,
   discoverDevices,
@@ -118,24 +122,6 @@ function connectionDraft(
 type DeviceCapabilities = {
   firmware: string;
 };
-
-type CacheCoordinationMessage =
-  | { type: "cache-cleared" }
-  | { type: "device-changed"; serial: string }
-  | { type: "device-removed"; serial: string };
-
-function isCacheCoordinationMessage(
-  value: unknown,
-): value is CacheCoordinationMessage {
-  if (!value || typeof value !== "object" || !("type" in value)) return false;
-  if (value.type === "cache-cleared") return true;
-  return (
-    (value.type === "device-changed" || value.type === "device-removed") &&
-    "serial" in value &&
-    typeof value.serial === "string" &&
-    value.serial.length > 0
-  );
-}
 
 class AxisApp extends LitElement {
   static properties = {
@@ -445,7 +431,6 @@ class AxisApp extends LitElement {
     HTMLSelectElement,
     { protocol: string; ports: Map<string, string> }
   >();
-  private cacheChannel: BroadcastChannel | null = null;
   private identityUpdateTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly connection = new AxisConnection(
     (status) => this.connectionChanged(status),
@@ -457,6 +442,7 @@ class AxisApp extends LitElement {
       }, 150);
     },
     (progress) => this.firmwareUpdates.progressChanged(progress),
+    (change) => this.receiveCacheChange(change),
   );
   private readonly events = new EventsController(this.connection, () =>
     this.requestUpdate(),
@@ -552,10 +538,6 @@ class AxisApp extends LitElement {
     window.addEventListener("resize", this.alignDeviceDialog);
     window.addEventListener("dragover", this.preventInstallationDrop);
     window.addEventListener("drop", this.preventInstallationDrop);
-    if (typeof BroadcastChannel !== "undefined") {
-      this.cacheChannel = new BroadcastChannel("axis-device-view-cache");
-      this.cacheChannel.addEventListener("message", this.receiveCacheMessage);
-    }
     this.openAccessLink();
   }
 
@@ -586,18 +568,11 @@ class AxisApp extends LitElement {
     window.removeEventListener("resize", this.alignDeviceDialog);
     window.removeEventListener("dragover", this.preventInstallationDrop);
     window.removeEventListener("drop", this.preventInstallationDrop);
-    this.cacheChannel?.removeEventListener("message", this.receiveCacheMessage);
-    this.cacheChannel?.close();
-    this.cacheChannel = null;
     this.connection.disconnect();
     super.disconnectedCallback();
   }
 
-  private readonly receiveCacheMessage = (
-    event: MessageEvent<unknown>,
-  ): void => {
-    const message = event.data;
-    if (!isCacheCoordinationMessage(message)) return;
+  private receiveCacheChange(message: CacheChange): void {
     if (message.type === "cache-cleared") {
       this.firmwareUpdates.online.clear();
       void this.serverSettings.loadFirmwareCatalog();
@@ -619,10 +594,10 @@ class AxisApp extends LitElement {
     this.deviceViews.invalidateCache(message.serial);
     this.markDeviceViewsStale(message.serial);
     this.refreshActiveDeviceView(message.serial);
-  };
+  }
 
-  private broadcastCacheMessage(message: CacheCoordinationMessage): void {
-    this.cacheChannel?.postMessage(message);
+  private broadcastCacheMessage(message: CacheChange): void {
+    this.connection.notifyCache(message);
   }
 
   private markDeviceViewsStale(serial: string): void {
