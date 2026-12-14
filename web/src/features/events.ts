@@ -91,6 +91,14 @@ export class EventsController {
     });
   }
 
+  /** Explain how many events the server discarded, or "" when none were. */
+  droppedMessage(): string {
+    if (!this.dropped) return "";
+    const count = this.dropped.toLocaleString("en-US");
+    const subject = this.dropped === 1 ? "event was" : "events were";
+    return `${count} ${subject} dropped because events arrived faster than they could be shown.`;
+  }
+
   /** Describe the connection, including which transport delivers events. */
   status(): string {
     if (this.state === "error") return this.error;

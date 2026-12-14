@@ -859,7 +859,7 @@ test("shows live events only while the Events view is open and resumes on reconn
     }),
   );
   await expect(dialog.locator(".events-dropped")).toHaveText(
-    /1,500 events were dropped because events arrived faster than they could be shown\./,
+    "1,500 events were dropped because events arrived faster than they could be shown.",
   );
   requests[3].socket.send(
     JSON.stringify({

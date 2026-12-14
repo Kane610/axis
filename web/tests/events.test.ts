@@ -94,8 +94,15 @@ test("reports the transport, the RTSP fallback, and dropped events", () => {
   expect(controller.status()).toBe(
     "Live events via RTSP (WebSocket failed) (latest 1,000)",
   );
-  handlers.onDropped?.(12);
-  expect(controller.dropped).toBe(12);
+  expect(controller.droppedMessage()).toBe("");
+  handlers.onDropped?.(1);
+  expect(controller.droppedMessage()).toBe(
+    "1 event was dropped because events arrived faster than they could be shown.",
+  );
+  handlers.onDropped?.(1500);
+  expect(controller.droppedMessage()).toBe(
+    "1,500 events were dropped because events arrived faster than they could be shown.",
+  );
   handlers.onError("Stream failed.");
   expect(controller.status()).toBe("Stream failed.");
   controller.start();

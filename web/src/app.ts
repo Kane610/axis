@@ -1640,9 +1640,7 @@ class AxisApp extends LitElement {
         ${
           this.events.dropped
             ? html`<p class="events-dropped">
-                ${this.events.dropped.toLocaleString("en-US")}
-                ${this.events.dropped === 1 ? "event was" : "events were"}
-                dropped because events arrived faster than they could be shown.
+                ${this.events.droppedMessage()}
               </p>`
             : nothing
         }
