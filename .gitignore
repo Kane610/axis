@@ -109,3 +109,6 @@ venv.bak/
 web/node_modules/
 web/test-results/
 web/playwright-report/
+# Claude Code personal settings
+.claude/settings.local.json
+.claude/worktrees/

@@ -1,0 +1,12 @@
+# Working notes
+
+Investigation write-ups, planning notes, and summaries of decisions that are
+useful to keep but are not user or contributor documentation. Name files after
+their topic, and start each with the date and the issue or pull request it
+relates to.
+
+- [test-mock-migration-phase-1.md](test-mock-migration-phase-1.md): completion
+  report for moving tests to request-driven HTTP mocks (May 2026).
+- [ha-core-169953-websocket-ssl.md](ha-core-169953-websocket-ssl.md): Home
+  Assistant Core websocket SSL regression with self-signed certificates
+  (issue 169953).

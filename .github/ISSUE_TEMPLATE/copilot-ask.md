@@ -20,7 +20,7 @@ labels: copilot
 ## Acceptance Criteria
 
 - [ ] All checks pass (`ruff check`, `ruff format`, `mypy`, `pytest`)
-- [ ] Coverage maintained ≥95% (or specify affected files)
+- [ ] Coverage maintained at 100% (or specify affected files)
 - [ ] Tests added/updated for changed code
 - [ ] Follows conventions: enum `_missing_`, input normalization, XML parsing guards
 
