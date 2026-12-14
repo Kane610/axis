@@ -1,5 +1,6 @@
 import { LitElement, css, html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
+import { repeat } from "lit/directives/repeat.js";
 import { AxisConnection, type ConnectionStatus } from "./data/connection";
 import {
   configureDevice,
@@ -34,7 +35,7 @@ import {
   renderServerSettingsDialog,
 } from "./features/server-settings-view";
 import { InterfacesController } from "./features/interfaces";
-import { eventGroup, EventsController } from "./features/events";
+import { EventsController } from "./features/events";
 import {
   DeviceViewsView,
   deviceViewsStyles,
@@ -150,6 +151,11 @@ class AxisApp extends LitElement {
     css`
       .live-events {
         padding-inline-start: var(--axis-space-6);
+      }
+      .live-events li {
+        /* Skip layout and paint for rows outside the visible log. */
+        content-visibility: auto;
+        contain-intrinsic-size: auto 12rem;
       }
       .live-events pre {
         white-space: pre-wrap;
@@ -1645,7 +1651,7 @@ class AxisApp extends LitElement {
             : nothing
         }
         ${
-          this.events.state === "live" && !this.events.events.length
+          this.events.state === "live" && !this.events.entries.length
             ? html`<p>Waiting for events.</p>`
             : nothing
         }
@@ -1705,10 +1711,7 @@ class AxisApp extends LitElement {
   private renderEventLog() {
     const selection = this.events.selection;
     const topic = selection?.topic ?? null;
-    const events =
-      topic === null
-        ? this.events.events
-        : this.events.events.filter((event) => eventGroup(event) === topic);
+    const events = this.events.newestFirst(topic);
     return html`
       <axis-dialog
         class="event-log"
@@ -1724,7 +1727,11 @@ class AxisApp extends LitElement {
           </p>
           ${events.length === 0 ? html`<p>No events in the current history.</p>` : nothing}
           <ol class="live-events">
-            ${[...events].reverse().map((event) => html`<li><pre>${JSON.stringify(event, null, 2)}</pre></li>`)}
+            ${repeat(
+              events,
+              (entry) => entry.sequence,
+              (entry) => html`<li><pre>${entry.text}</pre></li>`,
+            )}
           </ol>
         `}
       ></axis-dialog>

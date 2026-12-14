@@ -30,3 +30,20 @@ Each event costs about 88 ms of main-thread work with a full log: the whole
 app re-renders, the history is copied, and all 1,000 entries are serialized
 again and re-laid out. The interface cannot keep up with 50 events per second
 and draws about four frames per second while events arrive.
+
+## After Phase 2
+
+Events are formatted once when they arrive, the history is trimmed in place,
+renders are batched to one per animation frame, the log is keyed by event
+sequence, and off-screen rows skip layout with `content-visibility`. Same
+machine and scenarios:
+
+| Scenario | Result | Long tasks | Max frame gap | Frames over 50 ms |
+| --- | --- | --- | --- | --- |
+| Burst of 1,000 | Rendered after 0.8 s | None | 83 ms | 2 of 35 |
+| 50/s for 10 s | Caught up | None | 33 ms | 0 of 658 |
+
+The steady scenario reports about 1 s to catch up, which is the test's own
+sending loop running past 10 seconds; with no long tasks and no frame gap over
+33 ms, the page keeps up at about 60 frames per second. Moving the event log
+into its own element (Phase 2, item 2) is not needed.
