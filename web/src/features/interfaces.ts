@@ -1,3 +1,4 @@
+import { restoreFocus } from "../components/focus";
 import type { AppState } from "../controllers/app-state";
 import type { AxisConnection } from "../data/connection";
 import {
@@ -517,17 +518,11 @@ export class InterfacesController {
   closeEvent = (): void => {
     const topic = this.state.eventTopic;
     this.update({ eventTopic: null });
-    void this.host.updateComplete().then(() => {
-      const root = this.host.root();
-      const button = Array.from(
-        root.querySelectorAll<HTMLElement>("axis-button[data-event-topic]"),
-      ).find((item) => item.dataset.eventTopic === topic);
-      (
-        button ??
-        root.querySelector<HTMLElement>(
-          "axis-dialog.interface-details axis-button",
-        )
-      )?.focus();
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "axis-button[data-event-topic]",
+      attribute: "data-event-topic",
+      value: topic,
+      fallback: "axis-dialog.interface-details axis-button",
     });
   };
 
@@ -555,21 +550,13 @@ export class InterfacesController {
       configurationApiRaw: false,
       configurationResource: null,
     });
-    void this.host.updateComplete().then(() => {
-      const root = this.host.root();
-      const button = Array.from(
-        root.querySelectorAll<HTMLElement>(
-          "axis-button[data-configuration-api]",
-        ),
-      ).find((item) => item.dataset.configurationApi === id);
-      (
-        button ??
-        root.querySelector<HTMLElement>(
-          fromPage
-            ? ".api-source-filters input"
-            : "axis-dialog.interface-details axis-button",
-        )
-      )?.focus();
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "axis-button[data-configuration-api]",
+      attribute: "data-configuration-api",
+      value: id,
+      fallback: fromPage
+        ? ".api-source-filters input"
+        : "axis-dialog.interface-details axis-button",
     });
   };
 
@@ -890,13 +877,11 @@ export class InterfacesController {
   cancelPir(): void {
     const id = this.state.pirEdit?.id;
     this.update({ pirEdit: null, pirMessage: "" });
-    void this.host.updateComplete().then(() =>
-      Array.from(
-        this.host.root().querySelectorAll<HTMLElement>("[data-pir-edit]"),
-      )
-        .find((button) => button.dataset.pirEdit === id)
-        ?.focus(),
-    );
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "[data-pir-edit]",
+      attribute: "data-pir-edit",
+      value: id,
+    });
   }
 
   changePir(value: string, rounded = false): void {
@@ -995,13 +980,11 @@ export class InterfacesController {
   cancelPort(): void {
     const id = this.state.portEdit?.id;
     this.update({ portEdit: null, portMessage: "" });
-    void this.host.updateComplete().then(() =>
-      Array.from(
-        this.host.root().querySelectorAll<HTMLElement>("[data-port-edit]"),
-      )
-        .find((button) => button.dataset.portEdit === id)
-        ?.focus(),
-    );
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "[data-port-edit]",
+      attribute: "data-port-edit",
+      value: id,
+    });
   }
 
   changePort(key: string, value: string): void {
@@ -1144,15 +1127,11 @@ export class InterfacesController {
   close = (): void => {
     const name = this.state.selected;
     this.hide();
-    void this.host.updateComplete().then(() =>
-      Array.from(
-        this.host
-          .root()
-          .querySelectorAll<HTMLElement>("axis-button[data-interface]"),
-      )
-        .find((button) => button.dataset.interface === name)
-        ?.focus(),
-    );
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "axis-button[data-interface]",
+      attribute: "data-interface",
+      value: name,
+    });
   };
 
   restart = async (device: Device): Promise<void> => {

@@ -1,3 +1,4 @@
+import { restoreFocus } from "../components/focus";
 import type { AppState } from "../controllers/app-state";
 import {
   ApplicationWriteError,
@@ -1544,17 +1545,11 @@ export class ApplicationsController {
   backToUpdateVersions(): void {
     const filename = this.updateConfirmation?.candidate.package.filename;
     this.updateConfirmation = null;
-    void this.host.updateComplete().then(() =>
-      Array.from(
-        this.host
-          .root()
-          .querySelectorAll<HTMLElement>(
-            ".update-dialog axis-button[data-package-file]",
-          ),
-      )
-        .find((row) => row.getAttribute("data-package-file") === filename)
-        ?.focus(),
-    );
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: ".update-dialog axis-button[data-package-file]",
+      attribute: "data-package-file",
+      value: filename,
+    });
   }
 
   async loadInstallCandidates(serial: string): Promise<void> {

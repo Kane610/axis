@@ -553,14 +553,18 @@ about presentation and interaction.
 | [Interfaces controller](src/features/interfaces.ts)           | Interface selection, result reads, modal focus/visibility, and confirmed device restart                                                                                   |
 | [Device-view presentation](src/features/device-views-view.ts) | Device information, API documentation buttons, interface summaries, and interface results and controls                                                                    |
 | [WebSocket data layer](src/data/)                             | Typed commands/results and transport lifecycle                                                                                                                            |
-| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, and freshness indicators                                                                                                                    |
+| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, freshness indicators, and focus restoration                                                                                                 |
 
 Feature templates render into the existing application root. This preserves
 theme styles, focus targets, and the single-scroll dialog layout without
-introducing another shadow-root boundary. The shell delegates feature lifecycle
-events through typed callbacks; features do not receive the whole application.
-Do not mirror a feature's state back into shell fields or introduce a second
-store of selected data.
+introducing another shadow-root boundary. The shell owns one
+[AppState](src/controllers/app-state.ts) with the connection status, selected
+device and view, view loading, and shell error. Features read and change it
+directly; setting a new value re-renders. Other feature lifecycle events go
+through typed callbacks; features do not receive the whole application. Do not
+mirror a feature's state back into shell fields or introduce a second store of
+selected data. To return focus after a dialog or editor closes, use
+[restoreFocus](src/components/focus.ts).
 
 The [server](../axis/web/server/) coordinates device reads and binds them to
 resolved device records. It has one module per feature: `app.py` creates the

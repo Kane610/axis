@@ -1,6 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import { repeat } from "lit/directives/repeat.js";
+import { restoreFocus } from "./components/focus";
 import { AxisConnection, type ConnectionStatus } from "./data/connection";
 import {
   configureDevice,
@@ -67,6 +68,19 @@ const DEVICE_VIEWS = [
   "Interfaces",
   "Events",
 ] as const;
+
+type DeviceNavigation = (typeof DEVICE_VIEWS)[number];
+
+/** Whether a pointer event happened outside an element, on its backdrop. */
+function outside(element: Element, event: MouseEvent): boolean {
+  const rect = element.getBoundingClientRect();
+  return (
+    event.clientX < rect.left ||
+    event.clientX >= rect.right ||
+    event.clientY < rect.top ||
+    event.clientY >= rect.bottom
+  );
+}
 
 const CONNECTION_LABELS = {
   connecting: "Connecting to Axis…",
@@ -1670,18 +1684,11 @@ class AxisApp extends LitElement {
     const selection = this.events.selection;
     this.events.closeSelection();
     if (!selection) return;
-    void this.updateComplete.then(() => {
-      if (selection.topic === null) {
-        this.renderRoot.querySelector<HTMLElement>("[data-event-all]")?.focus();
-      } else {
-        [
-          ...this.renderRoot.querySelectorAll<HTMLElement>(
-            "[data-live-event-topic]",
-          ),
-        ]
-          .find((button) => button.dataset.liveEventTopic === selection.topic)
-          ?.focus();
-      }
+    restoreFocus(this.updateComplete, () => this.renderRoot, {
+      selector: "[data-live-event-topic]",
+      attribute: "data-live-event-topic",
+      value: selection.topic,
+      fallback: selection.topic === null ? "[data-event-all]" : undefined,
     });
   }
 
@@ -1729,6 +1736,88 @@ class AxisApp extends LitElement {
 
   private viewStatus(view: StatusView, serial: string): ViewStatus {
     return this.deviceViews.status(serial, view);
+  }
+
+  /** A device write or settings change is in progress; navigation waits. */
+  private get deviceWritePending(): boolean {
+    return (
+      this.settingsPending ||
+      this.interfaces.state.restartPending ||
+      this.interfaces.state.firmwarePending ||
+      this.applications.applicationPending
+    );
+  }
+
+  /** A child dialog is open over the device dialog. */
+  private get deviceDialogCovered(): boolean {
+    return Boolean(
+      (this.events.open && !this.settings && this.events.selection) ||
+      (this.interfaces.state.detailsOpen && this.interfaces.state.selected) ||
+      this.serverSettings.state.group ||
+      this.applications.installationOpen ||
+      this.applications.selectedApplication ||
+      this.applications.updateApp ||
+      this.applications.licenseOpen,
+    );
+  }
+
+  /** The view is shown, so selecting its navigation button refreshes it. */
+  private viewOpen(view: DeviceNavigation): boolean {
+    if (this.settings) return false;
+    if (view === "Events") return this.events.open;
+    if (this.events.open) return false;
+    if (view === "Applications") return this.applications.applicationsOpen;
+    return (
+      !this.applications.applicationsOpen && this.state.deviceView === view
+    );
+  }
+
+  /**
+   * Selecting this navigation button refreshes its view instead of opening
+   * it. Unlike viewOpen, Applications counts even while Events covers it.
+   */
+  private refreshOnSelect(view: DeviceNavigation): boolean {
+    if (this.settings) return false;
+    if (view === "Events") return this.events.open;
+    if (view === "Applications") return this.applications.applicationsOpen;
+    return (
+      !this.events.open &&
+      !this.applications.applicationsOpen &&
+      this.state.deviceView === view
+    );
+  }
+
+  /** The navigation button's view is waiting for a read or stream. */
+  private viewBusy(view: DeviceNavigation, serial: string): boolean {
+    if (view === "Events")
+      return this.events.open && this.events.state === "connecting";
+    if (view === "Applications")
+      return this.applications.applicationStatus(serial) === "fetching";
+    return this.deviceViews.pending(serial, this.deviceViewKey(view));
+  }
+
+  /** The freshness shown on a navigation button's status line. */
+  private navigationStatus(view: DeviceNavigation, serial: string): ViewStatus {
+    if (view === "Events")
+      return this.events.open &&
+        this.events.state === "live" &&
+        this.events.received
+        ? "fresh"
+        : "cached";
+    if (view === "Applications")
+      return this.applications.applicationStatus(serial);
+    return this.viewStatus(view, serial);
+  }
+
+  /** When the navigation button's view last refreshed, if it has. */
+  private navigationRefreshedAt(
+    view: DeviceNavigation,
+    serial: string,
+  ): number | null {
+    if (view === "Events") return null;
+    if (view === "Applications")
+      return this.applications.refresh(serial)?.refreshedAt ?? null;
+    return this.deviceViews.refresh(serial, view)?.refreshedAt ?? null;
   }
 
   protected render() {
@@ -1796,38 +1885,28 @@ class AxisApp extends LitElement {
         .eventContext=${this}
         .dialogClass=${"device-dialog"}
         .heading=${this.serverSettings.state.open ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
-        .covered=${Boolean((this.events.open && !this.settings && this.events.selection) || (this.interfaces.state.detailsOpen && this.interfaces.state.selected) || this.serverSettings.state.group || this.applications.installationOpen || this.applications.selectedApplication || this.applications.updateApp || this.applications.licenseOpen)}
-        .closeDisabled=${this.saving || this.settingsPending || this.serverSettings.state.pending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
+        .covered=${this.deviceDialogCovered}
+        .closeDisabled=${this.saving || this.serverSettings.state.pending || this.deviceWritePending}
         .autofocusClose=${true}
         .contentClass=${"panels"}
         @axis-close=${this.dismissDevice}
         @pointerdown=${(event: PointerEvent) => {
           const dialog = event.target;
           this.backdropPressed = false;
-          if (dialog instanceof HTMLDialogElement) {
-            const rect = dialog.getBoundingClientRect();
-            this.backdropPressed =
-              event.clientX < rect.left ||
-              event.clientX >= rect.right ||
-              event.clientY < rect.top ||
-              event.clientY >= rect.bottom;
-          }
+          if (dialog instanceof HTMLDialogElement)
+            this.backdropPressed = outside(dialog, event);
         }}
         @pointercancel=${() => {
           this.backdropPressed = false;
         }}
         @click=${(event: MouseEvent) => {
           const dialog = event.target;
-          if (this.backdropPressed && dialog instanceof HTMLDialogElement) {
-            const rect = dialog.getBoundingClientRect();
-            if (
-              event.clientX < rect.left ||
-              event.clientX >= rect.right ||
-              event.clientY < rect.top ||
-              event.clientY >= rect.bottom
-            )
-              this.dismissDevice(event);
-          }
+          if (
+            this.backdropPressed &&
+            dialog instanceof HTMLDialogElement &&
+            outside(dialog, event)
+          )
+            this.dismissDevice(event);
           this.backdropPressed = false;
         }}
         @axis-cancel=${(request: CustomEvent<Event>) => {
@@ -1850,7 +1929,7 @@ class AxisApp extends LitElement {
                 type="button"
                 class="settings-trigger"
                 aria-pressed=${String(this.settings !== null)}
-                ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
+                ?disabled=${!connected || this.deviceWritePending}
                 @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
               >
                 Settings
@@ -1863,21 +1942,13 @@ class AxisApp extends LitElement {
                 ${DEVICE_VIEWS.map(
                   (view) => html`
                     <axis-button
-                      class=${!this.settings && (view === "Events" ? this.events.open : view === "Applications" ? !this.events.open && this.applications.applicationsOpen : !this.events.open && !this.applications.applicationsOpen && this.state.deviceView === view) ? "active" : ""}
+                      class=${this.viewOpen(view) ? "active" : ""}
                       variant="neutral"
-                      .pressed=${!this.settings && (view === "Events" ? this.events.open : view === "Applications" ? !this.events.open && this.applications.applicationsOpen : !this.events.open && !this.applications.applicationsOpen && this.state.deviceView === view)}
-                      .busy=${view === "Events" ? this.events.open && this.events.state === "connecting" : view === "Applications" ? this.applications.applicationStatus(device.serial) === "fetching" : this.deviceViews.pending(device.serial, this.deviceViewKey(view))}
-                      ?disabled=${!connected || this.settingsPending || this.interfaces.state.restartPending || this.interfaces.state.firmwarePending || this.applications.applicationPending}
+                      .pressed=${this.viewOpen(view)}
+                      .busy=${this.viewBusy(view, device.serial)}
+                      ?disabled=${!connected || this.deviceWritePending}
                       @click=${() => {
-                        const refresh =
-                          !this.settings &&
-                          (view === "Events"
-                            ? this.events.open
-                            : view === "Applications"
-                              ? this.applications.applicationsOpen
-                              : !this.events.open &&
-                                !this.applications.applicationsOpen &&
-                                this.state.deviceView === view);
+                        const refresh = this.refreshOnSelect(view);
                         this.settings = null;
                         this.connectionTest = null;
                         this.interfaces.update({ restartConfirming: false });
@@ -1886,8 +1957,8 @@ class AxisApp extends LitElement {
                       >${html`<span class="view-label"
                         >${deviceViewLabel(view)}<axis-view-status
                           aria-hidden="true"
-                          .state=${view === "Events" ? (this.events.open && this.events.state === "live" && this.events.received ? "fresh" : "cached") : view === "Applications" ? this.applications.applicationStatus(device.serial) : this.viewStatus(view, device.serial)}
-                          .refreshedAt=${view === "Events" ? null : view === "Applications" ? (this.applications.refresh(device.serial)?.refreshedAt ?? null) : (this.deviceViews.refresh(device.serial, view)?.refreshedAt ?? null)}
+                          .state=${this.navigationStatus(view, device.serial)}
+                          .refreshedAt=${this.navigationRefreshedAt(view, device.serial)}
                         ></axis-view-status
                       ></span>`}</axis-button
                     >
