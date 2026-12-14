@@ -13,3 +13,5 @@ relates to.
 - [web-scalability-plan.md](web-scalability-plan.md): plan for web
   interface performance, maintainability, and opt-in remote access
   (December 2026).
+- [web-live-events-performance.md](web-live-events-performance.md): how
+  to measure live-events rendering cost, and the baseline (December 2026).

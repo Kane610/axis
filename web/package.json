@@ -11,7 +11,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "test:e2e": "pnpm build && playwright test"
+    "test:e2e": "pnpm build && playwright test",
+    "perf": "pnpm build && playwright test --config playwright.perf.config.js --reporter=list"
   },
   "dependencies": {
     "@home-assistant/webawesome": "3.14.0-ha.2",
