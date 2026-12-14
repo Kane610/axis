@@ -67,6 +67,62 @@ def test_event_manager_import_compatibility() -> None:
     )
 
 
+def test_all_event_subscribers_include_filtered_topics() -> None:
+    """Unfiltered subscriptions do not change normal event delivery."""
+    manager = EventManager()
+    all_events: list[Event] = []
+    normal_events: list[Event] = []
+    unsubscribe = manager.subscribe_all(all_events.append)
+    manager.subscribe(normal_events.append)
+    topics = [
+        "unrecognized/event",
+        "tns1:RuleEngine/tnsaxis:VideoMotionDetection/timer",
+        "tns1:Device/tnsaxis:Sensor/PIR",
+    ]
+    for topic in topics:
+        manager.handler({"topic": topic, "value": "1"})
+    assert [event.topic for event in all_events] == topics
+    assert [event.topic for event in normal_events] == topics[2:]
+    assert len(manager) == 2
+    unsubscribe()
+    unsubscribe()
+    manager.handler({"topic": topics[2]})
+    assert len(all_events) == 3
+    assert len(normal_events) == 2
+    assert len(manager) == 1
+
+
+def test_all_event_subscribers_decode_multiple_xml_notifications() -> None:
+    """Forward every notification in one metadata payload, not empty metadata."""
+    manager = EventManager()
+    all_events: list[Event] = []
+    normal_events: list[Event] = []
+    manager.subscribe_all(all_events.append)
+    manager.subscribe(normal_events.append)
+    notification = (
+        b"<wsnt:NotificationMessage"
+        + PIR_INIT.split(b"<wsnt:NotificationMessage", 1)[1].split(
+            b"</wsnt:NotificationMessage>", 1
+        )[0]
+        + b"</wsnt:NotificationMessage>"
+    )
+    unknown = notification.replace(
+        b"tns1:Device/tnsaxis:Sensor/PIR", b"unrecognized/event"
+    )
+    manager.handler(PIR_INIT.replace(b"</tt:Event>", unknown + b"</tt:Event>"))
+    manager.handler(FIRST_MESSAGE)
+    assert [event.topic for event in all_events] == [
+        "tns1:Device/tnsaxis:Sensor/PIR",
+        "unrecognized/event",
+    ]
+    assert [event.topic for event in normal_events] == [
+        "tns1:Device/tnsaxis:Sensor/PIR"
+    ]
+    assert Event.decode_all(b"<other/>") == []
+    assert Event.decode_all(b"<MetadataStream><Event/><Event/></MetadataStream>") == []
+    assert len(Event.decode_all(PIR_INIT)) == 1
+
+
 @pytest.mark.parametrize(
     ("input", "expected"),
     [

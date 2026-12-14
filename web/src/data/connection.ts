@@ -272,6 +272,21 @@ type Pending = {
   unknownMessage?: string;
 };
 
+export type EventTransport = "websocket" | "rtsp";
+
+export type EventStreamHandlers = {
+  onEvent: (event: unknown) => void;
+  onReady: () => void;
+  onError: (message: string) => void;
+  /** WebSocket failed; the server is retrying over RTSP. */
+  onReconnecting?: () => void;
+  onTransport?: (transport: EventTransport) => void;
+  /** Running total of events the server discarded because they arrived too quickly. */
+  onDropped?: (count: number) => void;
+};
+
+type EventStream = EventStreamHandlers & { id: number };
+
 const RESTART_UNKNOWN =
   "Restart outcome is unknown. Check the device before trying again.";
 const FIRMWARE_UNKNOWN =
@@ -296,6 +311,7 @@ export class AxisConnection {
   private token = "";
   private nextId = 0;
   private pending = new Map<number, Pending>();
+  private eventStream: EventStream | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -336,6 +352,25 @@ export class AxisConnection {
         return;
       }
       if (message.id === undefined) return;
+      if (message.id === this.eventStream?.id) {
+        if (message.type === "events/event")
+          this.eventStream.onEvent(message.result);
+        else if (message.type === "events/ready") this.eventStream.onReady();
+        else if (message.type === "events/reconnecting")
+          this.eventStream.onReconnecting?.();
+        else if (message.type === "events/transport") {
+          if (message.result === "websocket" || message.result === "rtsp")
+            this.eventStream.onTransport?.(message.result);
+        } else if (message.type === "events/dropped") {
+          if (typeof message.result === "number")
+            this.eventStream.onDropped?.(message.result);
+        } else if (message.error) {
+          const stream = this.eventStream;
+          this.eventStream = null;
+          stream.onError(message.error.message);
+        }
+        return;
+      }
       const pending = this.pending.get(message.id);
       if (!pending) return;
       if (message.type === "discovery/device") {
@@ -371,6 +406,7 @@ export class AxisConnection {
     const socket = this.socket;
     this.socket = null;
     this.connected = false;
+    this.eventStream = null;
     this.token = "";
     socket?.close();
     for (const pending of this.pending.values()) {
@@ -383,6 +419,31 @@ export class AxisConnection {
       );
     }
     this.pending.clear();
+  }
+
+  startEvents(device: string, handlers: EventStreamHandlers): void {
+    this.stopEvents();
+    const socket = this.socket;
+    if (socket?.readyState !== WebSocket.OPEN || !this.connected) {
+      handlers.onError("Not connected.");
+      return;
+    }
+    const id = ++this.nextId;
+    this.eventStream = { ...handlers, id };
+    socket.send(JSON.stringify({ id, type: "device/events-start", device }));
+  }
+
+  stopEvents(): void {
+    const stream = this.eventStream;
+    this.eventStream = null;
+    if (stream && this.socket?.readyState === WebSocket.OPEN && this.connected)
+      this.socket.send(
+        JSON.stringify({
+          id: ++this.nextId,
+          type: "device/events-stop",
+          stream: stream.id,
+        }),
+      );
   }
 
   async installApplication(device: string, file: File): Promise<void> {

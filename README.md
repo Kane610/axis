@@ -217,6 +217,23 @@ as metadata, omitting the version when none is known. The version is the last
 known value, not a live health check; firmware suggestions remain in Updates
 and the upgrade dialog rather than adding advisory lines to the device list.
 
+The **Events** view streams decoded device events while it is open, including
+unknown and normally filtered topics. It prefers the advertised WebSocket event
+API and falls back to RTSP if that connection fails; otherwise it uses RTSP.
+The view keeps the latest 1,000 events in memory, not in the saved device cache.
+Select **View all events** or a topic button to inspect that history. Topic
+buttons remain available while the view is open even if their events age out of
+the history. Unrecognized topic bases are listed by their full topic.
+The status line shows whether events arrive over WebSocket or RTSP, including
+when the view fell back to RTSP. Events missed during a disconnection cannot be
+recovered. If events arrive faster than the browser receives them, the oldest
+pending events are dropped and the view shows how many; the stream continues.
+The stream stops when you leave the view. After a connection failure, select
+**Retry** to start it again.
+Event values may contain device data; login details and sensitive fields are
+redacted before they are sent to the browser. ONVIF reference tokens that
+identify a source or profile, such as `VideoSourceConfigurationToken`, are shown.
+
 Interface inspection errors identify the failing model decoder and source line
 when available, without including device parameter values.
 PTZ parameter groups without a default camera produce no camera entries and log

@@ -206,7 +206,10 @@ export const deviceViewsStyles = css`
   }
 `;
 
-function eventTopicLabel(topic: string): { title: string; subtitle: string } {
+export function eventTopicLabel(topic: string): {
+  title: string;
+  subtitle: string;
+} {
   const axis = topic.indexOf("tnsaxis:");
   const onvif = topic.indexOf("tns1:");
   const readable = (part: string) =>

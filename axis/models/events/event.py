@@ -190,6 +190,36 @@ class Event:
         return cls._decode_from_bytes(data)
 
     @classmethod
+    def decode_all(cls, data: bytes | dict[str, Any]) -> list[Self]:
+        """Decode every notification in an event payload, ignoring empty metadata."""
+        if isinstance(data, dict):
+            return [cls._decode_from_dict(data)]
+        raw = xmltodict.parse(
+            data, attr_prefix="", process_namespaces=True, namespaces=XML_NAMESPACES
+        )
+        stream = raw.get("MetadataStream")
+        if not isinstance(stream, dict):
+            return []
+        groups = stream.get("Event", [])
+        if not isinstance(groups, list):
+            groups = [groups]
+        events: list[Self] = []
+        for group in groups:
+            if not isinstance(group, dict):
+                continue
+            notifications = group.get("NotificationMessage", [])
+            if not isinstance(notifications, list):
+                notifications = [notifications]
+            events.extend(
+                cls._decode_from_root(
+                    {"MetadataStream": {"Event": {"NotificationMessage": notification}}}
+                )
+                for notification in notifications
+                if isinstance(notification, dict)
+            )
+        return events
+
+    @classmethod
     def _decode_from_dict(cls, data: dict[str, Any]) -> Self:
         """Normalize event fields and derive the topic base and active state."""
         operation = EventOperation(data.get(EVENT_OPERATION, ""))
@@ -228,7 +258,11 @@ class Event:
             process_namespaces=True,
             namespaces=XML_NAMESPACES,
         )
+        return cls._decode_from_root(raw)
 
+    @classmethod
+    def _decode_from_root(cls, raw: dict[str, Any]) -> Self:
+        """Extract a single event from parsed XML metadata."""
         # Normalize the ONVIF metadata root: always use a dict, drop any stray
         # XML namespace attribute ("xmlns") added by xmltodict, and bail out
         # early if the payload is empty.

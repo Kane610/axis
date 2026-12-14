@@ -70,6 +70,69 @@ test("delivers firmware progress notifications without an open pane or pending c
   connection.disconnect();
 });
 
+test("routes live events by stream ID and stops delivery after cancellation", () => {
+  const { connection, socket } = connect();
+  socket.message({ type: "ready" });
+  const received = vi.fn();
+  const ready = vi.fn();
+  const error = vi.fn();
+  const transport = vi.fn();
+  const dropped = vi.fn();
+  connection.startEvents("A", {
+    onEvent: received,
+    onReady: ready,
+    onError: error,
+    onTransport: transport,
+    onDropped: dropped,
+  });
+  expect(JSON.parse(socket.sent.at(-1)!)).toEqual({
+    id: 1,
+    type: "device/events-start",
+    device: "A",
+  });
+  socket.message({ id: 1, type: "events/ready", result: null });
+  socket.message({
+    id: 1,
+    type: "events/event",
+    result: wireResults["events/event"],
+  });
+  socket.message({ id: 1, type: "events/transport", result: "rtsp" });
+  socket.message({ id: 1, type: "events/transport", result: "other" });
+  socket.message({ id: 1, type: "events/dropped", result: 3 });
+  socket.message({ id: 1, type: "events/dropped", result: "3" });
+  socket.message({ id: 1, type: "events/reconnecting", result: null });
+  expect(ready).toHaveBeenCalledOnce();
+  expect(received).toHaveBeenCalledWith(wireResults["events/event"]);
+  expect(transport.mock.calls).toEqual([["rtsp"]]);
+  expect(dropped.mock.calls).toEqual([[3]]);
+  connection.stopEvents();
+  expect(JSON.parse(socket.sent.at(-1)!)).toEqual({
+    id: 2,
+    type: "device/events-stop",
+    stream: 1,
+  });
+  socket.message({ id: 1, type: "events/event", result: "late" });
+  expect(received).toHaveBeenCalledOnce();
+  expect(error).not.toHaveBeenCalled();
+  connection.disconnect();
+});
+
+test("reports live event errors without timing out as a command", async () => {
+  const { connection, socket } = connect();
+  socket.message({ type: "ready" });
+  const error = vi.fn();
+  connection.startEvents("A", {
+    onEvent: vi.fn(),
+    onReady: vi.fn(),
+    onError: error,
+  });
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(error).not.toHaveBeenCalled();
+  socket.message({ id: 1, error: { code: "events", message: "Failed" } });
+  expect(error).toHaveBeenCalledWith("Failed");
+  connection.disconnect();
+});
+
 test.each(["disconnect", "timeout"])(
   "warns that a restart outcome is unknown on %s",
   async (interruption) => {

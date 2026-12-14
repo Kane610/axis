@@ -33,10 +33,20 @@ class EventManager:
         self._known_topics: set[str] = set()
         self._unsupported_topics: set[str] = set()
         self._subscribers: dict[str, list[SubscriptionType]] = {ID_FILTER_ALL: []}
+        self._all_subscribers: list[SubscriptionCallback] = []
 
     def handler(self, data: bytes | dict[str, Any]) -> None:
         """Decode an event, ignore unsupported topics, and notify matching subscribers."""
-        event = Event.decode(data)
+        if self._all_subscribers:
+            for event in Event.decode_all(data):
+                for callback in tuple(self._all_subscribers):
+                    callback(event)
+                self._dispatch(event)
+        else:
+            self._dispatch(Event.decode(data))
+
+    def _dispatch(self, event: Event) -> None:
+        """Apply the standard topic and subscriber filters to a decoded event."""
         if LOGGER.isEnabledFor(logging.DEBUG):
             LOGGER.debug(event)
 
@@ -108,6 +118,18 @@ class EventManager:
 
         return unsubscribe
 
+    def subscribe_all(self, callback: SubscriptionCallback) -> UnsubscribeType:
+        """Receive decoded events before unknown and blacklisted topics are filtered."""
+        self._all_subscribers.append(callback)
+
+        def unsubscribe() -> None:
+            if callback in self._all_subscribers:
+                self._all_subscribers.remove(callback)
+
+        return unsubscribe
+
     def __len__(self) -> int:
         """Return the number of registered subscriptions across all source IDs."""
-        return sum(len(s) for s in self._subscribers.values())
+        return sum(len(s) for s in self._subscribers.values()) + len(
+            self._all_subscribers
+        )
