@@ -16,6 +16,10 @@ Run from `web/` with Node.js 24 and the pnpm version pinned in `package.json`:
 - `pnpm test` (Vitest)
 - `pnpm test:e2e` (builds, then runs Playwright)
 - `pnpm build` (type-checks and regenerates `../axis/web/static/app.js`)
+- `pnpm dev` (rebuilds the bundle on every source change, unminified with
+  inline sourcemaps; run `uv run axis web` alongside it and reload the page).
+  It skips type checking, and its output must not be committed: run
+  `pnpm build` before committing.
 
 ## Rules
 
