@@ -1,10 +1,17 @@
 """List the event types and sources an Axis device supports through its event service."""
 
-from typing import TYPE_CHECKING
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
 
 from ...models.events.event_instance import (
     EventInstance,
     ListEventInstancesRequest,
+)
+from ...models.events.topic_filter import (
+    EventTopicFilter,
+    to_canonical,
+    to_topic_filter,
 )
 from ..api_handler import ApiHandler
 from .event_manager import BLACK_LISTED_TOPICS
@@ -41,3 +48,49 @@ class EventInstanceHandler(ApiHandler[EventInstance]):
                 continue
             grouped[item.topic] = item.to_events()
         return grouped
+
+    def get_supported_topics(
+        self, include_internal_topics: bool = False
+    ) -> tuple[str, ...]:
+        """Return canonical supported event topics from event instances."""
+        expected = self.get_expected_events_per_topic(
+            include_internal_topics=include_internal_topics
+        )
+        return tuple(sorted(to_canonical(topic) for topic in expected))
+
+    def get_supported_event_descriptors(
+        self, include_internal_topics: bool = False
+    ) -> dict[str, dict[str, Any]]:
+        """Return normalized supported-event descriptors for extension consumers."""
+        descriptors: dict[str, dict[str, Any]] = {}
+        for topic, events in self.get_expected_events_per_topic(
+            include_internal_topics=include_internal_topics
+        ).items():
+            canonical_topic = to_canonical(topic)
+            descriptors[canonical_topic] = {
+                "topic": canonical_topic,
+                "topic_filter": to_topic_filter(canonical_topic),
+                "count": len(events),
+                "sources": tuple(
+                    sorted({event.source for event in events if event.source})
+                ),
+            }
+        return descriptors
+
+    def build_transport_filter_payloads(
+        self,
+        event_filter: EventTopicFilter | None = None,
+        include_internal_topics: bool = False,
+    ) -> dict[str, list[str]]:
+        """Build no-op extension payloads for MQTT and WebSocket topic filters."""
+        if event_filter is None or event_filter.is_wildcard:
+            topics = list(self.get_supported_topics(include_internal_topics))
+        else:
+            topics = event_filter.canonical_topics
+
+        topic_filters = [to_topic_filter(topic) for topic in topics]
+        return {
+            "canonical_topics": topics,
+            "mqtt_topics": topic_filters,
+            "websocket_topic_filters": topic_filters,
+        }
