@@ -59,9 +59,28 @@ the view, even if earlier events remain visible after reconnecting.
 Show a full-history button first, followed by naturally sorted topic-base
 buttons that appear as events arrive. Keep every observed topic button until
 the view is closed, independently of the 1,000-event history limit. Unknown
-bases use the full topic rather than combining unrelated events. Each button
-opens a live-updating modal showing the matching retained events; closing it
-returns focus to that button.
+bases use the full topic rather than combining unrelated events. Each topic
+button shows its event count and last arrival time, and says when the library
+does not support or filters the topic, judged from every source's latest event,
+or when only some of its sources are delivered. Each button opens a live-updating
+modal; closing it returns focus to that button.
+
+The view is a library development tool, so it shows how the library reads each
+event. The server adds `library` (whether the event manager delivers, drops as
+unsupported, or filters the topic, and for delivered events the `is_tripped`
+reading and whether it comes from a topic mapping or the value) and
+`received_at` to each live event, outside the device library's event path.
+
+The full-history modal lists events newest first as one-line rows (arrival
+time, topic, source, state, operation, library reading) that expand to the
+event's JSON. A topic modal shows one button per source (topic and source id)
+with the library's reading, state, operation, last arrival time and count of
+its latest event; the first source is selected by default. Below them it
+explains the selected source's library support and full topic, then shows its
+latest event as JSON, replaced in place, and its earlier retained events as
+expandable rows. Source summaries, like topic buttons, outlive the event
+history. The interface does not mention the history limit; the latest data is
+what most use needs.
 
 ### API list
 

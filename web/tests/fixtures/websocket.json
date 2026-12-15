@@ -1,7 +1,14 @@
 {
   "events/event": {
+    "id": "",
+    "operation": "Changed",
+    "source": "",
+    "state": "1",
     "topic": "unrecognized/event",
-    "data": { "value": "1" }
+    "topic_base": "unknown",
+    "data": { "topic": "unrecognized/event", "value": "1" },
+    "library": { "support": "unsupported" },
+    "received_at": 1767225600000
   },
   "firmware/online": {
     "devices": {

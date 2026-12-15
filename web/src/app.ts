@@ -40,7 +40,12 @@ import {
   renderServerSettingsDialog,
 } from "./features/server-settings-view";
 import { InterfacesController } from "./features/interfaces";
-import { EventsController } from "./features/events";
+import {
+  EventsController,
+  formatReceived,
+  type LiveEvent,
+  supportDescription,
+} from "./features/events";
 import {
   DeviceViewsView,
   deviceViewsStyles,
@@ -146,16 +151,36 @@ class AxisApp extends LitElement {
     firmwareUpdatesStyles,
     css`
       .live-events {
-        padding-inline-start: var(--axis-space-6);
+        list-style: none;
+        margin: 0;
+        padding: 0;
       }
       .live-events li {
         /* Skip layout and paint for rows outside the visible log. */
         content-visibility: auto;
-        contain-intrinsic-size: auto 12rem;
+        contain-intrinsic-size: auto 2rem;
+        border-block-end: 1px solid var(--axis-color-border);
       }
-      .live-events pre {
+      .live-events summary {
+        cursor: pointer;
+        padding-block: var(--axis-space-1);
+        overflow-wrap: anywhere;
+      }
+      .live-events time,
+      .event-raw time {
+        font-variant-numeric: tabular-nums;
+      }
+      .live-events pre,
+      .event-raw pre {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
+        margin-block: var(--axis-space-1) var(--axis-space-2);
+      }
+      .event-sources .button-list {
+        grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+      }
+      .event-unsupported {
+        color: var(--axis-color-warning);
       }
       main {
         max-inline-size: var(--axis-content-width);
@@ -1637,6 +1662,19 @@ class AxisApp extends LitElement {
               (topic) => eventTopicLabel(topic).title,
             ).map((topic) => {
               const { title, subtitle } = eventTopicLabel(topic);
+              const sources = this.events.groupSources(topic);
+              const latest = sources.reduce<LiveEvent | null>(
+                (newest, [, { latest }]) =>
+                  !newest || latest.sequence > newest.sequence
+                    ? latest
+                    : newest,
+                null,
+              );
+              const count = sources.reduce(
+                (total, [, summary]) => total + summary.count,
+                0,
+              );
+              const status = this.events.groupStatus(topic);
               return html`<li>
                 <axis-button
                   data-live-event-topic=${topic}
@@ -1644,7 +1682,21 @@ class AxisApp extends LitElement {
                 >
                   <span class="application-info"
                     ><span>${title}</span
-                    >${subtitle ? html`<span class="application-meta">${subtitle}</span>` : nothing}</span
+                    >${subtitle ? html`<span class="application-meta">${subtitle}</span>` : nothing}${
+                      latest
+                        ? html`<span class="application-meta"
+                            >${count.toLocaleString("en-US")}
+                            ${count === 1 ? "event" : "events"}, last at
+                            ${formatReceived(latest.received)}</span
+                          >`
+                        : nothing
+                    }${
+                      status
+                        ? html`<span class="application-meta event-unsupported"
+                            >${status}</span
+                          >`
+                        : nothing
+                    }</span
                   >
                 </axis-button>
               </li>`;
@@ -1667,10 +1719,28 @@ class AxisApp extends LitElement {
     });
   }
 
+  /** One compact log row that expands to the event's JSON. */
+  private renderEventRow(entry: LiveEvent, withTopic: boolean) {
+    const parts = [
+      withTopic ? eventTopicLabel(entry.group).title : "",
+      entry.sourceLabel,
+      entry.state ? `state "${entry.state}"` : "",
+      entry.operation,
+      entry.reading,
+    ].filter(Boolean);
+    return html`<li>
+      <details>
+        <summary>
+          <time>${formatReceived(entry.received)}</time> ${parts.join(" · ")}
+        </summary>
+        <pre>${entry.text}</pre>
+      </details>
+    </li>`;
+  }
+
   private renderEventLog() {
     const selection = this.events.selection;
     const topic = selection?.topic ?? null;
-    const events = this.events.newestFirst(topic);
     return html`
       <axis-dialog
         class="event-log"
@@ -1680,20 +1750,91 @@ class AxisApp extends LitElement {
         .autofocusClose=${true}
         @axis-close=${this.closeEventLog}
         @axis-cancel=${this.closeEventLog}
-        .content=${html`
-          <p>
-            Showing the latest 1,000 events received while this view is open.
-          </p>
-          ${events.length === 0 ? html`<p>No events in the current history.</p>` : nothing}
-          <ol class="live-events">
-            ${repeat(
-              events,
-              (entry) => entry.sequence,
-              (entry) => html`<li><pre>${entry.text}</pre></li>`,
-            )}
-          </ol>
-        `}
+        .content=${topic === null ? this.renderAllEvents() : this.renderTopicEvents(topic)}
       ></axis-dialog>
+    `;
+  }
+
+  private renderAllEvents() {
+    const events = this.events.newestFirst(null);
+    return html`
+      ${events.length === 0 ? html`<p>No events received yet.</p>` : nothing}
+      <ol class="live-events">
+        ${repeat(
+          events,
+          (entry) => entry.sequence,
+          (entry) => this.renderEventRow(entry, true),
+        )}
+      </ol>
+    `;
+  }
+
+  private renderTopicEvents(topic: string) {
+    const sources = this.events.groupSources(topic);
+    const selected = this.events.selectedSource();
+    if (!selected) return html`<p>No events received yet.</p>`;
+    const [key, { latest }] = selected;
+    const earlier = this.events
+      .sourceHistory(topic, key)
+      .filter((entry) => entry.sequence !== latest.sequence);
+    const description = supportDescription(latest.support);
+    return html`
+      <div class="event-sources">
+        <axis-button-list
+          .eventContext=${this}
+          .label=${"Event sources"}
+          .items=${sources.map(
+            ([source, { latest: event, count }]) =>
+              html`<li>
+                <axis-button
+                  data-event-source=${event.sourceLabel}
+                  variant=${source === key ? "brand" : "neutral"}
+                  appearance=${source === key ? "accent" : "outlined"}
+                  .pressed=${source === key}
+                  @click=${() => this.events.selectSource(source)}
+                  ><span class="application-info">
+                    <span>${event.sourceLabel}</span>
+                    ${event.reading ? html`<span class="application-meta">${event.reading}</span>` : nothing}
+                    <span class="application-meta"
+                      >${[
+                        event.state ? `state "${event.state}"` : "",
+                        event.operation,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}</span
+                    >
+                    <span class="application-meta"
+                      >${formatReceived(event.received)} ·
+                      ${count.toLocaleString("en-US")}
+                      ${count === 1 ? "event" : "events"}</span
+                    >
+                  </span></axis-button
+                >
+              </li>`,
+          )}
+        ></axis-button-list>
+      </div>
+      ${description ? html`<p class="event-support">${description}</p>` : nothing}
+      <p>Topic: <code>${latest.topic || topic}</code></p>
+      <section class="event-raw" aria-label="Latest event">
+        <h3>Latest event from ${latest.sourceLabel}</h3>
+        <p>Received at <time>${formatReceived(latest.received)}</time></p>
+        <pre>${latest.text}</pre>
+      </section>
+      ${
+        earlier.length
+          ? html`<section aria-label="Earlier events">
+              <h3>Earlier events from ${latest.sourceLabel}</h3>
+              <ol class="live-events">
+                ${repeat(
+                  earlier,
+                  (entry) => entry.sequence,
+                  (entry) => this.renderEventRow(entry, false),
+                )}
+              </ol>
+            </section>`
+          : nothing
+      }
     `;
   }
 

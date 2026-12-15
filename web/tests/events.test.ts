@@ -1,6 +1,13 @@
 import { expect, test, vi } from "vitest";
 import { AxisConnection } from "../src/data/connection";
-import { eventGroup, EventsController } from "../src/features/events";
+import {
+  eventGroup,
+  EventsController,
+  eventSourceLabel,
+  formatReceived,
+  libraryReading,
+  supportDescription,
+} from "../src/features/events";
 
 test("retains the newest 1,000 events and isolates device sessions", () => {
   const connection = new AxisConnection(vi.fn());
@@ -87,13 +94,11 @@ test("reports the transport, the RTSP fallback, and dropped events", () => {
   handlers.onTransport?.("websocket");
   expect(controller.status()).toBe("Connecting to event stream via WebSocket…");
   handlers.onReady();
-  expect(controller.status()).toBe("Live events via WebSocket (latest 1,000)");
+  expect(controller.status()).toBe("Live events via WebSocket");
   handlers.onReconnecting?.();
   handlers.onTransport?.("rtsp");
   handlers.onReady();
-  expect(controller.status()).toBe(
-    "Live events via RTSP (WebSocket failed) (latest 1,000)",
-  );
+  expect(controller.status()).toBe("Live events via RTSP (WebSocket failed)");
   expect(controller.droppedMessage()).toBe("");
   handlers.onDropped?.(1);
   expect(controller.droppedMessage()).toBe(
@@ -112,7 +117,7 @@ test("reports the transport, the RTSP fallback, and dropped events", () => {
   const restarted = start.mock.calls[1][1];
   restarted.onTransport?.("rtsp");
   restarted.onReady();
-  expect(controller.status()).toBe("Live events via RTSP (latest 1,000)");
+  expect(controller.status()).toBe("Live events via RTSP");
   controller.close();
 });
 
@@ -156,6 +161,14 @@ test("formats each event once and lists entries newest first by group", () => {
   expect(controller.entries[0]).toEqual({
     sequence: 0,
     group: "a",
+    source: "a/1\u0000",
+    sourceLabel: "No source",
+    topic: "a/1",
+    received: expect.any(Number),
+    state: "",
+    operation: "",
+    support: "",
+    reading: "",
     text: JSON.stringify({ topic: "a/1", topic_base: "a" }, null, 2),
     event: { topic: "a/1", topic_base: "a" },
   });
@@ -172,4 +185,134 @@ test("formats each event once and lists entries newest first by group", () => {
   expect(controller.newestFirst("a")).toEqual([]);
   controller.close();
   expect(controller.entries).toEqual([]);
+});
+
+test("summarises each source's latest event beyond the rolling history", () => {
+  const connection = new AxisConnection(vi.fn());
+  const start = vi
+    .spyOn(connection, "startEvents")
+    .mockImplementation(() => {});
+  const controller = new EventsController(connection, vi.fn(), () => {});
+  controller.show("A");
+  const { onEvent: event } = start.mock.calls[0][1];
+  const port = (id: string, state: string, received: number) => ({
+    topic: "tns1:Device/tnsaxis:IO/Port",
+    topic_base: "tns1:Device/tnsaxis:IO/Port",
+    source: "port",
+    id,
+    state,
+    operation: "Changed",
+    library: { support: "supported", active: state === "1", rule: "value" },
+    received_at: received,
+  });
+  const group = "tns1:Device/tnsaxis:IO/Port";
+  event(port("1", "0", 1000));
+  event(port("2", "0", 2000));
+  event(port("1", "1", 3000));
+  expect(controller.selectedSource()).toBeNull();
+  controller.select(group);
+  const sources = controller.groupSources(group);
+  expect(sources.map(([, summary]) => summary.latest.sourceLabel)).toEqual([
+    "Port 1",
+    "Port 2",
+  ]);
+  expect(sources.map(([, summary]) => summary.count)).toEqual([2, 1]);
+  const [first, second] = sources;
+  expect(first[1].latest).toMatchObject({
+    received: 3000,
+    state: "1",
+    operation: "Changed",
+    support: "supported",
+    reading: "Library: active (from value)",
+  });
+  expect(controller.selectedSource()?.[0]).toBe(first[0]);
+  controller.selectSource(second[0]);
+  expect(controller.selectedSource()?.[0]).toBe(second[0]);
+  controller.selectSource("missing");
+  expect(controller.selectedSource()?.[0]).toBe(first[0]);
+  expect(
+    controller.sourceHistory(group, first[0]).map((entry) => entry.state),
+  ).toEqual(["1", "0"]);
+  for (let index = 0; index < 1000; index++) event({ topic: `c/${index}` });
+  expect(controller.sourceHistory(group, first[0])).toEqual([]);
+  expect(controller.groupSources(group)[0][1]).toMatchObject({ count: 2 });
+  controller.select(null);
+  expect(controller.selectedSource()).toBeNull();
+  controller.select("unseen");
+  expect(controller.selectedSource()).toBeNull();
+  controller.close();
+  expect(controller.groupSources(group)).toEqual([]);
+  controller.selectSource(first[0]);
+  expect(controller.selection).toBeNull();
+});
+
+test("names sources and describes the library's reading", () => {
+  expect(eventSourceLabel({ source: "port", id: "1" })).toBe("Port 1");
+  expect(eventSourceLabel({ id: "2" })).toBe("Source 2");
+  expect(eventSourceLabel({ source: "sensor" })).toBe("Sensor");
+  expect(eventSourceLabel({ id: 3 })).toBe("Source 3");
+  expect(eventSourceLabel(null)).toBe("No source");
+  expect(eventSourceLabel(["port"])).toBe("No source");
+  expect(
+    libraryReading({
+      library: { support: "supported", active: false, rule: "topic" },
+    }),
+  ).toEqual({
+    support: "supported",
+    reading: "Library: inactive (topic mapping)",
+  });
+  expect(libraryReading({ library: { support: "supported" } })).toEqual({
+    support: "supported",
+    reading: "Library reading hidden",
+  });
+  expect(libraryReading({ library: { support: "unsupported" } })).toEqual({
+    support: "unsupported",
+    reading: "Not supported by the library",
+  });
+  expect(libraryReading({ library: { support: "filtered" } })).toEqual({
+    support: "filtered",
+    reading: "Filtered by the library",
+  });
+  expect(libraryReading({ library: { support: "other" } })).toEqual({
+    support: "",
+    reading: "",
+  });
+  expect(libraryReading({})).toEqual({ support: "", reading: "" });
+  expect(supportDescription("supported")).toMatch(/^Supported:/);
+  expect(supportDescription("unsupported")).toMatch(/^Not supported:/);
+  expect(supportDescription("filtered")).toMatch(/^Filtered:/);
+  expect(supportDescription("")).toBe("");
+  expect(formatReceived(new Date(2026, 0, 1, 9, 5, 7, 42).getTime())).toBe(
+    "09:05:07.042",
+  );
+});
+
+test("flags groups whose sources the library does not all deliver", () => {
+  const connection = new AxisConnection(vi.fn());
+  const start = vi
+    .spyOn(connection, "startEvents")
+    .mockImplementation(() => {});
+  const controller = new EventsController(connection, vi.fn(), () => {});
+  controller.show("A");
+  const { onEvent: event } = start.mock.calls[0][1];
+  const vmd = "tns1:RuleEngine/tnsaxis:VMD3";
+  const send = (topic: string, id: string, support: string) =>
+    event({ topic, topic_base: vmd, id, library: { support } });
+  send(vmd, "1", "supported");
+  expect(controller.groupStatus(vmd)).toBe("");
+  send(`${vmd}/timer`, "timer", "filtered");
+  expect(controller.groupStatus(vmd)).toBe(
+    "Some sources are not delivered by the library",
+  );
+  event({ topic: "custom/a", library: { support: "unsupported" } });
+  expect(controller.groupStatus("custom/a")).toBe(
+    "Not supported by the library",
+  );
+  event({ topic: "custom/b", library: { support: "filtered" } });
+  expect(controller.groupStatus("custom/b")).toBe("Filtered by the library");
+  event({ topic: "custom/c" });
+  expect(controller.groupStatus("custom/c")).toBe("");
+  expect(controller.groupStatus("missing")).toBe("");
+  expect(controller.groupSources(vmd)[1][1].latest.topic).toBe(`${vmd}/timer`);
+  controller.close();
 });

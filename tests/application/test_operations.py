@@ -3755,10 +3755,15 @@ async def test_live_events_redact_sensitive_derived_values(
 
     device.stream.use_websocket = False
     device.stream.start.side_effect = start
-    with pytest.raises(OperationError, match="connection failed"):
+    with (
+        patch.object(operations.time, "time", return_value=1.5),
+        pytest.raises(OperationError, match="connection failed"),
+    ):
         await operations.listen_live(record, emitted.append, lambda: None)
     assert emitted == [
         {
+            "library": {"support": "unsupported"},
+            "received_at": 1500,
             "operation": "Unknown",
             "source": "password",
             "topic": "custom",
@@ -3771,6 +3776,59 @@ async def test_live_events_redact_sensitive_derived_values(
             },
         }
     ]
+
+
+@pytest.mark.parametrize(
+    ("data", "library"),
+    [
+        (
+            {"topic": "tns1:Device/tnsaxis:IO/Port", "source_idx": "1", "value": "1"},
+            {"support": "supported", "active": True, "rule": "value"},
+        ),
+        (
+            {
+                "topic": "tns1:Device/tnsaxis:Light/Status",
+                "source_idx": "0",
+                "value": "OFF",
+            },
+            {"support": "supported", "active": False, "rule": "topic"},
+        ),
+        (
+            {
+                "topic": "tns1:Device/tnsaxis:Light/Status",
+                "type": "token",
+                "value": "ON",
+            },
+            {"support": "supported"},
+        ),
+        ({"topic": "custom/event", "value": "1"}, {"support": "unsupported"}),
+        (
+            {"topic": "tns1:RuleEngine/tnsaxis:VMD3/timer", "value": "1"},
+            {"support": "filtered"},
+        ),
+    ],
+)
+async def test_live_events_describe_library_reading(
+    record: DeviceRecord,
+    device: MagicMock,
+    data: dict[str, str],
+    library: dict[str, object],
+) -> None:
+    """Show whether the library delivers an event and how it reads its state."""
+    emitted: list[dict[str, Any]] = []
+
+    def start() -> None:
+        device.event.subscribe_all.call_args.args[0](Event.decode(data))
+        device.stream.connection_status_callback[0](Signal.FAILED)
+
+    device.stream.use_websocket = False
+    device.stream.start.side_effect = start
+    with pytest.raises(OperationError, match="connection failed"):
+        await operations.listen_live(record, emitted.append, lambda: None)
+    (payload,) = emitted
+    assert payload["library"] == library
+    assert isinstance(payload["received_at"], int)
+    assert "is_tripped" not in payload
 
 
 async def test_live_events_transport_callback_failure(
