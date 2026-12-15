@@ -46,6 +46,7 @@ from axis.errors import (
     Forbidden,
     MethodNotAllowed,
     PathNotFound,
+    RequestError,
     ResponseError,
 )
 from axis.interfaces.device_configuration.device_configuration_handler import (
@@ -1070,6 +1071,8 @@ async def _prepare_interface_read(device: AxisDevice) -> bool:
             or not await vapix.basic_device_info.update()
         ):
             return False
+    except RequestError:
+        raise
     except AxisException:
         return False
     if "Companion" in vapix.product_full_name:
@@ -1078,11 +1081,19 @@ async def _prepare_interface_read(device: AxisDevice) -> bool:
 
 
 async def _read_handler(device: AxisDevice, handler: ApiHandler[Any]) -> bool:
-    """Read one handler after a narrow preparation, then after full initialization."""
-    if await _prepare_interface_read(device) and (
-        handler.initialized or await handler.update()
-    ):
-        return True
+    """Read one handler after a narrow preparation, then after full initialization.
+
+    Connection and timeout errors are raised at once, since full
+    initialization would only repeat them.
+    """
+    if await _prepare_interface_read(device):
+        try:
+            if handler.initialized or await handler.update():
+                return True
+        except RequestError:
+            raise
+        except AxisException:
+            pass
     await device.vapix.initialize()
     return handler.initialized or await handler.update()
 

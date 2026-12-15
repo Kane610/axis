@@ -3343,7 +3343,7 @@ async def test_read_interface_falls_back_to_full_initialization(
     elif unprepared == "no device info":
         vapix.basic_device_info.update.return_value = False
     else:
-        vapix.basic_device_info.update.side_effect = RequestError("failed")
+        vapix.basic_device_info.update.side_effect = ResponseError("failed")
     handler = MagicMock(initialized=False)
     handler.update = AsyncMock(return_value=True)
     handler.items.return_value = {"0": {"enabled": True}}.items()
@@ -3370,6 +3370,33 @@ async def test_read_interface_retries_after_full_initialization(
     assert await operations.read_interface(record, "mqtt") == {"0": {"enabled": True}}
     device.vapix.initialize.assert_awaited_once()
     assert handler.update.await_count == (1 if initialized_by_startup else 2)
+
+
+async def test_read_interface_retries_after_handler_error(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """A device error from the narrow handler read falls back to full initialization."""
+    handler = MagicMock(initialized=False)
+    handler.update = AsyncMock(side_effect=[ResponseError("partial"), True])
+    handler.items.return_value = {}.items()
+    device.vapix.interfaces.return_value = {"mqtt": handler}
+    assert await operations.read_interface(record, "mqtt") == {}
+    device.vapix.initialize.assert_awaited_once()
+
+
+@pytest.mark.parametrize("stage", ["discovery", "handler"])
+async def test_read_interface_connection_errors_skip_fallback(
+    record: DeviceRecord, device: MagicMock, stage: str
+) -> None:
+    """Connection errors are reported at once instead of repeated by initialization."""
+    handler = MagicMock(initialized=False)
+    handler.update = AsyncMock(return_value=True)
+    failing = device.vapix.api_discovery if stage == "discovery" else handler
+    failing.update = AsyncMock(side_effect=RequestError("timeout"))
+    device.vapix.interfaces.return_value = {"mqtt": handler}
+    with pytest.raises(OperationError):
+        await operations.read_interface(record, "mqtt")
+    device.vapix.initialize.assert_not_awaited()
 
 
 @pytest.mark.parametrize(("product", "companion"), [("Companion", True), ("M1", False)])
