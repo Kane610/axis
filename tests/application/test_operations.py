@@ -31,26 +31,39 @@ from axis.errors import (
 from axis.interfaces.device_configuration.device_configuration import (
     DeviceConfigurationDocumentation,
 )
+from axis.interfaces.device_configuration.device_configuration_handler import (
+    DeviceConfigurationHandler,
+)
 from axis.interfaces.vapix import (
     InterfaceInspectionError,
     InterfaceState,
     UploadDigestError,
 )
-from axis.models.api_discovery import Api, ApiId, ApiStatus
+from axis.models.api_discovery import Api, ApiId, ApiStatus, ListApisRequest
 from axis.models.applications.application import (
     ApplicationControlError,
     ApplicationStatus,
 )
+from axis.models.basic_device_info import GetAllPropertiesRequest
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
 from axis.models.event import Event, EventOperation, EventTopic
 from axis.models.firmware_management import FirmwareManagementError, FirmwareStatus
+from axis.models.light_control import GetLightInformationRequest
 from axis.models.pir_sensor_configuration import PirSensorConfiguration
 from axis.models.port_management import Port
 from axis.models.pwdgrp_cgi import SecondaryGroup, User
 from axis.rtsp import Signal
 
+from tests.conftest import MockApiResponseSpec, bind_mock_api_request
 from tests.http_route_mock import Route
+from tests.test_api_discovery import GET_API_LIST_RESPONSE as API_DISCOVERY_RESPONSE
+from tests.test_basic_device_info import (
+    GET_ALL_PROPERTIES_RESPONSE as BASIC_DEVICE_INFO_RESPONSE,
+)
 from tests.test_device_configuration import catalog as configuration_catalog
+from tests.test_light_control import (
+    GET_LIGHT_INFORMATION_RESPONSE as LIGHT_CONTROL_RESPONSE,
+)
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -3307,11 +3320,112 @@ async def test_read_interface_uses_registered_handlers(
     assert (
         await operations.read_interface(record, "mqtt", ".0..rows.0.enabled.") is True
     )
-    device.vapix.initialize.assert_awaited_once()
+    device.vapix.initialize.assert_not_awaited()
     assert handler.update.await_count == (0 if initialized else 1)
     assert await operations.read_interface(record, "mqtt") == {
         "0": {"rows": [{"enabled": True}]}
     }
+
+
+@pytest.mark.parametrize(
+    "unprepared",
+    ["no discovery", "not listed", "no device info", "device info error"],
+)
+async def test_read_interface_falls_back_to_full_initialization(
+    record: DeviceRecord, device: MagicMock, unprepared: str
+) -> None:
+    """Without discovery or Basic Device Information, initialize as before."""
+    vapix = device.vapix
+    if unprepared == "no discovery":
+        vapix.api_discovery.update.return_value = False
+    elif unprepared == "not listed":
+        vapix.basic_device_info.listed_in_api_discovery = False
+    elif unprepared == "no device info":
+        vapix.basic_device_info.update.return_value = False
+    else:
+        vapix.basic_device_info.update.side_effect = RequestError("failed")
+    handler = MagicMock(initialized=False)
+    handler.update = AsyncMock(return_value=True)
+    handler.items.return_value = {"0": {"enabled": True}}.items()
+    vapix.interfaces.return_value = {"mqtt": handler}
+    assert await operations.read_interface(record, "mqtt") == {"0": {"enabled": True}}
+    vapix.initialize.assert_awaited_once()
+    handler.update.assert_awaited_once()
+
+
+@pytest.mark.parametrize("initialized_by_startup", [True, False])
+async def test_read_interface_retries_after_full_initialization(
+    record: DeviceRecord, device: MagicMock, initialized_by_startup: bool
+) -> None:
+    """A handler read that fails after the narrow start is retried once initialized."""
+    handler = MagicMock(initialized=False)
+    handler.update = AsyncMock(side_effect=[False, True])
+    handler.items.return_value = {"0": {"enabled": True}}.items()
+
+    async def initialize() -> None:
+        handler.initialized = initialized_by_startup
+
+    device.vapix.initialize = AsyncMock(side_effect=initialize)
+    device.vapix.interfaces.return_value = {"mqtt": handler}
+    assert await operations.read_interface(record, "mqtt") == {"0": {"enabled": True}}
+    device.vapix.initialize.assert_awaited_once()
+    assert handler.update.await_count == (1 if initialized_by_startup else 2)
+
+
+@pytest.mark.parametrize(("product", "companion"), [("Companion", True), ("M1", False)])
+async def test_read_interface_detects_companion_devices(
+    record: DeviceRecord, device: MagicMock, product: str, companion: bool
+) -> None:
+    """The narrow start marks companion devices, as full initialization does."""
+    device.vapix.product_full_name = f"AXIS {product} Camera"
+    device.config.is_companion = False
+    handler = MagicMock(initialized=True)
+    handler.items.return_value = {}.items()
+    device.vapix.interfaces.return_value = {"mqtt": handler}
+    await operations.read_interface(record, "mqtt")
+    assert device.config.is_companion is companion
+
+
+@pytest.mark.parametrize("prepared", [True, False])
+async def test_read_configuration_interface_prepares_narrowly(
+    record: DeviceRecord, device: MagicMock, prepared: bool
+) -> None:
+    """Configuration handlers refresh after the narrow start or full initialization."""
+    device.vapix.api_discovery.update.return_value = prepared
+    handler = MagicMock(spec=DeviceConfigurationHandler)
+    handler.refresh = AsyncMock()
+    handler.items.return_value = {"0": {"enabled": True}}.items()
+    device.vapix.interfaces.return_value = {"device_configuration.mdnssd": handler}
+    assert await operations.read_interface(record, "device_configuration.mdnssd") == {
+        "0": {"enabled": True}
+    }
+    assert device.vapix.initialize.await_count == (0 if prepared else 1)
+    handler.refresh.assert_awaited_once()
+
+
+async def test_read_interface_sends_only_the_requests_it_needs(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    mock_api_request: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One interface read sends discovery, device information, and its own request."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    for request, payload in (
+        (ListApisRequest, API_DISCOVERY_RESPONSE),
+        (GetAllPropertiesRequest, BASIC_DEVICE_INFO_RESPONSE),
+        (GetLightInformationRequest, LIGHT_CONTROL_RESPONSE),
+    ):
+        bind_mock_api_request(mock_api_request, request)(
+            response=MockApiResponseSpec(json=payload)
+        )
+    sent = AsyncMock(wraps=axis_device.vapix._perform_request)
+    monkeypatch.setattr(axis_device.vapix, "_perform_request", sent)
+    result = await operations.read_interface(record, "light_control")
+    assert isinstance(result, dict)
+    assert result
+    assert len(http_route_mock.calls) == sent.await_count == 3
 
 
 async def test_read_device_configuration_interface(
