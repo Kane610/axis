@@ -57,6 +57,7 @@ from axis.interfaces.device_configuration.device_configuration_handler import (
     DeviceConfigurationHandler,
 )
 from axis.interfaces.events.event_manager import BLACK_LISTED_TOPICS
+from axis.interfaces.mqtt import MqttClientHandler
 from axis.interfaces.vapix import InterfaceInspectionError, UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
@@ -1108,6 +1109,22 @@ async def _read_handler(device: AxisDevice, handler: ApiHandler[Any]) -> bool:
     return handler.initialized or await handler.update()
 
 
+async def _read_mqtt(handler: MqttClientHandler) -> dict[str, object]:
+    """Read MQTT settings, which the library does not load as handler items.
+
+    ``client`` avoids the name ``config``, which normalization removes.
+    """
+    client = await handler.get_client_status()
+    return {
+        "client": client.config,
+        "event_publication": await handler.get_event_publication_config(),
+        "status": {
+            "connection_status": client.status.connection_status,
+            "state": client.status.state,
+        },
+    }
+
+
 async def read_interface(
     record: DeviceRecord, name: str, path: str | None = None
 ) -> object:
@@ -1117,14 +1134,21 @@ async def read_interface(
         if handler is None:
             msg = "Unknown device interface."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
-        if isinstance(handler, DeviceConfigurationHandler):
+        items: dict[str, object]
+        if isinstance(handler, (DeviceConfigurationHandler, MqttClientHandler)):
             if not await _prepare_interface_read(device):
                 await device.vapix.initialize()
-            await handler.refresh()
-        elif not await _read_handler(device, handler):
+            if isinstance(handler, MqttClientHandler):
+                items = await _read_mqtt(handler)
+            else:
+                await handler.refresh()
+                items = dict(handler.items())
+        elif await _read_handler(device, handler):
+            items = dict(handler.items())
+        else:
             msg = "Device interface is unavailable."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
-        payload = normalize_payload(dict(handler.items()), device.config.password)
+        payload = normalize_payload(items, device.config.password)
         return _traverse(payload, path) if path else payload
 
 

@@ -64,6 +64,7 @@ from tests.test_device_configuration import catalog as configuration_catalog
 from tests.test_light_control import (
     GET_LIGHT_INFORMATION_RESPONSE as LIGHT_CONTROL_RESPONSE,
 )
+from tests.test_mqtt import GET_CLIENT_STATUS_RESPONSE as MQTT_STATUS_RESPONSE
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -3498,6 +3499,81 @@ async def test_read_mdnssd_configuration_interface(
     assert await operations.read_interface(record, "device_configuration.mdnssd") == {
         "0": {"id": "0", "enabled": True, "friendly_name": "Camera"}
     }
+
+
+def mqtt_routes(http_route_mock: HttpRouteMock) -> Route:
+    """Serve discovery, device information, and MQTT settings with broker login."""
+    http_route_mock.post("/axis-cgi/apidiscovery.cgi").respond(
+        json=API_DISCOVERY_RESPONSE
+    )
+    http_route_mock.post("/axis-cgi/basicdeviceinfo.cgi").respond(
+        json=BASIC_DEVICE_INFO_RESPONSE
+    )
+    data = MQTT_STATUS_RESPONSE["data"]
+    login = {"username": "broker-user", "password": "broker-secret"}
+    http_route_mock.post("/axis-cgi/mqtt/client.cgi").respond(
+        json={
+            **MQTT_STATUS_RESPONSE,
+            "data": {**data, "config": {**data["config"], **login}},
+        }
+    )
+    return http_route_mock.post("/axis-cgi/mqtt/event.cgi").respond(
+        json={
+            "apiVersion": "1.0",
+            "context": "",
+            "method": "getEventPublicationConfig",
+            "data": {
+                "eventPublicationConfig": {
+                    "topicPrefix": "default",
+                    "customTopicPrefix": "",
+                    "appendEventTopic": True,
+                    "includeTopicNamespaces": True,
+                    "includeSerialNumberInPayload": False,
+                    "eventFilterList": [{"topicFilter": "//."}],
+                }
+            },
+        }
+    )
+
+
+@pytest.mark.parametrize("prepared", [True, False])
+async def test_read_mqtt_interface(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+    prepared: bool,
+) -> None:
+    """Show broker settings, status, and published events, without broker login."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    axis_device.vapix.initialize = AsyncMock()
+    mqtt_routes(http_route_mock)
+    if not prepared:
+        http_route_mock.post("/axis-cgi/basicdeviceinfo.cgi").respond(status_code=404)
+    result = await operations.read_interface(record, "mqtt")
+    assert isinstance(result, dict)
+    assert result["client"]["server"]["host"] == "192.168.0.90"
+    assert result["status"] == {"connection_status": "connected", "state": "active"}
+    assert result["event_publication"]["event_filter_list"][0]["topic_filter"] == "//."
+    assert "broker-" not in str(result)
+    assert len(http_route_mock.calls) == 4
+    assert axis_device.vapix.initialize.await_count == (0 if prepared else 1)
+
+
+async def test_read_mqtt_interface_path_and_permission_error(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A path selects one value, and a refused read names the missing permission."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    events = mqtt_routes(http_route_mock)
+    assert await operations.read_interface(record, "mqtt", "status.state") == "active"
+    events.respond(status_code=403)
+    with pytest.raises(OperationError) as err:
+        await operations.read_interface(record, "mqtt")
+    assert err.value.kind == ErrorKind.PERMISSION
 
 
 def test_configuration_handler_does_not_replace_cgi_api_binding(
