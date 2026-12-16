@@ -47,6 +47,7 @@ from axis.errors import (
     Forbidden,
     MethodNotAllowed,
     PathNotFound,
+    RequestError,
     ResponseError,
 )
 from axis.interfaces.device_configuration.device_configuration_handler import (
@@ -82,6 +83,7 @@ from axis.models.port_management import PortConfiguration, SetPortsRequest
 from axis.rtsp import Signal
 
 if TYPE_CHECKING:
+    from axis.interfaces.api_handler import ApiHandler
     from axis.models.events.event import Event
 
 __all__ = [
@@ -1056,6 +1058,48 @@ def _traverse(value: object, path: str) -> object:
     return value
 
 
+async def _prepare_interface_read(device: AxisDevice) -> bool:
+    """Load what one handler read depends on, or return False to initialize fully.
+
+    API discovery supplies handler versions. Basic Device Information supplies
+    the product name that marks companion devices, and needs a login, so a
+    successful read also confirms the credentials.
+    """
+    vapix = device.vapix
+    try:
+        if (
+            not await vapix.api_discovery.update()
+            or not vapix.basic_device_info.listed_in_api_discovery
+            or not await vapix.basic_device_info.update()
+        ):
+            return False
+    except RequestError:
+        raise
+    except AxisException:
+        return False
+    if "Companion" in vapix.product_full_name:
+        device.config.is_companion = True
+    return True
+
+
+async def _read_handler(device: AxisDevice, handler: ApiHandler[Any]) -> bool:
+    """Read one handler after a narrow preparation, then after full initialization.
+
+    Connection and timeout errors are raised at once, since full
+    initialization would only repeat them.
+    """
+    if await _prepare_interface_read(device):
+        try:
+            if handler.initialized or await handler.update():
+                return True
+        except RequestError:
+            raise
+        except AxisException:
+            pass
+    await device.vapix.initialize()
+    return handler.initialized or await handler.update()
+
+
 async def read_interface(
     record: DeviceRecord, name: str, path: str | None = None
 ) -> object:
@@ -1065,10 +1109,11 @@ async def read_interface(
         if handler is None:
             msg = "Unknown device interface."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
-        await device.vapix.initialize()
         if isinstance(handler, DeviceConfigurationHandler):
+            if not await _prepare_interface_read(device):
+                await device.vapix.initialize()
             await handler.refresh()
-        elif not handler.initialized and not await handler.update():
+        elif not await _read_handler(device, handler):
             msg = "Device interface is unavailable."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         payload = normalize_payload(dict(handler.items()), device.config.password)
