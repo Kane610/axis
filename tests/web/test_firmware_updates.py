@@ -20,7 +20,7 @@ from axis.web.server import (
     commands as server_commands,
 )
 
-from tests.web.helpers import TOKEN, command, connect
+from tests.web.helpers import TOKEN, command, connect, offline_request
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -262,16 +262,12 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
     await socket.close()
 
 
-async def test_update_commands_require_queue_and_match_wire_examples(
+async def test_update_commands_match_wire_examples(
     aiohttp_client: Callable[..., Any],
     registry: DeviceRegistry,
     wire_results: dict[str, object],
 ) -> None:
     """Keep the new progress contract aligned with the shared wire fixture."""
-    with pytest.raises(ValueError, match=r"^$"):
-        await server_commands._execute(
-            AsyncMock(), registry, {"type": "firmware/updates"}, {}
-        )
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     socket = await connect(client)
     result = (await command(socket, type="firmware/updates"))["result"]
@@ -290,16 +286,15 @@ async def test_batch_refuses_an_invalid_internal_catalog(
     monkeypatch.setattr(server_commands, "_execute", AsyncMock(return_value=None))
     with pytest.raises(ValueError, match=r"^$"):
         await execute(
-            AsyncMock(),
-            registry,
-            {
-                "type": "firmware/updates-start",
-                "confirmed": True,
-                "devices": [{"device": "SERIAL", "previous": {}}],
-                "concurrency": 1,
-            },
-            {},
-            firmware_updates=FirmwareUpdates(AsyncMock()),
+            offline_request(
+                registry,
+                {
+                    "type": "firmware/updates-start",
+                    "confirmed": True,
+                    "devices": [{"device": "SERIAL", "previous": {}}],
+                    "concurrency": 1,
+                },
+            )
         )
 
 

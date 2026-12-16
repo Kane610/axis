@@ -40,6 +40,7 @@ from axis.web.server.coordination import _DeviceReadCoordinator, _WebResult
 from axis.web.server.discovery import _initial_scan_for_request, _StartupDiscovery
 from axis.web.server.events import _stream_events
 from axis.web.server.notices import _cache_change, _relay_cache_change
+from axis.web.server.state import _Request, _ServerState
 from axis.web.server.websocket import _respond
 
 if TYPE_CHECKING:
@@ -190,6 +191,18 @@ def create_app(  # noqa: C901
         execute_update, verify=recheck_update, on_change=progress_changed.set
     )
 
+    state = _ServerState(
+        cache=view_cache,
+        catalog=catalog,
+        firmware_catalog=firmware_catalog,
+        firmware_online=firmware_online,
+        firmware_updates=firmware_updates,
+        reads=read_coordinator,
+        registry=registry,
+        startup_cancel=startup_cancel,
+        startup_errors=startup_errors,
+    )
+
     async def notify_progress() -> None:
         while True:
             await progress_changed.wait()
@@ -227,13 +240,11 @@ def create_app(  # noqa: C901
                 serial = queue.get_nowait()
                 try:
                     result = await _execute(
-                        web.WebSocketResponse(),
-                        registry,
-                        {"type": "device/health", "device": serial},
-                        {},
-                        cache=view_cache,
-                        reads=read_coordinator,
-                        startup_errors=startup_errors,
+                        _Request(
+                            state,
+                            web.WebSocketResponse(),
+                            {"type": "device/health", "device": serial},
+                        )
                     )
                     if isinstance(result, _WebResult):
                         raise StorageError(result.cache_warning)
@@ -1024,21 +1035,7 @@ def create_app(  # noqa: C901
                     first_discovery and message.get("type") != "devices/discover"
                 )
                 task = asyncio.create_task(
-                    _respond(
-                        socket,
-                        registry,
-                        message,
-                        discovered,
-                        startup,
-                        catalog,
-                        view_cache,
-                        read_coordinator,
-                        firmware_catalog,
-                        startup_errors,
-                        startup_cancel,
-                        firmware_updates,
-                        firmware_online,
-                    ),
+                    _respond(_Request(state, socket, message, discovered, startup)),
                     name=str(message["id"]),
                 )
                 pending[message["id"]] = task

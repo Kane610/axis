@@ -1,12 +1,23 @@
 """Connect to the web server under test and send WebSocket commands."""
 
+import asyncio
 from typing import TYPE_CHECKING
+from unittest.mock import AsyncMock, MagicMock
+
+from axis.application.firmware_updates import FirmwareUpdates
+from axis.web.cache import DeviceViewCache
+from axis.web.firmware_online import OnlineFirmwareChecks
+from axis.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
+from axis.web.server.coordination import _DeviceReadCoordinator
+from axis.web.server.state import _Request, _ServerState
 
 if TYPE_CHECKING:
     from typing import Any
 
     from aiohttp import ClientWebSocketResponse
     from aiohttp.test_utils import TestClient
+
+    from axis.application.storage import DeviceRegistry
 
 
 HOST = "127.0.0.1:8765"
@@ -36,3 +47,29 @@ async def command(socket: ClientWebSocketResponse, **message: object) -> dict[st
             "device/identity-updated",
         }:
             return result
+
+
+def offline_request(
+    registry: DeviceRegistry,
+    message: dict[str, Any],
+    *,
+    reads: _DeviceReadCoordinator | None = None,
+    socket: MagicMock | None = None,
+) -> _Request:
+    """Build one command for a server that is not running."""
+    cache = DeviceViewCache(registry.path)
+    return _Request(
+        _ServerState(
+            cache=cache,
+            catalog=_AcapCatalog(registry),
+            firmware_catalog=_FirmwareCatalog(registry),
+            firmware_online=OnlineFirmwareChecks(registry, cache),
+            firmware_updates=FirmwareUpdates(AsyncMock()),
+            reads=reads or _DeviceReadCoordinator(),
+            registry=registry,
+            startup_cancel=asyncio.Event(),
+            startup_errors={},
+        ),
+        socket or MagicMock(),
+        message,
+    )

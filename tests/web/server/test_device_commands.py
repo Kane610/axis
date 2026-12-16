@@ -16,13 +16,12 @@ from axis.application.records import (
 )
 from axis.interfaces.vapix import InterfaceState
 from axis.models.api_discovery import Api, ApiId, ApiStatus
-from axis.web.cache import DeviceViewCache
 from axis.web.server import (
     commands as server_commands,
     device_commands as server_device_commands,
 )
 
-from tests.web.helpers import command, connect
+from tests.web.helpers import command, connect, offline_request
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
@@ -608,14 +607,9 @@ async def test_device_cache_and_interface_read_validate_inputs(
     registry: DeviceRegistry,
 ) -> None:
     """Reject missing device identifiers and interface names at the operation boundary."""
-    cache = DeviceViewCache(registry.path)
     with pytest.raises(ValueError, match=r"^$"):
         await server_commands._execute(
-            MagicMock(),
-            registry,
-            {"type": "device/cache", "device": ""},
-            {},
-            cache=cache,
+            offline_request(registry, {"type": "device/cache", "device": ""})
         )
     with pytest.raises(ValueError, match=r"^$"):
         await server_device_commands._saved_operation(

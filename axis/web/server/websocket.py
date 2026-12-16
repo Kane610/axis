@@ -8,64 +8,26 @@ from typing import TYPE_CHECKING, Any
 from axis.application.diagnostics import count_device_requests
 from axis.application.errors import ErrorKind, OperationError, StorageError
 from axis.web.server.commands import _execute
-from axis.web.server.coordination import (
-    COMMAND_TIMEOUT,
-    _DeviceReadCoordinator,
-    _WebResult,
-)
+from axis.web.server.coordination import COMMAND_TIMEOUT, _WebResult
 
 if TYPE_CHECKING:
-    from aiohttp import web
-
-    from axis.application.firmware_updates import FirmwareUpdates
-    from axis.application.records import DiscoverySnapshot
-    from axis.application.storage import DeviceRegistry
-    from axis.web.cache import DeviceViewCache
-    from axis.web.firmware_online import OnlineFirmwareChecks
-    from axis.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
-    from axis.web.server.discovery import _StartupDiscovery
+    from axis.web.server.state import _Request
 
 LOGGER = logging.getLogger(__name__)
 TIMING_LOGGER = logging.getLogger("axis.web.timing")
 
 
-async def _respond(
-    socket: web.WebSocketResponse,
-    registry: DeviceRegistry,
-    message: dict[str, Any],
-    discovered: dict[str, DiscoverySnapshot],
-    startup: _StartupDiscovery | None = None,
-    catalog: _AcapCatalog | None = None,
-    cache: DeviceViewCache | None = None,
-    reads: _DeviceReadCoordinator | None = None,
-    firmware_catalog: _FirmwareCatalog | None = None,
-    startup_errors: dict[str, str] | None = None,
-    startup_cancel: asyncio.Event | None = None,
-    firmware_updates: FirmwareUpdates | None = None,
-    firmware_online: OnlineFirmwareChecks | None = None,
-) -> None:
-    answer = _response(
-        socket,
-        registry,
-        message,
-        discovered,
-        startup,
-        catalog,
-        cache,
-        reads,
-        firmware_catalog,
-        startup_errors,
-        startup_cancel,
-        firmware_updates,
-        firmware_online,
-    )
+async def _respond(request: _Request) -> None:
+    """Answer one command unless its connection has closed."""
+    socket = request.socket
+    answer = _response(request)
     if TIMING_LOGGER.isEnabledFor(logging.DEBUG):
         started = time.perf_counter()
         with count_device_requests() as count:
             response = await answer
         TIMING_LOGGER.debug(
             "%s: %.0f ms, %d device requests, %s",
-            _command_name(message.get("type")),
+            _command_name(request.message.get("type")),
             (time.perf_counter() - started) * 1000,
             count.requests,
             response["error"]["code"] if "error" in response else "ok",
@@ -86,41 +48,14 @@ def _command_name(command: object) -> str:
     return "invalid command"
 
 
-async def _response(
-    socket: web.WebSocketResponse,
-    registry: DeviceRegistry,
-    message: dict[str, Any],
-    discovered: dict[str, DiscoverySnapshot],
-    startup: _StartupDiscovery | None = None,
-    catalog: _AcapCatalog | None = None,
-    cache: DeviceViewCache | None = None,
-    reads: _DeviceReadCoordinator | None = None,
-    firmware_catalog: _FirmwareCatalog | None = None,
-    startup_errors: dict[str, str] | None = None,
-    startup_cancel: asyncio.Event | None = None,
-    firmware_updates: FirmwareUpdates | None = None,
-    firmware_online: OnlineFirmwareChecks | None = None,
-) -> dict[str, Any]:
+async def _response(request: _Request) -> dict[str, Any]:
     """Run one command and build its response or a safe error."""
+    message = request.message
     request_id = message["id"]
     is_discovery = message.get("type") == "devices/discover"
     try:
         async with asyncio.timeout(COMMAND_TIMEOUT):
-            result = await _execute(
-                socket,
-                registry,
-                message,
-                discovered,
-                startup,
-                catalog,
-                cache,
-                reads,
-                firmware_catalog,
-                startup_errors,
-                startup_cancel,
-                firmware_updates,
-                firmware_online,
-            )
+            result = await _execute(request)
     except StorageError as err:
         response = {"id": request_id, "error": {"code": "storage", "message": str(err)}}
     except OperationError as err:

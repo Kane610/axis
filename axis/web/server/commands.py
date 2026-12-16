@@ -2,7 +2,7 @@
 
 import asyncio
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from axis.application import operations
 from axis.application.acap_catalog import Package
@@ -11,22 +11,19 @@ from axis.application.firmware_catalog import (
     compare_version,
     match_image,
 )
-from axis.application.firmware_updates import (
-    FirmwareUpdate,
-    FirmwareUpdates,
-)
+from axis.application.firmware_updates import FirmwareUpdate
 from axis.application.records import DiscoverySnapshot
-from axis.web.cache import DeviceViewCache
-from axis.web.server.catalogs import _AcapCatalog, _firmware_image, _FirmwareCatalog
-from axis.web.server.coordination import _DeviceReadCoordinator, _WebResult
+from axis.web.server.catalogs import _firmware_image
+from axis.web.server.coordination import _WebResult
 from axis.web.server.device_commands import (
     _configuration_resource_identity,
     _mdnssd_property,
     _saved_operation,
 )
 from axis.web.server.devices import _configure_saved, _connect_discovered
-from axis.web.server.discovery import _StartupDiscovery, _web_discovery
+from axis.web.server.discovery import _web_discovery
 from axis.web.server.settings import _browse_folders, _configure_server
+from axis.web.server.state import _Request
 from axis.web.server.view_cache import (
     _cache_view,
     _cache_view_data,
@@ -37,34 +34,16 @@ from axis.web.server.view_cache import (
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from aiohttp import web
-
     from axis.application.discovery import DiscoveredDevice
-    from axis.application.storage import DeviceRegistry
-    from axis.web.firmware_online import OnlineFirmwareChecks
 
 
 async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
-    socket: web.WebSocketResponse,
-    registry: DeviceRegistry,
-    message: dict[str, Any],
-    discovered: dict[str, DiscoverySnapshot],
-    startup: _StartupDiscovery | None = None,
-    catalog: _AcapCatalog | None = None,
-    cache: DeviceViewCache | None = None,
-    reads: _DeviceReadCoordinator | None = None,
-    firmware_catalog: _FirmwareCatalog | None = None,
-    startup_errors: dict[str, str] | None = None,
-    startup_cancel: asyncio.Event | None = None,
-    firmware_updates: FirmwareUpdates | None = None,
-    firmware_online: OnlineFirmwareChecks | None = None,
+    request: _Request,
 ) -> object:
-    view_cache = cache or DeviceViewCache(registry.path)
-    read_coordinator = reads or _DeviceReadCoordinator()
+    server, message = request.server, request.message
+    registry, view_cache, read_coordinator = server.registry, server.cache, server.reads
     command = message.get("type")
     if command in ("firmware/online", "firmware/check-online", "firmware/download"):
-        if firmware_online is None:
-            raise ValueError
         if command == "firmware/download":
             identifier, version = message.get("device"), message.get("version")
             if (
@@ -74,32 +53,30 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
                 or not version
             ):
                 raise ValueError
-            return await firmware_online.start_download(identifier, version)
+            return await server.firmware_online.start_download(identifier, version)
         if command == "firmware/check-online":
             identifier = message.get("device")
             if identifier is not None and (
                 not isinstance(identifier, str) or not identifier
             ):
                 raise ValueError
-            return await firmware_online.start(identifier)
-        return await firmware_online.read()
+            return await server.firmware_online.start(identifier)
+        return await server.firmware_online.read()
     if command in (
         "firmware/updates",
         "firmware/updates-start",
         "firmware/updates-skip",
         "firmware/updates-recheck",
     ):
-        if firmware_updates is None:
-            raise ValueError
         if command == "firmware/updates":
-            return firmware_updates.read()
+            return server.firmware_updates.read()
         if command == "firmware/updates-recheck":
-            return firmware_updates.recheck()
+            return server.firmware_updates.recheck()
         if command == "firmware/updates-skip":
             identifier = message.get("job")
             if identifier is not None and not isinstance(identifier, str):
                 raise ValueError
-            return firmware_updates.skip(identifier)
+            return server.firmware_updates.skip(identifier)
         if message.get("confirmed") is not True:
             raise ValueError
         selected = message.get("devices")
@@ -112,12 +89,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         ):
             raise ValueError
         catalog_result = await _execute(
-            socket,
-            registry,
-            {"type": "firmware/catalog"},
-            discovered,
-            firmware_catalog=firmware_catalog,
-            cache=view_cache,
+            _Request(server, request.socket, {"type": "firmware/catalog"})
         )
         if not isinstance(catalog_result, dict):
             raise ValueError
@@ -146,7 +118,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             jobs.append(
                 FirmwareUpdate(record, _firmware_image(entry), dict(item["previous"]))
             )
-        return firmware_updates.start(jobs, concurrency)
+        return server.firmware_updates.start(jobs, concurrency)
     if command == "devices/list":
         records = registry.load()
         result = [
@@ -177,14 +149,11 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     if command == "server/cache-clear":
         if message.get("confirmed") is not True:
             raise ValueError
-        if startup_cancel is not None:
-            startup_cancel.set()
-        if startup_errors is not None:
-            startup_errors.clear()
+        server.startup_cancel.set()
+        server.startup_errors.clear()
 
         async def clear_cache() -> None:
-            if firmware_online is not None:
-                await firmware_online.clear()
+            await server.firmware_online.clear()
             await asyncio.to_thread(view_cache.clear)
 
         await read_coordinator.clear(clear_cache)
@@ -194,12 +163,10 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
     if command == "server/browse-folders":
         return await asyncio.to_thread(_browse_folders, message.get("path"))
     if command in ("firmware/catalog", "firmware/scan"):
-        if firmware_catalog is None:
-            raise ValueError
         firmware_result = (
-            await firmware_catalog.scan()
+            await server.firmware_catalog.scan()
             if command == "firmware/scan"
-            else await firmware_catalog.read()
+            else await server.firmware_catalog.read()
         )
         cached = await asyncio.to_thread(view_cache.read)
         matches: dict[str, list[dict[str, object]]] = {}
@@ -231,7 +198,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
                 else "discovery"
                 if record.discovery
                 else "registry",
-                "refresh_error": (startup_errors or {}).get(record.serial, ""),
+                "refresh_error": server.startup_errors.get(record.serial, ""),
             }
             matches[record.serial] = []
             for entry in firmware_result["images"]:
@@ -249,10 +216,10 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         "device/acap-updates",
         "device/acap-install-candidates",
     ):
-        if catalog is None:
-            raise ValueError
         catalog_result = (
-            await catalog.scan() if command == "acap/scan" else await catalog.read()
+            await server.catalog.scan()
+            if command == "acap/scan"
+            else await server.catalog.read()
         )
         if command in ("acap/catalog", "acap/scan"):
             return catalog_result
@@ -291,6 +258,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             record.serial, command, package_identity, read_candidates
         )
     if command == "devices/discover":
+        startup, discovered = request.startup, request.discovered
         discovered.clear()
         selected = registry.web_discovery_interfaces()
         if startup is not None and startup.selected != selected:
@@ -299,13 +267,13 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
 
         async def publish(entry: DiscoveredDevice) -> None:
             if message.get("stream") is True:
-                await socket.send_json(
+                await request.socket.send_json(
                     {"id": message["id"], "type": "discovery/device", "device": entry}
                 )
 
         async def warn(warning: str) -> None:
             if message.get("stream") is True:
-                await socket.send_json(
+                await request.socket.send_json(
                     {
                         "id": message["id"],
                         "type": "discovery/warning",
@@ -334,7 +302,7 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
         discovered.update(snapshots)
         return results
     if command in ("devices/save", "devices/test-connection"):
-        return await _connect_discovered(registry, message, discovered)
+        return await _connect_discovered(registry, message, request.discovered)
     if command in ("device/settings", "device/configure", "device/test-connection"):
         configure_result = await _configure_saved(registry, message)
         if (
@@ -452,11 +420,10 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
                             record.serial, (record.serial, command, *identity)
                         )
                     if (
-                        startup_errors is not None
-                        and isinstance(new_health, dict)
+                        isinstance(new_health, dict)
                         and new_health.get("serial") == record.serial
                     ):
-                        startup_errors.pop(record.serial, None)
+                        server.startup_errors.pop(record.serial, None)
                 return await _save_view_cache(view_cache, record.serial, view, result)
 
             save_result_callback = save_result
