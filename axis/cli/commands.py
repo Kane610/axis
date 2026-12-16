@@ -225,7 +225,14 @@ def confirm(runtime: Runtime, yes: bool, message: str) -> None:
     type=click.Path(path_type=Path, dir_okay=False),
     help="Device registry path (default: ~/.axis/config.toml).",
 )
-@click.option("--debug", is_flag=True, help="Enable safe CLI lifecycle diagnostics.")
+@click.option(
+    "--debug",
+    is_flag=True,
+    help=(
+        "Enable safe CLI lifecycle diagnostics, and log how long each web "
+        "command took and how many device requests it sent."
+    ),
+)
 @click.version_option(package_name="axis")
 @click.pass_context
 def cli(ctx: click.Context, config: Path | None, debug: bool) -> None:
@@ -237,7 +244,9 @@ def cli(ctx: click.Context, config: Path | None, debug: bool) -> None:
     runtime = ctx.ensure_object(Runtime)
     if config is not None:
         runtime.config_path = config
-    logging.getLogger("axis.cli").setLevel(logging.DEBUG if debug else logging.WARNING)
+    level = logging.DEBUG if debug else logging.WARNING
+    logging.getLogger("axis.cli").setLevel(level)
+    logging.getLogger("axis.web.timing").setLevel(level)
     logging.getLogger("axis.cli").debug("Canonical CLI argument validation completed.")
     if ctx.invoked_subcommand is None:
         if not sys.stdin.isatty() or not sys.stdout.isatty():

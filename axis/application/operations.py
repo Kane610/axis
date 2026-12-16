@@ -37,6 +37,7 @@ from axis.application.accounts import (
     prepare_account_change,
     validate_account_username,
 )
+from axis.application.diagnostics import request_trace_configs
 from axis.application.errors import ErrorKind, OperationError, _failure
 from axis.application.firmware_catalog import FirmwareImage, match_image
 from axis.application.records import ConnectionSettings, DeviceRecord, HealthSnapshot
@@ -147,7 +148,8 @@ async def _device(settings: ConnectionSettings) -> AsyncGenerator[AxisDevice]:
     try:
         settings = replace(settings)
         async with ClientSession(
-            connector=TCPConnector(ssl=settings.verify_ssl)
+            connector=TCPConnector(ssl=settings.verify_ssl),
+            trace_configs=request_trace_configs() or None,
         ) as session:
             yield AxisDevice(
                 Configuration(
