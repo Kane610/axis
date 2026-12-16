@@ -11,15 +11,17 @@ import aiohttp
 import pytest
 
 from axis.errors import (
+    ApiError,
     Forbidden,
     MethodNotAllowed,
     PathNotFound,
     RequestError,
+    ResponseError,
     Unauthorized,
 )
 from axis.interfaces.api_handler import HandlerGroup
 from axis.interfaces.vapix import InterfaceInspectionError
-from axis.models.api import BytesResponse
+from axis.models.api import BytesResponse, raise_reported_error
 from axis.models.api_discovery import ListApisRequest
 from axis.models.applications.application import (
     ApplicationStatus,
@@ -533,6 +535,48 @@ async def test_api_request_uses_request_response_type(mock_vapix_request, vapix:
 
     assert isinstance(response, ListViewAreasResponse)
     assert response.data == {}
+
+
+@pytest.mark.parametrize(
+    ("error", "code", "message"),
+    [
+        ({"code": 2100, "message": "Not supported"}, 2100, "Not supported"),
+        ({"code": "2004", "message": "Bad value"}, 2004, "Bad value"),
+        ({"code": 1100}, 1100, ""),
+    ],
+)
+async def test_api_request_raises_reported_errors_on_request(
+    mock_vapix_request, vapix: Vapix, error: dict, code: int, message: str
+):
+    """Read a refused request as empty by default, and raise its reason if asked to."""
+    mock_vapix_request(
+        ListViewAreasRequest,
+        json={"apiVersion": "1.0", "context": "", "method": "list", "error": error},
+    )
+    request = ListViewAreasRequest(api_version="9.0")
+    assert (await vapix.api_request(request)).data == {}
+
+    vapix.raise_api_errors = True
+    with pytest.raises(ApiError) as err:
+        await vapix.api_request(request)
+    assert (err.value.code, err.value.message) == (code, message)
+    assert isinstance(err.value, ResponseError)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        b"root.Brand.Brand=AXIS",
+        b"[]",
+        b'{"data": {}}',
+        b'{"error": "text"}',
+        b'{"error": {"code": true}}',
+        b'{"error": {"code": "unknown"}}',
+    ],
+)
+def test_other_replies_are_not_errors(reply: bytes):
+    """Leave replies without a recognizable error to the request's own decoder."""
+    raise_reported_error(reply)
 
 
 async def test_api_request_uses_param_request_response_type(

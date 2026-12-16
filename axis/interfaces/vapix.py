@@ -16,6 +16,7 @@ from ..errors import (
     Unauthorized,
     raise_error,
 )
+from ..models.api import raise_reported_error
 from ..models.configuration import AuthScheme
 from ..models.pwdgrp_cgi import SecondaryGroup
 from .api_discovery import ApiDiscoveryHandler
@@ -132,6 +133,12 @@ class Vapix:
     """Provide device API handlers, initialize supported features, and send HTTP requests."""
 
     auth: str | None
+    raise_api_errors = False
+    """Raise ApiError from ``api_request`` when a JSON reply reports an error.
+
+    Off by default: such replies are then decoded like any other, which often
+    gives an empty result. Turn it on to learn why a request was refused.
+    """
 
     def __init__(self, device: AxisDevice) -> None:
         """Set up authentication and API handlers without contacting the device."""
@@ -551,6 +558,8 @@ class Vapix:
             headers=api_request.headers,
             params=params,
         )
+        if self.raise_api_errors:
+            raise_reported_error(bytes_data)
 
         decoder = api_request.response_type
         return decoder.decode(bytes_data)
