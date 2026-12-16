@@ -17,7 +17,6 @@ from axis.web.cache import DeviceViewCache
 from axis.web.server import (
     app as server_app,
     catalogs as server_catalogs,
-    commands as server_commands,
 )
 
 from tests.web.helpers import TOKEN, command, connect
@@ -262,16 +261,12 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
     await socket.close()
 
 
-async def test_update_commands_require_queue_and_match_wire_examples(
+async def test_update_commands_match_wire_examples(
     aiohttp_client: Callable[..., Any],
     registry: DeviceRegistry,
     wire_results: dict[str, object],
 ) -> None:
     """Keep the new progress contract aligned with the shared wire fixture."""
-    with pytest.raises(ValueError, match=r"^$"):
-        await server_commands._execute(
-            AsyncMock(), registry, {"type": "firmware/updates"}, {}
-        )
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     socket = await connect(client)
     result = (await command(socket, type="firmware/updates"))["result"]
@@ -279,28 +274,6 @@ async def test_update_commands_require_queue_and_match_wire_examples(
     assert result == {**expected, "server_time": result["server_time"]}
     assert result["server_time"] > 0
     await socket.close()
-
-
-async def test_batch_refuses_an_invalid_internal_catalog(
-    registry: DeviceRegistry,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Do not enqueue anything if catalog retrieval cannot provide candidate data."""
-    execute = server_commands._execute
-    monkeypatch.setattr(server_commands, "_execute", AsyncMock(return_value=None))
-    with pytest.raises(ValueError, match=r"^$"):
-        await execute(
-            AsyncMock(),
-            registry,
-            {
-                "type": "firmware/updates-start",
-                "confirmed": True,
-                "devices": [{"device": "SERIAL", "previous": {}}],
-                "concurrency": 1,
-            },
-            {},
-            firmware_updates=FirmwareUpdates(AsyncMock()),
-        )
 
 
 async def test_recheck_only_reads_and_revalidates_saved_target(

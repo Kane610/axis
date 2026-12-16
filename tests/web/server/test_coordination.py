@@ -2,7 +2,6 @@
 
 import asyncio
 from typing import TYPE_CHECKING
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -16,6 +15,8 @@ from axis.web.server import (
     commands as server_commands,
     coordination as server_coordination,
 )
+
+from tests.web.helpers import offline_request
 
 if TYPE_CHECKING:
     from typing import Any
@@ -188,12 +189,11 @@ async def test_coordinated_operation_keeps_original_resolved_device(
             return await super().mutate(*args, **kwargs)
 
     result = await server_commands._execute(
-        MagicMock(),
-        registry,
-        {"type": kind, "device": "Front", "confirmed": True},
-        {},
-        cache=cache,
-        reads=ReassignAlias(),
+        offline_request(
+            registry,
+            {"type": kind, "device": "Front", "confirmed": True},
+            reads=ReassignAlias(),
+        )
     )
     if kind == "device/cache":
         assert result == {"views": {"policy": {"refreshed_at": 1, "data": True}}}

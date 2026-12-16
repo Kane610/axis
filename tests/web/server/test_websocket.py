@@ -19,7 +19,7 @@ from axis.web.server import (
     websocket as server_websocket,
 )
 
-from tests.web.helpers import HEADERS, HOST, command, connect
+from tests.web.helpers import HEADERS, HOST, command, connect, offline_request
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient
@@ -261,7 +261,7 @@ async def test_response_lost_during_send(registry: DeviceRegistry) -> None:
         closed=False, send_json=AsyncMock(side_effect=ConnectionResetError)
     )
     await server_websocket._respond(
-        socket, registry, {"id": 1, "type": "devices/list"}, {}
+        offline_request(registry, {"id": 1, "type": "devices/list"}, socket=socket)
     )
     socket.send_json.assert_awaited_once()
 

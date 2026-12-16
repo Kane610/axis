@@ -26,21 +26,6 @@ async def _read_device_cache(
     return {"views": views}
 
 
-def _cache_view(command: object) -> str | None:
-    return (
-        {
-            "device/health": "health",
-            "device/apis": "apis",
-            "device/interfaces": "interfaces",
-            "device/applications": "applications",
-            "device/application-policy": "policy",
-            "device/acap-updates": "updates",
-        }.get(command)
-        if isinstance(command, str)
-        else None
-    )
-
-
 def _cache_view_data(view: str, result: object) -> object:
     if view != "updates":
         return result

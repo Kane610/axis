@@ -14,7 +14,6 @@ from axis.web import firmware_online as online, server
 from axis.web.cache import DeviceViewCache
 from axis.web.server import (
     catalogs as server_catalogs,
-    commands as server_commands,
 )
 
 from tests.web.helpers import TOKEN, command, connect
@@ -242,14 +241,6 @@ async def test_authenticated_online_commands_and_setting(
         "SERIAL"
     ]["version"] == ""
     await socket.close()
-
-
-async def test_missing_service_is_rejected(registry):
-    """Do not silently treat an unconfigured online checker as a successful check."""
-    with pytest.raises(ValueError, match=r"^$"):
-        await server_commands._execute(
-            MagicMock(), registry, {"type": "firmware/online"}, {}
-        )
 
 
 def downloadable(registry, tmp_path):

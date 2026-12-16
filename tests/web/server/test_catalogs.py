@@ -24,7 +24,7 @@ from axis.web.server import (
 
 from tests.application.test_acap_catalog import create_package
 from tests.application.test_firmware_catalog import create_archive
-from tests.web.helpers import HEADERS, TOKEN, command, connect
+from tests.web.helpers import HEADERS, TOKEN, command, connect, offline_request
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -94,22 +94,20 @@ async def test_catalog_cleanup_cancels_pending_scan(
     assert not release.is_set()
 
 
-async def test_catalog_commands_validate_context_and_device(
-    registry: DeviceRegistry,
-) -> None:
-    """Reject catalog commands without a catalog or a valid device identifier."""
+async def test_acap_catalog_command_returns_the_last_scan(client: TestClient) -> None:
+    """Read the packages found earlier without asking for a new scan."""
+    socket = await connect(client)
+    scanned = (await command(socket, type="acap/scan"))["result"]
+    assert (await command(socket, type="acap/catalog"))["result"] == scanned
+    assert scanned["packages"] == []
+    await socket.close()
+
+
+async def test_catalog_commands_validate_device(registry: DeviceRegistry) -> None:
+    """Reject application updates without a valid device identifier."""
     with pytest.raises(ValueError, match=r"^$"):
         await server_commands._execute(
-            MagicMock(), registry, {"type": "acap/catalog"}, {}
-        )
-    catalog = server_catalogs._AcapCatalog(registry)
-    with pytest.raises(ValueError, match=r"^$"):
-        await server_commands._execute(
-            MagicMock(),
-            registry,
-            {"type": "device/acap-updates", "device": ""},
-            {},
-            catalog=catalog,
+            offline_request(registry, {"type": "device/acap-updates", "device": ""})
         )
 
 
@@ -362,16 +360,6 @@ async def test_firmware_catalog_handles_changed_folder_and_scan_errors(
     with pytest.raises(OperationError, match="changed during scanning"):
         await catalog.scan()
     assert not catalog.initialized
-
-
-async def test_firmware_catalog_command_requires_catalog(
-    registry: DeviceRegistry,
-) -> None:
-    """Do not execute the command without its server catalog service."""
-    with pytest.raises(ValueError, match=r"^$"):
-        await server_commands._execute(
-            MagicMock(), registry, {"type": "firmware/catalog"}, {}
-        )
 
 
 async def test_firmware_catalog_wire_response(
