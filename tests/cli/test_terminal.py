@@ -36,6 +36,29 @@ def read_until(descriptor: int, expected: bytes) -> bytes:
     raise AssertionError(message)
 
 
+def wait_until_idle(pid: int) -> None:
+    """Wait for a process to sleep, as it does once it waits for input.
+
+    Ctrl-C sent after a prompt is printed, but before Python waits for input,
+    is not handled until more input arrives.
+    """
+    ps = shutil.which("ps")
+    assert ps is not None
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        state = subprocess.run(  # noqa: S603
+            [ps, "-o", "state=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        if state.startswith("S"):
+            return
+        time.sleep(0.01)
+    message = f"Process did not become idle: {state!r}"
+    raise AssertionError(message)
+
+
 def test_real_terminal_launcher_and_command_prompt(tmp_path: Path) -> None:
     """Guided navigation and pasted direct commands work in an actual PTY."""
     executable = shutil.which("axis")
@@ -81,6 +104,7 @@ def test_real_terminal_launcher_and_command_prompt(tmp_path: Path) -> None:
         assert b"Ctrl-C cancels this command" in output
         os.write(master, b"b\n")
         read_until(master, b"Device login name (example: root).:")
+        wait_until_idle(process.pid)
         process.send_signal(signal.SIGINT)
         output = read_until(master, b"Select [b]:")
         assert b"Cancelled; returning to the menu." in output
