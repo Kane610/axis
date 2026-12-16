@@ -3365,6 +3365,7 @@ async def test_read_interface_retries_after_full_initialization(
 
     async def initialize() -> None:
         handler.initialized = initialized_by_startup
+        handler.__len__.return_value = int(initialized_by_startup)
 
     device.vapix.initialize = AsyncMock(side_effect=initialize)
     device.vapix.interfaces.return_value = {"mqtt": handler}
@@ -3620,6 +3621,30 @@ async def test_read_interface_shows_the_error_the_device_reports(
     assert err.value.device_code == 2100
     axis_device.vapix.initialize.assert_not_awaited()
     assert axis_device.vapix.raise_api_errors is False
+
+
+async def test_reported_error_is_shown_after_full_initialization(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Initialization sees an empty API, so the read asks again for the reason."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    mqtt_routes(http_route_mock)
+    http_route_mock.post("/axis-cgi/basicdeviceinfo.cgi").respond(status_code=404)
+    http_route_mock.post("/axis-cgi/lightcontrol.cgi").respond(
+        json={
+            "apiVersion": "1.0",
+            "context": "",
+            "method": "getLightInformation",
+            "error": {"code": 1005, "message": "No light hardware found"},
+        }
+    )
+    light_control = axis_device.vapix.light_control
+    axis_device.vapix.initialize = AsyncMock(side_effect=light_control.update)
+    with pytest.raises(OperationError, match="No light hardware found"):
+        await operations.read_interface(record, "light_control")
 
 
 async def test_initialization_ignores_reported_errors(

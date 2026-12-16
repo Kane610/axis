@@ -1132,8 +1132,11 @@ async def _read_handler(device: AxisDevice, handler: ApiHandler[Any]) -> bool:
         except AxisException:
             pass
     await device.vapix.initialize()
+    if handler.initialized and len(handler) > 0:
+        return True
+    # Initialization reads an API that reports an error as empty. Ask again.
     with _device_errors(device):
-        return handler.initialized or await handler.update()
+        return await handler.update()
 
 
 async def _read_mqtt(handler: MqttClientHandler) -> dict[str, object]:
