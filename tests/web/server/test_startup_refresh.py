@@ -18,7 +18,7 @@ from axis.application.records import (
 from axis.web import server
 from axis.web.cache import DeviceViewCache
 from axis.web.server import (
-    app as server_app,
+    background as server_background,
     launch as server_launch,
 )
 
@@ -60,7 +60,7 @@ async def test_startup_refreshes_all_devices_and_notifies_only_authenticated_cli
         calls.append(record.serial)
         active += 1
         maximum = max(maximum, active)
-        if active == server_app.STARTUP_DEVICE_READ_CONCURRENCY:
+        if active == server_background.STARTUP_DEVICE_READ_CONCURRENCY:
             started.set()
         try:
             await release.wait()
@@ -93,7 +93,7 @@ async def test_startup_refreshes_all_devices_and_notifies_only_authenticated_cli
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(unauthenticated.receive(), 0.05)
     assert set(calls) == {"SERIAL", *(f"S{index}" for index in range(5))}
-    assert maximum == server_app.STARTUP_DEVICE_READ_CONCURRENCY
+    assert maximum == server_background.STARTUP_DEVICE_READ_CONCURRENCY
     result = (await command(socket, type="firmware/catalog"))["result"]
     assert result["devices"]["SERIAL"]["firmware_version"] == "1.0"
     assert "refresh failed" in result["devices"]["SERIAL"]["refresh_error"]
@@ -124,11 +124,11 @@ async def test_cache_clear_cancels_queued_startup_reads_and_discards_inflight_re
     async def read(record: DeviceRecord) -> HealthSnapshot:
         nonlocal finished
         calls.append(record.serial)
-        if len(calls) == server_app.STARTUP_DEVICE_READ_CONCURRENCY:
+        if len(calls) == server_background.STARTUP_DEVICE_READ_CONCURRENCY:
             started.set()
         await release.wait()
         finished += 1
-        if finished == server_app.STARTUP_DEVICE_READ_CONCURRENCY:
+        if finished == server_background.STARTUP_DEVICE_READ_CONCURRENCY:
             all_finished.set()
         return HealthSnapshot(
             "2.0",
@@ -151,7 +151,7 @@ async def test_cache_clear_cancels_queued_startup_reads_and_discards_inflight_re
     release.set()
     await asyncio.wait_for(all_finished.wait(), 2)
     await asyncio.sleep(0.05)
-    assert len(calls) == server_app.STARTUP_DEVICE_READ_CONCURRENCY
+    assert len(calls) == server_background.STARTUP_DEVICE_READ_CONCURRENCY
     assert DeviceViewCache(registry.path).read()["devices"] == {}
     await socket.close()
 
