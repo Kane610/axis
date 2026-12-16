@@ -245,6 +245,21 @@ def test_launcher_and_debug(runtime: Runtime, monkeypatch: pytest.MonkeyPatch) -
     launch.assert_called_once_with(runtime, cli)
 
 
+@pytest.mark.parametrize(("debug", "level"), [(True, "DEBUG"), (False, "WARNING")])
+def test_debug_enables_web_command_timing(
+    runtime: Runtime, debug: bool, level: str
+) -> None:
+    """--debug also turns on the web server's command timing log."""
+    timing = logging.getLogger("axis.web.timing")
+    try:
+        with patch("axis.web.server.run_server"):
+            result = invoke(runtime, [*(["--debug"] if debug else []), "web"])
+        assert result.exit_code == 0
+        assert logging.getLevelName(timing.level) == level
+    finally:
+        timing.setLevel(logging.NOTSET)
+
+
 def test_local_list_json_and_config_override(runtime: Runtime, tmp_path: Path) -> None:
     """Local listing is redacted and respects explicit root configuration."""
     result = invoke(runtime, ["devices", "list", "--json"])

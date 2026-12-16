@@ -2,8 +2,10 @@
 
 import asyncio
 import logging
+import time
 from typing import TYPE_CHECKING, Any
 
+from axis.application.diagnostics import count_device_requests
 from axis.application.errors import ErrorKind, OperationError, StorageError
 from axis.web.server.commands import _execute
 from axis.web.server.coordination import (
@@ -24,6 +26,7 @@ if TYPE_CHECKING:
     from axis.web.server.discovery import _StartupDiscovery
 
 LOGGER = logging.getLogger(__name__)
+TIMING_LOGGER = logging.getLogger("axis.web.timing")
 
 
 async def _respond(
@@ -41,6 +44,64 @@ async def _respond(
     firmware_updates: FirmwareUpdates | None = None,
     firmware_online: OnlineFirmwareChecks | None = None,
 ) -> None:
+    answer = _response(
+        socket,
+        registry,
+        message,
+        discovered,
+        startup,
+        catalog,
+        cache,
+        reads,
+        firmware_catalog,
+        startup_errors,
+        startup_cancel,
+        firmware_updates,
+        firmware_online,
+    )
+    if TIMING_LOGGER.isEnabledFor(logging.DEBUG):
+        started = time.perf_counter()
+        with count_device_requests() as count:
+            response = await answer
+        TIMING_LOGGER.debug(
+            "%s: %.0f ms, %d device requests, %s",
+            _command_name(message.get("type")),
+            (time.perf_counter() - started) * 1000,
+            count.requests,
+            response["error"]["code"] if "error" in response else "ok",
+        )
+    else:
+        response = await answer
+    if not socket.closed:
+        try:
+            await socket.send_json(response)
+        except ConnectionError:
+            LOGGER.debug("Web client disconnected before receiving a response.")
+
+
+def _command_name(command: object) -> str:
+    """Name a command for the log without repeating arbitrary client text."""
+    if isinstance(command, str) and len(command) <= 64 and command.isprintable():
+        return command
+    return "invalid command"
+
+
+async def _response(
+    socket: web.WebSocketResponse,
+    registry: DeviceRegistry,
+    message: dict[str, Any],
+    discovered: dict[str, DiscoverySnapshot],
+    startup: _StartupDiscovery | None = None,
+    catalog: _AcapCatalog | None = None,
+    cache: DeviceViewCache | None = None,
+    reads: _DeviceReadCoordinator | None = None,
+    firmware_catalog: _FirmwareCatalog | None = None,
+    startup_errors: dict[str, str] | None = None,
+    startup_cancel: asyncio.Event | None = None,
+    firmware_updates: FirmwareUpdates | None = None,
+    firmware_online: OnlineFirmwareChecks | None = None,
+) -> dict[str, Any]:
+    """Run one command and build its response or a safe error."""
     request_id = message["id"]
     is_discovery = message.get("type") == "devices/discover"
     try:
@@ -154,8 +215,4 @@ async def _respond(
                 response["cache_warning"] = result.cache_warning
         else:
             response = {"id": request_id, "result": result}
-    if not socket.closed:
-        try:
-            await socket.send_json(response)
-        except ConnectionError:
-            LOGGER.debug("Web client disconnected before receiving a response.")
+    return response

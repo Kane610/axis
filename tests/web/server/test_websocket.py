@@ -1,6 +1,8 @@
 """Test page access, WebSocket authentication, and command error handling."""
 
 import asyncio
+import logging
+import re
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
@@ -331,3 +333,32 @@ async def test_cache_notice_skips_a_closed_connection() -> None:
     present.send_json.assert_awaited_once_with(
         {"type": "cache/changed", "result": change}
     )
+
+
+async def test_command_timing_is_logged_only_at_debug_level(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Debug logging names the command, its duration, requests and outcome only."""
+    monkeypatch.setattr(
+        operations,
+        "read_health",
+        AsyncMock(side_effect=OperationError("x", kind=ErrorKind.TIMEOUT)),
+    )
+    socket = await connect(client)
+    caplog.set_level(logging.WARNING, logger="axis.web.timing")
+    await command(socket, type="devices/list")
+    assert "axis.web.timing" not in caplog.text
+    caplog.set_level(logging.DEBUG, logger="axis.web.timing")
+    await command(socket, type="devices/list")
+    await command(socket, type="device/health", device="SERIAL")
+    await command(socket, type="x" * 65)
+    lines = [r.getMessage() for r in caplog.records if r.name == "axis.web.timing"]
+    assert len(lines) == 3
+    assert re.fullmatch(r"devices/list: \d+ ms, 0 device requests, ok", lines[0])
+    assert lines[1].startswith("device/health: ")
+    assert lines[1].endswith(", 0 device requests, timeout")
+    assert "SERIAL" not in lines[1]
+    assert lines[2].startswith("invalid command: ")
+    await socket.close()

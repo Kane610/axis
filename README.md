@@ -189,6 +189,13 @@ the browser. The CLI's `--config` option selects the device registry:
 `uv run axis --config PATH web --port 8766`. Ctrl-C stops the server and
 returns to the menu when launched there.
 
+To see which commands are slow, start it with `uv run axis --debug web`. The
+terminal then shows one line per browser command: its name, how long it took,
+how many HTTP requests it sent to the device, and whether it succeeded. The line
+contains no device names, addresses, or arguments. When two browsers ask for the
+same read at once, the device is read once and the second browser's line counts
+0 requests.
+
 The server prints a private URL and waits up to 10 seconds for an existing
 authorized tab to reconnect before opening your default browser. A suspended
 or delayed tab may reconnect later, after another tab has opened. Stop the server with
