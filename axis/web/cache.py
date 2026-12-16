@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from axis.application.errors import StorageError
+from axis.application.file_memory import FileMemory
 from axis.application.firmware_online import valid_folder_url
 
 if TYPE_CHECKING:
@@ -366,11 +367,17 @@ def _validate_snapshot(value: object) -> dict[str, Any]:
 
 
 class DeviceViewCache:
-    """Keep an allowlisted, atomic cache separate from saved device credentials."""
+    """Keep an allowlisted, atomic cache separate from saved device credentials.
+
+    The file is read and checked again only when it has changed. Snapshots are
+    shared between readers and are never changed once read: writers build a new
+    one with ``_editable``.
+    """
 
     def __init__(self, registry_path: Path) -> None:
         """Derive a separate cache path without reading or creating files."""
         self.path = registry_path.with_name(registry_path.name + ".web-cache.json")
+        self._memory = FileMemory[dict[str, Any]]()
 
     @staticmethod
     def _empty() -> dict[str, Any]:
@@ -398,8 +405,32 @@ class DeviceViewCache:
         return _validate_snapshot(value)
 
     def read(self) -> dict[str, Any]:
-        """Return validated cached views, or an empty snapshot when none exists."""
-        return self._read()
+        """Return validated cached views, or an empty snapshot when none exists.
+
+        The result is shared with other readers and must not be changed.
+        """
+        try:
+            info = self.path.lstat()
+        except OSError:
+            return self._read()
+        snapshot = self._memory.recall(info)
+        if snapshot is None:
+            snapshot = self._read()
+            self._memory.keep(info, snapshot)
+        return snapshot
+
+    def _editable(self) -> dict[str, Any]:
+        """Return a snapshot whose devices and views can be added or removed.
+
+        The data inside each view is still shared and must be replaced whole.
+        """
+        snapshot = self.read()
+        return {
+            **snapshot,
+            "devices": {
+                serial: dict(views) for serial, views in snapshot["devices"].items()
+            },
+        }
 
     def write_view(
         self, serial: str, view: str, value: object, refreshed_at: float
@@ -418,7 +449,7 @@ class DeviceViewCache:
             _fail("Invalid device view cache update.")
         clean = _sanitize_view(view, value, serial, allow_extra=True)
         with self._locked():
-            snapshot = self._read()
+            snapshot = self._editable()
             if view == "health" and isinstance(clean, dict):
                 views = snapshot["devices"].setdefault(serial, {})
                 previous = views.get("health")
@@ -451,7 +482,7 @@ class DeviceViewCache:
         if not isinstance(serial, str) or not serial:
             _fail("Invalid device view cache identity.")
         with self._locked():
-            snapshot = self._read()
+            snapshot = self._editable()
             views = snapshot["devices"].get(serial)
             if views is not None:
                 identity = views.get("identity")
@@ -477,7 +508,7 @@ class DeviceViewCache:
         if not isinstance(serial, str) or not serial:
             _fail("Invalid device view cache identity.")
         with self._locked():
-            snapshot = self._read()
+            snapshot = self._editable()
             if snapshot["devices"].pop(serial, None) is not None:
                 self._write(snapshot)
 
@@ -489,7 +520,7 @@ class DeviceViewCache:
         ):
             _fail("Invalid device view cache identities.")
         with self._locked():
-            snapshot = self._read()
+            snapshot = self._editable()
             devices = snapshot["devices"]
             retained = {
                 serial: views for serial, views in devices.items() if serial in serials
@@ -556,6 +587,8 @@ class DeviceViewCache:
                     handle.flush()
                     os.fsync(handle.fileno())
                 os.replace(pending, self.path)
+                # Other writers wait for the lock, so this is still our file.
+                self._memory.keep(self.path.lstat(), snapshot, just_written=True)
             finally:
                 pending.unlink(missing_ok=True)
         except OSError, TypeError, ValueError:
