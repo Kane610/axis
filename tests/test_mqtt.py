@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from axis.models.api_discovery import Api, ApiId, ApiStatus
 from axis.models.mqtt import (
     ClientConfig,
     ClientConnectionState,
@@ -302,6 +303,55 @@ async def test_get_event_publication_config_small(
         "includeSerialNumberInPayload": False,
         "eventFilterList": [{"topicFilter": "//.", "qos": 0, "retain": "none"}],
     }
+
+
+@pytest.mark.parametrize(("bridge", "expected"), [("1.2", "1.2"), (None, "1.0")])
+async def test_event_requests_use_event_bridge_version(
+    axis_device: AxisDevice,
+    mock_mqtt_event_request,
+    bridge: str | None,
+    expected: str,
+) -> None:
+    """Event requests use the event bridge's version, not the MQTT client's."""
+    versions = {ApiId.MQTT_CLIENT: "1.6", ApiId.EVENT_MQTT_BRIDGE: bridge}
+    axis_device.vapix.api_discovery.update_items(
+        {
+            api_id: Api(
+                id=api_id,
+                name="",
+                version=version,
+                status=ApiStatus.OFFICIAL,
+                doc_link="",
+            )
+            for api_id, version in versions.items()
+            if version is not None
+        }
+    )
+    mqtt = axis_device.vapix.mqtt
+    route = mock_mqtt_event_request(
+        {
+            "apiVersion": "1.2",
+            "context": "",
+            "method": "getEventPublicationConfig",
+            "data": {
+                "eventPublicationConfig": {
+                    "topicPrefix": "default",
+                    "customTopicPrefix": "",
+                    "appendEventTopic": True,
+                    "includeTopicNamespaces": True,
+                    "includeSerialNumberInPayload": False,
+                    "eventFilterList": [],
+                }
+            },
+        }
+    )
+    assert mqtt.api_version == "1.6"
+    await mqtt.get_event_publication_config()
+    await mqtt.configure_event_publication()
+    assert [json.loads(call.request.content)["apiVersion"] for call in route.calls] == [
+        expected,
+        expected,
+    ]
 
 
 async def test_configure_event_publication_all_topics(
