@@ -11,9 +11,10 @@ import pytest
 
 from axis.application import operations
 from axis.application.errors import OperationError, StorageError
+from axis.web.cache import DeviceViewCache
 from axis.web.server import (
-    app as server_app,
     coordination as server_coordination,
+    uploads as server_uploads,
 )
 
 from tests.web.helpers import HEADERS, TOKEN
@@ -150,7 +151,9 @@ async def test_firmware_upload_busy_and_failure(
     finish.set()
     response = await first
     assert (await response.json())["error"]["outcome_unknown"] is True
-    monkeypatch.setattr(server_app, "TemporaryFile", MagicMock(side_effect=OSError()))
+    monkeypatch.setattr(
+        server_uploads, "TemporaryFile", MagicMock(side_effect=OSError())
+    )
     response = await client.post(
         "/api/firmware-upload", headers=firmware_upload_headers, data=b"image"
     )
@@ -164,7 +167,7 @@ async def test_firmware_upload_aborts_if_cache_cannot_be_invalidated(
     write = AsyncMock()
     monkeypatch.setattr(operations, "upgrade_firmware", write)
     monkeypatch.setattr(
-        server_app.DeviceViewCache,
+        DeviceViewCache,
         "invalidate_device",
         MagicMock(side_effect=StorageError("Cache unavailable")),
     )
@@ -325,7 +328,9 @@ async def test_license_upload_busy_and_errors(client, monkeypatch):
     response = await first
     assert response.status == 400
     assert (await response.json())["error"]["outcome_unknown"] is True
-    monkeypatch.setattr(server_app, "TemporaryFile", MagicMock(side_effect=OSError()))
+    monkeypatch.setattr(
+        server_uploads, "TemporaryFile", MagicMock(side_effect=OSError())
+    )
     response = await client.post(
         "/api/application-license", headers=headers, data=b"key"
     )
@@ -369,8 +374,8 @@ async def test_application_upload_authentication_and_validation(
         assert response.status == 400
     response = await client.post("/api/application-upload", headers=headers, data=b"")
     assert response.status == 400
-    assert server_app.MAX_APPLICATION_PACKAGE_SIZE == 1024 * 1024 * 1024
-    monkeypatch.setattr(server_app, "MAX_APPLICATION_PACKAGE_SIZE", 3)
+    assert server_uploads.MAX_APPLICATION_PACKAGE_SIZE == 1024 * 1024 * 1024
+    monkeypatch.setattr(server_uploads, "MAX_APPLICATION_PACKAGE_SIZE", 3)
     response = await client.post(
         "/api/application-upload", headers=headers, data=b"abcd"
     )
@@ -391,7 +396,7 @@ async def test_application_upload_authentication_and_validation(
     assert captured[0][:3] == ("SERIAL", b"abc", True)
     assert captured[0][3].closed
 
-    monkeypatch.setattr(server_app, "MAX_APPLICATION_PACKAGE_SIZE", 20000)
+    monkeypatch.setattr(server_uploads, "MAX_APPLICATION_PACKAGE_SIZE", 20000)
     response = await client.post(
         "/api/application-upload", headers=headers, data=b"x" * 20000
     )
@@ -436,7 +441,9 @@ async def test_application_upload_reports_temporary_storage_failure(
     """A full or unavailable temporary filesystem does not dispatch a write."""
     upload = AsyncMock()
     monkeypatch.setattr(operations, "install_application", upload)
-    monkeypatch.setattr(server_app, "TemporaryFile", MagicMock(side_effect=OSError()))
+    monkeypatch.setattr(
+        server_uploads, "TemporaryFile", MagicMock(side_effect=OSError())
+    )
     headers = {
         **HEADERS,
         "X-Axis-Token": TOKEN,
@@ -483,3 +490,55 @@ async def test_application_upload_busy_and_unknown_outcome(
     response = await first
     assert response.status == 400
     assert (await response.json())["error"]["outcome_unknown"] is True
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"previous": None},
+        {"factory_default_mode": "all"},
+        {"auto_commit": "later"},
+        {"auto_rollback": 10},
+    ],
+)
+async def test_invalid_firmware_options_are_rejected(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, change: dict[str, object]
+) -> None:
+    """Check upgrade options before reading an image, whichever way it is chosen."""
+    upgrade = AsyncMock()
+    monkeypatch.setattr(operations, "upgrade_firmware", upgrade)
+    options = {
+        "previous": {},
+        "factory_default_mode": "none",
+        "auto_commit": "default",
+        "auto_rollback": "default",
+        **change,
+    }
+    headers = {**HEADERS, "X-Axis-Token": TOKEN}
+    uploaded = await client.post(
+        "/api/firmware-upload",
+        headers={
+            **headers,
+            "X-Axis-Confirmed": "true",
+            "X-Axis-Device": "SERIAL",
+            "X-Axis-Filename": "image.bin",
+            "X-Axis-Firmware-Options": quote(json.dumps(options)),
+        },
+        data=b"image",
+    )
+    assert uploaded.status == 400
+    assert "confirm the firmware upgrade" in await uploaded.text()
+    chosen = await client.post(
+        "/api/firmware-catalog-upgrade",
+        headers=headers,
+        json={
+            "device": "SERIAL",
+            "filename": "image.bin",
+            "digest": "a" * 64,
+            "confirmed": True,
+            "options": options,
+        },
+    )
+    assert chosen.status == 400
+    assert "Invalid catalog request." in await chosen.text()
+    upgrade.assert_not_awaited()
