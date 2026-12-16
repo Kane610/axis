@@ -9,8 +9,8 @@ stopped or disconnected.
 
 import asyncio
 from base64 import b64decode
-from collections.abc import AsyncGenerator, Callable, Mapping
-from contextlib import asynccontextmanager, nullcontext, suppress
+from collections.abc import AsyncGenerator, Callable, Generator, Mapping
+from contextlib import asynccontextmanager, contextmanager, nullcontext, suppress
 from dataclasses import fields, is_dataclass, replace
 from datetime import UTC, datetime
 from enum import Enum
@@ -46,6 +46,7 @@ from axis.application.records import ConnectionSettings, DeviceRecord, HealthSna
 from axis.application.sessions import shared_session
 from axis.device import AxisDevice
 from axis.errors import (
+    ApiError,
     AxisException,
     Forbidden,
     MethodNotAllowed,
@@ -179,6 +180,16 @@ async def _device(settings: ConnectionSettings) -> AsyncGenerator[AxisDevice]:
             )
     except OperationError:
         raise
+    except ApiError as exc:
+        text = "".join(char for char in exc.message if char.isprintable())
+        reason = _redact_text(text, settings.password).strip()[:200].rstrip(".")
+        msg = (
+            f"The device reported an error: {reason or 'no reason given'} "
+            f"(code {exc.code})."
+        )
+        raise OperationError(
+            msg, kind=ErrorKind.OPERATION, device_code=exc.code
+        ) from None
     except Exception as exc:  # noqa: BLE001 - safe application boundary
         raise _failure(exc) from None
 
@@ -1091,22 +1102,38 @@ async def _prepare_interface_read(device: AxisDevice) -> bool:
     return True
 
 
+@contextmanager
+def _device_errors(device: AxisDevice) -> Generator[None]:
+    """Raise errors the device reports, instead of reading them as missing data.
+
+    Use this only around the read the user asked for. Initialization reads many
+    APIs, and one that reports an error must not stop the others.
+    """
+    device.vapix.raise_api_errors = True
+    try:
+        yield
+    finally:
+        device.vapix.raise_api_errors = False
+
+
 async def _read_handler(device: AxisDevice, handler: ApiHandler[Any]) -> bool:
     """Read one handler after a narrow preparation, then after full initialization.
 
-    Connection and timeout errors are raised at once, since full
-    initialization would only repeat them.
+    Connection and timeout errors, and errors the device reports, are raised at
+    once, since full initialization would only repeat them.
     """
     if await _prepare_interface_read(device):
         try:
-            if handler.initialized or await handler.update():
-                return True
-        except RequestError:
+            with _device_errors(device):
+                if handler.initialized or await handler.update():
+                    return True
+        except RequestError, ApiError:
             raise
         except AxisException:
             pass
     await device.vapix.initialize()
-    return handler.initialized or await handler.update()
+    with _device_errors(device):
+        return handler.initialized or await handler.update()
 
 
 async def _read_mqtt(handler: MqttClientHandler) -> dict[str, object]:
@@ -1139,7 +1166,8 @@ async def read_interface(
             if not await _prepare_interface_read(device):
                 await device.vapix.initialize()
             if isinstance(handler, MqttClientHandler):
-                items = await _read_mqtt(handler)
+                with _device_errors(device):
+                    items = await _read_mqtt(handler)
             else:
                 await handler.refresh()
                 items = dict(handler.items())
