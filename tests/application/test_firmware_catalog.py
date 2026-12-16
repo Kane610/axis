@@ -1,6 +1,6 @@
 """Test firmware catalog inspection and unverified device matching."""
 
-from io import BytesIO
+from io import BufferedRandom, BytesIO, FileIO
 import json
 import os
 import tarfile
@@ -146,6 +146,29 @@ def test_archive_inspection_limits(
         pytest.raises(catalog.FirmwareCatalogError, match="inspection limit"),
     ):
         catalog.inspect_image(file, path.name)
+
+
+class WrittenFile(BufferedRandom):
+    """A file that was written first, as Python 3.15 describes a temporary copy."""
+
+    mode = "wb+"
+
+
+@pytest.mark.parametrize("mode", ["w:gz", "w:zst"])
+def test_inspects_temporary_copy(
+    tmp_path: Path, mode: Literal["w:gz", "w:zst"]
+) -> None:
+    """Read a copy that the application has just written, without changing it."""
+    path = tmp_path / "image.bin"
+    create_archive(
+        path,
+        mode,
+        {"Release": "12.1", "Products": [{"ProdNbr": "P100", "HardwareID": "ABC"}]},
+    )
+    original = path.read_bytes()
+    with WrittenFile(FileIO(path, "r+")) as copy:
+        assert catalog.inspect_image(copy, path.name).version == "12.1"
+    assert path.read_bytes() == original
 
 
 def test_missing_metadata_and_invalid_legacy(tmp_path: Path) -> None:

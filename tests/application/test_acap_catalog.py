@@ -1,7 +1,7 @@
 """Exercise safe ACAP package inspection and update compatibility."""
 
 from dataclasses import replace
-from io import BytesIO
+from io import BufferedRandom, BytesIO, FileIO
 import json
 import tarfile
 from typing import TYPE_CHECKING
@@ -61,6 +61,23 @@ def read(path: Path) -> catalog.Package:
     """Inspect a test package."""
     with path.open("rb") as package:
         return catalog.inspect_package(package, path.name)
+
+
+class WrittenFile(BufferedRandom):
+    """A file that was written first, as Python 3.15 describes a temporary copy."""
+
+    mode = "wb+"
+
+
+def test_inspects_compressed_temporary_copy(tmp_path: Path) -> None:
+    """Read a copy that the application has just written, without changing it."""
+    path = tmp_path / "package.eap"
+    create_package(path)
+    original = path.read_bytes()
+    expected = read(path)
+    with WrittenFile(FileIO(path, "r+")) as copy:
+        assert catalog.inspect_package(copy, path.name) == expected
+    assert path.read_bytes() == original
 
 
 def test_inspects_signed_unsigned_and_plain_packages(tmp_path: Path) -> None:

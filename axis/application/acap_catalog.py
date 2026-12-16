@@ -137,7 +137,7 @@ def _archive_metadata(package: IO[bytes]) -> tuple[bytes | None, bytes | None]:
     found: dict[str, bytes] = {}
     if package.read(2) == b"\x1f\x8b":
         package.seek(0)
-        source: _Reader = gzip.GzipFile(fileobj=package)
+        source: _Reader = gzip.GzipFile(fileobj=package, mode="rb")
     else:
         package.seek(0)
         source = package

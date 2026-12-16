@@ -79,7 +79,7 @@ def _archive_info(
 ) -> tuple[str, tuple[FirmwareProduct, ...], tuple[str, ...]]:
     image.seek(0)
     source = (
-        gzip.GzipFile(fileobj=image)
+        gzip.GzipFile(fileobj=image, mode="rb")
         if compressed == "gzip"
         else ZstdFile(image, options={DecompressionParameter.window_log_max: 27})
     )
