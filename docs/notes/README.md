@@ -15,3 +15,6 @@ relates to.
   (December 2026).
 - [web-live-events-performance.md](web-live-events-performance.md): how
   to measure live-events rendering cost, and the baseline (December 2026).
+- [api-version-handling.md](api-version-handling.md): how the library chooses
+  API versions, where that goes wrong, and options to consider later
+  (December 2026).
