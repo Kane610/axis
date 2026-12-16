@@ -192,6 +192,7 @@ application services without optional CLI dependencies.
 | Validate and describe account changes without device access or passwords | `axis/application/accounts.py` |
 | Saved device settings and displayable details without login credentials | `axis/application/records.py` |
 | Save devices in TOML, coordinate writers, and replace completed files | `axis/application/storage.py` |
+| Reuse what was read from a file until the file changes | `axis/application/file_memory.py` |
 | Network discovery without prompts or registration | `axis/application/discovery.py` |
 | CLI arguments, completion, secret input, confirmation, rendering | `axis/cli/` |
 | Local web server, WebSocket API, packaged frontend | `axis/web/` |

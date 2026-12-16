@@ -2,10 +2,12 @@
 
 Writes lock the file and replace it only after the new contents are complete.
 The existing connection format is preserved, including unrecognized fields.
+Reads reuse the parsed contents until the file changes.
 """
 
 from contextlib import contextmanager
-from dataclasses import asdict, fields
+import copy
+from dataclasses import asdict, dataclass, fields
 from datetime import datetime  # noqa: TC003 - public registry methods support runtime type introspection
 from ipaddress import ip_address
 import os
@@ -20,6 +22,7 @@ from uuid import uuid4
 import tomli_w
 
 from axis.application.errors import StorageError, _fail
+from axis.application.file_memory import FileMemory
 from axis.application.records import (
     ConnectionSettings,
     DeviceRecord,
@@ -148,16 +151,52 @@ def _is_link_local(host: str) -> bool:
         return False
 
 
+def _own_copy(record: DeviceRecord) -> DeviceRecord:
+    """Copy what a caller may change; discovery details cannot be changed."""
+    own = copy.copy(record)
+    own.config = copy.copy(record.config)
+    return own
+
+
+@dataclass(slots=True)
+class _Contents:
+    """The parsed file, and its devices once they have been asked for."""
+
+    data: dict[str, Any]
+    records: dict[str, DeviceRecord] | None = None
+
+    def devices(self) -> dict[str, DeviceRecord]:
+        """Validate the devices on first use, so web settings stay readable alone."""
+        if self.records is None:
+            self.records = _records(self.data)
+        return self.records
+
+
 class DeviceRegistry:
     """Store devices locally and prevent simultaneous writers from corrupting the file.
 
     Mutations are unsupported on non-POSIX platforms rather than proceeding
     without locking. Readers do not create files and see atomic snapshots.
+    Reads parse the file only when it has changed since the last read, whoever
+    changed it, and return copies that the caller may change.
     """
 
     def __init__(self, path: Path) -> None:
         """Choose the configuration file without creating or reading it."""
         self.path = path
+        self._memory = FileMemory[_Contents]()
+
+    def _contents(self) -> _Contents:
+        """Return shared contents for reading; writers use their own from ``_read``."""
+        try:
+            info = self.path.stat()
+        except OSError:
+            return _Contents(self._read())
+        contents = self._memory.recall(info)
+        if contents is None:
+            contents = _Contents(self._read())
+            self._memory.keep(info, contents)
+        return contents
 
     def _read(self) -> dict[str, Any]:
         try:
@@ -170,15 +209,18 @@ class DeviceRegistry:
 
     def load(self) -> dict[str, DeviceRecord]:
         """Read saved devices, or return an empty dictionary if the file does not exist."""
-        return _records(self._read())
+        return {
+            serial: _own_copy(record)
+            for serial, record in self._contents().devices().items()
+        }
 
     def resolve(self, identifier: str) -> DeviceRecord:
         """Resolve only an exact serial or alias, never a host address."""
-        return _resolve(self.load(), identifier)
+        return _own_copy(_resolve(self._contents().devices(), identifier))
 
     def web_discovery_interfaces(self) -> list[str] | None:
         """Return selected web discovery interface names, or None for automatic."""
-        section = self._read().get("web", {})
+        section = self._contents().data.get("web", {})
         if not isinstance(section, dict):
             _fail("The web settings section must be a TOML table.")
         selected = section.get("discovery_interfaces")
@@ -189,7 +231,7 @@ class DeviceRegistry:
             or len(set(selected)) != len(selected)
         ):
             _fail("Web discovery interfaces must be a non-empty list of unique names.")
-        return selected
+        return None if selected is None else list(selected)
 
     def update_web_discovery_interfaces(self, selected: list[str] | None) -> None:
         """Persist web discovery settings without changing other registry data."""
@@ -216,7 +258,7 @@ class DeviceRegistry:
 
     def web_acap_folder(self) -> str | None:
         """Return the configured server-side ACAP folder, if enabled."""
-        section = self._read().get("web", {})
+        section = self._contents().data.get("web", {})
         if not isinstance(section, dict):
             _fail("The web settings section must be a TOML table.")
         folder = section.get("acap_folder")
@@ -230,7 +272,7 @@ class DeviceRegistry:
 
     def web_firmware_folder(self) -> str | None:
         """Return the configured server-side firmware folder, if enabled."""
-        section = self._read().get("web", {})
+        section = self._contents().data.get("web", {})
         if not isinstance(section, dict):
             _fail("The web settings section must be a TOML table.")
         folder = section.get("firmware_folder")
@@ -244,7 +286,7 @@ class DeviceRegistry:
 
     def web_firmware_daily(self) -> bool:
         """Return whether daily public firmware checks were explicitly enabled."""
-        section = self._read().get("web", {})
+        section = self._contents().data.get("web", {})
         if not isinstance(section, dict):
             _fail("The web settings section must be a TOML table.")
         value = section.get("firmware_daily", False)

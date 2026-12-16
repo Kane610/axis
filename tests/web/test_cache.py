@@ -6,7 +6,9 @@ from dataclasses import fields
 import json
 import os
 import stat
+import time
 from typing import TYPE_CHECKING
+from unittest.mock import patch
 
 import pytest
 
@@ -24,6 +26,11 @@ if TYPE_CHECKING:
 def cache(tmp_path: Path) -> DeviceViewCache:
     """Use a separate cache next to a hypothetical registry."""
     return DeviceViewCache(tmp_path / "devices.toml")
+
+
+def _other_server(cache: DeviceViewCache) -> DeviceViewCache:
+    """Open the same file without knowing anything about its contents."""
+    return DeviceViewCache(cache.path.with_name("devices.toml"))
 
 
 def _health(serial: str = "SERIAL") -> dict[str, str]:
@@ -520,7 +527,7 @@ def test_cache_read_reports_file_descriptor_errors(
 
     monkeypatch.setattr(cache_module.os, "fdopen", fail_open)
     with pytest.raises(StorageError, match="Cannot read device view cache"):
-        cache.read()
+        _other_server(cache).read()
 
 
 def test_cache_sanitizer_rejects_an_unknown_internal_view() -> None:
@@ -670,6 +677,7 @@ def test_cache_file_rejects_untrusted_owner_and_hard_links(
 ) -> None:
     """Require the current user to own a single-link regular file."""
     cache.write_view("SERIAL", "health", _health(), 1000)
+    cache = _other_server(cache)
     monkeypatch.setattr(cache_module.os, "getuid", lambda: -1)
     with pytest.raises(StorageError, match="owner-only"):
         cache.read()
@@ -685,6 +693,7 @@ def test_cache_read_accepts_file_replaced_by_concurrent_write(
 ) -> None:
     """A write that replaces the file mid-read leaves the earlier snapshot readable."""
     cache.write_view("SERIAL", "health", _health(), 1000)
+    cache = _other_server(cache)
     real_fstat = os.fstat
 
     def replaced_fstat(descriptor: int) -> os.stat_result:
@@ -762,3 +771,60 @@ def test_cache_rejects_invalid_device_and_refresh_arguments(
         cache.write_view("SERIAL", "health", _health(), True)
     with pytest.raises(StorageError, match="Invalid device view cache identity"):
         cache.remove_device("")
+
+
+def test_unchanged_cache_is_read_once(cache: DeviceViewCache) -> None:
+    """Saving and reading views reuses what this server already knows."""
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    with patch.object(cache, "_read", side_effect=cache._read) as read:
+        cache.write_view("SERIAL", "policy", True, 2000)
+        cache.write_view("OTHER", "policy", False, 3000)
+        cache.retain_devices({"SERIAL"})
+        assert set(cache.read()["devices"]["SERIAL"]) == {
+            "health",
+            "identity",
+            "policy",
+        }
+    read.assert_not_called()
+    assert _other_server(cache).read() == cache.read()
+
+
+def test_writes_do_not_change_snapshots_already_read(cache: DeviceViewCache) -> None:
+    """A reader keeps a consistent snapshot while views change or a write fails."""
+    cache.write_view("SERIAL", "health", _health(), 1000)
+    cache.write_view("SERIAL", "policy", True, 1000)
+    before = cache.read()
+    original = json.dumps(before)
+    with (
+        patch.object(cache_module.os, "replace", side_effect=OSError),
+        pytest.raises(StorageError, match="Cannot save"),
+    ):
+        cache.write_view("SERIAL", "policy", False, 2000)
+    assert json.dumps(cache.read()) == original
+    cache.write_view("SERIAL", "health", _health() | {"firmware_version": "2"}, 2000)
+    cache.write_view("SERIAL", "policy", False, 2000)
+    cache.invalidate_device("SERIAL")
+    cache.remove_device("SERIAL")
+    assert json.dumps(before) == original
+    assert cache.read()["devices"] == {}
+
+
+def test_changes_by_another_server_are_kept(cache: DeviceViewCache) -> None:
+    """Two servers that share a cache file do not undo each other's views."""
+    other = _other_server(cache)
+    cache.write_view("A", "policy", True, 1000)
+    other.write_view("B", "policy", True, 1000)
+    cache.write_view("C", "policy", True, 1000)
+    assert set(cache.read()["devices"]) == {"A", "B", "C"}
+    other.clear()
+    assert cache.read()["devices"] == {}
+
+
+def test_remembered_cache_still_checks_permissions(cache: DeviceViewCache) -> None:
+    """Refuse a cache that other users can read, even if its contents are known."""
+    cache.write_view("SERIAL", "policy", True, 1000)
+    cache.read()
+    time.sleep(0.05)  # Let the file system's clock move on.
+    cache.path.chmod(0o644)
+    with pytest.raises(StorageError, match="owner-only"):
+        cache.read()
