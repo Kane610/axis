@@ -35,10 +35,16 @@ changing the published events would have failed without any error.
 
 ## Places to check
 
-- **View areas** have the same pattern as MQTT. `info.cgi` and `configure.cgi`
-  have separate supported-version requests, but `set_geometry()` and
-  `reset_geometry()` send the version listed for `view-area`. Not confirmed as
-  a fault on a device.
+- **View areas** share part of the MQTT pattern. Reading is not suspect: it sends
+  the version listed for `view-area` to `info.cgi`, the endpoint that version
+  describes. `set_geometry()` and `reset_geometry()` send the same version to
+  `configure.cgi`, which has its own supported-version request. If that
+  endpoint lists a different version, the change is refused and looks like it
+  worked. Not confirmed on a device. To confirm, compare
+  `get_supported_versions()` with `get_supported_config_versions()`; both only
+  read.
+- MQTT and view areas are the only handlers with one listed version and more
+  than one endpoint among those that use the listed version.
 - **Newer versions than the models know.** Replies could gain, rename, or drop
   fields. The MQTT decoders, for example, require most event fields.
 
@@ -54,6 +60,10 @@ changing the published events would have failed without any error.
    exception with the code and message. Makes the next version problem obvious.
 4. **Retry on error 2100** with a version from `get_supported_versions()`. Costs
    extra requests, only after a failure.
+
+Pull request #981 adds a first part of option 3: the library can raise these
+errors, but only if asked to, and the application asks when it reads one
+interface.
 
 Suggested order: 3, then 1, then 2. Option 4 only if those are not enough.
 
