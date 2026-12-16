@@ -16,7 +16,7 @@ from unittest.mock import patch
 import pytest
 import tomli_w
 
-from axis.application import storage
+from axis.application import file_memory, storage
 from axis.application.records import DiscoverySnapshot
 from axis.application.storage import (
     ConnectionSettings,
@@ -1175,3 +1175,66 @@ def test_concurrent_upsert_preserves_alias_committed_under_lock(
         second.result(timeout=5)
     assert registration.alias == "latest"
     assert registry.resolve("latest") == registration
+
+
+@pytest.fixture
+def settled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Let a registry remember a file that was written a moment ago."""
+    monkeypatch.setattr(file_memory, "SETTLE_NANOSECONDS", 0)
+
+
+@pytest.mark.usefixtures("settled")
+def test_unchanged_file_is_parsed_once(registry: DeviceRegistry) -> None:
+    """Looking up devices and settings repeatedly does not read the file again."""
+    registry.upsert(device(alias="Front"))
+    with patch.object(registry, "_read", side_effect=registry._read) as read:
+        assert registry.resolve("Front").serial == "SERIAL"
+        assert registry.resolve("SERIAL").alias == "Front"
+        assert list(registry.load()) == ["SERIAL"]
+        assert registry.web_firmware_folder() is None
+        assert registry.web_discovery_interfaces() is None
+    assert read.call_count == 1
+
+
+@pytest.mark.usefixtures("settled")
+def test_changes_by_another_program_are_seen(registry: DeviceRegistry) -> None:
+    """The next read follows a command, an edited file, and a removed file."""
+    registry.upsert(device())
+    assert registry.resolve("SERIAL").config.password == "secret"
+    DeviceRegistry(registry.path).update_credentials("SERIAL", "root", "other!")
+    assert registry.resolve("SERIAL").config.password == "other!"
+    contents = registry.path.read_text()
+    registry.path.write_text(contents.replace("camera.local", "camera.example"))
+    assert registry.resolve("SERIAL").config.host == "camera.example"
+    registry.path.write_text("broken")
+    for _ in range(2):
+        with pytest.raises(StorageError, match="invalid TOML"):
+            registry.load()
+    registry.path.unlink()
+    assert registry.load() == {}
+
+
+@pytest.mark.usefixtures("settled")
+def test_callers_cannot_change_remembered_devices(registry: DeviceRegistry) -> None:
+    """Changing returned devices or settings affects only the caller's copy."""
+    registry.upsert(device(alias="Front"))
+    registry.update_web_discovery_interfaces(["eth0"])
+    for record in (registry.resolve("SERIAL"), registry.load()["SERIAL"]):
+        record.alias = "Changed"
+        record.config.password = "changed"
+    selected = registry.web_discovery_interfaces()
+    assert selected is not None
+    selected.append("eth1")
+    assert registry.resolve("SERIAL") == device(alias="Front")
+    assert registry.load() == {"SERIAL": device(alias="Front")}
+    assert registry.web_discovery_interfaces() == ["eth0"]
+
+
+@pytest.mark.usefixtures("settled")
+def test_invalid_devices_do_not_block_web_settings(registry: DeviceRegistry) -> None:
+    """Report broken devices on every read while other settings stay readable."""
+    write_config(registry, {"devices": {"A": {}}, "web": {"firmware_daily": True}})
+    for _ in range(2):
+        assert registry.web_firmware_daily() is True
+        with pytest.raises(StorageError, match="config table"):
+            registry.load()
