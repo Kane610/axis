@@ -3,7 +3,7 @@
 An application turns counting on around a piece of work with
 ``count_device_requests()``; operations started inside it, including tasks it
 creates, add each request they send to the same counter. Without an active
-counter, device sessions are created without any tracing.
+counter, an operation's own session is created without any tracing.
 """
 
 from contextlib import contextmanager
@@ -44,18 +44,21 @@ def count_device_requests() -> Generator[RequestCount]:
 
 
 def request_trace_configs() -> list[TraceConfig]:
-    """Return a trace config for the active counter, or none when not counting."""
-    count = _ACTIVE.get()
-    if count is None:
-        return []
+    """Return a trace config while counting, or none when not counting."""
+    return [] if _ACTIVE.get() is None else [count_request_trace()]
+
+
+def count_request_trace() -> TraceConfig:
+    """Trace a session so each request adds to the counter active when it is sent."""
 
     async def started(
         _session: ClientSession,
         _context: SimpleNamespace,
         _params: TraceRequestStartParams,
     ) -> None:
-        count.requests += 1
+        if count := _ACTIVE.get():
+            count.requests += 1
 
     trace = TraceConfig()
     trace.on_request_start.append(started)
-    return [trace]
+    return trace
