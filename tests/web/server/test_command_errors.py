@@ -7,6 +7,7 @@ import pytest
 
 from axis.application.errors import ErrorKind, OperationError
 from axis.web.server import websocket as server_websocket
+from axis.web.server.commands import COMMANDS
 
 from tests.web.helpers import command, connect
 
@@ -103,6 +104,11 @@ async def failure_texts(
     }
     await socket.close()
     return texts
+
+
+def test_every_command_has_a_reviewed_timeout_text() -> None:
+    """A new command must decide what it says when its outcome is unknown."""
+    assert set(COMMANDS) == set(TIMEOUT_MESSAGES)
 
 
 async def test_timeout_texts(

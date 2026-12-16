@@ -5,17 +5,26 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     import asyncio
+    from collections.abc import Awaitable, Callable
 
     from aiohttp import web
 
     from axis.application.firmware_updates import FirmwareUpdates
-    from axis.application.records import DiscoverySnapshot
+    from axis.application.records import DeviceRecord, DiscoverySnapshot
     from axis.application.storage import DeviceRegistry
     from axis.web.cache import DeviceViewCache
     from axis.web.firmware_online import OnlineFirmwareChecks
     from axis.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
     from axis.web.server.coordination import _DeviceReadCoordinator
     from axis.web.server.discovery import _StartupDiscovery
+
+DEVICE_TIMED_OUT = (
+    "The device did not respond in time. Check its connection and try again."
+)
+DEVICE_UNREACHABLE = (
+    "Cannot reach the device. Check that it is powered on, that this "
+    "computer can reach its network, and that its saved address and port are correct."
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -52,3 +61,27 @@ class _Request:
     message: dict[str, Any]
     discovered: dict[str, DiscoverySnapshot] = field(default_factory=dict)
     startup: _StartupDiscovery | None = None
+
+    def device(self) -> DeviceRecord:
+        """Return the saved device that the command names."""
+        identifier = self.message.get("device")
+        if not isinstance(identifier, str) or not identifier:
+            raise ValueError
+        return self.server.registry.resolve(identifier)
+
+
+@dataclass(frozen=True, slots=True)
+class _Command:
+    """What one command runs, and what it tells the user when that fails.
+
+    ``timeout_message`` is shown when the command runs out of time. A command
+    that changes something must say there that the change may have happened.
+    ``connection_message`` is shown when the device cannot be reached; None
+    keeps the text of the failed operation. ``failure_message`` replaces the
+    text of every failure except invalid input and an unknown outcome.
+    """
+
+    run: Callable[[_Request], Awaitable[object]]
+    timeout_message: str = DEVICE_TIMED_OUT
+    connection_message: str | None = DEVICE_UNREACHABLE
+    failure_message: str | None = None

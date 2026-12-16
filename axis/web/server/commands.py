@@ -1,438 +1,199 @@
-"""Dispatch WebSocket commands to the server's features."""
+"""List every WebSocket command, and answer those about the server and its devices.
+
+To add a command, write its handler and add one entry to the table it belongs
+to: ``DEVICE_COMMANDS`` for reading or changing one saved device,
+``CATALOG_COMMANDS`` for firmware images and ACAP packages, or
+``SERVER_COMMANDS`` here for everything else.
+"""
 
 import asyncio
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from axis.application import operations
-from axis.application.acap_catalog import Package
-from axis.application.errors import ErrorKind, OperationError, StorageError
-from axis.application.firmware_catalog import (
-    compare_version,
-    match_image,
-)
-from axis.application.firmware_updates import FirmwareUpdate
+from axis.application.errors import StorageError
 from axis.application.records import DiscoverySnapshot
-from axis.web.server.catalogs import _firmware_image
+from axis.web.server.catalog_commands import CATALOG_COMMANDS
 from axis.web.server.coordination import _WebResult
-from axis.web.server.device_commands import (
-    _configuration_resource_identity,
-    _mdnssd_property,
-    _saved_operation,
-)
+from axis.web.server.device_commands import DEVICE_COMMANDS
 from axis.web.server.devices import _configure_saved, _connect_discovered
 from axis.web.server.discovery import _web_discovery
 from axis.web.server.settings import _browse_folders, _configure_server
-from axis.web.server.state import _Request
-from axis.web.server.view_cache import (
-    _cache_view,
-    _cache_view_data,
-    _read_device_cache,
-    _save_view_cache,
-)
+from axis.web.server.state import _Command
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
     from axis.application.discovery import DiscoveredDevice
+    from axis.web.server.state import _Request
+
+CHECK_CONNECTION_SETTINGS = (
+    "Cannot reach the device. Check the address, port, protocol, "
+    "and certificate settings."
+)
 
 
-async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
-    request: _Request,
-) -> object:
-    server, message = request.server, request.message
-    registry, view_cache, read_coordinator = server.registry, server.cache, server.reads
-    command = message.get("type")
-    if command in ("firmware/online", "firmware/check-online", "firmware/download"):
-        if command == "firmware/download":
-            identifier, version = message.get("device"), message.get("version")
-            if (
-                not isinstance(identifier, str)
-                or not identifier
-                or not isinstance(version, str)
-                or not version
-            ):
-                raise ValueError
-            return await server.firmware_online.start_download(identifier, version)
-        if command == "firmware/check-online":
-            identifier = message.get("device")
-            if identifier is not None and (
-                not isinstance(identifier, str) or not identifier
-            ):
-                raise ValueError
-            return await server.firmware_online.start(identifier)
-        return await server.firmware_online.read()
-    if command in (
-        "firmware/updates",
-        "firmware/updates-start",
-        "firmware/updates-skip",
-        "firmware/updates-recheck",
-    ):
-        if command == "firmware/updates":
-            return server.firmware_updates.read()
-        if command == "firmware/updates-recheck":
-            return server.firmware_updates.recheck()
-        if command == "firmware/updates-skip":
-            identifier = message.get("job")
-            if identifier is not None and not isinstance(identifier, str):
-                raise ValueError
-            return server.firmware_updates.skip(identifier)
-        if message.get("confirmed") is not True:
-            raise ValueError
-        selected = message.get("devices")
-        concurrency = message.get("concurrency")
-        if (
-            not isinstance(selected, list)
-            or not selected
-            or len(selected) > 1000
-            or type(concurrency) is not int
-        ):
-            raise ValueError
-        catalog_result = await _execute(
-            _Request(server, request.socket, {"type": "firmware/catalog"})
+async def _execute(request: _Request) -> object:
+    """Run one command and return its result."""
+    return await _find_command(request.message.get("type")).run(request)
+
+
+def _find_command(name: object) -> _Command:
+    """Return the command with this name, or one that rejects the request."""
+    return COMMANDS.get(name, UNKNOWN) if isinstance(name, str) else UNKNOWN
+
+
+async def _reject(request: _Request) -> object:
+    raise ValueError
+
+
+async def _list_devices(request: _Request) -> object:
+    """List saved devices, and forget saved views of devices that are gone."""
+    server = request.server
+    records = server.registry.load()
+    result = [
+        operations.normalize_payload(record.summary()) for record in records.values()
+    ]
+    try:
+        await server.reads.retain_devices(set(records))
+        await asyncio.to_thread(server.cache.retain_devices, set(records))
+    except StorageError as err:
+        return _WebResult(
+            result,
+            f"Saved view data may remain for removed devices: {err}",
         )
-        if not isinstance(catalog_result, dict):
-            raise ValueError
-        jobs = []
-        for item in selected:
-            if (
-                not isinstance(item, dict)
-                or not isinstance(item.get("device"), str)
-                or not isinstance(item.get("previous"), dict)
-            ):
-                raise ValueError
-            record = registry.resolve(item["device"])
-            device_matches = catalog_result["matches"].get(record.serial, [])
-            entry = next(
-                (
-                    match["image"]
-                    for match in device_matches
-                    if match["image"]["filename"] == item.get("filename")
-                    and match["image"]["digest"] == item.get("digest")
-                ),
-                None,
+    return result
+
+
+async def _discover_devices(request: _Request) -> object:
+    """Search the local network, sending each device found if asked to stream."""
+    message, startup = request.message, request.startup
+    request.discovered.clear()
+    selected = request.server.registry.web_discovery_interfaces()
+    if startup is not None and startup.selected != selected:
+        startup = None
+    started = startup.started if startup is not None else datetime.now(UTC)
+
+    async def publish(entry: DiscoveredDevice) -> None:
+        if message.get("stream") is True:
+            await request.socket.send_json(
+                {"id": message["id"], "type": "discovery/device", "device": entry}
             )
-            if entry is None:
-                msg = "Selected firmware is no longer available for this device. Refresh updates."
-                raise OperationError(msg, kind=ErrorKind.CONFLICT)
-            jobs.append(
-                FirmwareUpdate(record, _firmware_image(entry), dict(item["previous"]))
+
+    async def warn(warning: str) -> None:
+        if message.get("stream") is True:
+            await request.socket.send_json(
+                {
+                    "id": message["id"],
+                    "type": "discovery/warning",
+                    "message": warning,
+                }
             )
-        return server.firmware_updates.start(jobs, concurrency)
-    if command == "devices/list":
-        records = registry.load()
-        result = [
-            operations.normalize_payload(record.summary())
-            for record in records.values()
-        ]
+
+    if startup is not None:
+        results = await startup.results(publish, warn)
+    else:
+        results = await _web_discovery(
+            selected,
+            publish if message.get("stream") is True else None,
+            warn,
+        )
+    snapshots = {
+        entry["host"]: DiscoverySnapshot(
+            host=entry["host"],
+            last_seen=started,
+            macaddress=entry["macaddress"],
+            name=entry["name"],
+        )
+        for entry in results
+    }
+    request.discovered.clear()
+    request.discovered.update(snapshots)
+    return results
+
+
+async def _save_discovered(request: _Request) -> object:
+    """Save a discovered device, or only test its connection."""
+    return await _connect_discovered(
+        request.server.registry, request.message, request.discovered
+    )
+
+
+async def _saved_settings(request: _Request) -> object:
+    """Show a saved device's settings, or only test a changed connection."""
+    return await _configure_saved(request.server.registry, request.message)
+
+
+async def _change_saved_settings(request: _Request) -> object:
+    """Change a saved device, and drop its views if it now connects elsewhere."""
+    server = request.server
+    result = await _configure_saved(server.registry, request.message)
+    if isinstance(result, dict) and result.get("connection_changed") is True:
+        serial = result["device"]["serial"]
+        await server.reads.invalidate(serial)
         try:
-            await read_coordinator.retain_devices(set(records))
-            await asyncio.to_thread(view_cache.retain_devices, set(records))
+            await asyncio.to_thread(server.cache.invalidate_device, serial)
         except StorageError as err:
             return _WebResult(
                 result,
-                f"Saved view data may remain for removed devices: {err}",
+                f"Saved view data may remain after the connection changed: {err}",
             )
-        return result
-    if command == "device/cache":
-        identifier = message.get("device")
-        if not isinstance(identifier, str) or not identifier:
-            raise ValueError
-        record = registry.resolve(identifier)
+    return result
 
-        async def read_cache() -> object:
-            return await _read_device_cache(view_cache, record)
 
-        return await read_coordinator.run(
-            record.serial, command, (), read_cache, clear_sensitive=True
-        )
-    if command == "server/cache-clear":
-        if message.get("confirmed") is not True:
-            raise ValueError
-        server.startup_cancel.set()
-        server.startup_errors.clear()
+async def _server_settings(request: _Request) -> object:
+    return _configure_server(request.server.registry, request.message)
 
-        async def clear_cache() -> None:
-            await server.firmware_online.clear()
-            await asyncio.to_thread(view_cache.clear)
 
-        await read_coordinator.clear(clear_cache)
-        return None
-    if command in ("server/settings", "server/configure"):
-        return _configure_server(registry, message)
-    if command == "server/browse-folders":
-        return await asyncio.to_thread(_browse_folders, message.get("path"))
-    if command in ("firmware/catalog", "firmware/scan"):
-        firmware_result = (
-            await server.firmware_catalog.scan()
-            if command == "firmware/scan"
-            else await server.firmware_catalog.read()
-        )
-        cached = await asyncio.to_thread(view_cache.read)
-        matches: dict[str, list[dict[str, object]]] = {}
-        devices: dict[str, dict[str, str]] = {}
-        for record in registry.load().values():
-            views = cached["devices"].get(record.serial, {})
-            saved = views.get("identity", views.get("health", {}))
-            health = saved.get("data", {})
-            if health.get("serial") != record.serial:
-                health = {}
-            information = health.get("device_information") or {}
-            hardware_id = information.get("hardware_id", "")
-            model = (
-                health.get("model")
-                or record.model
-                or (record.discovery.model if record.discovery else "")
-            )
-            installed = health.get("firmware_version") or (
-                record.discovery.firmware if record.discovery else ""
-            )
-            devices[record.serial] = {
-                "model": model,
-                "firmware_version": installed,
-                "hardware_id": hardware_id,
-                "observed_at": health.get("observed_at")
-                or (record.discovery.last_seen.isoformat() if record.discovery else ""),
-                "source": "device"
-                if health
-                else "discovery"
-                if record.discovery
-                else "registry",
-                "refresh_error": server.startup_errors.get(record.serial, ""),
-            }
-            matches[record.serial] = []
-            for entry in firmware_result["images"]:
-                image = _firmware_image(entry)
-                reason = match_image(image, model, hardware_id)
-                comparison = compare_version(image.version, installed)
-                if reason and comparison != "not_newer":
-                    matches[record.serial].append(
-                        {"image": entry, "reason": reason, "comparison": comparison}
-                    )
-        return {**firmware_result, "matches": matches, "devices": devices}
-    if command in (
-        "acap/catalog",
-        "acap/scan",
-        "device/acap-updates",
-        "device/acap-install-candidates",
-    ):
-        catalog_result = (
-            await server.catalog.scan()
-            if command == "acap/scan"
-            else await server.catalog.read()
-        )
-        if command in ("acap/catalog", "acap/scan"):
-            return catalog_result
-        if catalog_result["error"]:
-            raise OperationError(catalog_result["error"], kind=ErrorKind.OPERATION)
-        identifier = message.get("device")
-        if not isinstance(identifier, str) or not identifier:
-            raise ValueError
-        packages = [Package(**entry) for entry in catalog_result["packages"]]
-        record = registry.resolve(identifier)
-        package_identity = tuple(
-            f"{package.filename}:{package.digest}" for package in packages
-        )
-        if command == "device/acap-updates":
+async def _browse_server_folders(request: _Request) -> object:
+    return await asyncio.to_thread(_browse_folders, request.message.get("path"))
 
-            async def read_updates() -> object:
-                return await operations.application_updates(record, packages)
 
-            async def save_updates(result: object) -> object:
-                return await _save_view_cache(
-                    view_cache, record.serial, "updates", result
-                )
+async def _clear_cache(request: _Request) -> object:
+    """Remove all saved views, and stop work that would save new ones."""
+    server = request.server
+    if request.message.get("confirmed") is not True:
+        raise ValueError
+    server.startup_cancel.set()
+    server.startup_errors.clear()
 
-            return await read_coordinator.run(
-                record.serial,
-                command,
-                package_identity,
-                read_updates,
-                save_updates,
-            )
+    async def clear() -> None:
+        await server.firmware_online.clear()
+        await asyncio.to_thread(server.cache.clear)
 
-        async def read_candidates() -> object:
-            return await operations.application_install_candidates(record, packages)
+    await server.reads.clear(clear)
+    return None
 
-        return await read_coordinator.run(
-            record.serial, command, package_identity, read_candidates
-        )
-    if command == "devices/discover":
-        startup, discovered = request.startup, request.discovered
-        discovered.clear()
-        selected = registry.web_discovery_interfaces()
-        if startup is not None and startup.selected != selected:
-            startup = None
-        started = startup.started if startup is not None else datetime.now(UTC)
 
-        async def publish(entry: DiscoveredDevice) -> None:
-            if message.get("stream") is True:
-                await request.socket.send_json(
-                    {"id": message["id"], "type": "discovery/device", "device": entry}
-                )
+UNKNOWN = _Command(_reject)
 
-        async def warn(warning: str) -> None:
-            if message.get("stream") is True:
-                await request.socket.send_json(
-                    {
-                        "id": message["id"],
-                        "type": "discovery/warning",
-                        "message": warning,
-                    }
-                )
+SERVER_COMMANDS = {
+    "device/configure": _Command(
+        _change_saved_settings, connection_message=CHECK_CONNECTION_SETTINGS
+    ),
+    "device/settings": _Command(_saved_settings),
+    "device/test-connection": _Command(
+        _saved_settings, connection_message=CHECK_CONNECTION_SETTINGS
+    ),
+    "devices/discover": _Command(
+        _discover_devices,
+        "Device discovery timed out. Try again.",
+        failure_message=(
+            "Device discovery failed. Check this computer's local network access "
+            "and try again."
+        ),
+    ),
+    "devices/list": _Command(_list_devices),
+    "devices/save": _Command(
+        _save_discovered, connection_message=CHECK_CONNECTION_SETTINGS
+    ),
+    "devices/test-connection": _Command(
+        _save_discovered, connection_message=CHECK_CONNECTION_SETTINGS
+    ),
+    "server/browse-folders": _Command(
+        _browse_server_folders, "Browsing the folder timed out. Try again."
+    ),
+    "server/cache-clear": _Command(_clear_cache),
+    "server/configure": _Command(_server_settings, connection_message=None),
+    "server/settings": _Command(_server_settings, connection_message=None),
+}
 
-        if startup is not None:
-            results = await startup.results(publish, warn)
-        else:
-            results = await _web_discovery(
-                selected,
-                publish if message.get("stream") is True else None,
-                warn,
-            )
-        snapshots = {
-            entry["host"]: DiscoverySnapshot(
-                host=entry["host"],
-                last_seen=started,
-                macaddress=entry["macaddress"],
-                name=entry["name"],
-            )
-            for entry in results
-        }
-        discovered.clear()
-        discovered.update(snapshots)
-        return results
-    if command in ("devices/save", "devices/test-connection"):
-        return await _connect_discovered(registry, message, request.discovered)
-    if command in ("device/settings", "device/configure", "device/test-connection"):
-        configure_result = await _configure_saved(registry, message)
-        if (
-            command == "device/configure"
-            and isinstance(configure_result, dict)
-            and configure_result.get("connection_changed") is True
-        ):
-            serial = configure_result["device"]["serial"]
-            await read_coordinator.invalidate(serial)
-            try:
-                await asyncio.to_thread(view_cache.invalidate_device, serial)
-            except StorageError as err:
-                return _WebResult(
-                    configure_result,
-                    f"Saved view data may remain after the connection changed: {err}",
-                )
-        return configure_result
-    identifier = message.get("device")
-    if isinstance(command, str) and command in {
-        "device/restart",
-        "device/firmware-action",
-        "device/mdnssd-setting",
-        "device/mdnssd-discover",
-        "device/pir-sensitivity-set",
-        "device/port-configuration-set",
-        "device/port-state-set",
-        "device/managed-port-set",
-        "device/application-action",
-        "device/application-policy-set",
-        "device/application-license-remove",
-    }:
-        if not isinstance(identifier, str) or not identifier:
-            raise ValueError
-        record = registry.resolve(identifier)
-
-        async def mutate_device() -> object:
-            if command == "device/firmware-action":
-                await asyncio.to_thread(view_cache.invalidate_device, record.serial)
-            return await _saved_operation(registry, command, message, record=record)
-
-        return await read_coordinator.mutate(
-            record.serial,
-            mutate_device,
-            exclusive=command
-            in {
-                "device/firmware-action",
-                "device/mdnssd-setting",
-                "device/mdnssd-discover",
-            },
-        )
-    if isinstance(command, str) and command in {
-        "device/health",
-        "device/architecture",
-        "device/apis",
-        "device/interfaces",
-        "device/read",
-        "device/configuration-resource",
-        "device/mdnssd-property",
-        "device/firmware",
-        "device/port-states",
-        "device/applications",
-        "device/application-sdks",
-        "device/application-support",
-        "device/application-policy",
-    }:
-        if not isinstance(identifier, str) or not identifier:
-            raise ValueError
-        record = registry.resolve(identifier)
-        identity: tuple[str, ...] = ()
-        if command == "device/read":
-            name = message.get("name")
-            if not isinstance(name, str) or not name:
-                raise ValueError
-            identity = (name,)
-        elif command == "device/configuration-resource":
-            identity = _configuration_resource_identity(message)
-        elif command == "device/mdnssd-property":
-            identity = (_mdnssd_property(message),)
-
-        async def read_device() -> object:
-            return await read_coordinator.read_device(
-                lambda: _saved_operation(registry, command, message, record=record)
-            )
-
-        view = _cache_view(command)
-        save_result_callback: Callable[[object], Awaitable[object]] | None = None
-        if view is not None:
-
-            async def save_result(result: object) -> object:
-                if view == "health":
-                    try:
-                        previous = await asyncio.to_thread(view_cache.read)
-                    except StorageError:
-                        previous_health = None
-                    else:
-                        previous_health = (
-                            previous["devices"].get(record.serial, {}).get("health")
-                        )
-                    new_health = _cache_view_data(view, result)
-                    if (
-                        isinstance(previous_health, dict)
-                        and isinstance(previous_health.get("data"), dict)
-                        and isinstance(new_health, dict)
-                        and any(
-                            previous_health["data"].get(field) != new_health.get(field)
-                            for field in (
-                                "serial",
-                                "product",
-                                "model",
-                                "firmware_version",
-                            )
-                        )
-                    ):
-                        read_coordinator.invalidate_locked(
-                            record.serial, (record.serial, command, *identity)
-                        )
-                    if (
-                        isinstance(new_health, dict)
-                        and new_health.get("serial") == record.serial
-                    ):
-                        server.startup_errors.pop(record.serial, None)
-                return await _save_view_cache(view_cache, record.serial, view, result)
-
-            save_result_callback = save_result
-
-        return await read_coordinator.run(
-            record.serial,
-            command,
-            identity,
-            read_device,
-            save_result_callback,
-        )
-    return await _saved_operation(registry, command, message)
+COMMANDS = {**CATALOG_COMMANDS, **DEVICE_COMMANDS, **SERVER_COMMANDS}

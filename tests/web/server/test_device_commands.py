@@ -18,7 +18,6 @@ from axis.interfaces.vapix import InterfaceState
 from axis.models.api_discovery import Api, ApiId, ApiStatus
 from axis.web.server import (
     commands as server_commands,
-    device_commands as server_device_commands,
 )
 
 from tests.web.helpers import command, connect, offline_request
@@ -612,6 +611,6 @@ async def test_device_cache_and_interface_read_validate_inputs(
             offline_request(registry, {"type": "device/cache", "device": ""})
         )
     with pytest.raises(ValueError, match=r"^$"):
-        await server_device_commands._saved_operation(
-            registry, "device/read", {"device": "SERIAL"}
+        await server_commands._execute(
+            offline_request(registry, {"type": "device/read", "device": "SERIAL"})
         )

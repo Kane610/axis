@@ -1,284 +1,159 @@
-"""Run reads and writes against one registered device."""
+"""Answer commands that read or change one saved device.
 
+``DEVICE_COMMANDS`` holds one entry for each command. Entries made with
+``_read`` share identical reads that overlap and can save their result as a
+view. Entries made with ``_change`` discard the reads that a change outdates.
+"""
+# The table looks each operation up when it runs, so tests can replace it.
+# ruff: noqa: PLW0108
+
+import asyncio
 from typing import TYPE_CHECKING, Any
 
 from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
+from axis.application.errors import ErrorKind, OperationError, StorageError
+from axis.web.server.state import _Command
+from axis.web.server.view_cache import (
+    _read_device_cache,
+    _save_view_cache,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from axis.application.records import DeviceRecord
-    from axis.application.storage import DeviceRegistry
+    from axis.web.server.state import _Request, _ServerState
+
+    type Message = dict[str, Any]
 
 
-async def _saved_operation(  # noqa: C901, PLR0911 - each command validates and dispatches its own response
-    registry: DeviceRegistry,
-    command: object,
-    message: dict[str, Any],
+def _read(
+    operation: Callable[..., Awaitable[object]],
     *,
-    record: DeviceRecord | None = None,
-) -> object:
-    identifier = message.get("device")
+    arguments: Callable[[Message], tuple[str, ...]] | None = None,
+    view: str | None = None,
+) -> _Command:
+    """Make a command that reads from a device.
+
+    ``arguments`` takes what the read needs from the message. ``operation``
+    receives the device followed by those arguments, and only requests with the
+    same arguments share one read. ``view`` saves the result under that name.
+    """
+
+    async def run(request: _Request) -> object:
+        server, record = request.server, request.device()
+        values = arguments(request.message) if arguments is not None else ()
+
+        async def read() -> object:
+            return await server.reads.read_device(lambda: operation(record, *values))
+
+        return await server.reads.run(
+            record.serial,
+            request.message["type"],
+            values,
+            read,
+            _view_saver(request, record, values, view) if view is not None else None,
+        )
+
+    return _Command(run)
+
+
+def _change(
+    operation: Callable[[DeviceRecord, Message], Awaitable[object]],
+    timeout_message: str,
+    *,
+    exclusive: bool = False,
+    forget_views: bool = False,
+) -> _Command:
+    """Make a command that changes a device.
+
+    ``operation`` checks the message and its confirmation. An ``exclusive``
+    change is refused while another change to the same device is running.
+    ``forget_views`` removes the device's saved views first.
+    """
+
+    async def run(request: _Request) -> object:
+        server, record = request.server, request.device()
+
+        async def change() -> object:
+            if forget_views:
+                await asyncio.to_thread(server.cache.invalidate_device, record.serial)
+            return await operation(record, request.message)
+
+        return await server.reads.mutate(record.serial, change, exclusive=exclusive)
+
+    return _Command(run, timeout_message)
+
+
+def _view_saver(
+    request: _Request, record: DeviceRecord, values: tuple[str, ...], view: str
+) -> Callable[[object], Awaitable[object]]:
+    """Save a read's result so the view can be shown before the next read."""
+    server = request.server
+
+    async def save(result: object) -> object:
+        if view == "health" and isinstance(result, dict):
+            await _note_health(
+                server, record, (request.message["type"], *values), result
+            )
+        return await _save_view_cache(server.cache, record.serial, view, result)
+
+    return save
+
+
+async def _note_health(
+    server: _ServerState,
+    record: DeviceRecord,
+    read: tuple[str, ...],
+    health: dict[str, Any],
+) -> None:
+    """Discard other reads if the device was replaced or has new firmware."""
+    try:
+        cached = await asyncio.to_thread(server.cache.read)
+    except StorageError:
+        previous = None
+    else:
+        previous = cached["devices"].get(record.serial, {}).get("health")
     if (
-        not isinstance(command, str)
-        or command
-        not in {
-            "device/health",
-            "device/architecture",
-            "device/apis",
-            "device/interfaces",
-            "device/read",
-            "device/configuration-resource",
-            "device/restart",
-            "device/firmware",
-            "device/firmware-action",
-            "device/mdnssd-setting",
-            "device/mdnssd-discover",
-            "device/mdnssd-property",
-            "device/pir-sensitivity-set",
-            "device/port-configuration-set",
-            "device/port-state-set",
-            "device/port-states",
-            "device/managed-port-set",
-            "device/applications",
-            "device/application-action",
-            "device/application-sdks",
-            "device/application-support",
-            "device/application-policy",
-            "device/application-policy-set",
-            "device/application-license-remove",
-        }
-        or not isinstance(identifier, str)
-        or not identifier
+        isinstance(previous, dict)
+        and isinstance(previous.get("data"), dict)
+        and any(
+            previous["data"].get(field) != health.get(field)
+            for field in ("serial", "product", "model", "firmware_version")
+        )
     ):
-        raise ValueError
-    if record is None:
-        record = registry.resolve(identifier)
-    if command == "device/configuration-resource":
-        config_api_id, config_version, resource = _configuration_resource_identity(
-            message
-        )
-        return await operations.read_configuration_resource(
-            record, config_api_id, config_version, resource
-        )
-    if command == "device/mdnssd-property":
-        return await operations.read_mdnssd_property(record, _mdnssd_property(message))
-    if command == "device/mdnssd-discover":
-        services, seconds = message.get("services"), message.get("scan_seconds")
-        if (
-            not isinstance(services, list)
-            or not all(isinstance(service, str) for service in services)
-            or type(seconds) is not int
-            or not 1 <= seconds <= 15
-            or message.get("confirmed") is not True
-        ):
-            msg = (
-                "mDNS-SD discovery requires valid services, duration and confirmation."
-            )
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        return await operations.discover_mdnssd(
-            record, services, seconds, confirmed=True
-        )
-    if command == "device/firmware":
-        return await operations.read_firmware(record)
-    if command == "device/firmware-action":
-        action, previous, mode = (
-            message.get("action"),
-            message.get("previous"),
-            message.get("mode", "soft"),
-        )
-        if (
-            action
-            not in ("commit", "rollback", "purge", "stop_auto", "factory_default")
-            or not isinstance(previous, dict)
-            or mode not in ("soft", "hard")
-            or message.get("confirmed") is not True
-        ):
-            msg = "Firmware action requires valid options and explicit confirmation."
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        await operations.firmware_action(
-            record, action, previous, mode=mode, confirmed=True
-        )
-        return None
-    if command == "device/application-support":
-        return await operations.application_support(record)
-    if command == "device/application-action":
-        action = message.get("action")
-        package = message.get("package")
-        version = message.get("version")
-        status = message.get("status")
-        if (
-            action not in ("start", "stop", "restart", "remove")
-            or not isinstance(package, str)
-            or not isinstance(version, str)
-            or not isinstance(status, str)
-            or message.get("confirmed") is not True
-        ):
-            msg = (
-                "Application actions require a valid target and explicit confirmation."
-            )
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        await operations.control_application(
-            record, action, package, version, status, confirmed=True
-        )
-        return None
-    if command == "device/application-sdks":
-        return await operations.application_sdks(record)
-    if command == "device/application-policy":
-        return await operations.application_policy(record)
-    if command == "device/application-policy-set":
-        previous, value = message.get("previous"), message.get("value")
-        if (
-            type(previous) is not bool
-            or type(value) is not bool
-            or message.get("confirmed") is not True
-        ):
-            msg_0 = "Policy changes require confirmation."
-            raise OperationError(msg_0, kind=ErrorKind.VALIDATION)
-        await operations.set_application_policy(record, previous, value, confirmed=True)
-        return None
-    if command == "device/application-license-remove":
-        package, version, status, license_status = (
-            message.get("package"),
-            message.get("version"),
-            message.get("status"),
-            message.get("license_status"),
-        )
-        if (
-            not isinstance(package, str)
-            or not isinstance(version, str)
-            or not isinstance(status, str)
-            or not isinstance(license_status, str)
-            or message.get("confirmed") is not True
-        ):
-            msg_0 = "License changes require confirmation."
-            raise OperationError(msg_0, kind=ErrorKind.VALIDATION)
-        await operations.manage_application_license(
-            record, package, version, status, license_status, confirmed=True
-        )
-        return None
-    if command == "device/restart":
-        if message.get("confirmed") is not True:
-            msg = "Device restart requires explicit confirmation."
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        await operations.restart_device(record, confirmed=True)
-        return None
-    if command == "device/mdnssd-setting":
-        field, previous, value = (
-            message.get("field"),
-            message.get("previous"),
-            message.get("value"),
-        )
-        if (
-            not isinstance(field, str)
-            or not isinstance(previous, dict)
-            or message.get("confirmed") is not True
-        ):
-            msg = "mDNS-SD changes require valid settings and confirmation."
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        await operations.set_mdnssd_setting(
-            record, field, previous, value, confirmed=True
-        )
-        return None
-    if command == "device/pir-sensitivity-set":
-        sensor_id = message.get("sensor_id")
-        previous = message.get("previous")
-        sensitivity = message.get("sensitivity")
-        if (
-            type(sensor_id) is not int
-            or not isinstance(previous, (int, float))
-            or isinstance(previous, bool)
-            or not isinstance(sensitivity, (int, float))
-            or isinstance(sensitivity, bool)
-            or message.get("confirmed") is not True
-        ):
-            msg = "PIR sensitivity changes require valid values and confirmation."
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        await operations.set_pir_sensitivity(
-            record, sensor_id, previous, sensitivity, confirmed=True
-        )
-        return None
-    if command == "device/managed-port-set":
-        port_id, previous, settings = (
-            message.get("port_id"),
-            message.get("previous"),
-            message.get("settings"),
-        )
-        if (
-            not isinstance(port_id, str)
-            or not isinstance(previous, dict)
-            or not isinstance(settings, dict)
-            or message.get("confirmed") is not True
-        ):
-            msg = "I/O port changes require valid values and confirmation."
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        await operations.set_managed_port(
-            record, port_id, previous, settings, confirmed=True
-        )
-        return None
-    if command == "device/port-configuration-set":
-        port_id = message.get("port_id")
-        previous = message.get("previous")
-        configurable = message.get("configurable")
-        settings = message.get("settings")
-        if (
-            not isinstance(port_id, str)
-            or not isinstance(previous, dict)
-            or type(configurable) is not bool
-            or not isinstance(settings, dict)
-            or message.get("confirmed") is not True
-        ):
-            msg = "Port configuration changes require valid values and confirmation."
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        await operations.set_port_configuration(
-            record, port_id, previous, configurable, settings, confirmed=True
-        )
-        return None
-    if command == "device/port-states":
-        return await operations.read_port_states(record)
-    if command == "device/port-state-set":
-        port_id = message.get("port_id")
-        previous, active = message.get("previous"), message.get("active")
-        if (
-            not isinstance(port_id, str)
-            or type(previous) is not bool
-            or type(active) is not bool
-            or message.get("confirmed") is not True
-        ):
-            msg = "Output changes require valid values and confirmation."
-            raise OperationError(msg, kind=ErrorKind.VALIDATION)
-        await operations.set_port_state(
-            record, port_id, previous, active, confirmed=True
-        )
-        return None
-    if command in ("device/health", "device/architecture"):
-        result = (
-            await operations.read_health(record)
-            if command == "device/health"
-            else await operations.read_architecture(record)
-        )
-        return operations.normalize_payload(result)
-    if command in ("device/apis", "device/applications"):
-        return (
-            await operations.list_apis(record)
-            if command == "device/apis"
-            else await operations.list_applications(record)
-        )
-    if command == "device/interfaces":
-        return await operations.list_interfaces(record)
+        server.reads.invalidate_locked(record.serial, (record.serial, *read))
+    if health.get("serial") == record.serial:
+        server.startup_errors.pop(record.serial, None)
+
+
+async def _read_saved_views(request: _Request) -> object:
+    """Return the saved views of a device without contacting it."""
+    server, record = request.server, request.device()
+
+    async def read() -> object:
+        return await _read_device_cache(server.cache, record)
+
+    return await server.reads.run(
+        record.serial, "device/cache", (), read, clear_sensitive=True
+    )
+
+
+def _interface_name(message: Message) -> tuple[str]:
     name = message.get("name")
     if not isinstance(name, str) or not name:
         raise ValueError
-    return await operations.read_interface(record, name)
+    return (name,)
 
 
-def _mdnssd_property(message: dict[str, Any]) -> str:
+def _mdnssd_property(message: Message) -> tuple[str]:
     field = message.get("field")
     if not isinstance(field, str) or field not in ("enabled", "friendly_name"):
         raise ValueError
-    return field
+    return (field,)
 
 
-def _configuration_resource_identity(message: dict[str, Any]) -> tuple[str, str, str]:
+def _configuration_resource(message: Message) -> tuple[str, str, str]:
     api_id, version, resource = (
         message.get("api_id"),
         message.get("version"),
@@ -294,3 +169,280 @@ def _configuration_resource_identity(message: dict[str, Any]) -> tuple[str, str,
     ):
         raise ValueError
     return api_id, version, resource
+
+
+async def _health(record: DeviceRecord) -> object:
+    return operations.normalize_payload(await operations.read_health(record))
+
+
+async def _architecture(record: DeviceRecord) -> object:
+    return operations.normalize_payload(await operations.read_architecture(record))
+
+
+async def _discover_mdnssd(record: DeviceRecord, message: Message) -> object:
+    services, seconds = message.get("services"), message.get("scan_seconds")
+    if (
+        not isinstance(services, list)
+        or not all(isinstance(service, str) for service in services)
+        or type(seconds) is not int
+        or not 1 <= seconds <= 15
+        or message.get("confirmed") is not True
+    ):
+        msg = "mDNS-SD discovery requires valid services, duration and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    return await operations.discover_mdnssd(record, services, seconds, confirmed=True)
+
+
+async def _firmware_action(record: DeviceRecord, message: Message) -> None:
+    action, previous, mode = (
+        message.get("action"),
+        message.get("previous"),
+        message.get("mode", "soft"),
+    )
+    if (
+        action not in ("commit", "rollback", "purge", "stop_auto", "factory_default")
+        or not isinstance(previous, dict)
+        or mode not in ("soft", "hard")
+        or message.get("confirmed") is not True
+    ):
+        msg = "Firmware action requires valid options and explicit confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.firmware_action(
+        record, action, previous, mode=mode, confirmed=True
+    )
+
+
+async def _application_action(record: DeviceRecord, message: Message) -> None:
+    action = message.get("action")
+    package = message.get("package")
+    version = message.get("version")
+    status = message.get("status")
+    if (
+        action not in ("start", "stop", "restart", "remove")
+        or not isinstance(package, str)
+        or not isinstance(version, str)
+        or not isinstance(status, str)
+        or message.get("confirmed") is not True
+    ):
+        msg = "Application actions require a valid target and explicit confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.control_application(
+        record, action, package, version, status, confirmed=True
+    )
+
+
+async def _set_application_policy(record: DeviceRecord, message: Message) -> None:
+    previous, value = message.get("previous"), message.get("value")
+    if (
+        type(previous) is not bool
+        or type(value) is not bool
+        or message.get("confirmed") is not True
+    ):
+        msg = "Policy changes require confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.set_application_policy(record, previous, value, confirmed=True)
+
+
+async def _remove_application_license(record: DeviceRecord, message: Message) -> None:
+    package, version, status, license_status = (
+        message.get("package"),
+        message.get("version"),
+        message.get("status"),
+        message.get("license_status"),
+    )
+    if (
+        not isinstance(package, str)
+        or not isinstance(version, str)
+        or not isinstance(status, str)
+        or not isinstance(license_status, str)
+        or message.get("confirmed") is not True
+    ):
+        msg = "License changes require confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.manage_application_license(
+        record, package, version, status, license_status, confirmed=True
+    )
+
+
+async def _restart(record: DeviceRecord, message: Message) -> None:
+    if message.get("confirmed") is not True:
+        msg = "Device restart requires explicit confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.restart_device(record, confirmed=True)
+
+
+async def _set_mdnssd_setting(record: DeviceRecord, message: Message) -> None:
+    field, previous, value = (
+        message.get("field"),
+        message.get("previous"),
+        message.get("value"),
+    )
+    if (
+        not isinstance(field, str)
+        or not isinstance(previous, dict)
+        or message.get("confirmed") is not True
+    ):
+        msg = "mDNS-SD changes require valid settings and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.set_mdnssd_setting(record, field, previous, value, confirmed=True)
+
+
+async def _set_pir_sensitivity(record: DeviceRecord, message: Message) -> None:
+    sensor_id = message.get("sensor_id")
+    previous = message.get("previous")
+    sensitivity = message.get("sensitivity")
+    if (
+        type(sensor_id) is not int
+        or not isinstance(previous, (int, float))
+        or isinstance(previous, bool)
+        or not isinstance(sensitivity, (int, float))
+        or isinstance(sensitivity, bool)
+        or message.get("confirmed") is not True
+    ):
+        msg = "PIR sensitivity changes require valid values and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.set_pir_sensitivity(
+        record, sensor_id, previous, sensitivity, confirmed=True
+    )
+
+
+async def _set_managed_port(record: DeviceRecord, message: Message) -> None:
+    port_id, previous, settings = (
+        message.get("port_id"),
+        message.get("previous"),
+        message.get("settings"),
+    )
+    if (
+        not isinstance(port_id, str)
+        or not isinstance(previous, dict)
+        or not isinstance(settings, dict)
+        or message.get("confirmed") is not True
+    ):
+        msg = "I/O port changes require valid values and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.set_managed_port(
+        record, port_id, previous, settings, confirmed=True
+    )
+
+
+async def _set_port_configuration(record: DeviceRecord, message: Message) -> None:
+    port_id = message.get("port_id")
+    previous = message.get("previous")
+    configurable = message.get("configurable")
+    settings = message.get("settings")
+    if (
+        not isinstance(port_id, str)
+        or not isinstance(previous, dict)
+        or type(configurable) is not bool
+        or not isinstance(settings, dict)
+        or message.get("confirmed") is not True
+    ):
+        msg = "Port configuration changes require valid values and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.set_port_configuration(
+        record, port_id, previous, configurable, settings, confirmed=True
+    )
+
+
+async def _set_port_state(record: DeviceRecord, message: Message) -> None:
+    port_id = message.get("port_id")
+    previous, active = message.get("previous"), message.get("active")
+    if (
+        not isinstance(port_id, str)
+        or type(previous) is not bool
+        or type(active) is not bool
+        or message.get("confirmed") is not True
+    ):
+        msg = "Output changes require valid values and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.set_port_state(record, port_id, previous, active, confirmed=True)
+
+
+DEVICE_COMMANDS = {
+    "device/cache": _Command(_read_saved_views),
+    "device/apis": _read(lambda record: operations.list_apis(record), view="apis"),
+    "device/application-policy": _read(
+        lambda record: operations.application_policy(record),
+        view="policy",
+    ),
+    "device/application-sdks": _read(
+        lambda record: operations.application_sdks(record),
+    ),
+    "device/application-support": _read(
+        lambda record: operations.application_support(record),
+    ),
+    "device/applications": _read(
+        lambda record: operations.list_applications(record),
+        view="applications",
+    ),
+    "device/architecture": _read(_architecture),
+    "device/configuration-resource": _read(
+        lambda record, api_id, version, resource: (
+            operations.read_configuration_resource(record, api_id, version, resource)
+        ),
+        arguments=_configuration_resource,
+    ),
+    "device/firmware": _read(lambda record: operations.read_firmware(record)),
+    "device/health": _read(_health, view="health"),
+    "device/interfaces": _read(
+        lambda record: operations.list_interfaces(record),
+        view="interfaces",
+    ),
+    "device/mdnssd-property": _read(
+        lambda record, field: operations.read_mdnssd_property(record, field),
+        arguments=_mdnssd_property,
+    ),
+    "device/port-states": _read(lambda record: operations.read_port_states(record)),
+    "device/read": _read(
+        lambda record, name: operations.read_interface(record, name),
+        arguments=_interface_name,
+    ),
+    "device/application-action": _change(
+        _application_action,
+        "Application action outcome is unknown. Check the application before trying again.",
+    ),
+    "device/application-license-remove": _change(
+        _remove_application_license,
+        "License change outcome is unknown. Check the application before trying again.",
+    ),
+    "device/application-policy-set": _change(
+        _set_application_policy,
+        "Policy change outcome is unknown. Check the policy before trying again.",
+    ),
+    "device/firmware-action": _change(
+        _firmware_action,
+        "Firmware operation outcome is unknown. Check the device before trying again.",
+        exclusive=True,
+        forget_views=True,
+    ),
+    "device/managed-port-set": _change(
+        _set_managed_port,
+        "I/O port change outcome is unknown. Refresh before trying again.",
+    ),
+    "device/mdnssd-discover": _change(
+        _discover_mdnssd,
+        "mDNS-SD discovery outcome is unknown. Check the device before retrying.",
+        exclusive=True,
+    ),
+    "device/mdnssd-setting": _change(
+        _set_mdnssd_setting,
+        "mDNS-SD change outcome is unknown. Refresh before trying again.",
+        exclusive=True,
+    ),
+    "device/pir-sensitivity-set": _change(
+        _set_pir_sensitivity,
+        "PIR sensitivity change outcome is unknown. Refresh before trying again.",
+    ),
+    "device/port-configuration-set": _change(
+        _set_port_configuration,
+        "Port configuration outcome is unknown. Refresh before trying again.",
+    ),
+    "device/port-state-set": _change(
+        _set_port_state,
+        "Output change outcome is unknown. Refresh before trying again.",
+    ),
+    "device/restart": _change(
+        _restart,
+        "Restart outcome is unknown. Check the device before trying again.",
+    ),
+}

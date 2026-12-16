@@ -17,10 +17,9 @@ from axis.web.cache import DeviceViewCache
 from axis.web.server import (
     app as server_app,
     catalogs as server_catalogs,
-    commands as server_commands,
 )
 
-from tests.web.helpers import TOKEN, command, connect, offline_request
+from tests.web.helpers import TOKEN, command, connect
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -275,27 +274,6 @@ async def test_update_commands_match_wire_examples(
     assert result == {**expected, "server_time": result["server_time"]}
     assert result["server_time"] > 0
     await socket.close()
-
-
-async def test_batch_refuses_an_invalid_internal_catalog(
-    registry: DeviceRegistry,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Do not enqueue anything if catalog retrieval cannot provide candidate data."""
-    execute = server_commands._execute
-    monkeypatch.setattr(server_commands, "_execute", AsyncMock(return_value=None))
-    with pytest.raises(ValueError, match=r"^$"):
-        await execute(
-            offline_request(
-                registry,
-                {
-                    "type": "firmware/updates-start",
-                    "confirmed": True,
-                    "devices": [{"device": "SERIAL", "previous": {}}],
-                    "concurrency": 1,
-                },
-            )
-        )
 
 
 async def test_recheck_only_reads_and_revalidates_saved_target(

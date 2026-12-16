@@ -94,6 +94,15 @@ async def test_catalog_cleanup_cancels_pending_scan(
     assert not release.is_set()
 
 
+async def test_acap_catalog_command_returns_the_last_scan(client: TestClient) -> None:
+    """Read the packages found earlier without asking for a new scan."""
+    socket = await connect(client)
+    scanned = (await command(socket, type="acap/scan"))["result"]
+    assert (await command(socket, type="acap/catalog"))["result"] == scanned
+    assert scanned["packages"] == []
+    await socket.close()
+
+
 async def test_catalog_commands_validate_device(registry: DeviceRegistry) -> None:
     """Reject application updates without a valid device identifier."""
     with pytest.raises(ValueError, match=r"^$"):
