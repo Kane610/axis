@@ -11,6 +11,7 @@ import pytest
 
 from axis.application import operations
 from axis.application.errors import ErrorKind, OperationError
+from axis.application.sessions import shared_session
 from axis.web.server import (
     app as server_app,
     coordination as server_coordination,
@@ -362,3 +363,30 @@ async def test_command_timing_is_logged_only_at_debug_level(
     assert "SERIAL" not in lines[1]
     assert lines[2].startswith("invalid command: ")
     await socket.close()
+
+
+async def test_only_reads_share_device_connections(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Reads run on a shared session that shutdown closes; writes never do."""
+    shared = {}
+
+    async def read(*_args: object) -> list[object]:
+        shared["read"] = shared_session(False)
+        return []
+
+    async def write(*_args: object, **_kwargs: object) -> None:
+        shared["write"] = shared_session(False)
+
+    monkeypatch.setattr(operations, "list_apis", read)
+    monkeypatch.setattr(operations, "restart_device", write)
+    socket = await connect(client)
+    assert "error" not in await command(socket, type="device/apis", device="SERIAL")
+    assert "error" not in await command(
+        socket, type="device/restart", device="SERIAL", confirmed=True
+    )
+    assert shared["write"] is None
+    assert not shared["read"].closed
+    await socket.close()
+    await client.close()
+    assert shared["read"].closed

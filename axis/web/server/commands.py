@@ -415,7 +415,9 @@ async def _execute(  # noqa: C901, PLR0911 - commands have distinct responses
             identity = (_mdnssd_property(message),)
 
         async def read_device() -> object:
-            return await _saved_operation(registry, command, message, record=record)
+            return await read_coordinator.read_device(
+                lambda: _saved_operation(registry, command, message, record=record)
+            )
 
         view = _cache_view(command)
         save_result_callback: Callable[[object], Awaitable[object]] | None = None

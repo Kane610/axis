@@ -2,13 +2,15 @@
 
 These async functions can be used by the CLI or other applications without
 terminal prompts. Each operation opens its HTTP connection and closes it when
-finished; an event listener keeps its connection until stopped or disconnected.
+finished, unless an application runs it as a read that shares connections (see
+``axis.application.sessions``). An event listener keeps its connection until
+stopped or disconnected.
 """
 
 import asyncio
 from base64 import b64decode
 from collections.abc import AsyncGenerator, Callable, Mapping
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import fields, is_dataclass, replace
 from datetime import UTC, datetime
 from enum import Enum
@@ -41,6 +43,7 @@ from axis.application.diagnostics import request_trace_configs
 from axis.application.errors import ErrorKind, OperationError, _failure
 from axis.application.firmware_catalog import FirmwareImage, match_image
 from axis.application.records import ConnectionSettings, DeviceRecord, HealthSnapshot
+from axis.application.sessions import shared_session
 from axis.device import AxisDevice
 from axis.errors import (
     AxisException,
@@ -149,9 +152,14 @@ _SENSITIVE = (
 async def _device(settings: ConnectionSettings) -> AsyncGenerator[AxisDevice]:
     try:
         settings = replace(settings)
-        async with ClientSession(
-            connector=TCPConnector(ssl=settings.verify_ssl),
-            trace_configs=request_trace_configs() or None,
+        shared = shared_session(settings.verify_ssl)
+        async with (
+            ClientSession(
+                connector=TCPConnector(ssl=settings.verify_ssl),
+                trace_configs=request_trace_configs() or None,
+            )
+            if shared is None
+            else nullcontext(shared)
         ) as session:
             yield AxisDevice(
                 Configuration(
