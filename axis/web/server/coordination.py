@@ -9,6 +9,8 @@ from axis.application.errors import ErrorKind, OperationError
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
+    from axis.application.sessions import DeviceSessions
+
 
 COMMAND_TIMEOUT = 60
 
@@ -24,7 +26,8 @@ class _WebResult:
 class _DeviceReadCoordinator:
     """Share overlapping reads while excluding results invalidated by a write."""
 
-    def __init__(self) -> None:
+    def __init__(self, sessions: DeviceSessions | None = None) -> None:
+        self._sessions = sessions
         self._inflight: dict[tuple[str, ...], asyncio.Task[object]] = {}
         self._waiters: dict[asyncio.Task[object], int] = {}
         self._versions: dict[str, int] = {}
@@ -86,6 +89,12 @@ class _DeviceReadCoordinator:
 
         task.add_done_callback(forget)
         return await self._wait(task)
+
+    async def read_device(self, operation: Callable[[], Awaitable[object]]) -> object:
+        """Read from a device, keeping its connection open for the next read."""
+        if self._sessions is None:
+            return await operation()
+        return await self._sessions.read(operation)
 
     async def _wait(self, task: asyncio.Task[object]) -> object:
         try:

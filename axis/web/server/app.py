@@ -25,6 +25,7 @@ from axis.application.firmware_updates import (
     FirmwareUpdates,
     verify_update,
 )
+from axis.application.sessions import DeviceSessions
 from axis.web.cache import DeviceViewCache
 from axis.web.firmware_online import OnlineFirmwareChecks
 from axis.web.server.access import WebAccess
@@ -87,7 +88,8 @@ def create_app(  # noqa: C901
         registry, view_cache, firmware_catalog.refresh
     )
     online_task: asyncio.Task[None] | None = None
-    read_coordinator = _DeviceReadCoordinator()
+    device_sessions = DeviceSessions()
+    read_coordinator = _DeviceReadCoordinator(device_sessions)
     initial: _StartupDiscovery | None = None
     catalog_task: asyncio.Task[None] | None = None
     firmware_catalog_task: asyncio.Task[None] | None = None
@@ -312,6 +314,11 @@ def create_app(  # noqa: C901
     if startup_discovery:
         app.on_startup.append(start_discovery)
         app.on_cleanup.append(stop_discovery)
+
+    async def close_device_sessions(application: web.Application) -> None:
+        await device_sessions.close()
+
+    app.on_cleanup.append(close_device_sessions)
 
     @web.middleware
     async def guard(
