@@ -34,7 +34,7 @@ before starting.
    them. State what was not verified on a physical device.
 6. **Surface it.** Check that the versions show in the web APIs list and that
    the interface is discoverable. Ask the user which operations need CLI or web
-   controls; follow `app/frontend/FRONTEND_DESIGN.md` for any web controls.
+   controls; follow `frontend/web/FRONTEND_DESIGN.md` for any web controls.
 7. **Tests:** catalog support and registration, versions and paths, request and
    response shapes, invalid input and failure responses, cache freshness, and
    single-attempt writes with uncertain outcomes. Distinguish mocked results

@@ -38,7 +38,7 @@ items. Sizes: S is under a day, M is a few days, L is a week or more.
 1. Mark the bundle as generated and excluded from diffs (S).
 2. Live-events performance test with a recorded baseline (S).
 3. `pnpm dev`: an esbuild watch build with sourcemaps (S).
-4. Split `app/frontend/tests/app.spec.js` by feature with a shared mock-server helper (M).
+4. Split `frontend/web/tests/app.spec.js` by feature with a shared mock-server helper (M).
 5. A test that guards the default `axis web` startup behavior (S).
 
 ### Phase 2: Live-events performance

@@ -52,15 +52,15 @@ Always run the full suite before opening a pull request:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis app/app script
-uv run ty check axis app/app
+uv run mypy axis frontend/app script
+uv run ty check axis frontend/app
 uv run pytest
 ```
 
 Mypy remains the required type checker. Ty runs alongside it in a non-blocking
 **Typing (ty, advisory)** CI check; review its diagnostics without suppressing
 them just to make CI pass. Both tools check the library (`axis`) and the app
-(`app/app`), and ty does not honor mypy's
+(`frontend/app`), and ty does not honor mypy's
 `type: ignore` comments. Ty also runs as an advisory pre-commit hook.
 
 For faster iteration, target only the files you changed:
@@ -72,7 +72,7 @@ uv run ruff check axis/<file>.py
 
 Run broader checks only when your change affects shared behavior (for example, base classes, event parsing, or configuration).
 
-The app in `app/` and its dependencies are installed by `uv sync`, through the
+The app in `frontend/` and its dependencies are installed by `uv sync`, through the
 root project's `dev` dependency group.
 For quick CLI iteration use `uv run pytest tests/app/cli --no-cov`; this is not a
 coverage acceptance check. The configured full-suite threshold is 100%.
@@ -94,9 +94,9 @@ dependencies and needs network access. It does not change personal shell or
 device configuration. CI runs the same check independently.
 
 For frontend work, use Node.js 24 and the pnpm version pinned in
-`app/frontend/package.json`. Run the [frontend checks](README.md#local-web-interface)
-before opening a pull request. Commit `app/frontend/pnpm-lock.yaml` and the regenerated
-`app/app/web/static/app.js` when they change. Do not edit the generated bundle
+`frontend/web/package.json`. Run the [frontend checks](README.md#local-web-interface)
+before opening a pull request. Commit `frontend/web/pnpm-lock.yaml` and the regenerated
+`frontend/app/web/static/app.js` when they change. Do not edit the generated bundle
 directly. ESLint, Prettier, TypeScript, Vitest, and Playwright run in the
 independent **Frontend** CI job.
 
@@ -111,7 +111,7 @@ rejects downgrades in package trust evidence. Keep these policies enabled when
 updating the lockfile. Only esbuild is allowed to run a dependency install script.
 
 If you change a WebSocket command or response, update the shared
-[wire examples](app/frontend/tests/fixtures/websocket.json). Python compares them with
+[wire examples](frontend/web/tests/fixtures/websocket.json). Python compares them with
 actual server replies, and TypeScript checks them against the client result types.
 
 Async fixtures use function-scoped event loops, configured explicitly in
@@ -130,7 +130,7 @@ The full test suite enforces 100% statement coverage (`fail_under = 100` in `pyp
 ## Pre-commit hooks
 
 The repository ships local hooks that refresh dependency lock data when needed
-and run `ruff check --fix`, `ruff format`, `mypy`, and advisory `ty check axis app/app`.
+and run `ruff check --fix`, `ruff format`, `mypy`, and advisory `ty check axis frontend/app`.
 The ty hook always displays diagnostics but does not block commits on type
 findings. Setup or execution errors still fail the hook. The bootstrap script
 installs the hooks automatically; for manual environment setup, install them with:
@@ -160,10 +160,10 @@ The library is split into three layers. Keep changes inside the appropriate boun
 ### Shared applications and separation of concerns
 
 The repository holds two projects in one uv workspace: the device library in
-`axis/`, published to PyPI as `axis`, and the app in `app/`, which is never
-published. The app holds the shared application code (`app/app/application/`),
-the CLI (`app/app/cli/`), the web server (`app/app/web/`), and the frontend
-sources (`app/frontend/`). Its tests are in `tests/app/`; the library's tests are
+`axis/`, published to PyPI as `axis`, and the app in `frontend/`, which is never
+published. The app holds the shared application code (`frontend/app/application/`),
+the CLI (`frontend/app/cli/`), the web server (`frontend/app/web/`), and the web client's TypeScript
+sources (`frontend/web/`). Its tests are in `tests/app/`; the library's tests are
 the rest of `tests/`. Do not make the device library depend on the app.
 Home Assistant and other integrations must retain direct access to the device
 library without local registrations, terminal dependencies, or application
@@ -191,29 +191,29 @@ published library contains nothing from the app.
 | VAPIX request, response, enum, or parser | Existing `axis/models/` feature |
 | Endpoint support, device control, transport, or event handling | Existing library interfaces/transport |
 | Device and handler lifecycle | Existing device/VAPIX orchestration |
-| Reusable application read or mutation workflow | `app/app/application/operations.py` |
-| Count the device HTTP requests a piece of work sends, for diagnostics | `app/app/application/diagnostics.py` |
-| Keep device connections open between a long-running application's reads | `app/app/application/sessions.py` |
-| Firmware batch scheduling and post-upgrade verification | `app/app/application/firmware_updates.py` |
-| Public firmware repository lookup and version discovery | `app/app/application/firmware_online.py` |
-| Download, inspect, and publish pinned firmware images without installing them | `app/app/application/firmware_download.py` |
-| Validate and describe account changes without device access or passwords | `app/app/application/accounts.py` |
-| Saved device settings and displayable details without login credentials | `app/app/application/records.py` |
-| Save devices in TOML, coordinate writers, and replace completed files | `app/app/application/storage.py` |
-| Reuse what was read from a file until the file changes | `app/app/application/file_memory.py` |
-| Network discovery without prompts or registration | `app/app/application/discovery.py` |
-| CLI arguments, completion, secret input, confirmation, rendering | `app/app/cli/` |
-| Local web server, WebSocket API, packaged frontend | `app/app/web/` |
-| Web command: its handler, and its text for a timeout or an unreachable device | One entry in a command table; see `app/app/web/server/commands.py` |
-| Web connection lifecycle, top-level navigation, and feature composition | `app/frontend/src/app.ts` |
-| Per-device view data, read lifecycle, cache hydration, and status | `app/frontend/src/controllers/` |
-| Web feature workflows, drafts, actions, and feature-specific presentation | `app/frontend/src/features/` |
-| Typed web commands, responses, and WebSocket lifecycle | `app/frontend/src/data/` |
-| Reusable Lit presentation and Web Awesome-based Axis controls | `app/frontend/src/components/` |
-| Semantic theme tokens and shared presentation styles | `app/frontend/src/resources/` |
+| Reusable application read or mutation workflow | `frontend/app/application/operations.py` |
+| Count the device HTTP requests a piece of work sends, for diagnostics | `frontend/app/application/diagnostics.py` |
+| Keep device connections open between a long-running application's reads | `frontend/app/application/sessions.py` |
+| Firmware batch scheduling and post-upgrade verification | `frontend/app/application/firmware_updates.py` |
+| Public firmware repository lookup and version discovery | `frontend/app/application/firmware_online.py` |
+| Download, inspect, and publish pinned firmware images without installing them | `frontend/app/application/firmware_download.py` |
+| Validate and describe account changes without device access or passwords | `frontend/app/application/accounts.py` |
+| Saved device settings and displayable details without login credentials | `frontend/app/application/records.py` |
+| Save devices in TOML, coordinate writers, and replace completed files | `frontend/app/application/storage.py` |
+| Reuse what was read from a file until the file changes | `frontend/app/application/file_memory.py` |
+| Network discovery without prompts or registration | `frontend/app/application/discovery.py` |
+| CLI arguments, completion, secret input, confirmation, rendering | `frontend/app/cli/` |
+| Local web server, WebSocket API, packaged frontend | `frontend/app/web/` |
+| Web command: its handler, and its text for a timeout or an unreachable device | One entry in a command table; see `frontend/app/web/server/commands.py` |
+| Web connection lifecycle, top-level navigation, and feature composition | `frontend/web/src/app.ts` |
+| Per-device view data, read lifecycle, cache hydration, and status | `frontend/web/src/controllers/` |
+| Web feature workflows, drafts, actions, and feature-specific presentation | `frontend/web/src/features/` |
+| Typed web commands, responses, and WebSocket lifecycle | `frontend/web/src/data/` |
+| Reusable Lit presentation and Web Awesome-based Axis controls | `frontend/web/src/components/` |
+| Semantic theme tokens and shared presentation styles | `frontend/web/src/resources/` |
 
 For frontend ownership and preserved interaction rules, see
-[Web interface behavior and ownership](app/frontend/FRONTEND_DESIGN.md). Feature
+[Web interface behavior and ownership](frontend/web/FRONTEND_DESIGN.md). Feature
 controllers own their state and actions; presentation consumes that state
 and typed actions. Keep shared controls independent of device and settings
 workflows, and use narrow callbacks rather than giving features the entire
@@ -456,7 +456,7 @@ device initialization. When adding an API:
 5. Check that advertised versions appear in the web APIs list and that the
    registered interface is discoverable. Decide explicitly which implemented
    operations need CLI or web controls; discovery alone does not provide
-   controls. Follow [Web interface behavior and ownership](app/frontend/FRONTEND_DESIGN.md)
+   controls. Follow [Web interface behavior and ownership](frontend/web/FRONTEND_DESIGN.md)
    for source labels, freshness, and interactions.
 6. Add focused tests for catalog support and registration, versions and paths,
    request and response shapes, invalid input and failure responses, and cache
@@ -584,11 +584,11 @@ Use the nearest relevant test file for any behavior change:
 | Device library | `tests/test_<area>.py`, for example `tests/test_mqtt.py` |
 | Device applications such as VMD4 | `tests/applications/` |
 | Device parameters | `tests/parameters/` |
-| `app/app/application/` | `tests/app/application/` |
-| `app/app/cli/` | `tests/app/cli/` |
-| `app/app/web/` | `tests/app/web/` |
+| `frontend/app/application/` | `tests/app/application/` |
+| `frontend/app/cli/` | `tests/app/cli/` |
+| `frontend/app/web/` | `tests/app/web/` |
 
-Tests of device operations (`app/app/application/operations.py`) are grouped by
+Tests of device operations (`frontend/app/application/operations.py`) are grouped by
 feature in `tests/app/application/operations/`, for example `test_ports.py`. Their
 `conftest.py` provides a saved device (`record`) and a fake device (`device`).
 

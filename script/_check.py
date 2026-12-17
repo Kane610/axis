@@ -33,7 +33,7 @@ def main() -> None:
             elif source.is_file():
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, destination)
-        bundle = copy / "app/app/web/static/app.js"
+        bundle = copy / "frontend/app/web/static/app.js"
         original = bundle.read_bytes()
         env = os.environ.copy()
         env["UV_PROJECT_ENVIRONMENT"] = str(copy / ".venv")

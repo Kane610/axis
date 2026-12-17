@@ -64,7 +64,7 @@ requirements-dev = [
 dev = ["axis-app"]
 
 [tool.uv.workspace]
-members = ["app"]
+members = ["frontend"]
 
 [tool.uv.sources]
 axis-app = { workspace = true }

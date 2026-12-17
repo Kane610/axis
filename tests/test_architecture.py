@@ -5,7 +5,7 @@ from importlib.util import resolve_name
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APP = ROOT / "app" / "app"
+APP = ROOT / "frontend" / "app"
 TERMINAL = ("click", "prompt_toolkit")
 PRESENTATION = ("app.cli", "app.web", *TERMINAL)
 

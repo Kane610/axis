@@ -15,12 +15,12 @@ moving functionality.
   pre-commit hooks).
 - Everything CI checks, including the frontend bundle: `sh script/check.sh`.
 - Fast iteration on one area: `uv run pytest tests/test_<area>.py --no-cov`,
-  `uv run ruff check <paths>`, `uv run mypy axis app/app script`.
+  `uv run ruff check <paths>`, `uv run mypy axis frontend/app script`.
 - CLI tests: `uv run pytest tests/app/cli --no-cov`.
 - The full `uv run pytest` enforces 100% statement coverage
   (`fail_under = 100`) and treats warnings as errors. Running a subset without
   `--no-cov` fails on coverage even when every test passes.
-- Frontend work has its own instructions in `app/frontend/CLAUDE.md`.
+- Frontend work has its own instructions in `frontend/web/CLAUDE.md`.
 
 ## Feature workflow
 

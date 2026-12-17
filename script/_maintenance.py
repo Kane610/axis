@@ -24,14 +24,14 @@ from packaging.version import Version
 import tomlkit
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_MANIFEST = Path("app/pyproject.toml")
+APP_MANIFEST = Path("frontend/pyproject.toml")
 PR_FILES = (
     "pyproject.toml",
-    "app/pyproject.toml",
+    "frontend/pyproject.toml",
     "uv.lock",
-    "app/frontend/package.json",
-    "app/frontend/pnpm-lock.yaml",
-    "app/app/web/static/app.js",
+    "frontend/web/package.json",
+    "frontend/web/pnpm-lock.yaml",
+    "frontend/app/web/static/app.js",
 )
 SUMMARY_PLACEHOLDER = '[One-sentence summary, e.g., "Adds new PTZ handler with PARAM_CGI_FALLBACK support"]'
 NOTES_PLACEHOLDER = "[Context for reviewers: what to focus on, known limitations, decisions made, or why this approach was chosen]"
@@ -402,7 +402,7 @@ def publish_pr(
         for item in (
             "`uv run ruff check .` passes",
             "`uv run ruff format --check .` passes",
-            "`uv run mypy axis app/app script` passes",
+            "`uv run mypy axis frontend/app script` passes",
             "`uv run pytest` passes (coverage ≥95%)",
             "Commit hooks modified files? If so, re-staged and re-ran checks",
             "No unrelated code/formatting changes",
@@ -540,7 +540,7 @@ def main(
     uv = shutil.which("uv")
     if not uv:
         sys.exit("uv is required. Run ./script/setup.sh first.")
-    frontend = ROOT / "app" / "frontend"
+    frontend = ROOT / "frontend" / "web"
     package = json.loads((frontend / "package.json").read_text())
     expected = package["packageManager"].removeprefix("pnpm@").split("+")[0]
     pnpm = (
@@ -557,7 +557,7 @@ def main(
     )
     if not shutil.which(pnpm[0]):
         sys.exit(
-            "Install Node.js with npm, or the pnpm version pinned in app/frontend/package.json."
+            "Install Node.js with npm, or the pnpm version pinned in frontend/web/package.json."
         )
     if pnpm[0] == "npm":
         sys.stdout.write(

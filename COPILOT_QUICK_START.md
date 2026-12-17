@@ -57,7 +57,7 @@ This handler should participate in the [API_DISCOVERY / PARAM_CGI_FALLBACK / APP
 [VERIFICATION]
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis app/app script
+uv run mypy axis frontend/app script
 uv run pytest tests/test_[name].py -v --cov=axis.[name] --cov-report=term-missing
 ```
 
@@ -149,7 +149,7 @@ uv run pytest tests/test_[area].py -v --cov=axis.[area] --cov-report=term-missin
 [RUN]
 - uv run pytest tests/test_<area>.py
 - uv run ruff check axis/
-- uv run mypy axis app/app script
+- uv run mypy axis frontend/app script
 ```
 
 ## Common Pitfalls
@@ -172,7 +172,7 @@ uv run pytest tests/test_[area].py -v --cov=axis.[area] --cov-report=term-missin
 # Full validation
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis app/app script
+uv run mypy axis frontend/app script
 uv run pytest
 
 # Targeted validation
@@ -217,7 +217,7 @@ Please [implement / fix / refactor]:
 3. [Specific step 3 with context]
 
 [ACCEPTANCE CRITERIA]
-- ✓ All checks pass: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy axis app/app script`, `uv run pytest`
+- ✓ All checks pass: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy axis frontend/app script`, `uv run pytest`
 - ✓ Tests added in `tests/test_<area>.py` covering new code (100% coverage)
 - ✓ No unrelated changes
 - ✓ Follows architectural layer boundaries (models vs. interfaces)
@@ -225,7 +225,7 @@ Please [implement / fix / refactor]:
 [VERIFICATION COMMAND]
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis app/app script
+uv run mypy axis frontend/app script
 uv run pytest tests/test_<area>.py -v --cov=axis.<area> --cov-report=term-missing
 ```
 
@@ -283,7 +283,7 @@ Use this when asking Copilot to review code for correctness and regressions. Cho
 [RUN THESE CHECKS]
 - uv run pytest tests/test_my_handler.py -v
 - uv run ruff check axis/interfaces/my_handler.py
-- uv run mypy axis app/app script
+- uv run mypy axis frontend/app script
 
 [REPORT EXPECTED]
 - Code review findings (severity-ranked)

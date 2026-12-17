@@ -11,7 +11,7 @@ The repository holds two projects:
 | Path | What it is | Published |
 |------|------------|-----------|
 | `axis/` | The device library, used by Home Assistant and other integrations | Yes, as `axis` on PyPI |
-| `app/` | The `axis` command line and web client, built on the library | No |
+| `frontend/` | The `axis` command line and web client, built on the library | No |
 
 `pip install axis` installs only the library. The app is developed and run from
 this repository; see [Command-line interface](#command-line-interface).
@@ -205,7 +205,7 @@ See the [mDNS-SD API documentation](https://developer.axis.com/vapix/device-conf
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
-documented in [the frontend design](app/frontend/FRONTEND_DESIGN.md).
+documented in [the frontend design](frontend/web/FRONTEND_DESIGN.md).
 
 The local web interface discovers and saves devices, reads device information, and
 browses device APIs and interfaces. Run it with Python 3.14 or newer from this
@@ -648,16 +648,16 @@ Assistant; no Home Assistant instance is needed.
 
 The frontend is prebuilt for installation. Node.js and pnpm are development-only
 tools, not requirements for running `axis web`. For frontend development, install
-Node.js 24 and the pnpm version pinned in [app/frontend/package.json](app/frontend/package.json),
+Node.js 24 and the pnpm version pinned in [frontend/web/package.json](frontend/web/package.json),
 then run:
 
 ```bash
-pnpm --dir app/frontend install --frozen-lockfile
-pnpm --dir app/frontend exec playwright install --only-shell chromium
-pnpm --dir app/frontend lint
-pnpm --dir app/frontend format:check
-pnpm --dir app/frontend test
-pnpm --dir app/frontend test:e2e
+pnpm --dir frontend/web install --frozen-lockfile
+pnpm --dir frontend/web exec playwright install --only-shell chromium
+pnpm --dir frontend/web lint
+pnpm --dir frontend/web format:check
+pnpm --dir frontend/web test
+pnpm --dir frontend/web test:e2e
 ```
 
 `test` runs Vitest unit tests. `test:e2e` rebuilds and type-checks the frontend,
@@ -667,15 +667,15 @@ workers locally. CI splits the full suite across three runners with two workers
 each; the **Frontend** check requires every shard to pass. Use `--workers=1` when
 debugging a serial run, and install full Chromium without `--only-shell` for
 headed browser debugging.
-To only rebuild, use `pnpm --dir app/frontend build`.
-Commit the updated assets and `app/frontend/pnpm-lock.yaml` alongside frontend changes.
+To only rebuild, use `pnpm --dir frontend/web build`.
+Commit the updated assets and `frontend/web/pnpm-lock.yaml` alongside frontend changes.
 The **Frontend** CI check installs locked dependencies, runs ESLint and Prettier,
 builds and tests the frontend, and rejects stale packaged assets.
 CI uses the Ubuntu runner's existing browser libraries rather than upgrading
 system packages. On Linux hosts missing browser libraries, install them with
-`pnpm --dir app/frontend exec playwright install-deps chromium`.
-The compiled browser assets are committed in `app/app/web/static/`; the
-frontend sources and tooling stay in `app/frontend/`. Neither is part of the
+`pnpm --dir frontend/web exec playwright install-deps chromium`.
+The compiled browser assets are committed in `frontend/app/web/static/`; the
+frontend sources and tooling stay in `frontend/web/`. Neither is part of the
 published `axis` package. To run both Python and frontend checks from a checkout, see
 [Running checks](CONTRIBUTING.md#running-checks).
 
@@ -739,7 +739,7 @@ local branch must include the latest default branch and its own `origin` commits
 and any unpushed local commits are retained and pushed, not discarded.
 
 It accepts a clean worktree or pending changes limited to `pyproject.toml`,
-`uv.lock`, `app/frontend/package.json`, `app/frontend/pnpm-lock.yaml`, and `app/app/web/static/app.js`, including
+`uv.lock`, `frontend/web/package.json`, `frontend/web/pnpm-lock.yaml`, and `frontend/app/web/static/app.js`, including
 staged changes, but not partially staged files. Review these edits before publishing; unrelated staged,
 unstaged, or untracked files stop the script. It upgrades dependencies
 and runs `sh script/check.sh`, including
@@ -805,8 +805,8 @@ Run checks with `uv`:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis app/app script
-uv run ty check axis app/app
+uv run mypy axis frontend/app script
+uv run ty check axis frontend/app
 uv run pytest
 ```
 
@@ -844,7 +844,7 @@ To install the `axis` command for everyday use outside the checkout, with
 Python 3.14:
 
 ```bash
-uv tool install --python 3.14 --reinstall --from ./app axis-app
+uv tool install --python 3.14 --reinstall --from ./frontend axis-app
 ```
 
 To use Zsh completion against the development environment, activate `.venv` in
@@ -1101,7 +1101,7 @@ Existing registrations remain readable, with aliases added offline. Update
 scripts and service definitions; passwords should no longer be positional
 arguments. Internal Python helpers are not executable aliases.
 
-Presentation, prompts, command definitions, and navigation stay in `app/app/cli/`.
+Presentation, prompts, command definitions, and navigation stay in `frontend/app/cli/`.
 `axis/interfaces/` and `axis/models/` remain presentation-agnostic. Shared CLI
 operations return typed data or explicit errors, and the CLI maps them to
 human/JSON output. Interactive navigation derives from the Click tree. The earlier

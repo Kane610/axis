@@ -34,7 +34,7 @@ labels: copilot
 # Run these after Copilot work:
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis app/app script
+uv run mypy axis frontend/app script
 uv run pytest tests/test_<area>.py -v --cov=axis.<area> --cov-report=term-missing
 ```
 

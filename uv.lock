@@ -276,12 +276,12 @@ requires-dist = [
 provides-extras = ["requirements", "requirements-test", "requirements-dev"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "axis-app", editable = "app" }]
+dev = [{ name = "axis-app", editable = "frontend" }]
 
 [[package]]
 name = "axis-app"
 version = "0"
-source = { editable = "app" }
+source = { editable = "frontend" }
 dependencies = [
     { name = "aiohttp" },
     { name = "axis" },

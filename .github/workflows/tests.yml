@@ -19,7 +19,7 @@ jobs:
         shard: [1, 2, 3]
     defaults:
       run:
-        working-directory: app/frontend
+        working-directory: frontend/web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -29,7 +29,7 @@ jobs:
           node-version: "24"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          package_json_file: app/frontend/package.json
+          package_json_file: frontend/web/package.json
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
       - name: Install test browser
@@ -69,9 +69,9 @@ jobs:
           - name: Formatting
             command: ruff format --check .
           - name: Typing
-            command: mypy axis app/app script
+            command: mypy axis frontend/app script
           - name: Typing (ty, advisory)
-            command: ty check axis app/app --output-format=github
+            command: ty check axis frontend/app --output-format=github
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

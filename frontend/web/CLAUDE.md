@@ -1,15 +1,15 @@
 # Web interface instructions
 
 The local web interface is a Lit and TypeScript app bundled with esbuild into
-`app/app/web/static/app.js`, which the Python package serves.
+`frontend/app/web/static/app.js`, which the Python package serves.
 
-Read `app/frontend/FRONTEND_DESIGN.md` before changing behavior. It is the interaction
+Read `frontend/web/FRONTEND_DESIGN.md` before changing behavior. It is the interaction
 contract (ordering, caching, freshness, refresh and error behavior); keep it in
 step with the implementation and its tests.
 
 ## Commands
 
-Run from `app/frontend/` with Node.js 24 and the pnpm version pinned in `package.json`:
+Run from `frontend/web/` with Node.js 24 and the pnpm version pinned in `package.json`:
 
 - `pnpm install --frozen-lockfile`
 - `pnpm lint && pnpm format:check`
@@ -25,7 +25,7 @@ Run from `app/frontend/` with Node.js 24 and the pnpm version pinned in `package
 
 ## Rules
 
-- Never edit `app/app/web/static/app.js` by hand. Rebuild it with `pnpm build` and
+- Never edit `frontend/app/web/static/app.js` by hand. Rebuild it with `pnpm build` and
   commit the regenerated bundle with the source change; CI fails when the
   committed bundle differs from a fresh build. Git shows the bundle without a
   line diff; resolve a merge conflict in it by finishing the merge of the
@@ -38,6 +38,6 @@ Run from `app/frontend/` with Node.js 24 and the pnpm version pinned in `package
   `tests/e2e/<feature>.spec.js`, using the mocked server in
   `tests/e2e/helpers.js`.
 - When a WebSocket command or response changes, update
-  `app/frontend/tests/fixtures/websocket.json`; both Python and TypeScript tests check it.
+  `frontend/web/tests/fixtures/websocket.json`; both Python and TypeScript tests check it.
 - Web-only needs (extra event fields, formatting, timestamps) belong in
-  `app/app/web/` or `app/app/application/`, never in the device library.
+  `frontend/app/web/` or `frontend/app/application/`, never in the device library.

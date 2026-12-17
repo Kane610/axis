@@ -1,3 +1,3 @@
 # Preserve significant template-literal whitespace in the generated bundle, and
 # hide its one-line diffs from reviews.
-app/app/web/static/app.js linguist-generated=true -whitespace -diff
+frontend/app/web/static/app.js linguist-generated=true -whitespace -diff
