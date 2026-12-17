@@ -42,8 +42,8 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Provide an isolated project with duplicate requirements across groups."""
     monkeypatch.setattr(bump, "ROOT", tmp_path)
     monkeypatch.setattr(bump.shutil, "which", lambda name: f"/bin/{name}")
-    (tmp_path / "web").mkdir()
-    (tmp_path / "web/package.json").write_text(
+    (tmp_path / "app/frontend").mkdir(parents=True)
+    (tmp_path / "app/frontend/package.json").write_text(
         '{"packageManager":"pnpm@12.21.0","dependencies":{"lit":"^1.0.0"},'
         '"devDependencies":{"vitest":"1.0.0"}}',
     )
@@ -129,7 +129,8 @@ def test_bump_both_ecosystems(
         [*launcher, "build"],
     ]
     assert all(
-        call.kwargs["cwd"] == project / "web" for call in runner.call_args_list[4:]
+        call.kwargs["cwd"] == project / "app" / "frontend"
+        for call in runner.call_args_list[4:]
     )
 
 
@@ -241,7 +242,7 @@ def pr_runner(project: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         (root / "script/_run_checks.sh").read_text()
     )
     (project / "uv.lock").write_text("lock\n")
-    (project / "web/pnpm-lock.yaml").write_text("lock\n")
+    (project / "app/frontend/pnpm-lock.yaml").write_text("lock\n")
     (project / "app/app/web/static").mkdir(parents=True)
     (project / "app/app/web/static/app.js").write_text("bundle\n")
     branch = "master"
@@ -270,17 +271,13 @@ def pr_runner(project: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         elif args[:2] in (["git", "rev-parse"], ["git", "merge-base"]):
             stdout = "same-commit"
         elif args[:2] == ["git", "diff-tree"]:
-            stdout = (
-                "pyproject.toml\nuv.lock\nweb/package.json\napp/app/web/static/app.js\n"
-            )
+            stdout = "pyproject.toml\nuv.lock\napp/frontend/package.json\napp/app/web/static/app.js\n"
         elif args[:2] == ["git", "show"]:
             return subprocess.CompletedProcess(
                 args, 0, stdout=(project / args[2][5:]).read_bytes()
             )
         elif args[:3] == ["git", "diff", "--name-only"]:
-            stdout = (
-                "pyproject.toml\nuv.lock\nweb/package.json\napp/app/web/static/app.js\n"
-            )
+            stdout = "pyproject.toml\nuv.lock\napp/frontend/package.json\napp/app/web/static/app.js\n"
         return subprocess.CompletedProcess(args, 0, stdout=stdout)
 
     runner = MagicMock(side_effect=run)
@@ -519,9 +516,9 @@ def test_pr_workflow(
             "add",
             "--",
             "app/app/web/static/app.js",
+            "app/frontend/package.json",
             "pyproject.toml",
             "uv.lock",
-            "web/package.json",
         ]
     )
     assert check_index < add_index
@@ -1021,7 +1018,7 @@ def test_version_pr_updates_dependencies(project: Path, pr_runner: MagicMock) ->
     original = tomlkit.parse(path.read_text())
     original["project"]["version"] = "75"
     path.write_text(tomlkit.dumps(original))
-    frontend_path = project / "web/package.json"
+    frontend_path = project / "app/frontend/package.json"
     frontend = json.loads(frontend_path.read_text())
     frontend["version"] = "0.0.0"
     frontend_path.write_text(json.dumps(frontend))
@@ -1048,7 +1045,9 @@ def test_version_pr_updates_dependencies(project: Path, pr_runner: MagicMock) ->
             updated["dependencies"]["lit"] = "^3.3.2"
             updated["devDependencies"]["vitest"] = "5.1.0"
             frontend_path.write_text(json.dumps(updated))
-            (project / "web/pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\n")
+            (project / "app/frontend/pnpm-lock.yaml").write_text(
+                "lockfileVersion: '9.0'\n"
+            )
         elif args == ["pnpm", "build"]:
             bundle = project / "app/app/web/static/app.js"
             bundle.parent.mkdir(parents=True, exist_ok=True)
@@ -1060,7 +1059,7 @@ def test_version_pr_updates_dependencies(project: Path, pr_runner: MagicMock) ->
             return subprocess.CompletedProcess(
                 args,
                 0,
-                stdout="pyproject.toml\nuv.lock\nweb/package.json\nweb/pnpm-lock.yaml\napp/app/web/static/app.js",
+                stdout="pyproject.toml\nuv.lock\napp/frontend/package.json\napp/frontend/pnpm-lock.yaml\napp/app/web/static/app.js",
             )
         elif args[:3] == ["gh", "pr", "create"]:
             body = Path(args[args.index("--body-file") + 1]).read_text()
@@ -1087,10 +1086,10 @@ def test_version_pr_updates_dependencies(project: Path, pr_runner: MagicMock) ->
         "add",
         "--",
         "app/app/web/static/app.js",
+        "app/frontend/package.json",
+        "app/frontend/pnpm-lock.yaml",
         "pyproject.toml",
         "uv.lock",
-        "web/package.json",
-        "web/pnpm-lock.yaml",
     ] in commands
     compile_index = next(
         index
@@ -1280,7 +1279,7 @@ def test_check_script_runs_outside_checkout(tmp_path: Path) -> None:
     commands = log.read_text().splitlines()
     repository = checker.parent.parent.resolve()
     assert all(command.startswith(f"{repository}|") for command in commands)
-    assert f"{repository}|--dir web test:e2e" in commands
+    assert f"{repository}|--dir app/frontend test:e2e" in commands
     assert commands[-1] == (
         f"{repository}|run --locked python script/check_cli_install.py"
     )

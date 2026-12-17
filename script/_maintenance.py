@@ -27,8 +27,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PR_FILES = (
     "pyproject.toml",
     "uv.lock",
-    "web/package.json",
-    "web/pnpm-lock.yaml",
+    "app/frontend/package.json",
+    "app/frontend/pnpm-lock.yaml",
     "app/app/web/static/app.js",
 )
 SUMMARY_PLACEHOLDER = '[One-sentence summary, e.g., "Adds new PTZ handler with PARAM_CGI_FALLBACK support"]'
@@ -517,7 +517,7 @@ def main(
     uv = shutil.which("uv")
     if not uv:
         sys.exit("uv is required. Run ./script/setup.sh first.")
-    frontend = ROOT / "web"
+    frontend = ROOT / "app" / "frontend"
     package = json.loads((frontend / "package.json").read_text())
     expected = package["packageManager"].removeprefix("pnpm@").split("+")[0]
     pnpm = (
@@ -534,7 +534,7 @@ def main(
     )
     if not shutil.which(pnpm[0]):
         sys.exit(
-            "Install Node.js with npm, or the pnpm version pinned in web/package.json."
+            "Install Node.js with npm, or the pnpm version pinned in app/frontend/package.json."
         )
     if pnpm[0] == "npm":
         sys.stdout.write(

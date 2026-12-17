@@ -84,8 +84,8 @@ export async function openApp(
       path: fileURLToPath(
         new URL(
           script
-            ? "../../../app/app/web/static/app.js"
-            : "../../../app/app/web/static/index.html",
+            ? "../../../app/web/static/app.js"
+            : "../../../app/web/static/index.html",
           import.meta.url,
         ),
       ),

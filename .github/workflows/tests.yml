@@ -19,7 +19,7 @@ jobs:
         shard: [1, 2, 3]
     defaults:
       run:
-        working-directory: web
+        working-directory: app/frontend
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -29,7 +29,7 @@ jobs:
           node-version: "24"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          package_json_file: web/package.json
+          package_json_file: app/frontend/package.json
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
       - name: Install test browser
@@ -44,7 +44,7 @@ jobs:
         run: pnpm test:e2e --shard=${{ matrix.shard }}/3 --workers=2
       - name: Verify packaged frontend is up to date
         if: matrix.shard == 1
-        run: git diff --exit-code -- ../app/app/web/static/
+        run: git diff --exit-code -- ../app/web/static/
 
   frontend:
     name: Frontend

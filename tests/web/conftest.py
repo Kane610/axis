@@ -27,7 +27,10 @@ if TYPE_CHECKING:
 @pytest.fixture(scope="module")
 def wire_results() -> dict[str, object]:
     """Load the response examples shared with the TypeScript client tests."""
-    path = Path(__file__).resolve().parents[2] / "web/tests/fixtures/websocket.json"
+    path = (
+        Path(__file__).resolve().parents[2]
+        / "app/frontend/tests/fixtures/websocket.json"
+    )
     return json.loads(path.read_text(encoding="utf-8"))
 
 
