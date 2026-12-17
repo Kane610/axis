@@ -124,6 +124,11 @@ class ImageParam(ParamItem):
     """Image-channel appearance, encoding, overlay, and stream settings."""
 
     enabled: bool
+    """Whether the image channel is enabled.
+
+    True is assumed when the device does not report this parameter.
+    """
+
     name: str
     source: str | None
     appearance: ImageAppearanceParamT

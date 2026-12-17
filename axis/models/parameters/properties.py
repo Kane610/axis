@@ -130,7 +130,10 @@ class PropertyParam(ParamItem):
     """HTTP API version."""
 
     api_metadata: bool
-    """Whether the device advertises metadata API support."""
+    """Whether the device advertises metadata API support.
+
+    False is assumed when the device does not report this property.
+    """
 
     api_metadata_version: str
     """Metadata API version."""
