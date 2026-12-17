@@ -97,7 +97,15 @@ def verify() -> None:
         library_dist, app_dist = root / "dist" / "library", root / "dist" / "app"
         run(["uv", "build", "--out-dir", str(library_dist)], repository, env)
         run(
-            ["uv", "build", "--package", "app", "--wheel", "--out-dir", str(app_dist)],
+            [
+                "uv",
+                "build",
+                "--package",
+                "axis-app",
+                "--wheel",
+                "--out-dir",
+                str(app_dist),
+            ],
             repository,
             env,
         )

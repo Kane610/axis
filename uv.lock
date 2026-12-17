@@ -8,8 +8,8 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "app",
     "axis",
+    "axis-app",
 ]
 
 [[package]]
@@ -134,35 +134,6 @@ wheels = [
 ]
 
 [[package]]
-name = "app"
-version = "0"
-source = { editable = "app" }
-dependencies = [
-    { name = "aiohttp" },
-    { name = "axis" },
-    { name = "click" },
-    { name = "orjson" },
-    { name = "packaging" },
-    { name = "prompt-toolkit" },
-    { name = "psutil" },
-    { name = "tomli-w" },
-    { name = "zeroconf" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "aiohttp", specifier = ">=3.14.5" },
-    { name = "axis", editable = "." },
-    { name = "click", specifier = ">=8.5.1,<9" },
-    { name = "orjson", specifier = ">=3.13.0" },
-    { name = "packaging", specifier = ">=26.4" },
-    { name = "prompt-toolkit", specifier = ">=3.0.53,<4" },
-    { name = "psutil", specifier = ">=7.2.2" },
-    { name = "tomli-w", specifier = ">=1.2.0" },
-    { name = "zeroconf", specifier = ">=0.154.0" },
-]
-
-[[package]]
 name = "ast-serialize"
 version = "0.13.1"
 source = { registry = "https://pypi.org/simple" }
@@ -274,7 +245,7 @@ requirements-test = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "app" },
+    { name = "axis-app" },
 ]
 
 [package.metadata]
@@ -305,7 +276,36 @@ requires-dist = [
 provides-extras = ["requirements", "requirements-test", "requirements-dev"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "app", editable = "app" }]
+dev = [{ name = "axis-app", editable = "app" }]
+
+[[package]]
+name = "axis-app"
+version = "0"
+source = { editable = "app" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "axis" },
+    { name = "click" },
+    { name = "orjson" },
+    { name = "packaging" },
+    { name = "prompt-toolkit" },
+    { name = "psutil" },
+    { name = "tomli-w" },
+    { name = "zeroconf" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiohttp", specifier = ">=3.14.5" },
+    { name = "axis", editable = "." },
+    { name = "click", specifier = ">=8.5.1,<9" },
+    { name = "orjson", specifier = ">=3.13.0" },
+    { name = "packaging", specifier = ">=26.4" },
+    { name = "prompt-toolkit", specifier = ">=3.0.53,<4" },
+    { name = "psutil", specifier = ">=7.2.2" },
+    { name = "tomli-w", specifier = ">=1.2.0" },
+    { name = "zeroconf", specifier = ">=0.154.0" },
+]
 
 [[package]]
 name = "click"

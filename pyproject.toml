@@ -61,18 +61,18 @@ requirements-dev = [
 [dependency-groups]
 # The app in app/ is developed here but never published; this makes
 # `uv run axis` work in the repository.
-dev = ["app"]
+dev = ["axis-app"]
 
 [tool.uv.workspace]
 members = ["app"]
 
 [tool.uv.sources]
-app = { workspace = true }
+axis-app = { workspace = true }
 
 [tool.uv.config-settings-package]
 # A plain path entry lets mypy and editors find the app, and keeps the app/
 # directory in the repository root from shadowing the package.
-app = { editable_mode = "compat" }
+axis-app = { editable_mode = "compat" }
 
 [tool.coverage.report]
 fail_under = 100

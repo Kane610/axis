@@ -805,8 +805,8 @@ Run checks with `uv`:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis script
-uv run ty check axis
+uv run mypy axis app/app script
+uv run ty check axis app/app
 uv run pytest
 ```
 
@@ -844,7 +844,7 @@ To install the `axis` command for everyday use outside the checkout, with
 Python 3.14:
 
 ```bash
-uv tool install --python 3.14 --reinstall --from ./app app
+uv tool install --python 3.14 --reinstall --from ./app axis-app
 ```
 
 To use Zsh completion against the development environment, activate `.venv` in

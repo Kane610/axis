@@ -55,8 +55,16 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "[project.optional-dependencies]\n"
         'cli = ["example>=1,<2"]\ntest = ["example==1.0"]\n'
         "[dependency-groups]\n"
-        'dev = ["example>=1.0", {include-group = "lint"}]\n'
-        "lint = []\n",
+        'dev = ["example>=1.0", "workspace-app", {include-group = "lint"}]\n'
+        "lint = []\n"
+        '[tool.uv.sources]\nworkspace-app = { workspace = true }\nother = "ignored"\n',
+    )
+    (tmp_path / "app/pyproject.toml").write_text(
+        "# The app.\n"
+        '[build-system]\nrequires = ["wheel==0.1"]\n'
+        '[project]\nname = "workspace-app"\n'
+        'dependencies = ["example>=1,<2", "Example-Library"]\n'
+        "[tool.uv.sources]\nexample-library = { workspace = true }\n",
     )
     return tmp_path
 
@@ -107,8 +115,14 @@ def test_bump_both_ecosystems(
     }
     assert document["dependency-groups"]["dev"] == [
         "example>=3.2.1",
+        "workspace-app",
         {"include-group": "lint"},
     ]
+    app_text = (project / "app/pyproject.toml").read_text()
+    app = tomlkit.parse(app_text)
+    assert app_text.startswith("# The app.")
+    assert app["build-system"]["requires"] == ["wheel==1.0.0"]
+    assert app["project"]["dependencies"] == ["example>=3.2.1,<4", "Example-Library"]
     commands = [
         [Path(call.args[0][0]).name, *call.args[0][1:]]
         for call in runner.call_args_list
@@ -556,7 +570,7 @@ def test_pr_workflow(
     assert bump.NOTES_PLACEHOLDER not in body
     assert "[issue number]" not in body
     assert "- [ ] New tests added" in body
-    assert "- [x] `uv run mypy axis` passes" in body
+    assert "- [x] `uv run mypy axis app/app script` passes" in body
     for line in (project / "script/_run_checks.sh").read_text().splitlines():
         if line.startswith(("uv ", "pnpm ")):
             assert f"`{line}` - passed." in body
@@ -896,17 +910,20 @@ def test_pr_persists_only_maintenance_commit(
     elif mode == "existing PR":
         assert branch == "feature/existing"
         assert git("merge-base", feature_commit, "HEAD") == feature_commit
-        assert git("diff", "--name-only", "HEAD^", "HEAD") == "pyproject.toml"
+        assert (
+            git("diff", "--name-only", "HEAD^", "HEAD")
+            == "app/pyproject.toml\npyproject.toml"
+        )
     else:
         assert branch.startswith("dependencies/bump-")
     assert git("status", "--porcelain") == ""
     assert git("rev-parse", "main") == base_commit
     assert git("diff", "--name-only", "main", "HEAD") == (
-        "pyproject.toml\nuv.lock"
+        "app/pyproject.toml\npyproject.toml\nuv.lock"
         if mode == "version"
-        else "README.md\npyproject.toml"
+        else "README.md\napp/pyproject.toml\npyproject.toml"
         if mode == "existing PR"
-        else "pyproject.toml"
+        else "app/pyproject.toml\npyproject.toml"
     )
     assert git("rev-parse", "HEAD") == git(
         "--git-dir", str(remote), "rev-parse", f"refs/heads/{branch}"

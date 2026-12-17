@@ -1,12 +1,14 @@
 # The command line and web client for Axis devices. Developed in this
-# repository on top of the axis library and never published.
+# repository on top of the axis library and never published. The Python
+# package is app; the distribution name only has to differ from packages on
+# PyPI, where a different "app" exists.
 
 [build-system]
 requires = ["setuptools==84.2.1", "wheel==0.48.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "app"
+name = "axis-app"
 version = "0"
 description = "Command line and web client for Axis devices, built on the axis library"
 license = {text = "MIT"}
