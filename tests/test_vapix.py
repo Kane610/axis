@@ -576,7 +576,7 @@ async def test_api_request_raises_reported_errors_on_request(
 )
 def test_other_replies_are_not_errors(reply: bytes):
     """Leave replies without a recognizable error to the request's own decoder."""
-    raise_reported_error(reply)
+    assert raise_reported_error(reply) is None
 
 
 async def test_api_request_uses_param_request_response_type(

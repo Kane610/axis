@@ -289,14 +289,8 @@ def test_select_device_no_devices(capsys: pytest.CaptureFixture[str]) -> None:
 def test_select_device_exit_input(capsys: pytest.CaptureFixture[str]) -> None:
     """Returns SystemExit when user types 'e'."""
     devices: DeviceStore = {"SN1": {"config": {"host": "10.0.0.1"}}}
-    with patch("builtins.input", return_value="e"):
-        try:
-            select_device(devices)
-        except SystemExit:
-            pass
-        else:
-            msg = "Expected SystemExit"
-            raise AssertionError(msg)
+    with patch("builtins.input", return_value="e"), pytest.raises(SystemExit):
+        select_device(devices)
 
 
 def test_select_device_back_input(capsys: pytest.CaptureFixture[str]) -> None:

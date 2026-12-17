@@ -137,6 +137,7 @@ async def test_disconnect_cancels_operation(
     await asyncio.wait_for(started.wait(), 2)
     await socket.close()
     await asyncio.wait_for(cancelled.wait(), 2)
+    assert cancelled.is_set()
 
 
 async def test_unresponsive_device_times_out_and_allows_retry(

@@ -261,8 +261,15 @@ def test_events_menu_async_exit(capsys: pytest.CaptureFixture[str]) -> None:
 
 def test_events_menu_async_back(capsys: pytest.CaptureFixture[str]) -> None:
     """Selecting 'b' exits immediately."""
-    with patch("builtins.input", side_effect=["b"]):
+    with (
+        patch("builtins.input", side_effect=["b"]),
+        patch("axis.cli.packs.events.list_event_instances_async") as list_events,
+        patch("axis.cli.packs.events._live_listen_async") as listen,
+    ):
         _asyncio.run(events_menu_async("SN1", _make_device_entry()))
+    assert capsys.readouterr().out.count("Event options for") == 1
+    list_events.assert_not_called()
+    listen.assert_not_called()
 
 
 def test_events_menu_async_invalid_then_back(
@@ -622,6 +629,7 @@ def test_api_drill_down_async_back(capsys: pytest.CaptureFixture[str]) -> None:
         patch("builtins.input", return_value="b"),
     ):
         _asyncio.run(api_drill_down_async(_make_device_entry()))
+    assert capsys.readouterr().out.count("Interface drill-down:") == 1
 
 
 def test_api_drill_down_async_prints_normalized_columns(
@@ -773,6 +781,7 @@ def test_api_drill_down_async_action_back(capsys: pytest.CaptureFixture[str]) ->
         patch("builtins.input", side_effect=["1", "b", "b"]),
     ):
         _asyncio.run(api_drill_down_async(_make_device_entry()))
+    assert capsys.readouterr().out.count("Interface drill-down:") == 2
 
 
 def test_api_drill_down_traversal_and_action_exit() -> None:
@@ -893,8 +902,13 @@ def test_selected_device_operations_exit(capsys: pytest.CaptureFixture[str]) -> 
 
 def test_selected_device_operations_back(capsys: pytest.CaptureFixture[str]) -> None:
     """Selecting 'b' returns without calling any operation."""
-    with patch("builtins.input", return_value="b"):
+    with (
+        patch("builtins.input", return_value="b"),
+        patch("axis.cli.packs.navigation.asyncio") as mock_asyncio,
+    ):
         selected_device_operations("SN1", _make_device_entry())
+    assert capsys.readouterr().out.count("Device operations for") == 1
+    mock_asyncio.run.assert_not_called()
 
 
 def test_selected_device_operations_invalid_then_back(
@@ -1027,6 +1041,7 @@ def test_main_exit(capsys: pytest.CaptureFixture[str]) -> None:
         patch("builtins.input", return_value="e"),
     ):
         main()
+    assert "Exiting." in capsys.readouterr().out
 
 
 def test_main_invalid_option(capsys: pytest.CaptureFixture[str]) -> None:
@@ -1048,6 +1063,9 @@ def test_main_device_operations_no_devices(capsys: pytest.CaptureFixture[str]) -
         patch("builtins.input", side_effect=["1", "3", "e"]),
     ):
         main()
+    out = capsys.readouterr().out
+    assert "Device operations for" not in out
+    assert "Exiting." in out
 
 
 def test_main_device_operations_runs_submenu(
@@ -1077,6 +1095,7 @@ def test_main_discovery_no_devices_found(capsys: pytest.CaptureFixture[str]) -> 
         patch("builtins.input", side_effect=["1", "2", "e"]),
     ):
         main()
+    assert "Exiting." in capsys.readouterr().out
 
 
 def test_main_discovery_filters_already_registered_before_selection(
@@ -1291,9 +1310,11 @@ def test_create_or_update_user_async_privilege_back(
     with (
         patch("builtins.input", side_effect=["validuser", "b"]),
         patch("axis.cli.packs.accounts.getpass") as mock_gp,
+        patch("axis.cli.packs.accounts.run_on_selected_device") as run,
     ):
         mock_gp.getpass.return_value = "password1"
         _asyncio.run(_create_or_update_user_async(_make_device_entry()))
+    run.assert_not_called()
 
 
 # ---------------------------------------------------------------------------
