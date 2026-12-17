@@ -3365,6 +3365,7 @@ async def test_read_interface_retries_after_full_initialization(
 
     async def initialize() -> None:
         handler.initialized = initialized_by_startup
+        handler.__len__.return_value = int(initialized_by_startup)
 
     device.vapix.initialize = AsyncMock(side_effect=initialize)
     device.vapix.interfaces.return_value = {"mqtt": handler}
@@ -3574,6 +3575,96 @@ async def test_read_mqtt_interface_path_and_permission_error(
     with pytest.raises(OperationError) as err:
         await operations.read_interface(record, "mqtt")
     assert err.value.kind == ErrorKind.PERMISSION
+
+
+@pytest.mark.parametrize(
+    ("name", "path"),
+    [
+        ("mqtt", "/axis-cgi/mqtt/client.cgi"),
+        ("light_control", "/axis-cgi/lightcontrol.cgi"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("message", "shown"),
+    [
+        ("API version not supported.", "API version not supported"),
+        ("Bad login very-secret-value\x1b", "Bad login [redacted]"),
+        ("", "no reason given"),
+    ],
+)
+async def test_read_interface_shows_the_error_the_device_reports(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+    path: str,
+    message: str,
+    shown: str,
+) -> None:
+    """Give the device's reason instead of an empty result or a vague failure."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    axis_device.vapix.initialize = AsyncMock()
+    mqtt_routes(http_route_mock)
+    http_route_mock.post(path).respond(
+        json={
+            "apiVersion": "1.0",
+            "context": "",
+            "method": "any",
+            "error": {"code": 2100, "message": message},
+        }
+    )
+    with pytest.raises(OperationError) as err:
+        await operations.read_interface(record, name)
+    assert str(err.value) == f"The device reported an error: {shown} (code 2100)."
+    assert err.value.kind == ErrorKind.OPERATION
+    assert err.value.device_code == 2100
+    axis_device.vapix.initialize.assert_not_awaited()
+    assert axis_device.vapix.raise_api_errors is False
+
+
+async def test_reported_error_is_shown_after_full_initialization(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Initialization sees an empty API, so the read asks again for the reason."""
+    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    mqtt_routes(http_route_mock)
+    http_route_mock.post("/axis-cgi/basicdeviceinfo.cgi").respond(status_code=404)
+    http_route_mock.post("/axis-cgi/lightcontrol.cgi").respond(
+        json={
+            "apiVersion": "1.0",
+            "context": "",
+            "method": "getLightInformation",
+            "error": {"code": 1005, "message": "No light hardware found"},
+        }
+    )
+    light_control = axis_device.vapix.light_control
+    axis_device.vapix.initialize = AsyncMock(side_effect=light_control.update)
+    with pytest.raises(OperationError, match="No light hardware found"):
+        await operations.read_interface(record, "light_control")
+
+
+async def test_initialization_ignores_reported_errors(
+    axis_device: AxisDevice, http_route_mock: HttpRouteMock
+) -> None:
+    """Outside a requested read, an API that reports an error is simply empty."""
+    http_route_mock.post("/axis-cgi/apidiscovery.cgi").respond(
+        json=API_DISCOVERY_RESPONSE
+    )
+    http_route_mock.post("/axis-cgi/lightcontrol.cgi").respond(
+        json={
+            "apiVersion": "1.0",
+            "context": "",
+            "method": "getLightInformation",
+            "error": {"code": 1005, "message": "No light hardware found"},
+        }
+    )
+    await axis_device.vapix.api_discovery.update()
+    assert await axis_device.vapix.light_control.update() is True
+    assert len(axis_device.vapix.light_control) == 0
 
 
 def test_configuration_handler_does_not_replace_cgi_api_binding(

@@ -13,6 +13,19 @@ class ResponseError(AxisException):
     """The device response is invalid or unexpected."""
 
 
+class ApiError(ResponseError):
+    """The device accepted the HTTP request but its JSON reply reports an error.
+
+    Raised only when ``Vapix.raise_api_errors`` is turned on.
+    """
+
+    def __init__(self, code: int, message: str) -> None:
+        """Keep the device's error code and its message, which may be empty."""
+        self.code = code
+        self.message = message
+        super().__init__(f"Device reported error {code}: {message}")
+
+
 class Unauthorized(AxisException):
     """The device rejected authentication (HTTP 401)."""
 
