@@ -36,6 +36,7 @@ from axis.application.accounts import (
     AccountChangeResult,
     _validate_account,
     _validate_password,
+    check_account_answer,
     prepare_account_change,
     validate_account_username,
 )
@@ -1994,15 +1995,16 @@ async def change_account(
             raise OperationError(msg, kind=ErrorKind.CONFLICT)
         try:
             if action == "create":
-                await device.vapix.users.create(
+                answer = await device.vapix.users.create(
                     username, pwd=password or "", sgrp=_PRIVILEGES[privilege]
                 )
             elif action == "update":
-                await device.vapix.users.modify(
+                answer = await device.vapix.users.modify(
                     username, pwd=password, sgrp=_PRIVILEGES[privilege]
                 )
             else:
-                await device.vapix.users.delete(username)
+                answer = await device.vapix.users.delete(username)
+            check_account_answer(answer)
         except OperationError:
             raise
         except Exception as exc:  # noqa: BLE001 - no secrets or automatic write retries

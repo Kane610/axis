@@ -11,6 +11,8 @@ from pprint import pformat
 import re
 from typing import TYPE_CHECKING
 
+from axis.application.accounts import check_account_answer
+from axis.application.errors import OperationError
 from axis.cli.core.contracts import CommandCapabilities, CommandResult
 from axis.cli.core.router import MenuItem, MenuNode
 from axis.cli.packs.devices import (
@@ -174,14 +176,18 @@ async def _account_init_operation(
     if not _account_init_confirm(target_user, sgrp, exists):
         return
     if exists:
-        await device.vapix.users.modify(target_user, pwd=target_pwd, sgrp=sgrp)
+        check_account_answer(
+            await device.vapix.users.modify(target_user, pwd=target_pwd, sgrp=sgrp)
+        )
         print(f"User '{target_user}' updated.")  # noqa: T201
     else:
-        await device.vapix.users.create(
-            target_user,
-            pwd=target_pwd,
-            sgrp=sgrp,
-            comment="Created via Axis CLI",
+        check_account_answer(
+            await device.vapix.users.create(
+                target_user,
+                pwd=target_pwd,
+                sgrp=sgrp,
+                comment="Created via Axis CLI",
+            )
         )
         print(f"User '{target_user}' created.")  # noqa: T201
 
@@ -225,6 +231,8 @@ async def _create_or_update_user_async(device_entry: DeviceEntry) -> None:
         await run_on_selected_device(device_entry, _op)
     except (Forbidden, PathNotFound) as exc:
         print(f"Access denied or unsupported on this device: {exc}")  # noqa: T201
+    except OperationError as exc:
+        print(exc)  # noqa: T201
 
 
 async def _delete_user_async(device_entry: DeviceEntry) -> None:
@@ -249,13 +257,15 @@ async def _delete_user_async(device_entry: DeviceEntry) -> None:
         return
 
     async def _op(device: AxisDevice) -> None:
-        await device.vapix.users.delete(target_user)
+        check_account_answer(await device.vapix.users.delete(target_user))
         print(f"User '{target_user}' deleted.")  # noqa: T201
 
     try:
         await run_on_selected_device(device_entry, _op)
     except (Forbidden, PathNotFound) as exc:
         print(f"Access denied or unsupported on this device: {exc}")  # noqa: T201
+    except OperationError as exc:
+        print(exc)  # noqa: T201
 
 
 async def account_management_async(serial: str, device_entry: DeviceEntry) -> None:

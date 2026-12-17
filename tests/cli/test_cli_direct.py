@@ -1374,8 +1374,8 @@ def test_account_init_operation_creates_and_updates_user(
 ) -> None:
     """Create new accounts and update existing ones after confirmation."""
     device = MagicMock()
-    device.vapix.users.create = AsyncMock()
-    device.vapix.users.modify = AsyncMock()
+    device.vapix.users.create = AsyncMock(return_value="Created account.")
+    device.vapix.users.modify = AsyncMock(return_value="Modified account.")
 
     with patch("builtins.input", side_effect=["y", "y"]):
         _asyncio.run(
@@ -1413,8 +1413,8 @@ def test_account_init_operation_creates_and_updates_user(
 def test_account_init_operation_declined() -> None:
     """Leave the account unchanged when the user declines confirmation."""
     device = MagicMock()
-    device.vapix.users.create = AsyncMock()
-    device.vapix.users.modify = AsyncMock()
+    device.vapix.users.create = AsyncMock(return_value="Created account.")
+    device.vapix.users.modify = AsyncMock(return_value="Modified account.")
 
     with patch("builtins.input", return_value="n"):
         _asyncio.run(
@@ -1435,7 +1435,7 @@ def test_create_user_runs_selected_device_operation() -> None:
     """Load existing users and create the selected account in device context."""
     device = MagicMock()
     device.vapix.users.list = AsyncMock(return_value={})
-    device.vapix.users.create = AsyncMock()
+    device.vapix.users.create = AsyncMock(return_value="Created account.")
 
     async def _run(_entry: DeviceEntry, operation: object) -> object:
         return await operation(device)
@@ -1497,7 +1497,7 @@ def test_delete_user_runs_device_operation() -> None:
     """Execute the selected-device delete callback after confirmation."""
     device = MagicMock()
     device.vapix.users.list = AsyncMock(return_value={})
-    device.vapix.users.delete = AsyncMock()
+    device.vapix.users.delete = AsyncMock(return_value="Removed account.")
 
     async def _run(_entry, operation):
         return await operation(device)
@@ -1509,6 +1509,50 @@ def test_delete_user_runs_device_operation() -> None:
         _asyncio.run(_delete_user_async(_make_device_entry()))
 
     device.vapix.users.delete.assert_awaited_once_with("viewer")
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_refused_password_is_not_reported_as_saved(capsys, existing: bool) -> None:
+    """Show the refusal instead of saying that the account was saved."""
+    device = MagicMock()
+    device.vapix.users.list = AsyncMock(return_value={"bob": None} if existing else {})
+    refusal = AsyncMock(return_value="Error:  invalid password.")
+    device.vapix.users.create = device.vapix.users.modify = refusal
+
+    async def _run(_entry, operation):
+        return await operation(device)
+
+    with (
+        patch("builtins.input", side_effect=["bob", "1", "y"]),
+        patch("getpass.getpass", return_value="weak"),
+        patch("axis.cli.packs.accounts.run_on_selected_device", side_effect=_run),
+    ):
+        _asyncio.run(accounts_pack._create_or_update_user_async(_make_device_entry()))
+
+    refusal.assert_awaited_once()
+    output = capsys.readouterr().out
+    assert "The device refused the password" in output
+    assert "User 'bob'" not in output
+
+
+def test_refused_deletion_is_not_reported_as_deleted(capsys) -> None:
+    """Show the refusal instead of saying that the account was deleted."""
+    device = MagicMock()
+    device.vapix.users.list = AsyncMock(return_value={})
+    device.vapix.users.delete = AsyncMock(return_value="Error: account user name.")
+
+    async def _run(_entry, operation):
+        return await operation(device)
+
+    with (
+        patch("builtins.input", side_effect=["viewer", "y"]),
+        patch("axis.cli.packs.accounts.run_on_selected_device", side_effect=_run),
+    ):
+        _asyncio.run(_delete_user_async(_make_device_entry()))
+
+    output = capsys.readouterr().out
+    assert "The device refused the username" in output
+    assert "deleted" not in output
 
 
 def test_delete_user_reports_permission_error(capsys) -> None:
