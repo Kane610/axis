@@ -280,3 +280,4 @@ async def test_mixed_properties(
     assert properties.firmware_version == firmware_version
     assert properties.system_serial_number == serial_number
     assert properties.embedded_development == embedded_development
+    assert properties.api_metadata is False

@@ -16,7 +16,7 @@ class PropertyApiHttpParamT(TypedDict):
 class PropertyApiMetadataParamT(TypedDict):
     """Metadata API availability and version from the Properties group."""
 
-    Metadata: str
+    Metadata: bool
     Version: str
 
 
@@ -129,8 +129,11 @@ class PropertyParam(ParamItem):
     api_http_version: int
     """HTTP API version."""
 
-    api_metadata: str
-    """Whether the device advertises metadata API support."""
+    api_metadata: bool
+    """Whether the device advertises metadata API support.
+
+    False is assumed when the device does not report this property.
+    """
 
     api_metadata_version: str
     """Metadata API version."""
@@ -193,7 +196,7 @@ class PropertyParam(ParamItem):
         return cls(
             id="properties",
             api_http_version=data["API"]["HTTP"]["Version"],
-            api_metadata=data["API"].get("Metadata", {}).get("Metadata", "no"),
+            api_metadata=data["API"].get("Metadata", {}).get("Metadata", False),
             api_metadata_version=data["API"].get("Metadata", {}).get("Version", "0.0"),
             api_ptz_presets_version=data["API"]
             .get("PTZ", {})
