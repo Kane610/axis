@@ -1,11 +1,12 @@
 """Models for the legacy VAPIX port.cgi output-control endpoint.
 
-This model sets the active or inactive state of one physical output port.
+These models read and set the active or inactive state of physical ports.
 Newer port and virtual-input APIs have separate models.
 """
 
 from dataclasses import dataclass
 
+from ..errors import ResponseError
 from .api import ApiRequest, ApiResponse, BytesResponse
 from .parameters.io_port import PORT_CONFIGURATION_PARAMETERS
 
@@ -25,6 +26,32 @@ class PortActiveRequest(ApiRequest[ApiResponse[bytes]]):
     def params(self) -> dict[str, str]:
         """Return the one-based port IDs for the checkactive request."""
         return {"checkactive": ",".join(str(int(port) + 1) for port in self.ports)}
+
+
+def decode_active_ports(body: bytes, ports: list[str]) -> dict[str, bool]:
+    """Return whether each requested zero-based port is active.
+
+    The device answers with one line per one-based port, such as "port2=active".
+    Raise ResponseError if a requested port is missing or a line is not understood.
+    """
+    requested = {f"port{int(port) + 1}": port for port in ports}
+    states: dict[str, bool] = {}
+    try:
+        lines = body.decode("ascii").splitlines()
+    except UnicodeDecodeError as exc:
+        msg = "Invalid I/O port state response."
+        raise ResponseError(msg) from exc
+    for line in lines:
+        name, _, value = line.partition("=")
+        port = requested.get(name)
+        if port is None or port in states or value not in {"active", "inactive"}:
+            msg = "Invalid I/O port state response."
+            raise ResponseError(msg)
+        states[port] = value == "active"
+    if len(states) != len(requested):
+        msg = "Incomplete I/O port state response."
+        raise ResponseError(msg)
+    return {port: states[port] for port in ports}
 
 
 @dataclass

@@ -84,6 +84,7 @@ from axis.models.port_cgi import (
     PortActionRequest,
     PortActiveRequest,
     PortConfigurationRequest,
+    decode_active_ports,
 )
 from axis.models.port_management import PortConfiguration, SetPortsRequest
 from axis.rtsp import Signal
@@ -1365,47 +1366,22 @@ async def set_pir_sensitivity(
 
 
 async def _output_port_states(device: AxisDevice) -> dict[str, bool]:
-    response = await device.vapix.api_request(ParamRequest(ParameterGroup.IOPORT))
-    raw = response.data.get("IOPort")
+    parameters = await device.vapix.api_request(ParamRequest(ParameterGroup.IOPORT))
+    raw = parameters.data.get("IOPort")
     if not isinstance(raw, dict):
         msg = "Invalid I/O port parameters."
         raise ResponseError(msg)
     ports = IOPortParam.decode_to_dict([raw])
-    outputs = {
-        port.id: f"port{int(port.id) + 1}"
+    outputs = [
+        port.id
         for port in ports.values()
         if port.direction == PortDirection.OUT
         and re.fullmatch(r"0|[1-9][0-9]*", port.id)
-    }
+    ]
     if not outputs:
         return {}
-    state_response = await device.vapix.api_request(PortActiveRequest(list(outputs)))
-    expected = set(outputs.values())
-    states: dict[str, bool] = {}
-    try:
-        lines = state_response.data.decode("ascii").splitlines()
-    except UnicodeDecodeError as exc:
-        msg = "Invalid I/O port state response."
-        raise ResponseError(msg) from exc
-    for line in lines:
-        key, separator, value = line.partition("=")
-        if (
-            separator != "="
-            or key not in expected
-            or key in states
-            or value
-            not in {
-                "active",
-                "inactive",
-            }
-        ):
-            msg = "Invalid I/O port state response."
-            raise ResponseError(msg)
-        states[key] = value == "active"
-    if states.keys() != expected:
-        msg = "Incomplete I/O port state response."
-        raise ResponseError(msg)
-    return {port: states[key] for port, key in outputs.items()}
+    response = await device.vapix.api_request(PortActiveRequest(outputs))
+    return decode_active_ports(response.data, outputs)
 
 
 async def read_port_states(record: DeviceRecord) -> dict[str, bool]:
