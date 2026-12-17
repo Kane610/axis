@@ -4,8 +4,8 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
+from .interfaces.events.output_port_monitor import OutputPortMonitor
 from .models.configuration import WebProtocol
-from .output_port_monitor import OutputPortMonitor
 from .rtsp import RTSPClient, Signal, State
 from .websocket import WebSocketClient
 

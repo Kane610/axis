@@ -1,6 +1,6 @@
 """Test reporting output changes from devices that send no events for their outputs.
 
-pytest --cov-report term-missing --cov=axis.output_port_monitor tests/test_output_port_monitor.py
+pytest --cov-report term-missing --cov=axis.interfaces.events.output_port_monitor tests/test_output_port_monitor.py
 """
 
 import asyncio
@@ -238,7 +238,7 @@ async def test_report_split_between_messages(q7401, events) -> None:
     assert await events.next() == ("3", True, CHANGED)
 
 
-@patch("axis.output_port_monitor.RETRY_TIMER", 0)
+@patch("axis.interfaces.events.output_port_monitor.RETRY_TIMER", 0)
 async def test_reconnects_and_reports_missed_changes(
     port_server, q7401, events
 ) -> None:
@@ -255,7 +255,7 @@ async def test_reconnects_and_reports_missed_changes(
     assert len(port_server.monitor_requests) == 2
 
 
-@patch("axis.output_port_monitor.RETRY_TIMER", 0)
+@patch("axis.interfaces.events.output_port_monitor.RETRY_TIMER", 0)
 @pytest.mark.parametrize("error", [OSError("No route"), KeyError("bug")])
 async def test_continues_after_errors(port_server, q7401, events, error) -> None:
     """Try again after a connection failure or an unexpected error."""

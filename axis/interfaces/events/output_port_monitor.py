@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import aiohttp
 
-from .errors import (
+from ...errors import (
     AxisException,
     Forbidden,
     MethodNotAllowed,
@@ -21,7 +21,7 @@ from .errors import (
     Unauthorized,
     raise_error,
 )
-from .models.events.event import (
+from ...models.events.event import (
     EVENT_OPERATION,
     EVENT_SOURCE,
     EVENT_SOURCE_IDX,
@@ -32,11 +32,11 @@ from .models.events.event import (
     EventOperation,
     EventTopic,
 )
-from .models.parameters.io_port import PortDirection
-from .models.port_cgi import PortMonitorRequest
+from ...models.parameters.io_port import PortDirection
+from ...models.port_cgi import PortMonitorRequest
 
 if TYPE_CHECKING:
-    from .device import AxisDevice
+    from ...device import AxisDevice
 
 _LOGGER = logging.getLogger(__name__)
 
