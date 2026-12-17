@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.parameters.helpers import setup_param_route
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.stream_profile import (
@@ -32,12 +34,8 @@ async def test_stream_profile_handler(
     stream_profile_handler: StreamProfileParameterHandler,
 ):
     """Parse profile limits, names, descriptions, and codec parameters."""
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=STREAM_PROFILE_RESPONSE.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=stream_profile_handler,
-        capture_requests=False,
+    await setup_param_route(
+        aiohttp_mock_server, stream_profile_handler, STREAM_PROFILE_RESPONSE
     )
 
     assert not stream_profile_handler.initialized

@@ -1,7 +1,6 @@
 """Test firmware catalog inspection and unverified device matching."""
 
-from io import BufferedRandom, BytesIO, FileIO
-import json
+from io import FileIO
 import os
 import tarfile
 from typing import TYPE_CHECKING, Literal
@@ -11,17 +10,10 @@ import pytest
 
 from axis.application import firmware_catalog as catalog
 
+from tests.application.helpers import WrittenFile, create_archive
+
 if TYPE_CHECKING:
     from pathlib import Path
-
-
-def create_archive(path: Path, mode: Literal["w:gz", "w:zst"], info: object) -> None:
-    """Create an image with synthetic metadata."""
-    data = json.dumps(info).encode()
-    with tarfile.open(path, mode) as archive:
-        member = tarfile.TarInfo("info.json")
-        member.size = len(data)
-        archive.addfile(member, BytesIO(data))
 
 
 @pytest.mark.parametrize(
@@ -146,12 +138,6 @@ def test_archive_inspection_limits(
         pytest.raises(catalog.FirmwareCatalogError, match="inspection limit"),
     ):
         catalog.inspect_image(file, path.name)
-
-
-class WrittenFile(BufferedRandom):
-    """A file that was written first, as Python 3.15 describes a temporary copy."""
-
-    mode = "wb+"
 
 
 @pytest.mark.parametrize("mode", ["w:gz", "w:zst"])

@@ -23,8 +23,7 @@ from axis.web.server import (
     uploads as server_uploads,
 )
 
-from tests.application.test_acap_catalog import create_package
-from tests.application.test_firmware_catalog import create_archive
+from tests.application.helpers import create_archive, create_package
 from tests.web.helpers import HEADERS, TOKEN, command, connect, offline_request
 
 if TYPE_CHECKING:

@@ -16,7 +16,7 @@ from unittest.mock import patch
 import pytest
 import tomli_w
 
-from axis.application import file_memory, storage
+from axis.application import storage
 from axis.application.records import DiscoverySnapshot
 from axis.application.storage import (
     ConnectionSettings,
@@ -1175,12 +1175,6 @@ def test_concurrent_upsert_preserves_alias_committed_under_lock(
         second.result(timeout=5)
     assert registration.alias == "latest"
     assert registry.resolve("latest") == registration
-
-
-@pytest.fixture
-def settled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Let a registry remember a file that was written a moment ago."""
-    monkeypatch.setattr(file_memory, "SETTLE_NANOSECONDS", 0)
 
 
 @pytest.mark.usefixtures("settled")

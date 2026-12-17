@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.parameters.helpers import setup_param_route
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.properties import PropertyParameterHandler
@@ -189,25 +191,11 @@ def property_handler(axis_device: AxisDevice) -> PropertyParameterHandler:
     return axis_device.vapix.params.property_handler
 
 
-async def _setup_param_route(
-    aiohttp_mock_server,
-    property_handler: PropertyParameterHandler,
-    property_response: str,
-) -> None:
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=property_response.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=property_handler,
-        capture_requests=False,
-    )
-
-
 async def test_property_handler(
     aiohttp_mock_server, property_handler: PropertyParameterHandler
 ):
     """Parse firmware, image, feature, and device identity properties."""
-    await _setup_param_route(aiohttp_mock_server, property_handler, PROPERTY_RESPONSE)
+    await setup_param_route(aiohttp_mock_server, property_handler, PROPERTY_RESPONSE)
     assert not property_handler.initialized
     await property_handler.update()
 
@@ -260,7 +248,7 @@ async def test_property_handler_without_architecture(
     aiohttp_mock_server, property_handler: PropertyParameterHandler
 ) -> None:
     """Keep legacy property responses without architecture usable."""
-    await _setup_param_route(
+    await setup_param_route(
         aiohttp_mock_server,
         property_handler,
         PROPERTY_RESPONSE.replace("root.Properties.System.Architecture=armv7hf\n", ""),
@@ -277,6 +265,6 @@ async def test_mixed_properties(
     aiohttp_mock_server, property_handler: PropertyParameterHandler, property_response
 ):
     """Accept property responses from older devices without EmbeddedDevelopment."""
-    await _setup_param_route(aiohttp_mock_server, property_handler, property_response)
+    await setup_param_route(aiohttp_mock_server, property_handler, property_response)
 
     await property_handler.update()

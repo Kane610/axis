@@ -590,6 +590,14 @@ If an interface method intentionally preserves a legacy `bytes` return type, unw
 
 Tests live in `tests/` and mirror the `axis/` structure. Use the nearest relevant test module for any behavior change.
 
+Tests of device operations (`axis/application/operations.py`) are grouped by
+feature in `tests/application/operations/`, for example `test_ports.py`. Their
+`conftest.py` provides a saved device (`record`) and a fake device (`device`).
+
+When a second test file needs the same fixture, move it to the nearest shared
+`conftest.py`. Put shared functions in that folder's `helpers.py` instead of
+importing them from another test file.
+
 ### Fixtures
 
 Reuse the async device fixtures from [`tests/conftest.py`](tests/conftest.py):

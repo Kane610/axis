@@ -6,6 +6,8 @@ import pytest
 
 from axis.models.parameters.io_port import IOPortParam, PortAction, PortDirection
 
+from tests.parameters.helpers import setup_param_route
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.io_port import IOPortParameterHandler
@@ -37,13 +39,7 @@ async def test_io_port_handler(
     aiohttp_mock_server, io_port_handler: IOPortParameterHandler
 ):
     """Parse port direction, input trigger, and configurability from parameters."""
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=PORT_RESPONSE.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=io_port_handler,
-        capture_requests=False,
-    )
+    await setup_param_route(aiohttp_mock_server, io_port_handler, PORT_RESPONSE)
 
     assert not io_port_handler.initialized
 

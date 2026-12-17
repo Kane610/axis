@@ -17,7 +17,7 @@ from axis.web.server import (
     settings as server_settings,
 )
 
-from tests.application.test_acap_catalog import create_package
+from tests.application.helpers import create_package
 from tests.web.helpers import command, connect
 
 if TYPE_CHECKING:

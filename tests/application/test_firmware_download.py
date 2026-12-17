@@ -10,7 +10,7 @@ import pytest
 
 from axis.application import firmware_download as download, firmware_online as online
 
-from tests.application.test_firmware_catalog import create_archive
+from tests.application.helpers import create_archive
 
 
 @pytest.fixture
