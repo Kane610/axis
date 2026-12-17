@@ -115,15 +115,6 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install supported completion shell
-        run: |
-          if ! command -v zsh; then
-            if ! sudo apt-get install -y --no-install-recommends zsh; then
-              sudo apt-get update
-              sudo apt-get install -y --no-install-recommends zsh
-            fi
-          fi
-          zsh --version
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Install dependencies
@@ -226,3 +217,6 @@ jobs:
         run: uv lock --check
       - name: Verify web packaging and isolated wheel installations
         run: uv run --locked python script/check_cli_install.py
+      - name: Test tab completion in Zsh
+        run: |
+          uv run --locked --extra cli --extra requirements --extra requirements-test pytest tests/cli/test_completion.py --no-cov -n0
