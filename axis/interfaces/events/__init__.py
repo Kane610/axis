@@ -1,1 +1,1 @@
-"""Handle event subscriptions and VAPIX event service declarations."""
+"""Handle event subscriptions, event declarations, and output port reports."""

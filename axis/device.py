@@ -23,3 +23,11 @@ class AxisDevice:
     def enable_events(self) -> None:
         """Include event messages when the stream is next started."""
         self.stream.event = True
+
+    def enable_output_port_events(self) -> None:
+        """Also report outputs on devices that send no events for them.
+
+        The next time the stream starts, older devices get one extra connection on
+        which they report output changes. They arrive as PORT_OUTPUT events.
+        """
+        self.stream.output_ports = True

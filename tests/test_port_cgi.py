@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import pytest
 
+from axis.errors import ResponseError
 from axis.models.parameters.io_port import PortAction, PortDirection
-from axis.models.port_cgi import PortActionRequest
+from axis.models.port_cgi import PortActionRequest, PortActiveRequest
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
 
@@ -129,3 +130,26 @@ async def test_no_ports(
 def test_enums(enum, input, output) -> None:
     """Normalize supported port action and direction values, including unknowns."""
     assert enum(input) == output
+
+
+async def test_get_active(mock_api_request, axis_device) -> None:
+    """Read the state of several ports in one request, using zero-based IDs."""
+    route = bind_mock_api_request(mock_api_request, PortActiveRequest)(
+        response=MockApiResponseSpec(text="port2=active\r\nport4=inactive\r\n")
+    )
+
+    assert await axis_device.vapix.port_cgi.get_active(["1", "3"]) == {
+        "1": True,
+        "3": False,
+    }
+    assert route.call_count == 1
+    assert route.calls.last.request.url.params == {"checkactive": "2,4"}
+
+
+async def test_get_active_requires_every_port(mock_api_request, axis_device) -> None:
+    """Do not guess the state of a port that the device left out."""
+    bind_mock_api_request(mock_api_request, PortActiveRequest)(
+        response=MockApiResponseSpec(text="port2=active\n")
+    )
+    with pytest.raises(ResponseError, match="Incomplete"):
+        await axis_device.vapix.port_cgi.get_active(["1", "3"])
