@@ -12,7 +12,8 @@ import sys
 import time
 from typing import TYPE_CHECKING
 
-from axis.cli.storage import ConnectionSettings, DeviceRecord, DeviceRegistry
+from axis.application.records import ConnectionSettings, DeviceRecord
+from axis.application.storage import DeviceRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -221,8 +221,16 @@ needs a separate proposal.
 
 ### Supported Python APIs and import paths
 
-Choose an API by who manages the device connection, not by which interface the
-user sees. A graphical application does not need to import CLI code.
+Only the device library is a Python API for others. Home Assistant and other
+integrations depend on it, so its imports and behavior stay compatible:
+`axis.device`, `axis.errors`, `axis.interfaces`, `axis.models`, `axis.rtsp`,
+`axis.stream_manager`, `axis.stream_transport`, and `axis.websocket`.
+
+`axis.application`, `axis.cli`, and `axis.web` are used by people, through the
+`axis` command and the web client. Treat their code as internal: move, rename, or
+remove it when that makes it simpler, without keeping old imports. What must keep
+working is what a person sees: documented commands, their output formats, saved
+device registrations, and the web client.
 
 #### Device library: integrations manage their own connections
 
@@ -253,11 +261,12 @@ Event implementations are defined in `axis.models.events.event`,
 objects referencing those paths can still be read; newly serialized objects
 reference the new defining modules and may not be readable by older releases.
 
-#### Shared application APIs: operations manage their own connections
+#### Shared application functions: operations manage their own connections
 
-Use these defining modules for new applications and third-party consumers:
+The CLI and web client share these entry points. Use the defining modules when
+adding a feature to either of them:
 
-| Purpose | Import from | Supported entry points |
+| Purpose | Import from | Entry points |
 |---------|-------------|------------------------|
 | Find devices on the local network | `axis.application.discovery` | `discover_axis_devices` |
 | Describe connections and read results | `axis.application.records` | `ConnectionSettings`, `DeviceRecord`, `DeviceSummary`, `DiscoverySnapshot`, `HealthSnapshot` |
@@ -288,13 +297,11 @@ from axis.application.records import DeviceRecord, HealthSnapshot
 from axis.application.storage import DeviceRegistry
 ```
 
-Import application symbols from these modules, not from `axis.cli` or an assumed
-package-root facade. `axis.application` currently does not re-export this table's
-symbols. A saved registry is optional: callers can construct a `DeviceRecord`
-from connection settings instead. These operations open and close their own
+Import these names from the modules above, not from `axis.application` itself. A
+saved registry is optional: callers can construct a `DeviceRecord` from
+connection settings instead. These operations open and close their own
 connections; they do not borrow an integration's existing `AxisDevice` session.
 
-Public means intended for consumer use, not supported by every device or account.
 Handle feature availability and failures. Use exception types for library errors,
 and `OperationError.kind`/`outcome_unknown` for application recovery decisions,
 rather than matching human-readable error messages.
@@ -304,46 +311,20 @@ when the library has a handler for that API ID. It discovers this binding locall
 without initializing or probing that handler. Consumers must allow optional
 fields; APIs without a corresponding handler omit the binding.
 
-#### Retained compatibility imports: keep working, but do not build on them
-
-| Existing path | Preferred path for new code |
-|---------------|-----------------------------|
-| `axis.cli.operations` device-operation re-exports | `axis.application.operations`; exceptions from `axis.application.errors` |
-| `axis.cli.storage` record/registry re-exports | `axis.application.records`, `axis.application.storage`, `axis.application.errors` |
-| `discover_axis_devices` re-exported by `axis.cli.main` or `axis.cli.packs.devices` | `axis.application.discovery.discover_axis_devices` |
-
-These imports remain in place for existing callers. Their presence, including
-names in `__all__`, does not make CLI internals a reusable application API.
-No compatibility import is removed or given a new deprecation warning here.
-
-Within application operations, `health` retains the four-field dictionary for
-existing callers; prefer `read_health` for a typed result with target and read
-time. `change_account` retains the older direct executor; new applications should
-use `prepare_account_change` and `apply_account_change` for review, authorization,
-and device identity checks. Lower-level device-library account controls remain
-available to integrations that manage their own policies.
-
-#### Internal implementation: not a third-party contract
-
-Underscore-prefixed helpers, CLI command callbacks, `Runtime`, completion/menu
-machinery, and the earlier `axis.cli.core`/`axis.cli.packs` router implementation
-are internal. Implementation constants such as `STARTUP_TIMEOUT` are not
-configuration APIs, even if an older module re-exports them. Importability or a
-name without an underscore alone does not establish a supported API.
+Use `prepare_account_change` and `apply_account_change` for review, authorization,
+and device identity checks when changing accounts. Lower-level device-library
+account controls remain available to integrations that manage their own policies.
 
 Scripts should use documented `axis` commands and output formats rather than
-importing command callbacks. Python applications should use the library or
-application APIs above, not launch the CLI to reach device operations.
+importing Python code from the CLI.
 
-Changes to supported imports, signatures, result fields/output shapes, connection
+Changes to the device library's imports, signatures, result fields, connection
 ownership, or error meanings require explicit compatibility review and relevant
-release/migration documentation. Keep compatibility exports distinct from new
-public APIs when adding functionality; do not silently widen the supported
-surface by importing a helper into another module.
+release/migration documentation.
 
-### Public contracts and ownership
+### Contracts and ownership
 
-The APIs above follow these state and connection ownership rules.
+The functions above follow these state and connection ownership rules.
 `DeviceRecord.summary()` returns an immutable
 `DeviceSummary` with no login username/password. `OperationError.kind` uses
 `ErrorKind`; `outcome_unknown` means a write may have completed without a clear
@@ -407,7 +388,7 @@ Before adding or moving functionality:
 
 1. Identify its responsibility, consumers, and state/lifecycle owner.
 2. Search for existing behavior and choose the lowest appropriate layer.
-3. Verify dependency direction and supported public import paths.
+3. Verify dependency direction and, for the device library, public import paths.
 4. Preserve CLI output shapes, exit statuses, and device-library contracts.
 5. Add focused tests for the changed behavior and update this guide if needed.
 

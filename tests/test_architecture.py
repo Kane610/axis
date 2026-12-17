@@ -1,12 +1,8 @@
-"""Test that library, service, and CLI imports stay separate and compatible."""
+"""Test that library, service, and CLI imports stay separate."""
 
 import ast
 from importlib.util import resolve_name
 from pathlib import Path
-
-from axis.application import operations, storage
-from axis.application.records import ConnectionSettings, DeviceRecord
-from axis.cli import operations as legacy_operations, storage as legacy_storage
 
 ROOT = Path(__file__).resolve().parents[1]
 PRESENTATION = (
@@ -91,18 +87,3 @@ def test_web_does_not_depend_on_cli() -> None:
         assert not _forbidden(
             path.read_text(), package, ("axis.cli", "click", "prompt_toolkit")
         )
-
-
-def test_existing_cli_imports_reexport_shared_implementations(tmp_path: Path) -> None:
-    """Previously exposed records and workflows survive extraction without copies."""
-    assert legacy_operations.health is operations.health
-    assert legacy_operations.OperationError is operations.OperationError
-    assert legacy_storage.DeviceRegistry is storage.DeviceRegistry
-    record = legacy_storage.DeviceRecord(
-        "SERIAL", legacy_storage.ConnectionSettings("camera.local", "root", "secret")
-    )
-    assert isinstance(record, DeviceRecord)
-    assert isinstance(record.config, ConnectionSettings)
-    registry = legacy_storage.DeviceRegistry(tmp_path / "devices.toml")
-    registry.upsert(record)
-    assert registry.resolve("SERIAL") == record

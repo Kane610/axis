@@ -16,14 +16,11 @@ from click.testing import CliRunner, Result
 import pytest
 
 from axis.application import operations
+from axis.application.errors import StorageError
+from axis.application.records import ConnectionSettings, DeviceRecord
+from axis.application.storage import DeviceRegistry
 from axis.cli import commands, entrypoint
 from axis.cli.commands import Runtime, cli
-from axis.cli.storage import (
-    ConnectionSettings,
-    DeviceRecord,
-    DeviceRegistry,
-    StorageError,
-)
 from axis.web import server as web_server
 from axis.web.server.access import WebAccess
 

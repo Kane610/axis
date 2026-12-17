@@ -12,7 +12,8 @@ imports and handler initialization phases are unchanged.
 
 `axis.application` provides functions shared by the CLI and web application:
 find devices, save their connection settings, read device information, and manage
-accounts. Applications may use these functions or use the device library directly.
+accounts. It is internal to this repository and can change between releases; other
+projects should use the device library.
 The shared functions do not display menus or manage screen selection, and work
 without Click, prompt_toolkit, a terminal, or the `cli` extra.
 
@@ -29,13 +30,11 @@ screen state. This separation does not regroup models/interfaces/VAPIX
 or introduce a new device-capability layer.
 
 See [supported Python APIs and import paths](CONTRIBUTING.md#supported-python-apis-and-import-paths)
-to choose between direct library access and shared application operations.
-Existing core imports remain supported. New applications should import shared
-functions from `axis.application`'s defining modules, not CLI helpers or older
-compatibility re-exports. The guide separates supported APIs, retained
-compatibility paths, and private implementation details.
+for what stays compatible. Existing device library imports remain supported.
+The Python code behind the CLI and web client (`axis.application`, `axis.cli`, and
+`axis.web`) may be moved or removed without notice.
 
-For an application that uses the local registry:
+Within this repository, code that uses saved devices looks like this:
 
 ```python
 from axis.application.operations import read_health
@@ -63,8 +62,8 @@ await `apply_account_change(..., authorized=True)`; deletion additionally needs
 `confirmed=True`. Supply a password only if the reviewed change includes a password
 change. Apply rejects changed device or connection settings and checks the device's
 serial over the network before writing. `AccountChangeResult.payload()` returns
-the reviewed change with its status set to applied. The older `change_account`
-function remains for compatibility but does not enforce these review steps.
+the reviewed change with its status set to applied. `change_account`, which it calls to
+make the change, does not enforce these review steps.
 
 `OperationError.kind` identifies the type of failure without exposing login details.
 `outcome_unknown` means a write may have reached the device but its response was
@@ -1082,8 +1081,8 @@ arguments. Internal Python helpers are not executable aliases.
 Presentation, prompts, command definitions, and navigation stay in `axis/cli/`.
 `axis/interfaces/` and `axis/models/` remain presentation-agnostic. Shared CLI
 operations return typed data or explicit errors, and the CLI maps them to
-human/JSON output. The old pack router remains an internal import surface;
-canonical interactive navigation derives from the Click tree.
+human/JSON output. Interactive navigation derives from the Click tree. The earlier
+menu and its modules are removed.
 
 ## Initialization architecture
 
