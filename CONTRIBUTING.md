@@ -569,7 +569,16 @@ If an interface method intentionally preserves a legacy `bytes` return type, unw
 
 ## Tests
 
-Tests live in `tests/` and mirror the `axis/` structure. Use the nearest relevant test module for any behavior change.
+Use the nearest relevant test file for any behavior change:
+
+| Code | Tests |
+|------|-------|
+| Device library | `tests/test_<area>.py`, for example `tests/test_mqtt.py` |
+| Device applications such as VMD4 | `tests/applications/` |
+| Device parameters | `tests/parameters/` |
+| `axis/application/` | `tests/application/` |
+| `axis/cli/` | `tests/cli/` |
+| `axis/web/` | `tests/web/` |
 
 Tests of device operations (`axis/application/operations.py`) are grouped by
 feature in `tests/application/operations/`, for example `test_ports.py`. Their
@@ -577,7 +586,12 @@ feature in `tests/application/operations/`, for example `test_ports.py`. Their
 
 When a second test file needs the same fixture, move it to the nearest shared
 `conftest.py`. Put shared functions in that folder's `helpers.py` instead of
-importing them from another test file.
+importing them from another test file; a test checks that test files do not import
+each other.
+
+Keep an example device response in the test file that uses it. When a second file
+needs it, move it to `tests/response_fixtures.py`. Event XML is in
+`tests/event_fixtures.py` and RTP packets are in `tests/packet_fixtures.py`.
 
 ### Fixtures
 
