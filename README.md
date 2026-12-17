@@ -785,13 +785,14 @@ uv run pytest
 ```
 
 Pull requests expose independent **Lint**, **Formatting**, **Typing**, and
-**Tests (Python 3.14)** checks in GitHub. A failed check does not prevent the
+**Tests** checks in GitHub, with the tests run on Python 3.14 and 3.15. A failed check does not prevent the
 others from running. Ruff lint findings also appear as file-and-line annotations.
 An additional **Typing (ty, advisory)** check runs alongside mypy without blocking
 CI on ty failures. Its diagnostics appear as file-and-line annotations, and
 failures produce an explicit warning. Mypy remains required.
-The test job uploads JUnit XML and XML/HTML coverage reports as the
-`test-reports-python-3.14` artifact, including when tests fail.
+Each test job uploads JUnit XML and XML/HTML coverage reports as an artifact named
+after its Python version, such as `test-reports-python-3.14`, including when tests
+fail.
 The workflow run summary shows the test outcome, counts, duration, line coverage,
 and configured coverage threshold. Missing reports are flagged explicitly.
 
