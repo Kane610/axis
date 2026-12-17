@@ -24,7 +24,7 @@ Closes #[issue number] (if applicable)
 
 - [ ] `uv run ruff check .` passes
 - [ ] `uv run ruff format --check .` passes
-- [ ] `uv run mypy axis` passes
+- [ ] `uv run mypy axis app/app script` passes
 - [ ] `uv run pytest` passes (100% coverage)
 - [ ] New tests added for new code (100% coverage for new code)
 - [ ] Commit hooks modified files? If so, re-staged and re-ran checks

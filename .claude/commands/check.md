@@ -9,7 +9,7 @@ Run the repository checks and report the results. Mode: `$ARGUMENTS`
 **quick**: check only what the current branch changed compared with `master`
 (`git diff --name-only master...HEAD` plus uncommitted changes):
 - Python files changed: `uv run ruff check .`, `uv run ruff format --check .`,
-  `uv run mypy axis`, and `uv run pytest <nearest test modules> --no-cov`.
+  `uv run mypy axis app/app script`, and `uv run pytest <nearest test modules> --no-cov`.
 - Files under `app/frontend/` changed: from `app/frontend/`, `pnpm lint`, `pnpm format:check`,
   `pnpm test`, and `pnpm build`, then `git diff --stat -- app/app/web/static/`
   to show whether the committed bundle is stale.

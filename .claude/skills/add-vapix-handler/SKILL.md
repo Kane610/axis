@@ -39,7 +39,7 @@ Do not invent payload shapes; ask when they are missing.
      initialization eligibility. New code needs 100% coverage.
 5. **Verify**
    - `uv run pytest tests/test_<name>.py --no-cov`
-   - `uv run ruff check . && uv run ruff format --check . && uv run mypy axis`
+   - `uv run ruff check . && uv run ruff format --check . && uv run mypy axis app/app script`
    - `uv run pytest` before opening the pull request.
 
 Keep the change additive: do not restructure `axis/models/`,
