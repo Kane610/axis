@@ -380,6 +380,7 @@ async def test_limited_image_data(
     await image_handler.update()
     assert len(image_handler) == count
     image = image_handler["0"]
+    assert image.enabled is True
     assert image.appearance["Resolution"] == resolution
     assert image.overlay is None
     assert image.rate_control is None

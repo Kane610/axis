@@ -106,7 +106,7 @@ class ImageTriggerDataParamT(TypedDict):
 class ImageParamT(TypedDict):
     """Image-channel settings returned under an I<n> entry in param.cgi."""
 
-    Enabled: str
+    Enabled: NotRequired[bool]
     Name: str
     Source: str
     Appearance: ImageAppearanceParamT
@@ -123,7 +123,7 @@ class ImageParamT(TypedDict):
 class ImageParam(ParamItem):
     """Image-channel appearance, encoding, overlay, and stream settings."""
 
-    enabled: str
+    enabled: bool
     name: str
     source: str | None
     appearance: ImageAppearanceParamT
@@ -141,7 +141,7 @@ class ImageParam(ParamItem):
         id, raw = data
         return cls(
             id=id,
-            enabled=raw.get("Enabled", "yes"),
+            enabled=raw.get("Enabled", True),
             name=raw["Name"],
             source=raw.get("Source"),
             appearance=raw["Appearance"],
