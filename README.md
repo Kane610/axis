@@ -77,6 +77,31 @@ complete. Writes use POSIX file locks; credentials are stored as plaintext in
 owner-only files, not encrypted. GUI-specific and cross-platform storage choices
 remain future work.
 
+### Output port events on older devices
+
+Some older devices, such as the AXIS Q7401, let you control outputs but send no
+events for them. Turn on output port events before starting the stream to follow
+those outputs too:
+
+```python
+device.event.subscribe(on_output, topic_filter=EventTopic.PORT_OUTPUT)
+device.enable_events()
+device.enable_output_port_events()
+device.stream.start()
+```
+
+Each output is reported once with its current state, and then every time it changes.
+The event's `id` is the port's ID in `device.vapix.ports`, and `is_tripped` is true
+while the output is active. Load the ports first with `device.vapix.initialize()`.
+
+This keeps one extra connection open to the device. Nothing happens on devices
+that have no outputs, use the I/O Port Management API, or list relay events. If
+the connection is lost, the library connects again after 15 seconds and reports
+outputs that changed. A pulse that starts and ends while disconnected is not seen.
+The feature follows the
+[VAPIX I/O port API](https://developer.axis.com/vapix/network-video/input-and-outputs/)
+documentation and has not been tested on a real device yet.
+
 ### Firmware management
 
 The device library exposes `device.vapix.firmware_management` for status,
