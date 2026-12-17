@@ -114,9 +114,9 @@ def device(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
             "alice": User("alice", admin=False, operator=False, viewer=True, ptz=False)
         }
     )
-    vapix.users.create = AsyncMock()
-    vapix.users.modify = AsyncMock()
-    vapix.users.delete = AsyncMock()
+    vapix.users.create = AsyncMock(return_value="Created account.")
+    vapix.users.modify = AsyncMock(return_value="Modified account.")
+    vapix.users.delete = AsyncMock(return_value="Removed account.")
     vapix.inspect_interfaces = AsyncMock(return_value={})
     instance.stream.connection_status_callback = []
     instance.stream.background_tasks = set()
@@ -4799,6 +4799,44 @@ async def test_remote_write_outcome_and_no_retries(
     assert "secret" not in str(caught.value)
     device.vapix.users.modify.assert_awaited_once()
     assert device.config.session.closed
+
+
+@pytest.mark.parametrize(
+    ("action", "method", "username", "password"),
+    [
+        ("create", "create", "bob", "new"),
+        ("update", "modify", "alice", "new"),
+        ("delete", "delete", "alice", None),
+    ],
+)
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [
+        ("Error:  invalid password.", "refused the password"),
+        ("Error: account user name.", "refused the username"),
+        ("Error: consult the system log file.", "system log"),
+        (
+            "<html><body>Error: malformed action operation, add.</body></html>",
+            "system log",
+        ),
+    ],
+)
+async def test_refused_account_change_is_an_error(
+    record: DeviceRecord,
+    device: MagicMock,
+    action: str,
+    method: str,
+    username: str,
+    password: str | None,
+    answer: str,
+    message: str,
+) -> None:
+    """A refusal in a normal reply is never reported as an applied change."""
+    getattr(device.vapix.users, method).return_value = answer
+    with pytest.raises(OperationError, match=message) as caught:
+        await operations.change_account(record, action, username, password)
+    assert caught.value.kind is ErrorKind.OPERATION
+    assert not caught.value.outcome_unknown
 
 
 async def test_safe_mutation_failure_is_preserved(

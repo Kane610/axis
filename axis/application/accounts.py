@@ -54,6 +54,25 @@ def _validate_password(action: str, password: str | None) -> None:
         raise OperationError(msg, kind=ErrorKind.VALIDATION)
 
 
+def check_account_answer(answer: str) -> None:
+    """Raise an error if the device's answer says that it refused the change.
+
+    Refusals arrive as ordinary replies. The device's own text is not repeated,
+    since it could contain part of the request.
+    """
+    error = re.search(r"\berror:(.*)", answer, re.IGNORECASE | re.DOTALL)
+    if error is None:
+        return
+    reason = error[1].lower()
+    if "password" in reason:
+        msg = "The device refused the password. Check its password requirements."
+    elif "user name" in reason:
+        msg = "The device refused the username."
+    else:
+        msg = "The device refused the account change. Check the device's system log."
+    raise OperationError(msg, kind=ErrorKind.OPERATION)
+
+
 def _validate_intent(action: str, target: object, password_change: object) -> None:
     if not isinstance(target, DeviceSummary) or type(password_change) is not bool:
         msg = "Account intentions require a device summary and boolean password intent."

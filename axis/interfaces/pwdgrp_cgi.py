@@ -53,9 +53,15 @@ class Users(ApiHandler[User]):
         pwd: str,
         sgrp: SecondaryGroup,
         comment: str | None = None,
-    ) -> None:
-        """Create new user."""
-        await self.vapix.api_request(CreateUserRequest(user, pwd, sgrp, comment))
+    ) -> str:
+        """Create new user and return the device's answer.
+
+        A device can refuse with a normal reply, such as "Error: invalid password."
+        """
+        response = await self.vapix.api_request(
+            CreateUserRequest(user, pwd, sgrp, comment)
+        )
+        return response.data.decode(errors="replace")
 
     async def modify(
         self,
@@ -64,10 +70,14 @@ class Users(ApiHandler[User]):
         pwd: str | None = None,
         sgrp: SecondaryGroup | None = None,
         comment: str | None = None,
-    ) -> None:
-        """Update user."""
-        await self.vapix.api_request(ModifyUserRequest(user, pwd, sgrp, comment))
+    ) -> str:
+        """Update user and return the device's answer, which can be an error text."""
+        response = await self.vapix.api_request(
+            ModifyUserRequest(user, pwd, sgrp, comment)
+        )
+        return response.data.decode(errors="replace")
 
-    async def delete(self, user: str) -> None:
-        """Remove user."""
-        await self.vapix.api_request(DeleteUserRequest(user))
+    async def delete(self, user: str) -> str:
+        """Remove user and return the device's answer, which can be an error text."""
+        response = await self.vapix.api_request(DeleteUserRequest(user))
+        return response.data.decode(errors="replace")

@@ -120,6 +120,16 @@ async def test_users_new_response(mock_pwdgrp_request, users):
     assert users["root"].ptz
 
 
+async def test_account_changes_return_the_answer(mock_pwdgrp_request, users):
+    """Let callers see a refusal that arrives as a normal reply."""
+    answer = "Error:  invalid password."
+    mock_pwdgrp_request(text=answer)
+    sgrp = SecondaryGroup.VIEWER
+    assert await users.create("joe", pwd="abcd", sgrp=sgrp) == answer
+    assert await users.modify("joe", pwd="abcd") == answer
+    assert await users.delete("joe") == answer
+
+
 async def test_create(mock_pwdgrp_request, users):
     """Encode account creation fields, including an optional comment."""
     route = mock_pwdgrp_request(text="")
