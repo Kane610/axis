@@ -13,7 +13,7 @@ from axis.application import operations
 from axis.application.errors import ErrorKind, OperationError
 from axis.application.sessions import shared_session
 from axis.web.server import (
-    app as server_app,
+    connections as server_connections,
     coordination as server_coordination,
     notices as server_notices,
     websocket as server_websocket,
@@ -224,7 +224,7 @@ async def test_busy_connection(
         started.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(server_app, "MAX_PENDING", 1)
+    monkeypatch.setattr(server_connections, "MAX_PENDING", 1)
     monkeypatch.setattr(operations, "read_health", blocked)
     socket = await connect(client)
     await socket.send_json({"id": 1, "type": "device/health", "device": "SERIAL"})

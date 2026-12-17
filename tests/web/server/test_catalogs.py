@@ -17,10 +17,10 @@ from axis.application.sessions import shared_session
 from axis.web import server
 from axis.web.cache import DeviceViewCache
 from axis.web.server import (
-    app as server_app,
     catalogs as server_catalogs,
     commands as server_commands,
     settings as server_settings,
+    uploads as server_uploads,
 )
 
 from tests.application.test_acap_catalog import create_package
@@ -140,7 +140,7 @@ def test_snapshot_rejects_nonregular_growing_and_unreadable_packages(
         BytesIO() as snapshot,
         pytest.raises(server_catalogs.PackageError, match="non-empty regular"),
     ):
-        server_app._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
+        server_uploads._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
     path.write_bytes(b"content")
     with monkeypatch.context() as patch:
         patch.setattr(server_catalogs, "MAX_PACKAGE_SIZE", 4)
@@ -153,7 +153,7 @@ def test_snapshot_rejects_nonregular_growing_and_unreadable_packages(
             BytesIO() as snapshot,
             pytest.raises(server_catalogs.PackageError, match="exceeds"),
         ):
-            server_app._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
+            server_uploads._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
     with monkeypatch.context() as patch:
         source = MagicMock()
         source.__enter__.return_value = source
@@ -170,7 +170,7 @@ def test_snapshot_rejects_nonregular_growing_and_unreadable_packages(
                 server_catalogs.PackageError, match="check folder permissions"
             ),
         ):
-            server_app._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
+            server_uploads._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
 
 
 async def test_acap_updates_require_auth_confirmation_and_unchanged_file(
@@ -511,7 +511,9 @@ def test_firmware_snapshot_limits_and_errors(
         BytesIO() as snapshot,
         pytest.raises(server_catalogs.FirmwareCatalogError, match="non-empty"),
     ):
-        server_app._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+        server_uploads._snapshot_firmware(
+            str(tmp_path), path.name, image.digest, snapshot
+        )
     path.write_bytes(b"123")
     monkeypatch.setattr(server_catalogs, "MAX_IMAGE_SIZE", 2)
     monkeypatch.setattr(
@@ -523,7 +525,9 @@ def test_firmware_snapshot_limits_and_errors(
         BytesIO() as snapshot,
         pytest.raises(server_catalogs.FirmwareCatalogError, match="exceeds"),
     ):
-        server_app._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+        server_uploads._snapshot_firmware(
+            str(tmp_path), path.name, image.digest, snapshot
+        )
     monkeypatch.setattr(
         server_catalogs, "open_image", MagicMock(side_effect=OSError("private path"))
     )
@@ -533,7 +537,9 @@ def test_firmware_snapshot_limits_and_errors(
             server_catalogs.FirmwareCatalogError, match="check folder permissions"
         ),
     ):
-        server_app._snapshot_firmware(str(tmp_path), path.name, image.digest, snapshot)
+        server_uploads._snapshot_firmware(
+            str(tmp_path), path.name, image.digest, snapshot
+        )
 
 
 async def test_catalog_firmware_write_failures_and_exclusivity(
@@ -568,7 +574,7 @@ async def test_catalog_firmware_write_failures_and_exclusivity(
     registry.update_web_settings(
         None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
     )
-    original = server_app._snapshot_firmware
+    original = server_uploads._snapshot_firmware
 
     def snapshot(*args: Any) -> Any:
         result = original(*args)
@@ -577,13 +583,13 @@ async def test_catalog_firmware_write_failures_and_exclusivity(
         )
         return result
 
-    monkeypatch.setattr(server_app, "_snapshot_firmware", snapshot)
+    monkeypatch.setattr(server_uploads, "_snapshot_firmware", snapshot)
     response = await client.post(endpoint, json=body, headers=headers)
     assert "folder changed" in (await response.json())["error"]["message"]
     registry.update_web_settings(
         None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
     )
-    monkeypatch.setattr(server_app, "_snapshot_firmware", original)
+    monkeypatch.setattr(server_uploads, "_snapshot_firmware", original)
     started, release = asyncio.Event(), asyncio.Event()
 
     async def hold(*args: object, **kwargs: object) -> None:
@@ -603,7 +609,9 @@ async def test_catalog_firmware_write_failures_and_exclusivity(
         response = await first
     assert (await response.json())["error"]["outcome_unknown"] is True
     monkeypatch.setattr(
-        server_app, "_snapshot_firmware", MagicMock(side_effect=OSError("private path"))
+        server_uploads,
+        "_snapshot_firmware",
+        MagicMock(side_effect=OSError("private path")),
     )
     response = await client.post(endpoint, json=body, headers=headers)
     assert (await response.json())["error"][
@@ -683,14 +691,14 @@ async def test_catalog_write_rejects_folder_change_during_snapshot(
     registry.update_web_settings(None, str(folder))
     with path.open("rb") as package:
         digest = server_catalogs.inspect_package(package, path.name).digest
-    original = server_app._snapshot_acap
+    original = server_uploads._snapshot_acap
 
     def snapshot(*args: Any) -> Any:
         package = original(*args)
         registry.update_web_settings(None, None)
         return package
 
-    monkeypatch.setattr(server_app, "_snapshot_acap", snapshot)
+    monkeypatch.setattr(server_uploads, "_snapshot_acap", snapshot)
     install = AsyncMock()
     monkeypatch.setattr(operations, "install_catalog_application", install)
     response = await client.post(

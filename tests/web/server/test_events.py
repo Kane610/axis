@@ -9,7 +9,7 @@ import pytest
 from axis.application import operations
 from axis.application.errors import OperationError
 from axis.web.server import (
-    app as server_app,
+    connections as server_connections,
     events as server_events,
     websocket as server_websocket,
 )
@@ -151,7 +151,7 @@ async def test_live_events_respect_pending_limit(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Event streams cannot bypass the per-browser concurrent request limit."""
-    monkeypatch.setattr(server_app, "MAX_PENDING", 1)
+    monkeypatch.setattr(server_connections, "MAX_PENDING", 1)
     started = asyncio.Event()
 
     async def execute(*args: object) -> object:
