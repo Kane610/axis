@@ -595,12 +595,12 @@ renderer. Interfaces without an entry get a read-only description and their
 reported fields or JSON. Add or change an interface's presentation there
 rather than adding checks of its name elsewhere.
 
-The [server](../axis/web/server/) coordinates device reads and binds them to
+The [server](../app/web/server/) coordinates device reads and binds them to
 resolved device records. It has one module per feature: `app.py` creates the
 routes, access checks, and uploads; `commands.py` dispatches WebSocket
 commands to `devices.py`, `device_commands.py`, `settings.py`,
 `discovery.py`, `catalogs.py`, `view_cache.py`, and `events.py`; and
-`coordination.py` shares identical in-flight reads. The [cache](../axis/web/cache.py) owns the allowlisted
+`coordination.py` shares identical in-flight reads. The [cache](../app/web/cache.py) owns the allowlisted
 schema and owner-restricted atomic file boundary. These remain separate from
 frontend state; cached data is never authority for a device write.
 
@@ -612,8 +612,8 @@ for cache transitions, reconnects, cross-tab invalidation, write safeguards,
 alphabetical lists, focus, dismissal, and scrolling. Keep Python and TypeScript
 wire contracts aligned when commands change.
 
-The [cache tests](../tests/web/test_cache.py) exercise persistence, size limits,
-and failed writes; the [server tests](../tests/web/server/) exercise
+The [cache tests](../../tests/app/web/test_cache.py) exercise persistence, size limits,
+and failed writes; the [server tests](../../tests/app/web/server/) exercise
 partial settings, shared-read behavior, and resolved device identity. Follow
-the commands in [CONTRIBUTING.md](../CONTRIBUTING.md) and regenerate the packaged
+the commands in [CONTRIBUTING.md](../../CONTRIBUTING.md) and regenerate the packaged
 bundle through the frontend build rather than editing it manually.

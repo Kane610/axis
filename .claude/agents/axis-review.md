@@ -24,7 +24,7 @@ Read `CLAUDE.md`, `.github/copilot-instructions.md`, and the relevant sections o
 2. Library cost and compatibility
    - New per-event work, fields, or formatting in `Event`, `EventManager`, or
      stream transports that only the web app or CLI needs. Those belong in
-     `axis/application/` or `axis/web/`.
+     `app/app/application/` or `app/app/web/`.
    - Changes to public imports or behavior that Home Assistant relies on.
    - Core modules importing application or presentation code.
 3. Reliability

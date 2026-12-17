@@ -5,8 +5,8 @@ December 2026. Measured for the web scalability plan
 
 ## How to measure
 
-Run `pnpm perf` in `web/`. It builds the bundle and runs
-`web/tests/perf/live-events.perf.js` in headless Chromium against the mocked
+Run `pnpm perf` in `app/frontend/`. It builds the bundle and runs
+`app/frontend/tests/perf/live-events.perf.js` in headless Chromium against the mocked
 server, with the All events log open:
 
 - **Burst:** 1,000 events sent at once. Time until the newest is rendered.
