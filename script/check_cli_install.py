@@ -193,21 +193,28 @@ def verify() -> None:
                     str(python),
                     "-c",
                     (
-                        "import click,json; from axis.cli.commands import cli\n"
+                        "import click,json; from click.testing import CliRunner\n"
+                        "from axis.cli.commands import cli\n"
                         "def paths(c,p):\n"
                         " yield p\n"
                         " if isinstance(c,click.Group):\n"
                         "  for n,s in c.commands.items(): yield from paths(s,p+[n])\n"
-                        "print(json.dumps(list(paths(cli,[]))))"
+                        "def shown(p):\n"
+                        " r=CliRunner().invoke(cli,[*p,'--help'],prog_name='axis')\n"
+                        " return r.exit_code==0 and 'Usage:' in r.stdout\n"
+                        "print(json.dumps([[p,shown(p)] for p in paths(cli,[])]))"
                     ),
                 ],
                 root,
                 env,
             )
+            # Starting the executable for every command would take most of this
+            # check's time, so one process of the installed package shows them all.
             paths = json.loads(tree.stdout)
-            for path in paths:
-                help_result = run([str(executable), *path, "--help"], root, env)
-                require("Usage:" in help_result.stdout, f"Missing help for {path}")
+            missing_help = [path for path, shown in paths if not shown]
+            require(not missing_help, f"Missing help for {missing_help}")
+            help_result = run([str(executable), "--help"], root, env)
+            require("Usage:" in help_result.stdout, "Executable shows no help.")
             run([str(python), "-m", "axis", "--help"], root, env)
             nonterminal = subprocess.run(  # noqa: S603
                 [str(executable)],
