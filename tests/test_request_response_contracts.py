@@ -108,7 +108,7 @@ from axis.models.pir_sensor_configuration import (
     ListSensorsRequest,
     ListSensorsResponse,
 )
-from axis.models.port_cgi import PortActionRequest
+from axis.models.port_cgi import PortActionRequest, PortMonitorRequest
 from axis.models.port_management import (
     GetPortsRequest,
     GetPortsResponse,
@@ -260,6 +260,7 @@ def test_request_response_type_contracts(request_cls, response_cls) -> None:
         ConfigureEventPublicationRequest,
         DeactivateClientRequest,
         PortActionRequest,
+        PortMonitorRequest,
         SetPortsRequest,
         SetStateSequenceRequest,
         CreateUserRequest,

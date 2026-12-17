@@ -55,6 +55,26 @@ def decode_active_ports(body: bytes, ports: list[str]) -> dict[str, bool]:
 
 
 @dataclass
+class PortMonitorRequest(ApiRequest[ApiResponse[bytes]]):
+    """Keep a connection open on which the device reports changes of these outputs.
+
+    The response does not end, so send this with ``Vapix.stream_request``.
+    """
+
+    method = "get"
+    path = "/axis-cgi/io/port.cgi"
+    content_type = "text/plain"
+    response_type = BytesResponse
+
+    ports: list[str]
+
+    @property
+    def params(self) -> dict[str, str]:
+        """Return the one-based port IDs for the monitor request."""
+        return {"monitor": ",".join(str(int(port) + 1) for port in self.ports)}
+
+
+@dataclass
 class PortConfigurationRequest(ApiRequest[ApiResponse[bytes]]):
     """Update reported I/O port parameters using param.cgi."""
 

@@ -52,6 +52,7 @@ from .virtual_input import VirtualInputHandler
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable
+    from contextlib import AbstractAsyncContextManager
 
     from yarl import URL
 
@@ -722,6 +723,53 @@ class Vapix:
         allow_redirects: bool = True,
     ) -> tuple[int, dict[str, str], bytes]:
         """Execute request with the configured HTTP session."""
+        async with self._session_request(
+            method,
+            url,
+            content,
+            data,
+            headers,
+            params,
+            request_timeout=request_timeout,
+            allow_redirects=allow_redirects,
+        ) as response:
+            response_content = await response.read()
+            return response.status, dict(response.headers), response_content
+
+    def stream_request(
+        self, api_request: ApiRequest[Any], request_timeout: aiohttp.ClientTimeout
+    ) -> AbstractAsyncContextManager[aiohttp.ClientResponse]:
+        """Open a response that the caller reads while the device keeps sending it.
+
+        The caller checks the status. Leaving the context closes the connection.
+        """
+        params = api_request.params or {}
+        if self.device.config.is_companion and api_request.supports_companion_param:
+            params["Axis-Orig-Sw"] = "true"
+        return self._session_request(
+            api_request.method,
+            self.device.config.url + api_request.path,
+            api_request.content,
+            api_request.data,
+            api_request.headers,
+            params,
+            request_timeout=request_timeout,
+            allow_redirects=False,
+        )
+
+    def _session_request(
+        self,
+        method: str,
+        url: str,
+        content: bytes | None,
+        data: dict[str, str] | aiohttp.FormData | None,
+        headers: dict[str, str] | None,
+        params: dict[str, str] | None,
+        *,
+        request_timeout: float | aiohttp.ClientTimeout,
+        allow_redirects: bool,
+    ) -> AbstractAsyncContextManager[aiohttp.ClientResponse]:
+        """Add authentication and prepare a request in the configured HTTP session."""
         request_data: bytes | dict[str, str] | aiohttp.FormData | None = (
             content if content is not None else data
         )
@@ -744,9 +792,7 @@ class Vapix:
         if self._aiohttp_digest_middleware is not None:
             request_kwargs["middlewares"] = (self._aiohttp_digest_middleware,)
 
-        async with session.request(method, url, **request_kwargs) as response:
-            response_content = await response.read()
-            return response.status, dict(response.headers), response_content
+        return session.request(method, url, **request_kwargs)
 
     async def probe(self) -> None:
         """Check for an HTTP response without redirects or claiming device identity."""

@@ -5,6 +5,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from .models.configuration import WebProtocol
+from .output_port_monitor import OutputPortMonitor
 from .rtsp import RTSPClient, Signal, State
 from .websocket import WebSocketClient
 
@@ -31,6 +32,8 @@ class StreamManager:
         self.video = None  # Unsupported
         self.audio = None  # Unsupported
         self.event = False
+        self.output_ports = False
+        self.output_port_monitor = OutputPortMonitor(device)
         self.stream: StreamTransport | None = None
 
         self.connection_status_callback: list[Callable[[Signal], None]] = []
@@ -172,6 +175,9 @@ class StreamManager:
 
     def start(self) -> None:
         """Schedule a connection to the selected transport unless already starting."""
+        if self.output_ports:
+            self.output_port_monitor.start()
+
         if self._starting:
             return
 
@@ -189,6 +195,7 @@ class StreamManager:
 
     def stop(self) -> None:
         """Cancel connection tasks, stop the active stream, and cancel scheduled retries."""
+        self.output_port_monitor.stop()
         self._starting = False
         for task in self.background_tasks:
             task.cancel()
