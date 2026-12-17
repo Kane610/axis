@@ -13,6 +13,7 @@ from axis.application.records import (
     ConnectionSettings,
     DeviceRecord,
 )
+from axis.application.sessions import shared_session
 from axis.web import server
 from axis.web.cache import DeviceViewCache
 from axis.web.server import (
@@ -718,6 +719,32 @@ async def test_acap_scan_reports_folder_failure(
     assert "Cannot read ACAP folder" in result["result"]["error"]
     result = await command(socket, type="device/acap-updates", device="SERIAL")
     assert result["error"]["code"] == "operation"
+    await socket.close()
+
+
+@pytest.mark.parametrize(
+    ("name", "operation"),
+    [
+        ("device/acap-updates", "application_updates"),
+        ("device/acap-install-candidates", "application_install_candidates"),
+    ],
+)
+async def test_package_comparisons_share_device_connections(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, name: str, operation: str
+) -> None:
+    """Keep the device connection open for the next read, like other device views."""
+    sessions = []
+
+    async def compare(*_args: object) -> list[object]:
+        sessions.append(shared_session(False))
+        return []
+
+    monkeypatch.setattr(operations, operation, compare)
+    socket = await connect(client)
+    for _ in range(2):
+        assert (await command(socket, type=name, device="SERIAL"))["result"] == []
+    assert sessions[0] is not None
+    assert sessions[0] is sessions[1]
     await socket.close()
 
 

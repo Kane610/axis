@@ -185,7 +185,9 @@ async def _read_acap_updates(request: _Request) -> object:
     record = request.device()
 
     async def read() -> object:
-        return await operations.application_updates(record, packages)
+        return await server.reads.read_device(
+            lambda: operations.application_updates(record, packages)
+        )
 
     async def save(result: object) -> object:
         return await _save_view_cache(server.cache, record.serial, "updates", result)
@@ -204,7 +206,9 @@ async def _read_acap_install_candidates(request: _Request) -> object:
     record = request.device()
 
     async def read() -> object:
-        return await operations.application_install_candidates(record, packages)
+        return await request.server.reads.read_device(
+            lambda: operations.application_install_candidates(record, packages)
+        )
 
     return await request.server.reads.run(
         record.serial,
