@@ -87,3 +87,17 @@ def test_web_does_not_depend_on_cli() -> None:
         assert not _forbidden(
             path.read_text(), package, ("axis.cli", "click", "prompt_toolkit")
         )
+
+
+def test_test_files_do_not_import_each_other() -> None:
+    """Shared test data lives outside test files, so each one can change alone."""
+    tests = ROOT / "tests"
+    offenders = [
+        f"{path.relative_to(ROOT)}: {name}"
+        for path in tests.rglob("*.py")
+        for name in _dependencies(
+            path.read_text(), ".".join(path.relative_to(ROOT).parent.parts)
+        )
+        if name.startswith("tests.") and ".test_" in name
+    ]
+    assert offenders == []

@@ -13,13 +13,12 @@ from axis.models.ptz_cgi import (
     PtzState,
 )
 
-from .parameters.test_ptz import PTZ_RESPONSE
-
 from tests.conftest import (
     MockApiRequestAssertions,
     MockApiResponseSpec,
     bind_mock_api_request,
 )
+from tests.response_fixtures import PTZ_RESPONSE
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice

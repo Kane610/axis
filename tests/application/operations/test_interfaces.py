@@ -28,15 +28,13 @@ from axis.models.basic_device_info import GetAllPropertiesRequest
 from axis.models.light_control import GetLightInformationRequest
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
-from tests.test_api_discovery import GET_API_LIST_RESPONSE as API_DISCOVERY_RESPONSE
-from tests.test_basic_device_info import (
-    GET_ALL_PROPERTIES_RESPONSE as BASIC_DEVICE_INFO_RESPONSE,
+from tests.helpers import configuration_catalog
+from tests.response_fixtures import (
+    API_DISCOVERY_RESPONSE,
+    BASIC_DEVICE_INFO_RESPONSE,
+    LIGHT_CONTROL_RESPONSE,
+    MQTT_STATUS_RESPONSE,
 )
-from tests.test_device_configuration import catalog as configuration_catalog
-from tests.test_light_control import (
-    GET_LIGHT_INFORMATION_RESPONSE as LIGHT_CONTROL_RESPONSE,
-)
-from tests.test_mqtt import GET_CLIENT_STATUS_RESPONSE as MQTT_STATUS_RESPONSE
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

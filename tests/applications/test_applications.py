@@ -24,6 +24,7 @@ from axis.models.applications.application import (
 )
 
 from tests.conftest import MockApiRequestAssertions, MockApiResponseSpec
+from tests.response_fixtures import APPLICATIONS_RESPONSE
 
 if TYPE_CHECKING:
     from axis.interfaces.applications import ApplicationsHandler
@@ -475,7 +476,7 @@ async def test_update_multiple_applications(
     """A multi-application response preserves each application's metadata and status."""
     await aiohttp_mock_server(
         "/axis-cgi/applications/list.cgi",
-        response=LIST_APPLICATIONS_RESPONSE,
+        response=APPLICATIONS_RESPONSE,
         headers={"Content-Type": "text/xml"},
         device=applications,
         capture_requests=False,
@@ -617,15 +618,6 @@ LIST_APPLICATION_RESPONSE = """<reply result="ok">
  <application Name="vmd" NiceName="AXIS Video Motion Detection" Vendor="Axis Communications" Version="4.4-5" ApplicationID="143440" License="None" Status="Running" ConfigurationPage="local/vmd/config.html" VendorHomePage="http://www.axis.com" LicenseName="Proprietary" />
 </reply>"""
 
-LIST_APPLICATIONS_RESPONSE = """<reply result="ok">
- <application Name="RemoteAccess" NiceName="AXIS Remote Access solution" Vendor="Axis Communications" Version="1.12" ApplicationID="1234" License="Custom" Status="Running" ConfigurationPage="local/RemoteAccess/#" VendorHomePage="http://www.axis.com" />
- <application Name="VMD3" NiceName="AXIS Video Motion Detection" Vendor="Axis Communications" Version="3.2-1" ApplicationID="46396" License="None" Status="Stopped" ConfigurationPage="local/VMD3/setup.html" VendorHomePage="http://www.axis.com" />
- <application Name="drstn_notifier" NiceName="AXIS Door Station Notifier" Vendor="Axis Communications" Version="1.0" ApplicationID="1234" License="Custom" Status="Running" ConfigurationPage="local/drstn_notifier/about.inc" VendorHomePage="http://www.axis.com" />
- <application Name="vmd" NiceName="AXIS Video Motion Detection" Vendor="Axis Communications" Version="4.2-0" ApplicationID="143440" License="None" Status="Running" ConfigurationPage="local/vmd/config.html" VendorHomePage="http://www.axis.com" />
- <application Name="fenceguard" NiceName="AXIS Fence Guard" Vendor="Axis Communications" Version="2.2-6" ApplicationID="47775" License="None" Status="Running" ConfigurationPage="local/fenceguard/config.html" VendorHomePage="http://www.axis.com" LicenseName="Proprietary" />
- <application Name="loiteringguard" NiceName="AXIS Loitering Guard" Vendor="Axis Communications" Version="2.2-6" ApplicationID="46775" License="None" Status="Running" ConfigurationPage="local/loiteringguard/config.html" VendorHomePage="http://www.axis.com" LicenseName="Proprietary" />
- <application Name="motionguard" NiceName="AXIS Motion Guard" Vendor="Axis Communications" Version="2.2-6" ApplicationID="48170" License="None" Status="Running" ConfigurationPage="local/motionguard/config.html" VendorHomePage="http://www.axis.com" LicenseName="Proprietary" />
-</reply>"""
 
 Q1615_MKII_9_80_LIST_APPLICATIONS_RESPONSE = """<reply result="ok">
  <application Name="AxisConnectDeploymentAgentAcap" NiceName="AXIS Connect Deployment Agent" Vendor="Axis Communications" Version="1.3-438" ApplicationID="412994" License="None" Status="Running" LicenseName="AXIS" />

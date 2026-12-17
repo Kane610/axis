@@ -13,23 +13,12 @@ from axis.models.device_configuration.device_configuration import (
 )
 from axis.models.device_configuration.mdnssd import SetEnabledRequest
 
-
-def catalog(rest_api="/config/rest/basic-device-info/v2"):
-    """Build a discovery catalog with one API."""
-    return {
-        "basic-device-info": {
-            "v2": {
-                "rest_api": rest_api,
-                "state": "released",
-                "version": "2.0.0",
-            }
-        }
-    }
+from tests.helpers import configuration_catalog
 
 
 def documented_catalog():
     """Build a catalog with the three advertised definition documents."""
-    data = catalog()
+    data = configuration_catalog()
     data["basic-device-info"]["v2"].update(
         {
             "doc": "/config/discover/apis/basic-device-info/v2/doc.md",
@@ -253,7 +242,9 @@ def test_invalid_documentation_link_type():
 async def test_discovery_refresh_and_removal(axis_device, http_route_mock):
     """Replace discovery entries and report a failed refresh as stale."""
     config = axis_device.vapix.device_configuration
-    route = http_route_mock.get("/config/discover/apis").respond(json=catalog())
+    route = http_route_mock.get("/config/discover/apis").respond(
+        json=configuration_catalog()
+    )
     notifications = []
     config.subscribe(notifications.append)
 
@@ -308,7 +299,9 @@ async def test_nested_interface_inspection(axis_device, http_route_mock):
         "device_configuration": config,
         name: config.basic_device_info_handler,
     }
-    discovery = http_route_mock.get("/config/discover/apis").respond(json=catalog())
+    discovery = http_route_mock.get("/config/discover/apis").respond(
+        json=configuration_catalog()
+    )
     root = http_route_mock.get("/config/rest/basic-device-info/v2").respond(
         json={"status": "success", "data": {"allowAnonymous": False}}
     )
@@ -334,7 +327,7 @@ async def test_nested_interface_inspection(axis_device, http_route_mock):
     assert not state.probe_attempted
     assert root.call_count == 1
 
-    discovery.respond(json=catalog())
+    discovery.respond(json=configuration_catalog())
     await vapix.inspect_interfaces(refresh_discovery=False, probe=True)
     discovery.respond(status_code=403)
     state = (await vapix.inspect_interfaces(refresh_discovery=False, probe=True))[name]
@@ -400,7 +393,9 @@ async def test_strict_child_refresh(axis_device, http_route_mock):
     child = config.basic_device_info_handler
     seen = []
     child.subscribe(seen.append)
-    route = http_route_mock.get("/config/discover/apis").respond(json=catalog())
+    route = http_route_mock.get("/config/discover/apis").respond(
+        json=configuration_catalog()
+    )
     http_route_mock.get("/config/rest/basic-device-info/v2").respond(
         json={"status": "success", "data": {"allowAnonymous": True}}
     )

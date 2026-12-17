@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.response_fixtures import LOITERING_GUARD_RESPONSE
+
 if TYPE_CHECKING:
     from axis.interfaces.applications.loitering_guard import LoiteringGuardHandler
 
@@ -48,7 +50,7 @@ async def test_get_configuration(
     """A returned profile preserves its configured filters and triggers."""
     await aiohttp_mock_server(
         "/local/loiteringguard/control.cgi",
-        response=GET_CONFIGURATION_RESPONSE,
+        response=LOITERING_GUARD_RESPONSE,
         device=loitering_guard,
         capture_requests=False,
     )
@@ -90,42 +92,6 @@ GET_CONFIGURATION_EMPTY_RESPONSE = {
         "cameras": [{"id": 1, "active": True, "rotation": 0}],
         "profiles": [],
         "configurationStatus": 1,
-    },
-    "apiVersion": "1.4",
-    "method": "getConfiguration",
-    "context": "Axis library",
-}
-
-GET_CONFIGURATION_RESPONSE = {
-    "data": {
-        "cameras": [{"id": 1, "active": True, "rotation": 0}],
-        "profiles": [
-            {
-                "filters": [
-                    {"active": True, "data": [5, 5], "type": "sizePercentage"},
-                    {"active": True, "data": 5, "type": "distanceSwayingObject"},
-                ],
-                "triggers": [
-                    {
-                        "type": "loiteringArea",
-                        "data": [
-                            [-0.97, -0.97],
-                            [-0.97, 0.97],
-                            [0.97, 0.97],
-                            [0.97, -0.97],
-                        ],
-                        "conditions": [
-                            {"type": "individual", "data": 120, "active": True},
-                            {"type": "group", "data": 160, "active": False},
-                        ],
-                    }
-                ],
-                "uid": 1,
-                "camera": 1,
-                "name": "Profile 1",
-            }
-        ],
-        "configurationStatus": 0,
     },
     "apiVersion": "1.4",
     "method": "getConfiguration",
