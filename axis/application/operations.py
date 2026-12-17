@@ -1974,8 +1974,8 @@ async def change_account(
 ) -> None:
     """Create, update, or delete an account without a separate review step.
 
-    Retained for existing callers. New applications should prepare an account
-    change and use apply_account_change to enforce authorization and target checks.
+    The CLI and web client should prepare an account change and use
+    apply_account_change, which enforces authorization and target checks first.
     """
     _validate_account(action, username, privilege)
     _validate_password(action, password)
