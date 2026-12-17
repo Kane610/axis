@@ -8,25 +8,9 @@ from __future__ import annotations
 import pytest
 
 from axis.models.parameters.io_port import PortAction, PortDirection
-from axis.models.parameters.param_cgi import ParamRequest
 from axis.models.port_cgi import PortActionRequest
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
-
-
-@pytest.fixture
-def mock_param_request(mock_api_request):
-    """Register Param CGI route mocks via ApiRequest classes."""
-    bound_request = bind_mock_api_request(mock_api_request, ParamRequest)
-
-    def _register(
-        *, content: bytes | None = None, headers: dict[str, str] | None = None
-    ):
-        return bound_request(
-            response=MockApiResponseSpec(content=content, headers=headers),
-        )
-
-    return _register
 
 
 @pytest.fixture

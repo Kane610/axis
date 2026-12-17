@@ -40,12 +40,6 @@ def test_event_instance_handler_import_compatibility() -> None:
     assert EventInstanceHandler is PackageEventInstanceHandler
 
 
-@pytest.fixture
-def event_instances(axis_device) -> EventInstanceHandler:
-    """Return the event-instance handler attached to the mocked device."""
-    return axis_device.vapix.event_instances
-
-
 async def test_full_list_of_event_instances(http_route_mock, event_instances):
     """Load all 44 event instances returned by the SOAP endpoint."""
     http_route_mock.post("/vapix/services").respond(

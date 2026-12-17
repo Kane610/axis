@@ -7,6 +7,8 @@ import pytest
 from axis.models.parameters.param_cgi import ParamResponse
 from axis.models.parameters.ptz import PtzParam
 
+from tests.parameters.helpers import setup_param_route
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.ptz import PtzParameterHandler
@@ -1615,23 +1617,9 @@ def ptz_handler(axis_device: AxisDevice) -> PtzParameterHandler:
     return axis_device.vapix.params.ptz_handler
 
 
-async def _setup_param_route(
-    aiohttp_mock_server,
-    ptz_handler: PtzParameterHandler,
-    ptz_response: str,
-) -> None:
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=ptz_response.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=ptz_handler,
-        capture_requests=False,
-    )
-
-
 async def test_update_ptz(aiohttp_mock_server, ptz_handler: PtzParameterHandler):
     """Parse camera counts, movement limits, supported controls, and queue settings."""
-    await _setup_param_route(aiohttp_mock_server, ptz_handler, PTZ_RESPONSE)
+    await setup_param_route(aiohttp_mock_server, ptz_handler, PTZ_RESPONSE)
     assert not ptz_handler.initialized
 
     await ptz_handler.update()
@@ -1731,6 +1719,6 @@ async def test_ptz_5_51(
     aiohttp_mock_server, ptz_handler: PtzParameterHandler, ptz_response
 ):
     """Accept firmware responses that omit field-angle limits and camera counts."""
-    await _setup_param_route(aiohttp_mock_server, ptz_handler, ptz_response)
+    await setup_param_route(aiohttp_mock_server, ptz_handler, ptz_response)
 
     await ptz_handler.update()

@@ -15,6 +15,7 @@ import pytest
 
 from axis.device import AxisDevice
 from axis.models.configuration import Configuration
+from axis.models.parameters.param_cgi import ParamRequest
 
 from tests.http_route_mock import HttpRouteMock, Route, start_http_route_mock_server
 from tests.mock_device_binding import bind_device_port
@@ -23,6 +24,7 @@ from tests.mock_response_builder import build_response
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from axis.interfaces.event_instances import EventInstanceHandler
     from axis.models.api import ApiRequest
 
 LOGGER = logging.getLogger(__name__)
@@ -75,6 +77,12 @@ async def axis_companion_device(session: ClientSession) -> AxisDevice:
             is_companion=True,
         )
     )
+
+
+@pytest.fixture
+def event_instances(axis_device) -> EventInstanceHandler:
+    """Return the event-instance handler attached to the mocked device."""
+    return axis_device.vapix.event_instances
 
 
 # ---------------------------------------------------------------------------
@@ -277,6 +285,26 @@ def bind_mock_api_request(
         )
 
     return _bound
+
+
+@pytest.fixture
+def mock_param_request(mock_api_request):
+    """Register Param CGI route mocks via ApiRequest classes."""
+    bound_request = bind_mock_api_request(mock_api_request, ParamRequest)
+
+    def _register(
+        *,
+        text: str | None = None,
+        content: bytes | None = None,
+        headers: dict[str, str] | None = None,
+        assertions: MockApiRequestAssertions | None = None,
+    ):
+        return bound_request(
+            response=MockApiResponseSpec(text=text, content=content, headers=headers),
+            assertions=assertions,
+        )
+
+    return _register
 
 
 class TcpServerProtocol(asyncio.Protocol):

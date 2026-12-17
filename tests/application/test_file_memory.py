@@ -21,12 +21,6 @@ def file(tmp_path: Path) -> Path:
     return path
 
 
-@pytest.fixture
-def settled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Treat a new file as one that was last changed long ago."""
-    monkeypatch.setattr(file_memory, "SETTLE_NANOSECONDS", 0)
-
-
 def test_recall_needs_contents(file: Path) -> None:
     """Nothing is known about a file before it was read."""
     assert FileMemory[str]().recall(file.stat()) is None

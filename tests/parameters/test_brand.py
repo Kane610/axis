@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.parameters.helpers import setup_param_route
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.brand import BrandParameterHandler
@@ -31,21 +33,9 @@ def brand_handler(axis_device: AxisDevice) -> BrandParameterHandler:
     return axis_device.vapix.params.brand_handler
 
 
-async def _setup_param_route(
-    aiohttp_mock_server, brand_handler: BrandParameterHandler, response_content: str
-) -> None:
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=response_content.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=brand_handler,
-        capture_requests=False,
-    )
-
-
 async def test_brand_handler(aiohttp_mock_server, brand_handler: BrandParameterHandler):
     """Parse product identity and URL fields from the standard brand response."""
-    await _setup_param_route(aiohttp_mock_server, brand_handler, BRAND_RESPONSE)
+    await setup_param_route(aiohttp_mock_server, brand_handler, BRAND_RESPONSE)
     assert not brand_handler.initialized
 
     await brand_handler.update()
@@ -65,7 +55,7 @@ async def test_brand_handler_5_51(
     aiohttp_mock_server, brand_handler: BrandParameterHandler
 ):
     """Parse brand identity when older firmware omits the product variant."""
-    await _setup_param_route(aiohttp_mock_server, brand_handler, BRAND_5_51_RESPONSE)
+    await setup_param_route(aiohttp_mock_server, brand_handler, BRAND_5_51_RESPONSE)
     await brand_handler.update()
 
     assert brand_handler.initialized
