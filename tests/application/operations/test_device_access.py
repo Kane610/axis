@@ -11,9 +11,9 @@ from unittest.mock import AsyncMock, MagicMock
 from aiohttp import ClientConnectionError, ClientPayloadError, web
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
-from axis.application.records import ConnectionSettings, DeviceRecord
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError
+from app.application.records import ConnectionSettings, DeviceRecord
 from axis.errors import (
     Forbidden,
     LoginRequired,
@@ -383,7 +383,7 @@ def test_unknown_error_category_is_safe(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Future categories fall back without leaking arbitrary values through logging."""
-    with caplog.at_level("DEBUG", logger="axis.application.errors"):
+    with caplog.at_level("DEBUG", logger="app.application.errors"):
         error = OperationError("Safe message", kind="secret-new-category")
     assert error.kind is ErrorKind.UNKNOWN
     assert "secret-new-category" not in caplog.text

@@ -21,12 +21,12 @@ repos:
         pass_filenames: false
       - id: mypy
         name: mypy
-        entry: sh -c 'if [ ! -x .venv/bin/python ]; then echo "Missing .venv. Run ./script/setup.sh (or uv sync --all-extras) first."; exit 1; fi; .venv/bin/python -m mypy axis script'
+        entry: sh -c 'if [ ! -x .venv/bin/python ]; then echo "Missing .venv. Run ./script/setup.sh (or uv sync --all-extras) first."; exit 1; fi; .venv/bin/python -m mypy axis app/app script'
         language: system
         pass_filenames: false
       - id: ty
         name: ty (advisory)
-        entry: sh -c 'if [ ! -x .venv/bin/python ]; then echo "Missing .venv. Run ./script/setup.sh (or uv sync --all-extras) first."; exit 1; fi; .venv/bin/python -m ty check axis --exit-zero'
+        entry: sh -c 'if [ ! -x .venv/bin/python ]; then echo "Missing .venv. Run ./script/setup.sh (or uv sync --all-extras) first."; exit 1; fi; .venv/bin/python -m ty check axis app/app --exit-zero'
         language: system
         pass_filenames: false
         verbose: true

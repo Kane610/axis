@@ -6,16 +6,16 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
-from axis.application.firmware_catalog import FirmwareImage, FirmwareProduct
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError
+from app.application.firmware_catalog import FirmwareImage, FirmwareProduct
 from axis.errors import (
     Forbidden,
 )
 from axis.models.firmware_management import FirmwareManagementError, FirmwareStatus
 
 if TYPE_CHECKING:
-    from axis.application.records import DeviceRecord
+    from app.application.records import DeviceRecord
 
 
 @pytest.fixture

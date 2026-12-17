@@ -6,6 +6,12 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 
+[manifest]
+members = [
+    "app",
+    "axis",
+]
+
 [[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
@@ -128,6 +134,35 @@ wheels = [
 ]
 
 [[package]]
+name = "app"
+version = "0"
+source = { editable = "app" }
+dependencies = [
+    { name = "aiohttp" },
+    { name = "axis" },
+    { name = "click" },
+    { name = "orjson" },
+    { name = "packaging" },
+    { name = "prompt-toolkit" },
+    { name = "psutil" },
+    { name = "tomli-w" },
+    { name = "zeroconf" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiohttp", specifier = ">=3.14.5" },
+    { name = "axis", editable = "." },
+    { name = "click", specifier = ">=8.5.1,<9" },
+    { name = "orjson", specifier = ">=3.13.0" },
+    { name = "packaging", specifier = ">=26.4" },
+    { name = "prompt-toolkit", specifier = ">=3.0.53,<4" },
+    { name = "psutil", specifier = ">=7.2.2" },
+    { name = "tomli-w", specifier = ">=1.2.0" },
+    { name = "zeroconf", specifier = ">=0.154.0" },
+]
+
+[[package]]
 name = "ast-serialize"
 version = "0.13.1"
 source = { registry = "https://pypi.org/simple" }
@@ -209,23 +244,15 @@ dependencies = [
     { name = "faust-cchardet" },
     { name = "orjson" },
     { name = "packaging" },
-    { name = "tomli-w" },
     { name = "xmltodict" },
-    { name = "zeroconf" },
 ]
 
 [package.optional-dependencies]
-cli = [
-    { name = "click" },
-    { name = "prompt-toolkit" },
-    { name = "psutil" },
-]
 requirements = [
     { name = "aiohttp" },
     { name = "orjson" },
     { name = "packaging" },
     { name = "xmltodict" },
-    { name = "zeroconf" },
 ]
 requirements-dev = [
     { name = "prek" },
@@ -245,11 +272,15 @@ requirements-test = [
     { name = "types-xmltodict" },
 ]
 
+[package.dev-dependencies]
+dev = [
+    { name = "app" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.14.5" },
     { name = "aiohttp", marker = "extra == 'requirements'", specifier = "==3.14.5" },
-    { name = "click", marker = "extra == 'cli'", specifier = ">=8.5.1,<9" },
     { name = "faust-cchardet", specifier = ">=3.2.0" },
     { name = "mypy", marker = "extra == 'requirements-test'", specifier = "==2.4.1" },
     { name = "orjson", specifier = ">=3.13.0" },
@@ -257,15 +288,12 @@ requires-dist = [
     { name = "packaging", specifier = ">=26.4" },
     { name = "packaging", marker = "extra == 'requirements'", specifier = "==26.4" },
     { name = "prek", marker = "extra == 'requirements-dev'", specifier = "==0.6.1" },
-    { name = "prompt-toolkit", marker = "extra == 'cli'", specifier = ">=3.0.53,<4" },
-    { name = "psutil", marker = "extra == 'cli'", specifier = ">=7.2.2" },
     { name = "pytest", marker = "extra == 'requirements-test'", specifier = "==9.2.0" },
     { name = "pytest-aiohttp", marker = "extra == 'requirements-test'", specifier = "==1.1.1" },
     { name = "pytest-asyncio", marker = "extra == 'requirements-test'", specifier = "==1.5.0" },
     { name = "pytest-cov", marker = "extra == 'requirements-test'", specifier = "==7.1.0" },
     { name = "pytest-xdist", marker = "extra == 'requirements-test'", specifier = "==3.8.0" },
     { name = "ruff", marker = "extra == 'requirements-test'", specifier = "==0.17.7" },
-    { name = "tomli-w", specifier = ">=1.2.0" },
     { name = "tomlkit", marker = "extra == 'requirements-test'", specifier = "==0.15.3" },
     { name = "ty", marker = "extra == 'requirements-test'", specifier = "==1.4.0" },
     { name = "types-psutil", marker = "extra == 'requirements-test'", specifier = "==7.2.2.20261206" },
@@ -273,10 +301,11 @@ requires-dist = [
     { name = "uv", marker = "extra == 'requirements-dev'", specifier = "==0.13.15" },
     { name = "xmltodict", specifier = ">=1.0.5" },
     { name = "xmltodict", marker = "extra == 'requirements'", specifier = "==1.1.1" },
-    { name = "zeroconf", specifier = ">=0.154.0" },
-    { name = "zeroconf", marker = "extra == 'requirements'", specifier = ">=0.154.0" },
 ]
-provides-extras = ["cli", "requirements", "requirements-test", "requirements-dev"]
+provides-extras = ["requirements", "requirements-test", "requirements-dev"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "app", editable = "app" }]
 
 [[package]]
 name = "click"

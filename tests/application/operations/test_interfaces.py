@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError
 from axis.errors import (
     RequestError,
     ResponseError,
@@ -39,7 +39,7 @@ from tests.response_fixtures import (
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-    from axis.application.records import DeviceRecord
+    from app.application.records import DeviceRecord
     from axis.device import AxisDevice
 
     from tests.http_route_mock import HttpRouteMock, Route

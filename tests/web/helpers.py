@@ -4,12 +4,12 @@ import asyncio
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
-from axis.application.firmware_updates import FirmwareUpdates
-from axis.web.cache import DeviceViewCache
-from axis.web.firmware_online import OnlineFirmwareChecks
-from axis.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
-from axis.web.server.coordination import _DeviceReadCoordinator
-from axis.web.server.state import _Request, _ServerState
+from app.application.firmware_updates import FirmwareUpdates
+from app.web.cache import DeviceViewCache
+from app.web.firmware_online import OnlineFirmwareChecks
+from app.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
+from app.web.server.coordination import _DeviceReadCoordinator
+from app.web.server.state import _Request, _ServerState
 
 if TYPE_CHECKING:
     from typing import Any
@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from aiohttp import ClientWebSocketResponse
     from aiohttp.test_utils import TestClient
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 HOST = "127.0.0.1:8765"

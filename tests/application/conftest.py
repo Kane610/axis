@@ -2,7 +2,7 @@
 
 import pytest
 
-from axis.application import file_memory
+from app.application import file_memory
 
 
 @pytest.fixture

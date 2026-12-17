@@ -5,21 +5,21 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
-from axis.application.records import (
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError
+from app.application.records import (
     ConnectionSettings,
     DeviceRecord,
 )
-from axis.web.cache import DeviceViewCache
-from axis.web.server import discovery as server_discovery
+from app.web.cache import DeviceViewCache
+from app.web.server import discovery as server_discovery
 
 from tests.web.helpers import command, connect
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 async def test_list_returns_only_safe_json(

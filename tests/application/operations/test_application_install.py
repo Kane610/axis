@@ -7,9 +7,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.acap_catalog import Package
-from axis.application.errors import OperationError
+from app.application import operations
+from app.application.acap_catalog import Package
+from app.application.errors import OperationError
 from axis.errors import (
     Forbidden,
     PathNotFound,
@@ -25,7 +25,7 @@ from axis.models.applications.application import (
 )
 
 if TYPE_CHECKING:
-    from axis.application.records import DeviceRecord
+    from app.application.records import DeviceRecord
 
 
 async def test_install_requires_confirmation_and_matching_device(

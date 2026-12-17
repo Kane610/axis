@@ -6,11 +6,11 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 import pytest
 
-from axis.application import operations
-from axis.application.diagnostics import count_device_requests
-from axis.application.errors import OperationError
-from axis.application.records import ConnectionSettings, DeviceRecord
-from axis.application.sessions import DeviceSessions, shared_session
+from app.application import operations
+from app.application.diagnostics import count_device_requests
+from app.application.errors import OperationError
+from app.application.records import ConnectionSettings, DeviceRecord
+from app.application.sessions import DeviceSessions, shared_session
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator

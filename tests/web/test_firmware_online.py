@@ -8,11 +8,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from axis.application.errors import StorageError
-from axis.application.firmware_online import PublishedFirmware
-from axis.web import firmware_online as online, server
-from axis.web.cache import DeviceViewCache
-from axis.web.server import (
+from app.application.errors import StorageError
+from app.application.firmware_online import PublishedFirmware
+from app.web import firmware_online as online, server
+from app.web.cache import DeviceViewCache
+from app.web.server import (
     catalogs as server_catalogs,
 )
 

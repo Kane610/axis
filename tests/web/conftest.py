@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from axis.application.records import (
+from app.application.records import (
     ConnectionSettings,
     DeviceRecord,
     DiscoverySnapshot,
 )
-from axis.application.storage import DeviceRegistry
-from axis.web import server
+from app.application.storage import DeviceRegistry
+from app.web import server
 
 from tests.web.helpers import TOKEN
 

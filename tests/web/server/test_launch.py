@@ -7,10 +7,10 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from axis.application.storage import DeviceRegistry
-from axis.web import server
-from axis.web.server import launch as server_launch
-from axis.web.server.access import WebAccess
+from app.application.storage import DeviceRegistry
+from app.web import server
+from app.web.server import launch as server_launch
+from app.web.server.access import WebAccess
 
 from tests.web.helpers import HEADERS, TOKEN, connect
 

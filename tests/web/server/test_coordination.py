@@ -5,13 +5,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from axis.application import operations
-from axis.application.records import (
+from app.application import operations
+from app.application.records import (
     ConnectionSettings,
     DeviceRecord,
 )
-from axis.web.cache import DeviceViewCache
-from axis.web.server import (
+from app.web.cache import DeviceViewCache
+from app.web.server import (
     commands as server_commands,
     coordination as server_coordination,
 )
@@ -21,7 +21,7 @@ from tests.web.helpers import offline_request
 if TYPE_CHECKING:
     from typing import Any
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 async def test_device_read_coordinator_shares_matching_inflight_reads() -> None:

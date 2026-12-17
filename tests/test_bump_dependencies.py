@@ -242,8 +242,8 @@ def pr_runner(project: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     )
     (project / "uv.lock").write_text("lock\n")
     (project / "web/pnpm-lock.yaml").write_text("lock\n")
-    (project / "axis/web/static").mkdir(parents=True)
-    (project / "axis/web/static/app.js").write_text("bundle\n")
+    (project / "app/app/web/static").mkdir(parents=True)
+    (project / "app/app/web/static/app.js").write_text("bundle\n")
     branch = "master"
 
     def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -271,7 +271,7 @@ def pr_runner(project: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
             stdout = "same-commit"
         elif args[:2] == ["git", "diff-tree"]:
             stdout = (
-                "pyproject.toml\nuv.lock\nweb/package.json\naxis/web/static/app.js\n"
+                "pyproject.toml\nuv.lock\nweb/package.json\napp/app/web/static/app.js\n"
             )
         elif args[:2] == ["git", "show"]:
             return subprocess.CompletedProcess(
@@ -279,7 +279,7 @@ def pr_runner(project: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
             )
         elif args[:3] == ["git", "diff", "--name-only"]:
             stdout = (
-                "pyproject.toml\nuv.lock\nweb/package.json\naxis/web/static/app.js\n"
+                "pyproject.toml\nuv.lock\nweb/package.json\napp/app/web/static/app.js\n"
             )
         return subprocess.CompletedProcess(args, 0, stdout=stdout)
 
@@ -518,7 +518,7 @@ def test_pr_workflow(
             "git",
             "add",
             "--",
-            "axis/web/static/app.js",
+            "app/app/web/static/app.js",
             "pyproject.toml",
             "uv.lock",
             "web/package.json",
@@ -697,7 +697,7 @@ def test_pr_publication_gates(
             ):
                 stdout = ""
             elif problem == "bundle only":
-                stdout = "axis/web/static/app.js"
+                stdout = "app/app/web/static/app.js"
             elif problem == "unexpected file" or (
                 checked and problem == "checks modify unrelated file"
             ):
@@ -1050,7 +1050,7 @@ def test_version_pr_updates_dependencies(project: Path, pr_runner: MagicMock) ->
             frontend_path.write_text(json.dumps(updated))
             (project / "web/pnpm-lock.yaml").write_text("lockfileVersion: '9.0'\n")
         elif args == ["pnpm", "build"]:
-            bundle = project / "axis/web/static/app.js"
+            bundle = project / "app/app/web/static/app.js"
             bundle.parent.mkdir(parents=True, exist_ok=True)
             bundle.write_text("// Rebuilt frontend.\n")
         elif args[:3] == ["git", "diff", "--name-only"] or args[:2] == [
@@ -1060,7 +1060,7 @@ def test_version_pr_updates_dependencies(project: Path, pr_runner: MagicMock) ->
             return subprocess.CompletedProcess(
                 args,
                 0,
-                stdout="pyproject.toml\nuv.lock\nweb/package.json\nweb/pnpm-lock.yaml\naxis/web/static/app.js",
+                stdout="pyproject.toml\nuv.lock\nweb/package.json\nweb/pnpm-lock.yaml\napp/app/web/static/app.js",
             )
         elif args[:3] == ["gh", "pr", "create"]:
             body = Path(args[args.index("--body-file") + 1]).read_text()
@@ -1086,7 +1086,7 @@ def test_version_pr_updates_dependencies(project: Path, pr_runner: MagicMock) ->
         "git",
         "add",
         "--",
-        "axis/web/static/app.js",
+        "app/app/web/static/app.js",
         "pyproject.toml",
         "uv.lock",
         "web/package.json",

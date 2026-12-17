@@ -10,9 +10,9 @@ import subprocess
 from click.testing import CliRunner
 import pytest
 
-from axis.application.records import ConnectionSettings, DeviceRecord
-from axis.application.storage import DeviceRegistry
-from axis.cli.commands import cli
+from app.application.records import ConnectionSettings, DeviceRecord
+from app.application.storage import DeviceRegistry
+from app.cli.commands import cli
 
 
 def test_zsh_protocol_and_registered_function(tmp_path: Path) -> None:

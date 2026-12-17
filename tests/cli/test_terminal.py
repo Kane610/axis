@@ -12,8 +12,8 @@ import sys
 import time
 from typing import TYPE_CHECKING
 
-from axis.application.records import ConnectionSettings, DeviceRecord
-from axis.application.storage import DeviceRegistry
+from app.application.records import ConnectionSettings, DeviceRecord
+from app.application.storage import DeviceRegistry
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -161,7 +161,7 @@ import errno
 import logging
 import sys
 from unittest.mock import patch
-from axis.cli import commands
+from app.cli import commands
 
 async def discover_axis_devices(scan_seconds: float = 5.0) -> list[dict[str, str]]:
     try:

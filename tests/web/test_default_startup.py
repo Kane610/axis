@@ -14,10 +14,10 @@ from aiohttp import WSMsgType
 from click.testing import CliRunner
 import pytest
 
-from axis.cli.commands import Runtime, cli
-from axis.web import server
-from axis.web.server import launch as server_launch
-from axis.web.server.access import WebAccess
+from app.cli.commands import Runtime, cli
+from app.web import server
+from app.web.server import launch as server_launch
+from app.web.server.access import WebAccess
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator

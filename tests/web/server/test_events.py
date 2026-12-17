@@ -6,9 +6,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import OperationError
-from axis.web.server import (
+from app.application import operations
+from app.application.errors import OperationError
+from app.web.server import (
     connections as server_connections,
     events as server_events,
     websocket as server_websocket,
@@ -21,8 +21,8 @@ if TYPE_CHECKING:
 
     from aiohttp.test_utils import TestClient
 
-    from axis.application.records import DeviceRecord
-    from axis.application.storage import DeviceRegistry
+    from app.application.records import DeviceRecord
+    from app.application.storage import DeviceRegistry
 
 
 async def test_live_events_stop_and_disconnect(

@@ -12,13 +12,13 @@ from prompt_toolkit.completion import CompleteEvent
 from prompt_toolkit.document import Document
 import pytest
 
-from axis.application import operations
-from axis.application.errors import StorageError
-from axis.application.records import ConnectionSettings, DeviceRecord, DiscoverySnapshot
-from axis.cli import commands, interactive
-from axis.cli.commands import Runtime, cli
-from axis.web import server as web_server
-from axis.web.server.access import WebAccess
+from app.application import operations
+from app.application.errors import StorageError
+from app.application.records import ConnectionSettings, DeviceRecord, DiscoverySnapshot
+from app.cli import commands, interactive
+from app.cli.commands import Runtime, cli
+from app.web import server as web_server
+from app.web.server.access import WebAccess
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

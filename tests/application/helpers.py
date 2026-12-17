@@ -5,7 +5,7 @@ import json
 import tarfile
 from typing import TYPE_CHECKING, Literal
 
-from axis.application.acap_catalog import SIGNATURE_MAGIC
+from app.application.acap_catalog import SIGNATURE_MAGIC
 
 if TYPE_CHECKING:
     from pathlib import Path

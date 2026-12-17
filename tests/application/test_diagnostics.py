@@ -6,9 +6,9 @@ from unittest.mock import patch
 from aiohttp import web
 import pytest
 
-from axis.application import operations
-from axis.application.diagnostics import count_device_requests, request_trace_configs
-from axis.application.records import ConnectionSettings, DeviceRecord
+from app.application import operations
+from app.application.diagnostics import count_device_requests, request_trace_configs
+from app.application.records import ConnectionSettings, DeviceRecord
 
 
 @pytest.fixture

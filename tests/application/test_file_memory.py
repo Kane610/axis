@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from axis.application import file_memory
-from axis.application.file_memory import FileMemory
+from app.application import file_memory
+from app.application.file_memory import FileMemory
 
 if TYPE_CHECKING:
     from pathlib import Path

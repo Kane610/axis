@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 from aiohttp import web
 import pytest
 
-from axis.application import firmware_download as download, firmware_online as online
+from app.application import firmware_download as download, firmware_online as online
 
 from tests.application.helpers import create_archive
 

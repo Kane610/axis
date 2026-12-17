@@ -8,13 +8,13 @@ from unittest.mock import AsyncMock, MagicMock
 from aiohttp import web
 import pytest
 
-from axis.application import operations
-from axis.application.errors import OperationError, StorageError
-from axis.application.firmware_updates import FirmwareUpdate, FirmwareUpdates
-from axis.application.records import HealthSnapshot
-from axis.web import server
-from axis.web.cache import DeviceViewCache
-from axis.web.server import (
+from app.application import operations
+from app.application.errors import OperationError, StorageError
+from app.application.firmware_updates import FirmwareUpdate, FirmwareUpdates
+from app.application.records import HealthSnapshot
+from app.web import server
+from app.web.cache import DeviceViewCache
+from app.web.server import (
     app as server_app,
     catalogs as server_catalogs,
 )
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import Any
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 async def setup_batch(

@@ -7,16 +7,16 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import OperationError, StorageError
-from axis.application.records import (
+from app.application import operations
+from app.application.errors import OperationError, StorageError
+from app.application.records import (
     ConnectionSettings,
     DeviceRecord,
 )
-from axis.application.sessions import shared_session
-from axis.web import server
-from axis.web.cache import DeviceViewCache
-from axis.web.server import (
+from app.application.sessions import shared_session
+from app.web import server
+from app.web.cache import DeviceViewCache
+from app.web.server import (
     catalogs as server_catalogs,
     commands as server_commands,
     settings as server_settings,
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
 
     from aiohttp.test_utils import TestClient
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 async def test_catalog_discards_scans_when_folder_changes(

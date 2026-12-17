@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, patch
 from aiohttp import ClientConnectionError, web
 import pytest
 
-from axis.application import firmware_online as online
+from app.application import firmware_online as online
 
 
 def repository():

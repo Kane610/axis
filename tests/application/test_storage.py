@@ -16,9 +16,9 @@ from unittest.mock import patch
 import pytest
 import tomli_w
 
-from axis.application import storage
-from axis.application.records import DiscoverySnapshot
-from axis.application.storage import (
+from app.application import storage
+from app.application.records import DiscoverySnapshot
+from app.application.storage import (
     ConnectionSettings,
     DeviceRecord,
     DeviceRegistry,

@@ -9,10 +9,10 @@ from urllib.parse import quote
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import OperationError, StorageError
-from axis.web.cache import DeviceViewCache
-from axis.web.server import (
+from app.application import operations
+from app.application.errors import OperationError, StorageError
+from app.web.cache import DeviceViewCache
+from app.web.server import (
     coordination as server_coordination,
     uploads as server_uploads,
 )

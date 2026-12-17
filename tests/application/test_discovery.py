@@ -8,8 +8,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from axis.application import discovery
-from axis.application.errors import ErrorKind, OperationError
+from app.application import discovery
+from app.application.errors import ErrorKind, OperationError
 
 if TYPE_CHECKING:
     from collections.abc import Callable

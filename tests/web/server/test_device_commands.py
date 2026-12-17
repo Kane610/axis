@@ -8,17 +8,17 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
-from axis.application.records import (
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError
+from app.application.records import (
     ConnectionSettings,
     HealthSnapshot,
 )
-from axis.interfaces.vapix import InterfaceState
-from axis.models.api_discovery import Api, ApiId, ApiStatus
-from axis.web.server import (
+from app.web.server import (
     commands as server_commands,
 )
+from axis.interfaces.vapix import InterfaceState
+from axis.models.api_discovery import Api, ApiId, ApiStatus
 
 from tests.web.helpers import command, connect, offline_request
 
@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
     from aiohttp.test_utils import TestClient
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 async def test_restart_requires_confirmation_and_reports_unknown(

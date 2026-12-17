@@ -5,8 +5,8 @@
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "scripts": {
-    "dev": "esbuild src/app.ts --bundle --format=esm --sourcemap=inline --watch --outfile=../axis/web/static/app.js",
-    "build": "tsc --noEmit && esbuild src/app.ts --bundle --format=esm --minify --outfile=../axis/web/static/app.js",
+    "dev": "esbuild src/app.ts --bundle --format=esm --sourcemap=inline --watch --outfile=../app/app/web/static/app.js",
+    "build": "tsc --noEmit && esbuild src/app.ts --bundle --format=esm --minify --outfile=../app/app/web/static/app.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

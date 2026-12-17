@@ -7,11 +7,11 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from axis.application.errors import OperationError
-from axis.application.storage import DeviceRegistry
-from axis.web.cache import DeviceViewCache
-from axis.web.network import NetworkInterface
-from axis.web.server import (
+from app.application.errors import OperationError
+from app.application.storage import DeviceRegistry
+from app.web.cache import DeviceViewCache
+from app.web.network import NetworkInterface
+from app.web.server import (
     catalogs as server_catalogs,
     discovery as server_discovery,
     settings as server_settings,

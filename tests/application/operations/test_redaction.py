@@ -8,11 +8,11 @@ from urllib.parse import quote, quote_plus
 
 import pytest
 
-from axis.application import operations
+from app.application import operations
 from axis.models.pwdgrp_cgi import SecondaryGroup
 
 if TYPE_CHECKING:
-    from axis.application.records import DeviceRecord
+    from app.application.records import DeviceRecord
 
 
 @dataclass

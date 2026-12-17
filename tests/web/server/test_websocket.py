@@ -9,10 +9,10 @@ from unittest.mock import AsyncMock, MagicMock
 from aiohttp import WSMsgType
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
-from axis.application.sessions import shared_session
-from axis.web.server import (
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError
+from app.application.sessions import shared_session
+from app.web.server import (
     connections as server_connections,
     coordination as server_coordination,
     notices as server_notices,
@@ -24,7 +24,7 @@ from tests.web.helpers import HEADERS, HOST, command, connect, offline_request
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 async def test_static_assets_and_host_guard(client: TestClient) -> None:
@@ -349,14 +349,14 @@ async def test_command_timing_is_logged_only_at_debug_level(
         AsyncMock(side_effect=OperationError("x", kind=ErrorKind.TIMEOUT)),
     )
     socket = await connect(client)
-    caplog.set_level(logging.WARNING, logger="axis.web.timing")
+    caplog.set_level(logging.WARNING, logger="app.web.timing")
     await command(socket, type="devices/list")
-    assert "axis.web.timing" not in caplog.text
-    caplog.set_level(logging.DEBUG, logger="axis.web.timing")
+    assert "app.web.timing" not in caplog.text
+    caplog.set_level(logging.DEBUG, logger="app.web.timing")
     await command(socket, type="devices/list")
     await command(socket, type="device/health", device="SERIAL")
     await command(socket, type="x" * 65)
-    lines = [r.getMessage() for r in caplog.records if r.name == "axis.web.timing"]
+    lines = [r.getMessage() for r in caplog.records if r.name == "app.web.timing"]
     assert len(lines) == 3
     assert re.fullmatch(r"devices/list: \d+ ms, 0 device requests, ok", lines[0])
     assert lines[1].startswith("device/health: ")

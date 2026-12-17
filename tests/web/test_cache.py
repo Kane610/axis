@@ -12,11 +12,11 @@ from unittest.mock import patch
 
 import pytest
 
-from axis.application.errors import StorageError
-from axis.application.firmware_online import PublishedFirmware
+from app.application.errors import StorageError
+from app.application.firmware_online import PublishedFirmware
+import app.web.cache as cache_module
+from app.web.cache import SCHEMA_VERSION, DeviceViewCache
 from axis.models.basic_device_info import DeviceInformation
-import axis.web.cache as cache_module
-from axis.web.cache import SCHEMA_VERSION, DeviceViewCache
 
 if TYPE_CHECKING:
     from pathlib import Path

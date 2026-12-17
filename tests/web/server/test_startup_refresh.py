@@ -8,16 +8,16 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError, StorageError
-from axis.application.records import (
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError, StorageError
+from app.application.records import (
     ConnectionSettings,
     DeviceRecord,
     HealthSnapshot,
 )
-from axis.web import server
-from axis.web.cache import DeviceViewCache
-from axis.web.server import (
+from app.web import server
+from app.web.cache import DeviceViewCache
+from app.web.server import (
     background as server_background,
     launch as server_launch,
 )
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Any
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 async def test_startup_refreshes_all_devices_and_notifies_only_authenticated_clients(
@@ -163,7 +163,7 @@ async def test_startup_refresh_reports_identity_and_cache_failures(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Report unverified identities and failed saves, even if a client disconnects."""
-    caplog.set_level(logging.DEBUG, logger="axis.web.server")
+    caplog.set_level(logging.DEBUG, logger="app.web.server")
     registry.upsert(DeviceRecord("S2", ConnectionSettings("camera2", "u", "p")))
     release = asyncio.Event()
     notified = asyncio.Event()

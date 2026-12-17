@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from axis.application.errors import ErrorKind, OperationError
-from axis.web.server import websocket as server_websocket
-from axis.web.server.commands import COMMANDS
+from app.application.errors import ErrorKind, OperationError
+from app.web.server import websocket as server_websocket
+from app.web.server.commands import COMMANDS
 
 from tests.web.helpers import command, connect
 

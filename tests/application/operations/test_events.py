@@ -6,8 +6,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import OperationError
+from app.application import operations
+from app.application.errors import OperationError
 from axis.errors import (
     RequestError,
 )
@@ -15,7 +15,7 @@ from axis.models.event import Event, EventOperation, EventTopic
 from axis.rtsp import Signal
 
 if TYPE_CHECKING:
-    from axis.application.records import DeviceRecord
+    from app.application.records import DeviceRecord
 
 
 async def test_list_events(record: DeviceRecord, device: MagicMock) -> None:

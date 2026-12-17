@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from axis.application import acap_catalog as catalog
+from app.application import acap_catalog as catalog
 
 from tests.application.helpers import WrittenFile, create_package
 

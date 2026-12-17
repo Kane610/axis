@@ -29,7 +29,7 @@ PR_FILES = (
     "uv.lock",
     "web/package.json",
     "web/pnpm-lock.yaml",
-    "axis/web/static/app.js",
+    "app/app/web/static/app.js",
 )
 SUMMARY_PLACEHOLDER = '[One-sentence summary, e.g., "Adds new PTZ handler with PARAM_CGI_FALLBACK support"]'
 NOTES_PLACEHOLDER = "[Context for reviewers: what to focus on, known limitations, decisions made, or why this approach was chosen]"

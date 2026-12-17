@@ -7,16 +7,16 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
-from axis.application.records import (
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError
+from app.application.records import (
     ConnectionSettings,
     DeviceRecord,
 )
-from axis.application.storage import DeviceRegistry
-from axis.web import network, server
-from axis.web.network import NetworkInterface
-from axis.web.server import (
+from app.application.storage import DeviceRegistry
+from app.web import network, server
+from app.web.network import NetworkInterface
+from app.web.server import (
     discovery as server_discovery,
     settings as server_settings,
 )

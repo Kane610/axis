@@ -6,10 +6,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from axis.application import firmware_updates as updates
-from axis.application.errors import ErrorKind, OperationError
-from axis.application.firmware_catalog import FirmwareImage
-from axis.application.records import ConnectionSettings, DeviceRecord, HealthSnapshot
+from app.application import firmware_updates as updates
+from app.application.errors import ErrorKind, OperationError
+from app.application.firmware_catalog import FirmwareImage
+from app.application.records import ConnectionSettings, DeviceRecord, HealthSnapshot
 
 
 @pytest.fixture(autouse=True)

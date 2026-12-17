@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from axis.application import firmware_catalog as catalog
+from app.application import firmware_catalog as catalog
 
 from tests.application.helpers import WrittenFile, create_archive
 

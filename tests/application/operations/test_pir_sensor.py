@@ -6,8 +6,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import ErrorKind, OperationError
+from app.application import operations
+from app.application.errors import ErrorKind, OperationError
 from axis.errors import (
     Forbidden,
     RequestError,
@@ -17,7 +17,7 @@ from axis.models.pir_sensor_configuration import PirSensorConfiguration
 from tests.http_route_mock import Route
 
 if TYPE_CHECKING:
-    from axis.application.records import DeviceRecord
+    from app.application.records import DeviceRecord
     from axis.device import AxisDevice
 
     from tests.http_route_mock import HttpRouteMock

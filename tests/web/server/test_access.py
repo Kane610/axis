@@ -4,8 +4,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from axis.web import server
-from axis.web.server.access import AccessError, WebAccess
+from app.web import server
+from app.web.server.access import AccessError, WebAccess
 
 from tests.web.helpers import TOKEN
 
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Any
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 ALL_INTERFACES = "0.0.0.0"  # noqa: S104 - tests the opt-in home-network listener
 

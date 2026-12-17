@@ -1,0 +1,37 @@
+# The command line and web client for Axis devices. Developed in this
+# repository on top of the axis library and never published.
+
+[build-system]
+requires = ["setuptools==84.2.1", "wheel==0.48.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "app"
+version = "0"
+description = "Command line and web client for Axis devices, built on the axis library"
+license = {text = "MIT"}
+requires-python = ">=3.14.0"
+classifiers = ["Private :: Do Not Upload"]
+dependencies = [
+    "aiohttp>=3.14.5",
+    "axis",
+    "click>=8.5.1,<9",
+    "orjson>=3.13.0",
+    "packaging>=26.4",
+    "prompt-toolkit>=3.0.53,<4",
+    "psutil>=7.2.2",
+    "tomli-w>=1.2.0",
+    "zeroconf>=0.154.0",
+]
+
+[project.scripts]
+axis = "app.cli.commands:main"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.web" = ["static/*"]
+
+[tool.uv.sources]
+axis = { workspace = true }

@@ -7,8 +7,8 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.records import ConnectionSettings, DeviceRecord
+from app.application import operations
+from app.application.records import ConnectionSettings, DeviceRecord
 from axis.device import AxisDevice
 from axis.interfaces.api_handler import ApiHandler
 from axis.interfaces.vapix import Vapix

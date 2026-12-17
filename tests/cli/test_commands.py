@@ -3,26 +3,25 @@
 from __future__ import annotations
 
 import errno
-import importlib.metadata
 import json
 import logging
 import ssl
 import sys
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import click
 from click.testing import CliRunner, Result
 import pytest
 
-from axis.application import operations
-from axis.application.errors import StorageError
-from axis.application.records import ConnectionSettings, DeviceRecord
-from axis.application.storage import DeviceRegistry
-from axis.cli import commands, entrypoint
-from axis.cli.commands import Runtime, cli
-from axis.web import server as web_server
-from axis.web.server.access import WebAccess
+from app.application import operations
+from app.application.errors import StorageError
+from app.application.records import ConnectionSettings, DeviceRecord
+from app.application.storage import DeviceRegistry
+from app.cli import commands
+from app.cli.commands import Runtime, cli
+from app.web import server as web_server
+from app.web.server.access import WebAccess
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -35,7 +34,7 @@ if TYPE_CHECKING:
         ("zeroconf", OSError(errno.ENETDOWN, "Network is down"), True),
         ("zeroconf.listener", OSError(errno.ENETDOWN, "Network is down"), True),
         ("zeroconf", OSError(errno.EINVAL, "Unexpected socket failure"), False),
-        ("axis.cli", OSError(errno.ENETDOWN, "Other operation failed"), False),
+        ("app.cli", OSError(errno.ENETDOWN, "Other operation failed"), False),
         ("zeroconf", None, False),
     ],
 )
@@ -233,8 +232,8 @@ def test_launcher_and_debug(runtime: Runtime, monkeypatch: pytest.MonkeyPatch) -
     """TTY invocation launches guided navigation instead of legacy routing."""
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     with (
-        patch("axis.cli.commands.sys.stdout") as stdout,
-        patch("axis.cli.interactive.launch") as launch,
+        patch("app.cli.commands.sys.stdout") as stdout,
+        patch("app.cli.interactive.launch") as launch,
     ):
         stdout.isatty.return_value = True
         cli.main(args=["--debug"], obj=runtime, standalone_mode=False)
@@ -247,9 +246,9 @@ def test_debug_enables_web_command_timing(
     runtime: Runtime, debug: bool, level: str
 ) -> None:
     """--debug also turns on the web server's command timing log."""
-    timing = logging.getLogger("axis.web.timing")
+    timing = logging.getLogger("app.web.timing")
     try:
-        with patch("axis.web.server.run_server"):
+        with patch("app.web.server.run_server"):
             result = invoke(runtime, [*(["--debug"] if debug else []), "web"])
         assert result.exit_code == 0
         assert logging.getLevelName(timing.level) == level
@@ -882,7 +881,7 @@ def test_browse_tty_contract(runtime: Runtime) -> None:
     with (
         patch.object(sys.stdin, "isatty", return_value=True),
         patch.object(sys.stdout, "isatty", return_value=True),
-        patch("axis.cli.interactive.browse_api") as browse,
+        patch("app.cli.interactive.browse_api") as browse,
     ):
         cli.main(
             args=["api", "browse", "--device", "SERIAL"],
@@ -1014,62 +1013,3 @@ def test_main_success_and_explicit_failure() -> None:
     with patch.object(cli, "main", return_value=1), pytest.raises(SystemExit) as caught:
         commands.main()
     assert caught.value.code == 1
-
-
-def test_optional_bootstrap(capsys: pytest.CaptureFixture[str]) -> None:
-    """Missing extras get actionable errors; installed extras reach canonical parsing."""
-    with (
-        patch.object(
-            importlib.metadata,
-            "version",
-            side_effect=importlib.metadata.PackageNotFoundError,
-        ),
-        pytest.raises(SystemExit) as caught,
-    ):
-        entrypoint.main()
-    assert caught.value.code == 1
-    message = capsys.readouterr().err
-    metadata = importlib.metadata.metadata("axis")
-    assert metadata["Requires-Python"] in message
-    assert "click" in message
-    assert "prompt-toolkit" in message
-    with patch.object(commands, "main") as run:
-        entrypoint.main()
-    run.assert_called_once()
-
-
-@pytest.mark.parametrize("absent", [True, False])
-def test_bootstrap_uses_declared_metadata(
-    absent: bool, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Declared extras, version ranges, Python requirements, and package names drive diagnostics."""
-    distribution = MagicMock(spec=importlib.metadata.Distribution)
-    distribution.requires = [
-        "base>=1",
-        'conditional-base>=1; python_version >= "3"',
-        'fake-ui>=2; extra == "cli"',
-        'fake-engine>=4; extra == "cli"',
-        'test-only>=1; extra == "test"',
-        'inactive-ui>=1; extra == "cli" and sys_platform == "unsupported-platform"',
-    ]
-    distribution.metadata = {"Name": "axis-demo", "Requires-Python": ">=3.16.0"}
-    distribution.version = "99"
-
-    def installed_version(name: str) -> str:
-        if name == "fake-ui" and absent:
-            raise importlib.metadata.PackageNotFoundError(name)
-        return {"fake-ui": "1.0", "fake-engine": "4.5"}[name]
-
-    with (
-        patch.object(importlib.metadata, "distribution", return_value=distribution),
-        patch.object(importlib.metadata, "version", side_effect=installed_version),
-        pytest.raises(SystemExit) as caught,
-    ):
-        entrypoint.main()
-    assert caught.value.code == 1
-    message = capsys.readouterr().err
-    assert "axis-demo 99" in message
-    assert "fake-ui>=2" in message
-    assert "fake-engine" not in message
-    assert "axis-demo[cli]" in message
-    assert "Python >=3.16.0" in message

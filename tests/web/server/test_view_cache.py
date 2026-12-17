@@ -7,14 +7,14 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from axis.application import operations
-from axis.application.errors import StorageError
-from axis.application.records import (
+from app.application import operations
+from app.application.errors import StorageError
+from app.application.records import (
     DeviceRecord,
     HealthSnapshot,
 )
-from axis.web.cache import DeviceViewCache
-from axis.web.server import (
+from app.web.cache import DeviceViewCache
+from app.web.server import (
     commands as server_commands,
     view_cache as server_view_cache,
 )
@@ -24,7 +24,7 @@ from tests.web.helpers import command, connect
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient
 
-    from axis.application.storage import DeviceRegistry
+    from app.application.storage import DeviceRegistry
 
 
 async def test_concurrent_health_requests_share_one_device_read(
