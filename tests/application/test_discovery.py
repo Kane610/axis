@@ -234,3 +234,108 @@ async def test_discovery_releases_resources_on_failure(failure: str) -> None:
     if failure != "construction":
         browser.async_cancel.assert_awaited_once()
     assert "secret" not in str(caught.value)
+
+
+async def discover(
+    announcements: dict[str, tuple[bool, dict[bytes, bytes | None], list[str]]],
+) -> list[discovery.DiscoveredDevice]:
+    """Scan a network where each name answers, or not, with properties and addresses."""
+    zeroconf = MagicMock(async_close=AsyncMock())
+    zeroconf.zeroconf.async_wait_for_start = AsyncMock()
+
+    def announce(
+        zc: object, service_types: list[str], handlers: list[Callable[..., None]]
+    ) -> MagicMock:
+        for name in announcements:
+            handlers[0](
+                zc,
+                service_types[0],
+                f"{name}.{discovery.AXIS_SERVICE_TYPE}",
+                discovery.ServiceStateChange.Added,
+            )
+        return MagicMock(async_cancel=AsyncMock())
+
+    def service_info(service_type: str, name: str) -> MagicMock:
+        answers, properties, addresses = announcements[
+            name.removesuffix(f".{service_type}")
+        ]
+        return MagicMock(
+            async_request=AsyncMock(return_value=answers),
+            properties=properties,
+            parsed_addresses=MagicMock(return_value=addresses),
+        )
+
+    with (
+        patch.object(discovery, "AsyncZeroconf", return_value=zeroconf),
+        patch.object(discovery, "AsyncServiceBrowser", side_effect=announce),
+        patch.object(discovery, "AsyncServiceInfo", side_effect=service_info),
+        patch.object(discovery.asyncio, "sleep", new=AsyncMock()),
+    ):
+        return await discovery.discover_axis_devices(0)
+
+
+async def test_unusable_announcements_are_skipped() -> None:
+    """List a device once, and leave out other brands and incomplete answers."""
+    axis = {b"macaddress": b"00:40:8c:11:22:33"}
+    assert await discover(
+        {
+            "A-no-answer": (False, axis, ["192.0.2.1"]),
+            "B-no-mac": (True, {b"vendor": b"Axis"}, ["192.0.2.2"]),
+            "C-empty-mac": (True, {b"macaddress": None}, ["192.0.2.3"]),
+            "D-blank-mac": (True, {b"macaddress": b" "}, ["192.0.2.4"]),
+            "E-other-brand": (
+                True,
+                {b"macaddress": b"00:11:22:33:44:55"},
+                ["192.0.2.5"],
+            ),
+            "F-no-address": (True, axis, []),
+            "G-camera": (True, axis, ["192.0.2.6"]),
+            "H-same-address": (True, axis, ["192.0.2.6"]),
+        }
+    ) == [{"host": "192.0.2.6", "name": "G-camera", "macaddress": "00:40:8c:11:22:33"}]
+
+
+async def test_announced_details_are_included() -> None:
+    """Return the details a device announces, and ignore empty ones."""
+    properties = {
+        b" MACADDRESS ": b" ac:cc:8e:aa:bb:cc ",
+        b"module": b"M1075",
+        b"serialnumber": b"ACCC8E7EA36D",
+        b"firmwareversion": b"12.1.0",
+        b"vendor": b"Axis",
+        b"model": b" ",
+        b"": b"no name",
+        b"empty": None,
+    }
+    assert await discover({"Camera": (True, properties, ["192.0.2.20"])}) == [
+        {
+            "host": "192.0.2.20",
+            "name": "Camera",
+            "macaddress": "ac:cc:8e:aa:bb:cc",
+            "module": "M1075",
+            "serial": "ACCC8E7EA36D",
+            "firmware": "12.1.0",
+            "vendor": "Axis",
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("macaddress", "expected"),
+    [
+        ("00:40:8C:11:22:33", True),
+        ("ac-cc-8e-aa-bb-cc", True),
+        ("b8a44f010203", True),
+        ("e82725*", True),
+        ("00:11:22:33:44:55", False),
+        ("xyz", False),
+    ],
+)
+def test_axis_addresses_are_recognized(macaddress: str, expected: bool) -> None:
+    """Recognize Axis MAC address prefixes in any notation."""
+    assert discovery.is_axis_macaddress(macaddress) is expected
+
+
+def test_service_name_without_the_service_type_is_kept() -> None:
+    """Use a name that lacks the usual ending as it is."""
+    assert discovery._zeroconf_instance_name("Camera") == "Camera"
