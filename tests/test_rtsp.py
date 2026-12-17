@@ -5,6 +5,7 @@ pytest --cov-report term-missing --cov=axis.rtsp tests/test_rtsp.py
 
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -18,7 +19,8 @@ from .packet_fixtures import (
     RTP_PACKET2_FRAGMENT2,
 )
 
-LOGGER = logging.getLogger(__name__)
+if TYPE_CHECKING:
+    from .conftest import TcpServerProtocol
 
 
 @pytest.fixture
@@ -62,89 +64,235 @@ async def rtsp_client(axis_device, request: pytest.FixtureRequest) -> RTSPClient
         await connection_lost.wait()
 
 
-async def test_successful_connect(rtsp_server, rtsp_client):
-    """Complete an authenticated RTSP setup and begin receiving server media."""
-    rtsp_server.register_responses(
-        [
-            # OPTIONS
-            (
-                "RTSP/1.0 200 OK\r\n"
-                "CSeq: 0\r\n"
-                "Public: OPTIONS, DESCRIBE, ANNOUNCE, GET_PARAMETER, PAUSE, PLAY, RECORD, SETUP, SET_PARAMETER, TEARDOWN\r\n"
-                "Server: GStreamer RTSP server\r\n"
-                "Date: Sat, 12 Dec 2020 10:44:25 GMT\r\n\r\n"
-            ),
-            # DESCRIBE is denied since it requires authentication
-            (
-                "RTSP/1.0 401 Unauthorized\r\n"
-                "CSeq: 1\r\n"
-                'WWW-Authenticate: Digest realm="AXIS_ACCC8E012345", nonce="0000eb57Y1462133062b37999f0cd530f02755fa37b8df1", stale=FALSE\r\n'
-                "Server: GStreamer RTSP server\r\n "
-                "Date: Sat, 12 Dec 2020 10:44:25 GMT\r\n\r\n"
-            ),
-            # DESCRIBE with digest authentication
-            (
-                "RTSP/1.0 200 OK\r\n"
-                "CSeq: 1\r\n"
-                "Content-Type: application/sdp\r\n"
-                "Content-Base: rtsp://127.0.0.1/axis-media/media.amp/\r\n"
-                "Server: GStreamer RTSP server\r\n"
-                "Date: Sat, 12 Dec 2020 10:44:25 GMT\r\n"
-                "Content-Length: 435\r\n\r\n"
-                "v=0\r\n"
-                "o=- 18302136002250915122 1 IN IP4 host\r\n"
-                "s=Session streamed with GStreamer\r\n"
-                "i=rtsp-server\r\n"
-                "t=0 0\r\n"
-                "a=tool:GStreamer\r\n"
-                "a=type:broadcast\r\n"
-                "a=range:npt=now-\r\n"
-                "a=control:rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on\r\n"
-                "m=application 0 RTP/AVP 98\r\n"
-                "c=IN IP4 0.0.0.0\r\n"
-                "a=rtpmap:98 vnd.onvif.metadata/90000\r\n"
-                "a=ts-refclk:local\r\n"
-                "a=mediaclk:sender\r\n"
-                "a=control:rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on\r\n"
-            ),
-            # SETUP requires to know the rtp and rtcp ports which are not yet known
-            # "RTSP/1.0 200 OK\r\n"
-            # "CSeq: 2\r\n"
-            # 'Transport: RTP/AVP;unicast;client_port=45678-45679;server_port=50000-50001;ssrc=315460DA;mode="PLAY"\r\n'
-            # "Server: GStreamer RTSP server\r\n"
-            # "Session: ghLlkf_I9pCBP24t;timeout=60\r\n"
-            # "Date: Sat, 12 Dec 2020 10:44:25 GMT\r\n\r\n",
-            # PLAY
-            (
-                "RTSP/1.0 200 OK\r\n"
-                "CSeq: 3\r\n"
-                "RTP-Info: url=rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on;seq=13114;rtptime=3803548519\r\n"
-                "Range: npt=now-\r\n"
-                "Server: GStreamer RTSP server\r\n"
-                "Session: ghLlkf_I9pCBP24t;timeout=60\r\n"
-                "Date: Sat, 12 Dec 2020 10:44:25 GMT\r\n\r\n"
-            ),
-        ]
+EVENT_URL = "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on"
+CONTROL_URL = "rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on"
+NONCE = "0000eb57Y1462133062b37999f0cd530f02755fa37b8df1"
+DATE = "Sat, 12 Dec 2020 10:44:25 GMT"
+SESSION_ID = "ghLlkf_I9pCBP24t"
+RTP_INFO = f"url={CONTROL_URL};seq=13114;rtptime=3803548519"
+SERVER_METHODS = [
+    "OPTIONS",
+    "DESCRIBE",
+    "ANNOUNCE",
+    "GET_PARAMETER",
+    "PAUSE",
+    "PLAY",
+    "RECORD",
+    "SETUP",
+    "SET_PARAMETER",
+    "TEARDOWN",
+]
+SDP = [
+    "v=0",
+    "o=- 18302136002250915122 1 IN IP4 host",
+    "s=Session streamed with GStreamer",
+    "i=rtsp-server",
+    "t=0 0",
+    "a=tool:GStreamer",
+    "a=type:broadcast",
+    "a=range:npt=now-",
+    f"a=control:{EVENT_URL}",
+    "m=application 0 RTP/AVP 98",
+    "c=IN IP4 0.0.0.0",
+    "a=rtpmap:98 vnd.onvif.metadata/90000",
+    "a=ts-refclk:local",
+    "a=mediaclk:sender",
+    f"a=control:{CONTROL_URL}",
+]
+
+OPTIONS_RESPONSE = (
+    "RTSP/1.0 200 OK\r\n"
+    "CSeq: 0\r\n"
+    f"Public: {', '.join(SERVER_METHODS)}\r\n"
+    "Server: GStreamer RTSP server\r\n"
+    f"Date: {DATE}\r\n\r\n"
+)
+DESCRIBE_DENIED_RESPONSE = (
+    "RTSP/1.0 401 Unauthorized\r\n"
+    "CSeq: 1\r\n"
+    f'WWW-Authenticate: Digest realm="AXIS_ACCC8E012345", nonce="{NONCE}", stale=FALSE\r\n'
+    "Server: GStreamer RTSP server\r\n "
+    f"Date: {DATE}\r\n\r\n"
+)
+DESCRIBE_RESPONSE = (
+    "RTSP/1.0 200 OK\r\n"
+    "CSeq: 1\r\n"
+    "Content-Type: application/sdp\r\n"
+    "Content-Base: rtsp://127.0.0.1/axis-media/media.amp/\r\n"
+    "Server: GStreamer RTSP server\r\n"
+    f"Date: {DATE}\r\n"
+    "Content-Length: 435\r\n\r\n" + "".join(f"{line}\r\n" for line in SDP)
+)
+PLAY_RESPONSE = (
+    "RTSP/1.0 200 OK\r\n"
+    "CSeq: 3\r\n"
+    f"RTP-Info: {RTP_INFO}\r\n"
+    "Range: npt=now-\r\n"
+    "Server: GStreamer RTSP server\r\n"
+    f"Session: {SESSION_ID};timeout=60\r\n"
+    f"Date: {DATE}\r\n\r\n"
+)
+
+# What the client knows about the session after each response from the device.
+# Each step lists only what that response changed.
+NEW_SESSION = {
+    "sequence": 0,
+    "_basic_auth": None,
+    "rtsp_version": None,
+    "status_code": None,
+    "status_text": None,
+    "sequence_ack": None,
+    "date": None,
+    "methods_ack": None,
+    "basic": False,
+    "digest": False,
+    "realm": None,
+    "nonce": None,
+    "stale": None,
+    "content_type": None,
+    "content_base": None,
+    "content_length": None,
+    "session_id": None,
+    "session_timeout": 0,
+    "transport_ack": None,
+    "range": None,
+    "rtp_info": None,
+    "sdp": None,
+    "control_url": None,
+}
+AFTER_OPTIONS = NEW_SESSION | {
+    "sequence": 1,
+    "rtsp_version": 1.0,
+    "status_code": 200,
+    "status_text": "OK",
+    "sequence_ack": 0,
+    "date": DATE,
+    "methods_ack": SERVER_METHODS,
+}
+AFTER_DENIED = AFTER_OPTIONS | {
+    "status_code": 401,
+    "status_text": "Unauthorized",
+    "sequence_ack": 1,
+    "digest": True,
+    "realm": "AXIS_ACCC8E012345",
+    "nonce": NONCE,
+    "stale": False,
+}
+AFTER_DESCRIBE = AFTER_DENIED | {
+    "sequence": 2,
+    "status_code": 200,
+    "status_text": "OK",
+    "content_type": "application/sdp",
+    "content_base": "rtsp://127.0.0.1/axis-media/media.amp/",
+    "content_length": 435,
+    "sdp": SDP,
+    "control_url": CONTROL_URL,
+}
+
+
+def _transport(client: RTSPClient) -> str:
+    """Return the transport a device confirms for the client's receiving ports."""
+    return (
+        f"RTP/AVP;unicast;client_port={client.rtp.port}-{client.rtp.rtcp_port};"
+        'server_port=50000-50001;ssrc=315460DA;mode="PLAY"'
     )
 
-    rtp_port = rtsp_client.rtp.port
-    rtcp_port = rtsp_client.rtp.rtcp_port
 
-    # Initial state of RTSP session
-    await rtsp_server.next_request_received.wait()
+def _setup_response(client: RTSPClient) -> str:
+    return (
+        "RTSP/1.0 200 OK\r\n"
+        "CSeq: 2\r\n"
+        f"Transport: {_transport(client)}\r\n"
+        "Server: GStreamer RTSP server\r\n"
+        f"Session: {SESSION_ID};timeout=60\r\n"
+        f"Date: {DATE}\r\n\r\n"
+    )
+
+
+def _after_setup(client: RTSPClient) -> dict[str, object]:
+    return AFTER_DESCRIBE | {
+        "sequence": 3,
+        "sequence_ack": 2,
+        "session_id": SESSION_ID,
+        "session_timeout": 60,
+        "transport_ack": _transport(client),
+    }
+
+
+def _session_state(client: RTSPClient) -> dict[str, object]:
+    return {name: getattr(client.session, name) for name in NEW_SESSION}
+
+
+def _digest(url: str, response: str) -> str:
+    """Return the sign-in header expected for one request."""
+    return (
+        'Authorization: Digest username="root", realm="AXIS_ACCC8E012345", '
+        f'algorithm="MD5", nonce="{NONCE}", uri="{url}", response="{response}"\r\n'
+    )
+
+
+async def _next_request(server: TcpServerProtocol) -> str:
+    """Wait for the client's next request and return it."""
+    async with asyncio.timeout(5):
+        await server.next_request_received.wait()
+    return server.last_request
+
+
+async def _exchange(server: TcpServerProtocol, *responses: str) -> str:
+    """Answer the client's requests in turn and return the request that follows."""
+    request = await _next_request(server)
+    for response in responses:
+        server.send_response(response)
+        request = await _next_request(server)
+    return request
+
+
+async def _next_signal(signals: asyncio.Queue[Signal]) -> Signal:
+    async with asyncio.timeout(5):
+        return await signals.get()
+
+
+@pytest.fixture
+def signals(rtsp_client) -> asyncio.Queue[Signal]:
+    """Collect the signals the client sends to its owner."""
+    queue: asyncio.Queue[Signal] = asyncio.Queue()
+    rtsp_client.callback = rtsp_client.rtp.client.callback = queue.put_nowait
+    return queue
+
+
+@pytest.fixture
+async def playing_client(rtsp_server, rtsp_client, signals) -> RTSPClient:
+    """Return a client that has completed the connection and is receiving events."""
+    await _exchange(
+        rtsp_server,
+        OPTIONS_RESPONSE,
+        DESCRIBE_DENIED_RESPONSE,
+        DESCRIBE_RESPONSE,
+        _setup_response(rtsp_client),
+    )
+    rtsp_server.send_response(PLAY_RESPONSE)
+    assert await _next_signal(signals) == Signal.PLAYING
+    return rtsp_client
+
+
+async def test_connect_asks_for_supported_methods(rtsp_server, rtsp_client):
+    """A new connection starts by asking which methods the device supports."""
+    request = await _exchange(rtsp_server)
+
+    assert request == (
+        f"OPTIONS {EVENT_URL} RTSP/1.0\r\nCSeq: 0\r\nUser-Agent: HASS Axis\r\n\r\n"
+    )
     assert rtsp_client.time_out_handle
-    assert (
-        rtsp_client.session.url
-        == "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on"
-    )
-    assert rtsp_client.session.host == HOST
-    assert rtsp_client.session.port == rtsp_server.port
-    assert rtsp_client.session.username == "root"
-    assert rtsp_client.session.password == "pass"
-    assert rtsp_client.session.user_agent == "HASS Axis"
-    assert rtsp_client.session.rtp_port == rtp_port
-    assert rtsp_client.session.rtcp_port == rtcp_port
-    assert rtsp_client.session.methods == [
+    session = rtsp_client.session
+    assert session.url == EVENT_URL
+    assert session.host == HOST
+    assert session.port == rtsp_server.port
+    assert session.username == "root"
+    assert session.password == "pass"
+    assert session.user_agent == "HASS Axis"
+    assert session.rtp_port == rtsp_client.rtp.port
+    assert session.rtcp_port == rtsp_client.rtp.rtcp_port
+    assert session.methods == [
         "OPTIONS",
         "DESCRIBE",
         "SETUP",
@@ -152,387 +300,161 @@ async def test_successful_connect(rtsp_server, rtsp_client):
         "KEEP-ALIVE",
         "TEARDOWN",
     ]
+    assert _session_state(rtsp_client) == NEW_SESSION
 
-    assert rtsp_client.session.sequence == 0
-    assert rtsp_client.session._basic_auth is None
-    assert rtsp_client.session.rtsp_version is None
-    assert rtsp_client.session.status_code is None
-    assert rtsp_client.session.status_text is None
-    assert rtsp_client.session.sequence_ack is None
-    assert rtsp_client.session.date is None
-    assert rtsp_client.session.methods_ack is None
-    assert rtsp_client.session.basic is False
-    assert rtsp_client.session.digest is False
-    assert rtsp_client.session.realm is None
-    assert rtsp_client.session.nonce is None
-    assert rtsp_client.session.stale is None
-    assert rtsp_client.session.content_type is None
-    assert rtsp_client.session.content_base is None
-    assert rtsp_client.session.content_length is None
-    assert rtsp_client.session.session_id is None
-    assert rtsp_client.session.session_timeout == 0
-    assert rtsp_client.session.transport_ack is None
-    assert rtsp_client.session.range is None
-    assert rtsp_client.session.rtp_info is None
-    assert rtsp_client.session.sdp is None
-    assert rtsp_client.session.control_url is None
 
-    # OPTIONS ask server to show what options it supports
-    assert rtsp_server.last_request == (
-        "OPTIONS "
-        "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on RTSP/1.0\r\n"
-        "CSeq: 0\r\n"
-        "User-Agent: HASS Axis\r\n\r\n"
-    )
-    rtsp_server.step_response()
-    await rtsp_server.next_request_received.wait()
-    assert rtsp_client.session.sequence == 1
-    assert rtsp_client.session._basic_auth is None
-    assert rtsp_client.session.status_code == 200
-    assert rtsp_client.session.status_text == "OK"
-    assert rtsp_client.session.sequence_ack == 0
-    assert rtsp_client.session.date == "Sat, 12 Dec 2020 10:44:25 GMT"
-    assert rtsp_client.session.methods_ack == [
-        "OPTIONS",
-        "DESCRIBE",
-        "ANNOUNCE",
-        "GET_PARAMETER",
-        "PAUSE",
-        "PLAY",
-        "RECORD",
-        "SETUP",
-        "SET_PARAMETER",
-        "TEARDOWN",
-    ]
-    assert rtsp_client.session.basic is False
-    assert rtsp_client.session.digest is False
-    assert rtsp_client.session.realm is None
-    assert rtsp_client.session.nonce is None
-    assert rtsp_client.session.stale is None
-    assert rtsp_client.session.content_type is None
-    assert rtsp_client.session.content_base is None
-    assert rtsp_client.session.content_length is None
-    assert rtsp_client.session.session_id is None
-    assert rtsp_client.session.session_timeout == 0
-    assert rtsp_client.session.transport_ack is None
-    assert rtsp_client.session.range is None
-    assert rtsp_client.session.rtp_info is None
-    assert rtsp_client.session.sdp is None
-    assert rtsp_client.session.control_url is None
+async def test_supported_methods_are_followed_by_describe(rtsp_server, rtsp_client):
+    """Once the device lists its methods, ask what it can stream."""
+    request = await _exchange(rtsp_server, OPTIONS_RESPONSE)
 
-    # DESCRIBE ask server what it provides
-    assert rtsp_server.last_request == (
-        "DESCRIBE "
-        "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on RTSP/1.0\r\n"
+    assert request == (
+        f"DESCRIBE {EVENT_URL} RTSP/1.0\r\n"
         "CSeq: 1\r\n"
         "User-Agent: HASS Axis\r\n"
         "Accept: application/sdp\r\n\r\n"
     )
-    rtsp_server.step_response()
-    await rtsp_server.next_request_received.wait()
-    assert rtsp_client.session.sequence == 1
-    assert rtsp_client.session.status_code == 401
-    assert rtsp_client.session.status_text == "Unauthorized"
-    assert rtsp_client.session.sequence_ack == 1
-    assert rtsp_client.session.date == "Sat, 12 Dec 2020 10:44:25 GMT"
-    assert rtsp_client.session.basic is False
-    assert rtsp_client.session.digest is True
-    assert rtsp_client.session.realm == "AXIS_ACCC8E012345"
-    assert (
-        rtsp_client.session.nonce == "0000eb57Y1462133062b37999f0cd530f02755fa37b8df1"
-    )
-    assert rtsp_client.session.stale is False
-    assert rtsp_client.session.content_type is None
-    assert rtsp_client.session.content_base is None
-    assert rtsp_client.session.content_length is None
-    assert rtsp_client.session.session_id is None
-    assert rtsp_client.session.session_timeout == 0
-    assert rtsp_client.session.transport_ack is None
-    assert rtsp_client.session.range is None
-    assert rtsp_client.session.rtp_info is None
-    assert rtsp_client.session.sdp is None
-    assert rtsp_client.session.control_url is None
+    assert _session_state(rtsp_client) == AFTER_OPTIONS
 
-    # DESCRIBE with digest authentication
-    assert rtsp_server.last_request == (
-        "DESCRIBE "
-        "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on RTSP/1.0\r\n"
+
+async def test_denied_describe_is_repeated_with_sign_in(rtsp_server, rtsp_client):
+    """When the device requires sign-in, repeat the same request with credentials."""
+    request = await _exchange(rtsp_server, OPTIONS_RESPONSE, DESCRIBE_DENIED_RESPONSE)
+
+    assert request == (
+        f"DESCRIBE {EVENT_URL} RTSP/1.0\r\n"
         "CSeq: 1\r\n"
-        'Authorization: Digest username="root", realm="AXIS_ACCC8E012345", algorithm="MD5", nonce="0000eb57Y1462133062b37999f0cd530f02755fa37b8df1", uri="rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on", response="909e6c215f6b0f350147a81ae3980018"\r\n'
+        f"{_digest(EVENT_URL, '909e6c215f6b0f350147a81ae3980018')}"
         "User-Agent: HASS Axis\r\n"
         "Accept: application/sdp\r\n\r\n"
     )
-    rtsp_server.step_response()
-    await rtsp_server.next_request_received.wait()
-    assert rtsp_client.session.sequence == 2
-    assert rtsp_client.session._basic_auth is None
-    assert rtsp_client.session.status_code == 200
-    assert rtsp_client.session.status_text == "OK"
-    assert rtsp_client.session.sequence_ack == 1
-    assert rtsp_client.session.date == "Sat, 12 Dec 2020 10:44:25 GMT"
-    assert rtsp_client.session.basic is False
-    assert rtsp_client.session.digest is True
-    assert rtsp_client.session.realm == "AXIS_ACCC8E012345"
-    assert (
-        rtsp_client.session.nonce == "0000eb57Y1462133062b37999f0cd530f02755fa37b8df1"
-    )
-    assert rtsp_client.session.stale is False
-    assert rtsp_client.session.content_type == "application/sdp"
-    assert rtsp_client.session.content_base == "rtsp://127.0.0.1/axis-media/media.amp/"
-    assert rtsp_client.session.content_length == 435
-    assert rtsp_client.session.session_id is None
-    assert rtsp_client.session.session_timeout == 0
-    assert rtsp_client.session.transport_ack is None
-    assert rtsp_client.session.range is None
-    assert rtsp_client.session.rtp_info is None
-    assert rtsp_client.session.sdp == [
-        "v=0",
-        "o=- 18302136002250915122 1 IN IP4 host",
-        "s=Session streamed with GStreamer",
-        "i=rtsp-server",
-        "t=0 0",
-        "a=tool:GStreamer",
-        "a=type:broadcast",
-        "a=range:npt=now-",
-        "a=control:rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on",
-        "m=application 0 RTP/AVP 98",
-        "c=IN IP4 0.0.0.0",
-        "a=rtpmap:98 vnd.onvif.metadata/90000",
-        "a=ts-refclk:local",
-        "a=mediaclk:sender",
-        "a=control:rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on",
-    ]
-    assert (
-        rtsp_client.session.control_url
-        == "rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on"
+    assert _session_state(rtsp_client) == AFTER_DENIED
+
+
+async def test_described_stream_is_set_up(rtsp_server, rtsp_client):
+    """Set up the described stream with the ports the client receives data on."""
+    request = await _exchange(
+        rtsp_server, OPTIONS_RESPONSE, DESCRIBE_DENIED_RESPONSE, DESCRIBE_RESPONSE
     )
 
-    # SETUP setup rtp connection to server
-    assert rtsp_server.last_request == (
-        "SETUP "
-        "rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on RTSP/1.0\r\n"
+    rtp = rtsp_client.rtp
+    assert request == (
+        f"SETUP {CONTROL_URL} RTSP/1.0\r\n"
         "CSeq: 2\r\n"
-        'Authorization: Digest username="root", realm="AXIS_ACCC8E012345", algorithm="MD5", nonce="0000eb57Y1462133062b37999f0cd530f02755fa37b8df1", uri="rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on", response="845ea71a18840400eb40eb7bd1490747"\r\n'
+        f"{_digest(CONTROL_URL, '845ea71a18840400eb40eb7bd1490747')}"
         "User-Agent: HASS Axis\r\n"
-        f"Transport: RTP/AVP;unicast;client_port={rtp_port}-{rtcp_port}\r\n\r\n"
+        f"Transport: RTP/AVP;unicast;client_port={rtp.port}-{rtp.rtcp_port}\r\n\r\n"
     )
-    rtsp_server.send_response(
-        "RTSP/1.0 200 OK\r\n"
-        "CSeq: 2\r\n"
-        f'Transport: RTP/AVP;unicast;client_port={rtp_port}-{rtcp_port};server_port=50000-50001;ssrc=315460DA;mode="PLAY"\r\n'
-        "Server: GStreamer RTSP server\r\n"
-        "Session: ghLlkf_I9pCBP24t;timeout=60\r\n"
-        "Date: Sat, 12 Dec 2020 10:44:25 GMT\r\n\r\n",
-    )
-    await rtsp_server.next_request_received.wait()
-    assert rtsp_client.session.sequence == 3
-    assert rtsp_client.session._basic_auth is None
-    assert rtsp_client.session.status_code == 200
-    assert rtsp_client.session.status_text == "OK"
-    assert rtsp_client.session.sequence_ack == 2
-    assert rtsp_client.session.date == "Sat, 12 Dec 2020 10:44:25 GMT"
-    assert rtsp_client.session.basic is False
-    assert rtsp_client.session.digest is True
-    assert rtsp_client.session.realm == "AXIS_ACCC8E012345"
-    assert (
-        rtsp_client.session.nonce == "0000eb57Y1462133062b37999f0cd530f02755fa37b8df1"
-    )
-    assert rtsp_client.session.stale is False
-    assert rtsp_client.session.content_type == "application/sdp"
-    assert rtsp_client.session.content_base == "rtsp://127.0.0.1/axis-media/media.amp/"
-    assert rtsp_client.session.content_length == 435
-    assert rtsp_client.session.session_id == "ghLlkf_I9pCBP24t"
-    assert rtsp_client.session.session_timeout == 60
-    assert (
-        rtsp_client.session.transport_ack
-        == f'RTP/AVP;unicast;client_port={rtp_port}-{rtcp_port};server_port=50000-50001;ssrc=315460DA;mode="PLAY"'
-    )
-    assert rtsp_client.session.range is None
-    assert rtsp_client.session.rtp_info is None
-    assert rtsp_client.session.sdp == [
-        "v=0",
-        "o=- 18302136002250915122 1 IN IP4 host",
-        "s=Session streamed with GStreamer",
-        "i=rtsp-server",
-        "t=0 0",
-        "a=tool:GStreamer",
-        "a=type:broadcast",
-        "a=range:npt=now-",
-        "a=control:rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on",
-        "m=application 0 RTP/AVP 98",
-        "c=IN IP4 0.0.0.0",
-        "a=rtpmap:98 vnd.onvif.metadata/90000",
-        "a=ts-refclk:local",
-        "a=mediaclk:sender",
-        "a=control:rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on",
-    ]
-    assert (
-        rtsp_client.session.control_url
-        == "rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on"
+    assert _session_state(rtsp_client) == AFTER_DESCRIBE
+
+
+async def test_set_up_stream_is_started(rtsp_server, rtsp_client):
+    """Start the stream with the session ID the device assigned."""
+    request = await _exchange(
+        rtsp_server,
+        OPTIONS_RESPONSE,
+        DESCRIBE_DENIED_RESPONSE,
+        DESCRIBE_RESPONSE,
+        _setup_response(rtsp_client),
     )
 
-    # PLAY start stream
-    assert rtsp_server.last_request == (
-        "PLAY "
-        "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on RTSP/1.0\r\n"
+    assert request == (
+        f"PLAY {EVENT_URL} RTSP/1.0\r\n"
         "CSeq: 3\r\n"
-        'Authorization: Digest username="root", realm="AXIS_ACCC8E012345", algorithm="MD5", nonce="0000eb57Y1462133062b37999f0cd530f02755fa37b8df1", uri="rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on", response="1c882325f7733b0d48d177ee8a0e6b2a"\r\n'
+        f"{_digest(EVENT_URL, '1c882325f7733b0d48d177ee8a0e6b2a')}"
         "User-Agent: HASS Axis\r\n"
-        "Session: ghLlkf_I9pCBP24t\r\n\r\n"
+        f"Session: {SESSION_ID}\r\n\r\n"
     )
-    with patch.object(rtsp_client, "callback") as mock_callback:
-        rtsp_server.step_response()
-        # We don't expect additional requests as RTSP handshake is complete
-        # but we still need to wait for rtsp client to process response before continuing
-        while True:
-            if len(mock_callback.call_args_list) == 0:
-                await asyncio.sleep(0)
-                continue
-            break
-        mock_callback.assert_called_with(Signal.PLAYING)
-    assert rtsp_client.session.sequence == 4
-    assert rtsp_client.session._basic_auth is None
-    assert rtsp_client.session.status_code == 200
-    assert rtsp_client.session.status_text == "OK"
-    assert rtsp_client.session.sequence_ack == 3
-    assert rtsp_client.session.date == "Sat, 12 Dec 2020 10:44:25 GMT"
-    assert rtsp_client.session.basic is False
-    assert rtsp_client.session.digest is True
-    assert rtsp_client.session.realm == "AXIS_ACCC8E012345"
-    assert (
-        rtsp_client.session.nonce == "0000eb57Y1462133062b37999f0cd530f02755fa37b8df1"
-    )
-    assert rtsp_client.session.stale is False
-    assert rtsp_client.session.content_type == "application/sdp"
-    assert rtsp_client.session.content_base == "rtsp://127.0.0.1/axis-media/media.amp/"
-    assert rtsp_client.session.content_length == 435
-    assert rtsp_client.session.session_id == "ghLlkf_I9pCBP24t"
-    assert rtsp_client.session.session_timeout == 60
-    assert (
-        rtsp_client.session.transport_ack
-        == f'RTP/AVP;unicast;client_port={rtp_port}-{rtcp_port};server_port=50000-50001;ssrc=315460DA;mode="PLAY"'
-    )
-    assert rtsp_client.session.range == "npt=now-"
-    assert (
-        rtsp_client.session.rtp_info
-        == "url=rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on;seq=13114;rtptime=3803548519"
-    )
-    assert rtsp_client.session.sdp == [
-        "v=0",
-        "o=- 18302136002250915122 1 IN IP4 host",
-        "s=Session streamed with GStreamer",
-        "i=rtsp-server",
-        "t=0 0",
-        "a=tool:GStreamer",
-        "a=type:broadcast",
-        "a=range:npt=now-",
-        "a=control:rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on",
-        "m=application 0 RTP/AVP 98",
-        "c=IN IP4 0.0.0.0",
-        "a=rtpmap:98 vnd.onvif.metadata/90000",
-        "a=ts-refclk:local",
-        "a=mediaclk:sender",
-        "a=control:rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on",
-    ]
-    assert (
-        rtsp_client.session.control_url
-        == "rtsp://127.0.0.1/axis-media/media.amp/stream=0?video=0&audio=0&event=on"
-    )
+    assert _session_state(rtsp_client) == _after_setup(rtsp_client)
 
-    # Connect to RTP socket
-    connection_lost = asyncio.Event()
 
-    class UDPClientProtocol:
-        def __init__(self):
-            self.transport = None
+async def test_started_stream_schedules_keep_alive(playing_client):
+    """A started stream stops waiting for a response and plans the next keep-alive."""
+    assert playing_client.keep_alive_handle
+    assert playing_client.time_out_handle.cancelled()
+    assert _session_state(playing_client) == _after_setup(playing_client) | {
+        "sequence": 4,
+        "sequence_ack": 3,
+        "range": "npt=now-",
+        "rtp_info": RTP_INFO,
+    }
 
-        def connection_made(self, transport):
-            self.transport = transport
 
-        def connection_lost(self, exc):
-            LOGGER.info("Connection lost.")
-            connection_lost.set()
-
-        def send_message(self, message: str) -> None:
-            LOGGER.info("Send: %s", message)
-            self.transport.sendto(message.encode())
-
+async def test_playing_client_receives_rtp_data(playing_client, signals):
+    """Event data sent to the client's UDP port is made available to its owner."""
     loop = asyncio.get_running_loop()
-    transport, protocol = await loop.create_datagram_endpoint(
-        UDPClientProtocol, remote_addr=(HOST, rtp_port)
+    transport, _ = await loop.create_datagram_endpoint(
+        asyncio.DatagramProtocol, remote_addr=(HOST, playing_client.rtp.port)
     )
-    protocol.send_message("123456789ABCDEF")
-    transport.close()
-    await connection_lost.wait()
+    try:
+        transport.sendto(RTP_PACKET1_FULL)
+        assert await _next_signal(signals) == Signal.DATA
+    finally:
+        transport.close()
+    assert playing_client.data == RTP_PACKET1_FULL[RTP_HEADER_SIZE:]
 
-    # KEEP-ALIVE send OPTIONS signal to keep session alive
-    assert rtsp_client.keep_alive_handle
-    assert rtsp_client.time_out_handle.cancelled()
-    rtsp_client.keep_alive()
-    assert not rtsp_client.time_out_handle.cancelled()
-    await rtsp_server.next_request_received.wait()
-    assert rtsp_server.last_request == (
-        "OPTIONS "
-        "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on RTSP/1.0\r\n"
+
+async def test_keep_alive_updates_session_timeout(rtsp_server, playing_client, signals):
+    """Keep-alive sends OPTIONS and uses the timeout from the device's answer."""
+    playing_client.keep_alive()
+
+    assert not playing_client.time_out_handle.cancelled()
+    assert await _next_request(rtsp_server) == (
+        f"OPTIONS {EVENT_URL} RTSP/1.0\r\n"
         "CSeq: 4\r\n"
         "User-Agent: HASS Axis\r\n"
-        "Session: ghLlkf_I9pCBP24t\r\n\r\n"
+        f"Session: {SESSION_ID}\r\n\r\n"
     )
-    with patch.object(rtsp_client, "callback") as mock_callback:
-        rtsp_server.send_response(
-            "RTSP/1.0 200 OK\r\n"
-            "CSeq: 4\r\n"
-            "Public: OPTIONS, DESCRIBE, ANNOUNCE, GET_PARAMETER, PAUSE, PLAY, RECORD, SETUP, SET_PARAMETER, TEARDOWN\r\n"
-            "Server: GStreamer RTSP server\r\n"
-            "Session: ghLlkf_I9pCBP24t;timeout=30\r\n"
-            "Date: Sat, 12 Dec 2020 10:44:25 GMT\r\n\r\n"
-        )
-        # We don't expect additional requests as RTSP handshake is complete
-        # but we still need to wait for rtsp client to process response before continuing
-        while True:
-            if len(mock_callback.call_args_list) == 0:
-                await asyncio.sleep(0)
-                continue
-            break
-        mock_callback.assert_called_with(Signal.PLAYING)
 
-        rtsp_client.keep_alive()
-        await rtsp_server.next_request_received.wait()
-        assert rtsp_server.last_request == (
-            "OPTIONS "
-            "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on RTSP/1.0\r\n"
-            "CSeq: 5\r\n"
-            "User-Agent: HASS Axis\r\n"
-            "Session: ghLlkf_I9pCBP24t\r\n\r\n"
-        )
+    rtsp_server.send_response(
+        "RTSP/1.0 200 OK\r\n"
+        "CSeq: 4\r\n"
+        f"Public: {', '.join(SERVER_METHODS)}\r\n"
+        "Server: GStreamer RTSP server\r\n"
+        f"Session: {SESSION_ID};timeout=30\r\n"
+        f"Date: {DATE}\r\n\r\n"
+    )
+    assert await _next_signal(signals) == Signal.PLAYING
+    assert playing_client.session.session_id == SESSION_ID
+    assert playing_client.session.session_timeout == 30
 
-        mock_callback.reset_mock()
-        rtsp_server.send_response(
-            "RTSP/1.0 454 Session Not Found\r\n"
-            "CSeq: 5\r\n"
-            "Server: GStreamer RTSP server\r\n\r\n"
-        )
-        while True:
-            if len(mock_callback.call_args_list) == 0:
-                await asyncio.sleep(0)
-                continue
-            break
-        mock_callback.assert_called_once_with(Signal.FAILED)
-
-    assert rtsp_client.session.session_id == "ghLlkf_I9pCBP24t"
-    assert rtsp_client.session.session_timeout == 30
-
-    rtsp_client.stop()
-    assert rtsp_client.keep_alive_handle.cancelled()
-    assert rtsp_client.time_out_handle.cancelled()
-    await rtsp_server.next_request_received.wait()
-    assert rtsp_server.last_request == (
-        "TEARDOWN "
-        "rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on RTSP/1.0\r\n"
-        "CSeq: 6\r\n"
-        'Authorization: Digest username="root", realm="AXIS_ACCC8E012345", algorithm="MD5", nonce="0000eb57Y1462133062b37999f0cd530f02755fa37b8df1", uri="rtsp://127.0.0.1/axis-media/media.amp?video=0&audio=0&event=on", response="2417a81b93d5ae64926d226e18a5ab99"\r\n'
+    playing_client.keep_alive()
+    assert await _next_request(rtsp_server) == (
+        f"OPTIONS {EVENT_URL} RTSP/1.0\r\n"
+        "CSeq: 5\r\n"
         "User-Agent: HASS Axis\r\n"
-        "Session: ghLlkf_I9pCBP24t\r\n\r\n"
+        f"Session: {SESSION_ID}\r\n\r\n"
+    )
+
+
+async def test_lost_session_reports_failure(rtsp_server, playing_client, signals):
+    """When the device no longer knows the session, report one failure and stop."""
+    playing_client.keep_alive()
+    await _next_request(rtsp_server)
+    rtsp_server.send_response(
+        "RTSP/1.0 454 Session Not Found\r\n"
+        "CSeq: 4\r\n"
+        "Server: GStreamer RTSP server\r\n\r\n"
+    )
+
+    assert await _next_signal(signals) == Signal.FAILED
+    assert signals.empty()
+    assert playing_client.session.session_id == SESSION_ID
+    assert playing_client.keep_alive_handle.cancelled()
+    assert playing_client.time_out_handle.cancelled()
+
+
+async def test_stop_ends_the_session_on_the_device(rtsp_server, playing_client):
+    """Stopping cancels both timers and tells the device to end the session."""
+    playing_client.stop()
+
+    assert playing_client.keep_alive_handle.cancelled()
+    assert playing_client.time_out_handle.cancelled()
+    assert await _next_request(rtsp_server) == (
+        f"TEARDOWN {EVENT_URL} RTSP/1.0\r\n"
+        "CSeq: 4\r\n"
+        f"{_digest(EVENT_URL, '2417a81b93d5ae64926d226e18a5ab99')}"
+        "User-Agent: HASS Axis\r\n"
+        f"Session: {SESSION_ID}\r\n\r\n"
     )
 
 
