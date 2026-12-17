@@ -15,6 +15,7 @@ from tests.conftest import (
     MockApiResponseSpec,
     bind_mock_api_request,
 )
+from tests.response_fixtures import STREAM_PROFILE_RESPONSE
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -48,7 +49,7 @@ async def test_list_stream_profiles(
     """Load profile names, descriptions, and parameters from the list response."""
     route = mock_stream_profile_request(
         ListStreamProfilesRequest,
-        LIST_RESPONSE,
+        STREAM_PROFILE_RESPONSE,
         content=ListStreamProfilesRequest(api_version="1.0").content,
     )
 
@@ -112,23 +113,6 @@ async def test_get_supported_versions(
     assert route.calls.last.request.url.path == "/axis-cgi/streamprofile.cgi"
 
     assert response == ["1.0"]
-
-
-LIST_RESPONSE = {
-    "method": "list",
-    "apiVersion": "1.0",
-    "context": "",
-    "data": {
-        "streamProfile": [
-            {
-                "name": "My full HD profile",
-                "description": "HD profile:1920x1080",
-                "parameters": "resolution=1920x1080",
-            }
-        ],
-        "maxProfiles": 26,
-    },
-}
 
 
 GET_SUPPORTED_VERSIONS_RESPONSE = {

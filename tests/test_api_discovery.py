@@ -13,6 +13,8 @@ from axis.models.api_discovery import (
     ListApisRequest,
 )
 
+from tests.response_fixtures import API_DISCOVERY_RESPONSE
+
 
 async def test_api_id_enum():
     """Unknown API identifiers normalize to the UNKNOWN member."""
@@ -26,7 +28,7 @@ async def test_api_status_enum():
 
 async def test_get_api_list(mock_api_request, axis_device):
     """Fetch and decode the device API list, including an unknown returned status."""
-    route = mock_api_request(ListApisRequest, GET_API_LIST_RESPONSE)
+    route = mock_api_request(ListApisRequest, API_DISCOVERY_RESPONSE)
     api_discovery = axis_device.vapix.api_discovery
     assert api_discovery.supported
     await api_discovery.update()
@@ -77,106 +79,6 @@ async def test_get_supported_versions(mock_api_request, axis_device):
 
     assert response == ["1.0"]
 
-
-GET_API_LIST_RESPONSE = {
-    "method": "getApiList",
-    "apiVersion": "1.0",
-    "context": "Axis library",
-    "data": {
-        "apiList": [
-            {
-                "id": "api-discovery",
-                "version": "1.0",
-                "name": "API Discovery Service",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "basic-device-info",
-                "version": "1.1",
-                "name": "Basic Device Information",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "capture-mode",
-                "version": "1.0",
-                "name": "Capture Mode",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "guard-tour",
-                "version": "1.0",
-                "name": "Guard Tour",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "io-port-management",
-                "version": "1.0",
-                "name": "IO Port Management",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "light-control",
-                "version": "1.1",
-                "name": "Light Control",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "mqtt-client",
-                "version": "1.0",
-                "name": "MQTT Client API",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "onscreencontrols",
-                "version": "1.4",
-                "name": "On-Screen Controls",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "overlayimage",
-                "version": "1.0",
-                "name": "Overlay image API",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "param-cgi",
-                "version": "1.0",
-                "name": "Legacy Parameter Handling",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "ptz-control",
-                "version": "1.0",
-                "name": "PTZ Control",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "stream-profiles",
-                "version": "1.0",
-                "name": "Stream Profiles",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "systemready",
-                "version": "1.1",
-                "name": "Systemready",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "user-management",
-                "version": "1.1",
-                "name": "User Management",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-            {
-                "id": "view-area",
-                "version": "1.0",
-                "name": "View Area",
-                "docLink": "https://www.axis.com/partner_pages/vapix_library/#/",
-            },
-        ]
-    },
-}
 
 GET_SUPPORTED_VERSIONS_RESPONSE = {
     "apiVersion": "1.0",

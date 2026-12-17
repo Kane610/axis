@@ -25,6 +25,7 @@ from axis.models.mqtt import (
 )
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
+from tests.response_fixtures import MQTT_STATUS_RESPONSE
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -233,7 +234,7 @@ async def test_get_client_status(
 ):
     """Return active and connection state from the MQTT client status response."""
     route = mock_mqtt_client_request(
-        GET_CLIENT_STATUS_RESPONSE,
+        MQTT_STATUS_RESPONSE,
     )
 
     client_status = await mqtt_client.get_client_status()
@@ -489,47 +490,6 @@ def test_mqtt_json_to_event_missing_keys(caplog):
         "value": "",
         "values": {},
     }
-
-
-GET_CLIENT_STATUS_RESPONSE = {
-    "apiVersion": "1.0",
-    "context": "some context",
-    "method": "getClientStatus",
-    "data": {
-        "status": {"state": "active", "connectionStatus": "Connected"},
-        "config": {
-            "activateOnReboot": True,
-            "server": {"protocol": "tcp", "host": "192.168.0.90", "port": 1883},
-            "clientId": "client_1",
-            "keepAliveInterval": 60,
-            "connectTimeout": 60,
-            "cleanSession": True,
-            "autoReconnect": True,
-            "lastWillTestament": {
-                "useDefault": False,
-                "topic": "LWT/client_1",
-                "message": "client_1 LWT",
-                "retain": True,
-                "qos": 1,
-            },
-            "connectMessage": {
-                "useDefault": False,
-                "topic": "connected/client_1",
-                "message": "client_1 connected",
-                "retain": False,
-                "qos": 1,
-            },
-            "disconnectMessage": {
-                "useDefault": False,
-                "topic": "disconnected/client_1",
-                "message": "client_1 disconnected",
-                "retain": False,
-                "qos": 1,
-            },
-            "ssl": {"validateServerCert": False},
-        },
-    },
-}
 
 
 def test_client_connection_state_missing():

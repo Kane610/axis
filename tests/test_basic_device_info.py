@@ -17,6 +17,7 @@ from tests.conftest import (
     MockApiResponseSpec,
     bind_mock_api_request,
 )
+from tests.response_fixtures import BASIC_DEVICE_INFO_RESPONSE
 
 
 @pytest.fixture
@@ -61,7 +62,7 @@ def mock_get_supported_versions_request(mock_api_request):
 
 async def test_get_all_properties(mock_get_all_properties_request, basic_device_info):
     """Decode identity, firmware, hardware, and product fields from the response."""
-    route = mock_get_all_properties_request(GET_ALL_PROPERTIES_RESPONSE)
+    route = mock_get_all_properties_request(BASIC_DEVICE_INFO_RESPONSE)
 
     await basic_device_info.update()
 
@@ -109,28 +110,3 @@ async def test_get_supported_versions(
     assert route.calls.last.request.url.path == "/axis-cgi/basicdeviceinfo.cgi"
 
     assert response == ["1.1"]
-
-
-GET_ALL_PROPERTIES_RESPONSE = {
-    "apiVersion": "1.1",
-    "context": "Axis library",
-    "method": "getAllProperties",
-    "data": {
-        "propertyList": {
-            "Architecture": "armv7hf",
-            "ProdNbr": "M1065-LW",
-            "HardwareID": "70E",
-            "Version": "9.80.1",
-            "ProdFullName": "AXIS M1065-LW Network Camera",
-            "Brand": "AXIS",
-            "ProdType": "Network Camera",
-            "Soc": "Ambarella S2L (Flattened Device Tree)",
-            "SocSerialNumber": "",
-            "WebURL": "http://www.axis.com",
-            "ProdVariant": "",
-            "SerialNumber": "ACCC12345678",
-            "ProdShortName": "AXIS M1065-LW",
-            "BuildDate": "Apr 29 2020 06:50",
-        }
-    },
-}

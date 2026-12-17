@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.response_fixtures import FENCE_GUARD_RESPONSE
+
 if TYPE_CHECKING:
     from axis.interfaces.applications.fence_guard import FenceGuardHandler
 
@@ -46,7 +48,7 @@ async def test_get_configuration(aiohttp_mock_server, fence_guard: FenceGuardHan
     """A returned profile preserves its camera, filters, fence, and direction."""
     await aiohttp_mock_server(
         "/local/fenceguard/control.cgi",
-        response=GET_CONFIGURATION_RESPONSE,
+        response=FENCE_GUARD_RESPONSE,
         device=fence_guard,
         capture_requests=False,
     )
@@ -84,32 +86,4 @@ GET_CONFIGURATION_EMPTY_RESPONSE = {
     "apiVersion": "1.4",
     "method": "getConfiguration",
     "context": "Axis library",
-}
-
-GET_CONFIGURATION_RESPONSE = {
-    "context": "Axis library",
-    "apiVersion": "1.4",
-    "method": "getConfiguration",
-    "data": {
-        "cameras": [{"id": 1, "active": True, "rotation": 0}],
-        "profiles": [
-            {
-                "filters": [
-                    {"active": True, "data": [5, 5], "type": "sizePercentage"},
-                    {"active": True, "data": 1, "type": "timeShortLivedLimit"},
-                ],
-                "triggers": [
-                    {
-                        "type": "fence",
-                        "data": [[0.0, -0.7], [0.0, 0.7]],
-                        "alarmDirection": "leftToRight",
-                    }
-                ],
-                "uid": 1,
-                "name": "Profile 1",
-                "camera": 1,
-            }
-        ],
-        "configurationStatus": 0,
-    },
 }

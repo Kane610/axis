@@ -42,38 +42,28 @@ from axis.models.temperature_control import GetStatusAllRequest
 from axis.models.user_group import GetUserGroupRequest, GetUserGroupResponse
 from axis.models.view_area import ListViewAreasRequest, ListViewAreasResponse
 
-from .applications.test_applications import (
-    LIST_APPLICATIONS_RESPONSE as APPLICATIONS_RESPONSE,
-)
-from .applications.test_fence_guard import (
-    GET_CONFIGURATION_RESPONSE as FENCE_GUARD_RESPONSE,
-)
-from .applications.test_loitering_guard import (
-    GET_CONFIGURATION_RESPONSE as LOITERING_GUARD_RESPONSE,
-)
-from .applications.test_motion_guard import (
-    GET_CONFIGURATION_RESPONSE as MOTION_GUARD_RESPONSE,
-)
-from .applications.test_vmd4 import GET_CONFIGURATION_RESPONSE as VMD4_RESPONSE
 from .event_fixtures import EVENT_INSTANCES
 from .http_route_mock import (
     SimulateConnectionError,
     SimulateRequestError,
     SimulateTimeout,
 )
-from .parameters.test_param_cgi import PARAM_RESPONSE as PARAM_CGI_RESPONSE
-from .test_api_discovery import GET_API_LIST_RESPONSE as API_DISCOVERY_RESPONSE
-from .test_basic_device_info import (
-    GET_ALL_PROPERTIES_RESPONSE as BASIC_DEVICE_INFO_RESPONSE,
-)
-from .test_light_control import GET_LIGHT_INFORMATION_RESPONSE as LIGHT_CONTROL_RESPONSE
-from .test_port_management import GET_PORTS_RESPONSE as IO_PORT_MANAGEMENT_RESPONSE
-from .test_stream_profiles import LIST_RESPONSE as STREAM_PROFILE_RESPONSE
-from .test_temperature_control import (
-    STATUS_ALL_RESPONSE as TEMPERATURE_CONTROL_RESPONSE,
-)
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
+from tests.response_fixtures import (
+    API_DISCOVERY_RESPONSE,
+    APPLICATIONS_RESPONSE,
+    BASIC_DEVICE_INFO_RESPONSE,
+    FENCE_GUARD_RESPONSE,
+    IO_PORT_MANAGEMENT_RESPONSE,
+    LIGHT_CONTROL_RESPONSE,
+    LOITERING_GUARD_RESPONSE,
+    MOTION_GUARD_RESPONSE,
+    PARAM_CGI_RESPONSE,
+    STREAM_PROFILE_RESPONSE,
+    TEMPERATURE_CONTROL_RESPONSE,
+    VMD4_RESPONSE,
+)
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice

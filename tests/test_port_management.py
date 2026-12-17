@@ -21,6 +21,7 @@ from tests.conftest import (
     MockApiResponseSpec,
     bind_mock_api_request,
 )
+from tests.response_fixtures import IO_PORT_MANAGEMENT_RESPONSE
 
 
 @pytest.fixture
@@ -46,7 +47,7 @@ async def test_get_ports(mock_port_management_request, io_port_management):
     """Load port details and send open and close requests with the correct state."""
     route = mock_port_management_request(
         GetPortsRequest,
-        GET_PORTS_RESPONSE,
+        IO_PORT_MANAGEMENT_RESPONSE,
         content=None,
     )
 
@@ -173,26 +174,6 @@ async def test_get_supported_versions(mock_port_management_request, io_port_mana
     assert response == ["1.0"]
 
 
-GET_PORTS_RESPONSE = {
-    "apiVersion": "1.0",
-    "context": "Retrieve all properties of available ports",
-    "method": "getPorts",
-    "data": {
-        "numberOfPorts": 1,
-        "items": [
-            {
-                "port": "0",
-                "configurable": False,
-                "usage": "",
-                "name": "PIR sensor",
-                "direction": "input",
-                "state": "open",
-                "normalState": "open",
-            }
-        ],
-    },
-}
-
 GET_EMPTY_PORTS_RESPONSE = {
     "apiVersion": "1.0",
     "context": "Axis library",
@@ -210,5 +191,5 @@ GET_SUPPORTED_VERSIONS_RESPONSE = {
 
 def test_readonly_port() -> None:
     """Keep the device-reported read-only flag."""
-    data = GET_PORTS_RESPONSE["data"]["items"][0] | {"readonly": True}
+    data = IO_PORT_MANAGEMENT_RESPONSE["data"]["items"][0] | {"readonly": True}
     assert Port.decode(data).readonly is True

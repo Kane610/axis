@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.response_fixtures import MOTION_GUARD_RESPONSE
+
 if TYPE_CHECKING:
     from axis.interfaces.applications.motion_guard import MotionGuardHandler
 
@@ -46,7 +48,7 @@ async def test_get_configuration(aiohttp_mock_server, motion_guard: MotionGuardH
     """A returned profile preserves its configured filters and triggers."""
     await aiohttp_mock_server(
         "/local/motionguard/control.cgi",
-        response=GET_CONFIGURATION_RESPONSE,
+        response=MOTION_GUARD_RESPONSE,
         device=motion_guard,
         capture_requests=False,
     )
@@ -94,57 +96,6 @@ GET_CONFIGURATION_EMPTY_RESPONSE = {
         "cameras": [{"id": 1, "active": True, "rotation": 0}],
         "profiles": [],
         "configurationStatus": 9,
-    },
-    "apiVersion": "1.4",
-    "method": "getConfiguration",
-    "context": "Axis library",
-}
-
-GET_CONFIGURATION_RESPONSE = {
-    "data": {
-        "cameras": [{"id": 1, "active": True, "rotation": 0}],
-        "profiles": [
-            {
-                "filters": [
-                    {"active": True, "data": 1, "type": "timeShortLivedLimit"},
-                    {"active": True, "data": 5, "type": "distanceSwayingObject"},
-                    {"active": True, "data": [5, 5], "type": "sizePercentage"},
-                    {
-                        "type": "sizePerspective",
-                        "data": [75, 75],
-                        "active": False,
-                        "areHumansSelected": True,
-                    },
-                ],
-                "triggers": [
-                    {
-                        "type": "includeArea",
-                        "data": [
-                            [-0.5544, -0.7951],
-                            [-0.4444, 0.288],
-                            [0.5767, 0.4835],
-                            [0.3933, -0.6547],
-                        ],
-                    }
-                ],
-                "perspective": [
-                    {
-                        "type": "bar",
-                        "data": [[-0.7715, -0.1182], [-0.7715, 0.0824]],
-                        "height": 65,
-                    },
-                    {
-                        "type": "bar",
-                        "data": [[0.2833, -0.8853], [0.2833, 0.5287]],
-                        "height": 193,
-                    },
-                ],
-                "name": "Profile 1",
-                "uid": 1,
-                "camera": 1,
-            }
-        ],
-        "configurationStatus": 8,
     },
     "apiVersion": "1.4",
     "method": "getConfiguration",

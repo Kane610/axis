@@ -20,20 +20,11 @@ from tests.conftest import (
     MockApiRequestAssertions,
     bind_mock_api_request,
 )
+from tests.response_fixtures import TEMPERATURE_CONTROL_RESPONSE
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.temperature_control import TemperatureControlHandler
-
-
-STATUS_ALL_RESPONSE = """Sensor.S0.Name=Main
-Sensor.S0.Celsius=43.50
-Sensor.S0.Fahrenheit=110.30
-Heater.H0.Status=Running[85%]
-Heater.H0.TimeUntilStop=95
-Fan.F0.Status=Stopped
-Fan.F0.TimeUntilStop=0
-"""
 
 
 @pytest.fixture
@@ -74,7 +65,7 @@ async def test_update(
     temperature_control: TemperatureControlHandler,
 ) -> None:
     """Load sensor, heater, and fan status from the statusall response."""
-    route = mock_temperature_request(STATUS_ALL_RESPONSE)
+    route = mock_temperature_request(TEMPERATURE_CONTROL_RESPONSE)
 
     await temperature_control.update()
 
@@ -143,7 +134,7 @@ async def test_grouped_accessors(
     temperature_control: TemperatureControlHandler,
 ) -> None:
     """Group parsed records by sensor, heater, and fan type."""
-    mock_temperature_request(STATUS_ALL_RESPONSE)
+    mock_temperature_request(TEMPERATURE_CONTROL_RESPONSE)
 
     await temperature_control.update()
 
@@ -165,7 +156,7 @@ async def test_item_accessors(
     temperature_control: TemperatureControlHandler,
 ) -> None:
     """Return matching typed records and None for missing or mismatched IDs."""
-    mock_temperature_request(STATUS_ALL_RESPONSE)
+    mock_temperature_request(TEMPERATURE_CONTROL_RESPONSE)
 
     await temperature_control.update()
 
