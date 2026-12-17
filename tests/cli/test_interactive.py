@@ -947,11 +947,12 @@ def test_launcher_cancelled_field_returns_to_its_menu(
 
 @pytest.mark.parametrize("error", [KeyboardInterrupt, EOFError, click.Abort])
 def test_launcher_cancelled_picker_returns_home(
-    runtime: Runtime, error: type[BaseException]
+    runtime: Runtime, capsys: pytest.CaptureFixture[str], error: type[BaseException]
 ) -> None:
     """Cancelling the device picker returns home rather than exiting the launcher."""
     with patch.object(click, "prompt", side_effect=["1", error(), "e"]):
         interactive.launch(runtime, cli)
+    assert capsys.readouterr().out.count("Axis / home") == 2
 
 
 @pytest.mark.parametrize(
@@ -962,19 +963,30 @@ def test_launcher_cancelled_picker_returns_home(
         click.UsageError("invalid"),
     ],
 )
-def test_launcher_recovers_expected_errors(runtime: Runtime, error: Exception) -> None:
+def test_launcher_recovers_expected_errors(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str], error: Exception
+) -> None:
     """Expected operation failures leave the guided launcher usable."""
     with (
         patch.object(click, "prompt", side_effect=["1", "e"]),
         patch.object(interactive, "select_device", side_effect=error),
     ):
         interactive.launch(runtime, cli)
+    captured = capsys.readouterr()
+    assert captured.out.count("Axis / home") == 2
+    assert error.args[0] in captured.err
 
 
 @pytest.mark.parametrize("error", [KeyboardInterrupt, EOFError, click.Abort])
-def test_launcher_cancellation(runtime: Runtime, error: type[BaseException]) -> None:
+def test_launcher_cancellation(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str], error: type[BaseException]
+) -> None:
     """Cancel at the home prompt exits; cancellation at a submenu prompt goes back."""
     with patch.object(click, "prompt", side_effect=error):
         interactive.launch(runtime, cli)
+    assert capsys.readouterr().out.count("Axis / home") == 1
     with patch.object(click, "prompt", side_effect=["2", error(), "e"]):
         interactive.launch(runtime, cli)
+    output = capsys.readouterr().out
+    assert output.count("Axis / Manage saved devices") == 1
+    assert output.count("Axis / home") == 2

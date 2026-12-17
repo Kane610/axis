@@ -600,6 +600,15 @@ async def test_responses_with_with_limitations(
 
     await applications.update()
 
+    assert len(applications) == 8
+    traffic_wizard = applications["TrafficWiz"]
+    assert traffic_wizard.application_id is None
+    assert traffic_wizard.license_name == ""
+    assert traffic_wizard.status == ApplicationStatus.STOPPED
+    deployment_agent = applications["AxisConnectDeploymentAgentAcap"]
+    assert deployment_agent.configuration_page is None
+    assert deployment_agent.application_id == "412994"
+
 
 LIST_APPLICATION_EMPTY_RESPONSE = """<reply result="ok">
 </reply>"""

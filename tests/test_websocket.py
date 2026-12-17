@@ -574,7 +574,9 @@ async def test_websocket_configure_with_no_ws(axis_device):
         MagicMock(),
     )
     client._ws = None
-    await client._configure()
+    with patch.object(client, "_send_configure_payload") as send:
+        await client._configure()
+    send.assert_not_called()
 
 
 async def test_websocket_send_configure_payload_with_no_ws(axis_device):
@@ -585,7 +587,7 @@ async def test_websocket_send_configure_payload_with_no_ws(axis_device):
         MagicMock(),
     )
     client._ws = None
-    await client._send_configure_payload({})
+    assert await client._send_configure_payload({}) is None
 
 
 async def test_websocket_configure_unexpected_message_type(axis_device):

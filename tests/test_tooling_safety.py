@@ -91,8 +91,9 @@ def test_reject_unsafe_frontend_versions(selected: str) -> None:
 def test_allow_unchanged_existing_frontend_prerelease() -> None:
     """Keep an already pinned prerelease until an eligible stable update exists."""
     package = {"dependencies": {"example": "3.0.0-ha.2"}}
-    maintenance.check_frontend_updates(package, package)
-    maintenance.check_frontend_updates(package, {"dependencies": {"example": "3.0.0"}})
+    assert maintenance.check_frontend_updates(package, package) is None
+    stable = {"dependencies": {"example": "3.0.0"}}
+    assert maintenance.check_frontend_updates(package, stable) is None
 
 
 def test_commit_hook_cannot_change_validated_content(

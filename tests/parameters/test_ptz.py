@@ -1705,20 +1705,33 @@ async def test_update_ptz(aiohttp_mock_server, ptz_handler: PtzParameterHandler)
 
 
 @pytest.mark.parametrize(
-    ("ptz_response"),
+    ("ptz_response", "cameras", "pan", "field_angle"),
     [
-        PTZ_5_51_M1054_RESPONSE,
-        PTZ_5_51_M3024_RESPONSE,
-        PTZ_5_51_Q1921_RESPONSE,
-        PTZ_6_50_Q3505_RESPONSE,
-        PTZ_10_12_M3058_RESPONSE,
-        PTZ_11_9_Q1798_RESPONSE,
+        (PTZ_5_51_M1054_RESPONSE, 1, (-180, 180), (None, None)),
+        (PTZ_5_51_M3024_RESPONSE, 1, (-180, 180), (None, None)),
+        (PTZ_5_51_Q1921_RESPONSE, 1, None, None),
+        (PTZ_6_50_Q3505_RESPONSE, 1, (None, None), (144, 324)),
+        (PTZ_10_12_M3058_RESPONSE, 12, (-180, 180), (None, None)),
+        (PTZ_11_9_Q1798_RESPONSE, 1, (None, None), (210, 731)),
     ],
 )
 async def test_ptz_5_51(
-    aiohttp_mock_server, ptz_handler: PtzParameterHandler, ptz_response
+    aiohttp_mock_server,
+    ptz_handler: PtzParameterHandler,
+    ptz_response,
+    cameras,
+    pan,
+    field_angle,
 ):
-    """Accept firmware responses that omit field-angle limits and camera counts."""
+    """Accept firmware responses that omit some or all movement limits and camera counts."""
     await setup_param_route(aiohttp_mock_server, ptz_handler, ptz_response)
 
     await ptz_handler.update()
+    ptz = ptz_handler["0"]
+    assert ptz.number_of_cameras == cameras
+    if pan is None:
+        assert ptz.limits == {}
+        return
+    limit = next(iter(ptz.limits.values()))
+    assert (limit.min_pan, limit.max_pan) == pan
+    assert (limit.min_field_angle, limit.max_field_angle) == field_angle

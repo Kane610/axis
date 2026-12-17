@@ -361,16 +361,27 @@ async def test_image_handler(aiohttp_mock_server, image_handler: ImageParameterH
 
 
 @pytest.mark.parametrize(
-    ("image_response"),
+    ("image_response", "count", "resolution"),
     [
-        IMAGE_RESPONSE2,
-        IMAGE_RESPONSE_MISSING_MPEG_KEY,
-        IMAGE_MINIMAL_RESPONSE,
+        (IMAGE_RESPONSE2, 8, "3840x2160"),
+        (IMAGE_RESPONSE_MISSING_MPEG_KEY, 2, "1920x1080"),
+        (IMAGE_MINIMAL_RESPONSE, 1, "4CIF"),
     ],
 )
 async def test_limited_image_data(
-    aiohttp_mock_server, image_handler: ImageParameterHandler, image_response
+    aiohttp_mock_server,
+    image_handler: ImageParameterHandler,
+    image_response,
+    count,
+    resolution,
 ):
     """Accept image responses where overlay, rate, size, or text settings are absent."""
     await setup_param_route(aiohttp_mock_server, image_handler, image_response)
     await image_handler.update()
+    assert len(image_handler) == count
+    image = image_handler["0"]
+    assert image.appearance["Resolution"] == resolution
+    assert image.overlay is None
+    assert image.rate_control is None
+    assert image.size_control is None
+    assert image.text is None

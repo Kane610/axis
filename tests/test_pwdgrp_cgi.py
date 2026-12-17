@@ -246,12 +246,15 @@ async def test_equals_in_value(mock_pwdgrp_request, users):
     """Verify that values containing `=` are parsed correctly."""
     mock_pwdgrp_request(text=GET_USERS_RESPONSE + 'equals-in-value="xyz=="')
     await users.update()
+    assert users["usera"].admin
+    assert "xyz==" not in users
 
 
 async def test_no_equals_in_value(mock_pwdgrp_request, users):
     """Handle a response with no account fields without raising."""
     mock_pwdgrp_request(text="")
     await users.update()
+    assert len(users) == 0
 
 
 GET_USERS_RESPONSE = """admin="usera,wwwa,wwwaop,wwwaovp,wwwao,wwwap,wwwaov,root"

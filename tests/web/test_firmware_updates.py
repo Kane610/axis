@@ -329,8 +329,14 @@ async def test_progress_notifications_tolerate_a_disconnected_client(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Progress delivery failure does not interrupt server-owned execution."""
+    clients = []
+
+    async def client_factory(app: object) -> Any:
+        clients.append(await aiohttp_client(app))
+        return clients[0]
+
     socket, request, began, release = await setup_batch(
-        aiohttp_client, registry, tmp_path, monkeypatch
+        client_factory, registry, tmp_path, monkeypatch
     )
     original = web.WebSocketResponse.send_json
     notified = asyncio.Event()
@@ -347,6 +353,17 @@ async def test_progress_notifications_tolerate_a_disconnected_client(
     await asyncio.wait_for(notified.wait(), 1)
     release.set()
     await socket.close()
+    reconnected = await connect(clients[0])
+    for _ in range(100):
+        response = await command(reconnected, type="firmware/updates")
+        if response.get("type") == "device/identity-updated":
+            response = await reconnected.receive_json()
+        job = response["result"]["jobs"][0]
+        if job["finished_at"] is not None:
+            break
+        await asyncio.sleep(0.01)
+    assert job["stage"] == "updated"
+    await reconnected.close()
 
 
 async def test_progress_notification_matches_shared_job_contract(

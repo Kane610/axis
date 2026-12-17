@@ -468,16 +468,21 @@ async def test_firmware_catalog_stops_pending_scan_on_shutdown(
 ) -> None:
     """Cancel a still-running scan when the web application shuts down."""
     started = asyncio.Event()
+    stopped = asyncio.Event()
 
     async def hold(_catalog: server_catalogs._FirmwareCatalog) -> dict[str, Any]:
         started.set()
-        await asyncio.Event().wait()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
         return {}
 
     monkeypatch.setattr(server_catalogs._FirmwareCatalog, "_scan", hold)
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     await asyncio.wait_for(started.wait(), 2)
     await client.close()
+    assert stopped.is_set()
 
 
 async def test_firmware_catalog_background_reports_storage_failure(
