@@ -19,7 +19,7 @@ from app.web.server import (
     view_cache as server_view_cache,
 )
 
-from tests.web.helpers import command, connect
+from tests.app.web.helpers import command, connect
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient

@@ -14,7 +14,7 @@ from app.application.records import (
 from app.web.cache import DeviceViewCache
 from app.web.server import discovery as server_discovery
 
-from tests.web.helpers import command, connect
+from tests.app.web.helpers import command, connect
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient

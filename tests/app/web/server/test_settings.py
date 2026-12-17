@@ -17,8 +17,8 @@ from app.web.server import (
     settings as server_settings,
 )
 
-from tests.application.helpers import create_package
-from tests.web.helpers import command, connect
+from tests.app.application.helpers import create_package
+from tests.app.web.helpers import command, connect
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient

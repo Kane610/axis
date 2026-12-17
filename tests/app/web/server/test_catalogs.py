@@ -23,8 +23,8 @@ from app.web.server import (
     uploads as server_uploads,
 )
 
-from tests.application.helpers import create_archive, create_package
-from tests.web.helpers import HEADERS, TOKEN, command, connect, offline_request
+from tests.app.application.helpers import create_archive, create_package
+from tests.app.web.helpers import HEADERS, TOKEN, command, connect, offline_request
 
 if TYPE_CHECKING:
     from collections.abc import Callable

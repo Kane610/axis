@@ -16,7 +16,7 @@ from app.web.server import (
     catalogs as server_catalogs,
 )
 
-from tests.web.helpers import TOKEN, command, connect
+from tests.app.web.helpers import TOKEN, command, connect
 
 
 def setup(registry):

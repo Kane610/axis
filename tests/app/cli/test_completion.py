@@ -24,7 +24,7 @@ def test_zsh_protocol_and_registered_function(tmp_path: Path) -> None:
     zsh = shutil.which("zsh")
     if zsh is None:
         pytest.skip("Zsh is not installed; CI runs this in the installed CLI job.")
-    executable = Path(__file__).resolve().parents[2] / ".venv" / "bin" / "axis"
+    executable = Path(__file__).resolve().parents[3] / ".venv" / "bin" / "axis"
     # Use the repository environment's installed entrypoint, not module invocation.
     executable = Path(shutil.which("axis") or executable)
     config = tmp_path / "config with spaces.toml"

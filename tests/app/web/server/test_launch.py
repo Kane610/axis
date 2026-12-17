@@ -12,7 +12,7 @@ from app.web import server
 from app.web.server import launch as server_launch
 from app.web.server.access import WebAccess
 
-from tests.web.helpers import HEADERS, TOKEN, connect
+from tests.app.web.helpers import HEADERS, TOKEN, connect
 
 ALL_INTERFACES = "0.0.0.0"  # noqa: S104 - tests the opt-in home-network listener
 

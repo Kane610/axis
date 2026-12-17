@@ -7,7 +7,7 @@ import pytest
 from app.web import server
 from app.web.server.access import AccessError, WebAccess
 
-from tests.web.helpers import TOKEN
+from tests.app.web.helpers import TOKEN
 
 if TYPE_CHECKING:
     from collections.abc import Callable

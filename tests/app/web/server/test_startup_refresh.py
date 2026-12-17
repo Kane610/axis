@@ -22,7 +22,7 @@ from app.web.server import (
     launch as server_launch,
 )
 
-from tests.web.helpers import HEADERS, TOKEN, command, connect
+from tests.app.web.helpers import HEADERS, TOKEN, command, connect
 
 if TYPE_CHECKING:
     from collections.abc import Callable

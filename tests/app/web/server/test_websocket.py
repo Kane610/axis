@@ -19,7 +19,7 @@ from app.web.server import (
     websocket as server_websocket,
 )
 
-from tests.web.helpers import HEADERS, HOST, command, connect, offline_request
+from tests.app.web.helpers import HEADERS, HOST, command, connect, offline_request
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient

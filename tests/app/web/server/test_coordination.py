@@ -16,7 +16,7 @@ from app.web.server import (
     coordination as server_coordination,
 )
 
-from tests.web.helpers import offline_request
+from tests.app.web.helpers import offline_request
 
 if TYPE_CHECKING:
     from typing import Any

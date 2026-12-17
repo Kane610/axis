@@ -9,7 +9,7 @@ from app.application.errors import ErrorKind, OperationError
 from app.web.server import websocket as server_websocket
 from app.web.server.commands import COMMANDS
 
-from tests.web.helpers import command, connect
+from tests.app.web.helpers import command, connect
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient

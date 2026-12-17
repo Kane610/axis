@@ -10,7 +10,7 @@ import pytest
 
 from app.application import firmware_catalog as catalog
 
-from tests.application.helpers import WrittenFile, create_archive
+from tests.app.application.helpers import WrittenFile, create_archive
 
 if TYPE_CHECKING:
     from pathlib import Path

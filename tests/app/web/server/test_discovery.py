@@ -21,7 +21,7 @@ from app.web.server import (
     settings as server_settings,
 )
 
-from tests.web.helpers import TOKEN, command, connect
+from tests.app.web.helpers import TOKEN, command, connect
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable

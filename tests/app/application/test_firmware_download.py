@@ -10,7 +10,7 @@ import pytest
 
 from app.application import firmware_download as download, firmware_online as online
 
-from tests.application.helpers import create_archive
+from tests.app.application.helpers import create_archive
 
 
 @pytest.fixture

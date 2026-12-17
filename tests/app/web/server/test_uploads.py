@@ -17,7 +17,7 @@ from app.web.server import (
     uploads as server_uploads,
 )
 
-from tests.web.helpers import HEADERS, TOKEN
+from tests.app.web.helpers import HEADERS, TOKEN
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient

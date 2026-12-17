@@ -14,7 +14,7 @@ from app.web.server import (
     websocket as server_websocket,
 )
 
-from tests.web.helpers import connect
+from tests.app.web.helpers import connect
 
 if TYPE_CHECKING:
     from collections.abc import Callable

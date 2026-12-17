@@ -20,7 +20,7 @@ from app.web.server import (
 from axis.interfaces.vapix import InterfaceState
 from axis.models.api_discovery import Api, ApiId, ApiStatus
 
-from tests.web.helpers import command, connect, offline_request
+from tests.app.web.helpers import command, connect, offline_request
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator
