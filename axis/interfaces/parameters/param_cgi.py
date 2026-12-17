@@ -11,6 +11,7 @@ from ..api_handler import ApiHandler
 from .brand import BrandParameterHandler
 from .image import ImageParameterHandler
 from .io_port import IOPortParameterHandler
+from .light_control import LightControlParameterHandler
 from .properties import PropertyParameterHandler
 from .ptz import PtzParameterHandler
 from .stream_profile import StreamProfileParameterHandler
@@ -31,6 +32,7 @@ class Params(ApiHandler[Any]):
         self.brand_handler = BrandParameterHandler(self)
         self.image_handler = ImageParameterHandler(self)
         self.io_port_handler = IOPortParameterHandler(self)
+        self.light_control_handler = LightControlParameterHandler(self)
         self.property_handler = PropertyParameterHandler(self)
         self.ptz_handler = PtzParameterHandler(self)
         self.stream_profile_handler = StreamProfileParameterHandler(self)
