@@ -1082,8 +1082,9 @@ arguments. Internal Python helpers are not executable aliases.
 Presentation, prompts, command definitions, and navigation stay in `axis/cli/`.
 `axis/interfaces/` and `axis/models/` remain presentation-agnostic. Shared CLI
 operations return typed data or explicit errors, and the CLI maps them to
-human/JSON output. The old pack router remains an internal import surface;
-canonical interactive navigation derives from the Click tree.
+human/JSON output. Interactive navigation derives from the Click tree. The modules
+of the earlier menu, `axis.cli.main`, `axis.cli.core`, and `axis.cli.packs`, are
+removed; import `discover_axis_devices` from `axis.application.discovery`.
 
 ## Initialization architecture
 

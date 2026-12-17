@@ -310,7 +310,6 @@ fields; APIs without a corresponding handler omit the binding.
 |---------------|-----------------------------|
 | `axis.cli.operations` device-operation re-exports | `axis.application.operations`; exceptions from `axis.application.errors` |
 | `axis.cli.storage` record/registry re-exports | `axis.application.records`, `axis.application.storage`, `axis.application.errors` |
-| `discover_axis_devices` re-exported by `axis.cli.main` or `axis.cli.packs.devices` | `axis.application.discovery.discover_axis_devices` |
 
 These imports remain in place for existing callers. Their presence, including
 names in `__all__`, does not make CLI internals a reusable application API.
@@ -325,9 +324,8 @@ available to integrations that manage their own policies.
 
 #### Internal implementation: not a third-party contract
 
-Underscore-prefixed helpers, CLI command callbacks, `Runtime`, completion/menu
-machinery, and the earlier `axis.cli.core`/`axis.cli.packs` router implementation
-are internal. Implementation constants such as `STARTUP_TIMEOUT` are not
+Underscore-prefixed helpers, CLI command callbacks, `Runtime`, and completion/menu
+machinery are internal. Implementation constants such as `STARTUP_TIMEOUT` are not
 configuration APIs, even if an older module re-exports them. Importability or a
 name without an underscore alone does not establish a supported API.
 

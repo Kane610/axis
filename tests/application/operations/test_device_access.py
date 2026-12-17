@@ -287,10 +287,8 @@ async def test_health_reads_live_information(
     record: DeviceRecord,
     device: MagicMock,
     capsys: pytest.CaptureFixture[str],
-    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Health refreshes identity and never writes output, even in CLI debug mode."""
-    monkeypatch.setenv("AXIS_CLI_DEBUG", "1")
+    """Health refreshes identity and never writes output."""
     assert await operations.health(record) == {
         "serial": "CURRENT",
         "model": "M1234",
