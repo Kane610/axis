@@ -107,7 +107,7 @@ async def test_legacy_firmware_wire_response(
     async def open_device(_settings: ConnectionSettings) -> AsyncIterator[MagicMock]:
         yield device
 
-    monkeypatch.setattr(operations, "_device", open_device)
+    monkeypatch.setattr(operations.firmware, "_device", open_device)
     socket = await connect(client)
     assert (await command(socket, type="device/firmware", device="SERIAL"))[
         "result"
@@ -547,7 +547,7 @@ async def test_health_and_api_reads(
 
     read = AsyncMock(return_value={"state": "on"})
     monkeypatch.setattr(operations, "read_health", health)
-    monkeypatch.setattr(operations, "_device", open_device)
+    monkeypatch.setattr(operations.interfaces, "_device", open_device)
     monkeypatch.setattr(operations, "read_interface", read)
     socket = await connect(client)
     for kind in ("device/health", "device/apis", "device/interfaces", "device/read"):

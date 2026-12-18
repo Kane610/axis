@@ -53,7 +53,9 @@ async def test_firmware_requires_confirmation_and_matching_review(
         await operations.firmware_action(record, "rollback", {})
     with pytest.raises(OperationError, match="status changed"):
         await operations.firmware_action(record, "rollback", {}, confirmed=True)
-    review = operations._firmware_review(firmware_handler.status.return_value, "")
+    review = operations.firmware._firmware_review(
+        firmware_handler.status.return_value, ""
+    )
     review["is_committed"] = 1
     with pytest.raises(OperationError, match="status changed"):
         await operations.firmware_action(record, "rollback", review, confirmed=True)
@@ -64,7 +66,9 @@ async def test_firmware_action_and_device_error(
     record: DeviceRecord, firmware_handler
 ) -> None:
     """Dispatch a reviewed write once and preserve a known device error code."""
-    previous = operations._firmware_review(firmware_handler.status.return_value, "")
+    previous = operations.firmware._firmware_review(
+        firmware_handler.status.return_value, ""
+    )
     await operations.firmware_action(record, "rollback", previous, confirmed=True)
     firmware_handler.rollback.assert_awaited_once()
     firmware_handler.rollback.side_effect = FirmwareManagementError(404, "missing")
@@ -78,7 +82,9 @@ async def test_firmware_permission_error_is_not_reported_as_uncertain(
     record: DeviceRecord, firmware_handler
 ) -> None:
     """A rejected account does not look like a potentially completed write."""
-    previous = operations._firmware_review(firmware_handler.status.return_value, "")
+    previous = operations.firmware._firmware_review(
+        firmware_handler.status.return_value, ""
+    )
     firmware_handler.rollback.side_effect = Forbidden()
     with pytest.raises(OperationError) as raised:
         await operations.firmware_action(record, "rollback", previous, confirmed=True)
@@ -90,7 +96,9 @@ async def test_firmware_upgrade_and_unknown_outcome(
     record: DeviceRecord, firmware_handler
 ) -> None:
     """Upgrade once and distinguish a lost response from success."""
-    previous = operations._firmware_review(firmware_handler.status.return_value, "")
+    previous = operations.firmware._firmware_review(
+        firmware_handler.status.return_value, ""
+    )
     image = BytesIO(b"firmware")
     assert (
         await operations.upgrade_firmware(record, image, previous, confirmed=True)
@@ -121,7 +129,9 @@ async def test_catalog_upgrade_checks_live_hardware(
     device.vapix.product_number = "P"
     device.vapix.basic_device_info.initialized = True
     device.vapix.basic_device_info.__getitem__.return_value.hardware_id = "XYZ"
-    previous = operations._firmware_review(firmware_handler.status.return_value, "")
+    previous = operations.firmware._firmware_review(
+        firmware_handler.status.return_value, ""
+    )
     with pytest.raises(OperationError, match="no longer matches"):
         await operations.upgrade_firmware(
             record,
@@ -250,7 +260,7 @@ async def test_upgrade_rejects_uncommitted_and_invalid_options(
     """Reject invalid options and an upgrade over uncommitted firmware."""
     status = FirmwareStatus("12", "part", "11", False)
     firmware_handler.status.return_value = status
-    previous = operations._firmware_review(status, "")
+    previous = operations.firmware._firmware_review(status, "")
     with pytest.raises(OperationError, match="Invalid automatic rollback"):
         await operations.upgrade_firmware(
             record, BytesIO(b"firmware"), previous, auto_rollback="-1", confirmed=True
@@ -268,7 +278,9 @@ async def test_factory_default_mode_is_sent_once(
     record: DeviceRecord, firmware_handler
 ) -> None:
     """Send only the confirmed and reviewed factory default mode."""
-    previous = operations._firmware_review(firmware_handler.status.return_value, "")
+    previous = operations.firmware._firmware_review(
+        firmware_handler.status.return_value, ""
+    )
     await operations.firmware_action(
         record, "factory_default", previous, mode="hard", confirmed=True
     )
@@ -289,7 +301,7 @@ async def test_firmware_unavailable_action(
 ) -> None:
     """Reject actions that are incompatible with the latest device status."""
     firmware_handler.status.return_value = status
-    previous = operations._firmware_review(status, "")
+    previous = operations.firmware._firmware_review(status, "")
     with pytest.raises(OperationError, match="not available"):
         await operations.firmware_action(record, action, previous, confirmed=True)
     getattr(firmware_handler, action).assert_not_awaited()

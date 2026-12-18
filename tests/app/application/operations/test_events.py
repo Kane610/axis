@@ -202,7 +202,7 @@ async def test_live_events_redact_sensitive_derived_values(
     device.stream.use_websocket = False
     device.stream.start.side_effect = start
     with (
-        patch.object(operations.time, "time", return_value=1.5),
+        patch.object(operations.events.time, "time", return_value=1.5),
         pytest.raises(OperationError, match="connection failed"),
     ):
         await operations.listen_live(record, emitted.append, lambda: None)
@@ -415,7 +415,7 @@ async def test_listener_startup_tasks(
     task_state: str,
 ) -> None:
     """Stalled, failed, and cancelled transport tasks cannot strand the listener."""
-    monkeypatch.setattr(operations, "STARTUP_TIMEOUT", 0.01)
+    monkeypatch.setattr(operations.events, "STARTUP_TIMEOUT", 0.01)
 
     async def transport() -> None:
         if task_state == "failure":
@@ -462,7 +462,7 @@ async def test_listener_discovery_timeout(
     record: DeviceRecord, device: MagicMock, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The startup deadline includes discovery, not just stream negotiation."""
-    monkeypatch.setattr(operations, "STARTUP_TIMEOUT", 0.01)
+    monkeypatch.setattr(operations.events, "STARTUP_TIMEOUT", 0.01)
     never = asyncio.Event()
     device.vapix.api_discovery.update.side_effect = never.wait
     with pytest.raises(operations.OperationError, match="startup timed out"):

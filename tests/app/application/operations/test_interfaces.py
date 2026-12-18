@@ -341,7 +341,9 @@ async def test_read_interface_sends_only_the_requests_it_needs(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """One interface read sends discovery, device information, and its own request."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
     for request, payload in (
         (ListApisRequest, API_DISCOVERY_RESPONSE),
         (GetAllPropertiesRequest, BASIC_DEVICE_INFO_RESPONSE),
@@ -365,7 +367,9 @@ async def test_read_device_configuration_interface(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Read the real configuration handler through the shared operation."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
     axis_device.vapix.initialize = AsyncMock()
     http_route_mock.get("/config/discover/apis").respond(json=configuration_catalog())
     http_route_mock.get("/config/rest/basic-device-info/v2").respond(
@@ -385,7 +389,9 @@ async def test_read_mdnssd_configuration_interface(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Expose the mDNS-SD settings through the same shared read operation."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
     axis_device.vapix.initialize = AsyncMock()
     root = "/config/rest/mdnssd/v2"
     http_route_mock.get("/config/discover/apis").respond(
@@ -447,7 +453,9 @@ async def test_read_mqtt_interface(
     prepared: bool,
 ) -> None:
     """Show broker settings, status, and published events, without broker login."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
     axis_device.vapix.initialize = AsyncMock()
     mqtt_routes(http_route_mock)
     if not prepared:
@@ -469,7 +477,9 @@ async def test_read_mqtt_interface_path_and_permission_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """A path selects one value, and a refused read names the missing permission."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
     events = mqtt_routes(http_route_mock)
     assert await operations.read_interface(record, "mqtt", "status.state") == "active"
     events.respond(status_code=403)
@@ -504,7 +514,9 @@ async def test_read_interface_shows_the_error_the_device_reports(
     shown: str,
 ) -> None:
     """Give the device's reason instead of an empty result or a vague failure."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
     axis_device.vapix.initialize = AsyncMock()
     mqtt_routes(http_route_mock)
     http_route_mock.post(path).respond(
@@ -531,7 +543,9 @@ async def test_reported_error_is_shown_after_full_initialization(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Initialization sees an empty API, so the read asks again for the reason."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
     mqtt_routes(http_route_mock)
     http_route_mock.post("/axis-cgi/basicdeviceinfo.cgi").respond(status_code=404)
     http_route_mock.post("/axis-cgi/lightcontrol.cgi").respond(
@@ -583,7 +597,7 @@ def test_configuration_handler_does_not_replace_cgi_api_binding(
             )
         }
     )
-    row = operations._api_rows(axis_device)[0]
+    row = operations.interfaces._api_rows(axis_device)[0]
     assert row["interface_name"] == "basic_device_info"
 
 
@@ -608,7 +622,9 @@ async def test_configuration_read_surfaces_device_errors(
     kind: ErrorKind,
 ) -> None:
     """Failed configuration reads propagate errors rather than cached data."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
     axis_device.vapix.initialize = AsyncMock()
     discovery = http_route_mock.get("/config/discover/apis").respond(
         json=configuration_catalog()

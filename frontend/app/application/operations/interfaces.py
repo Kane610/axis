@@ -1,0 +1,251 @@
+"""Read the APIs, interfaces, configuration documents, and parameters a device offers."""
+
+from contextlib import contextmanager
+from typing import TYPE_CHECKING, Any
+
+import orjson
+
+from app.application.errors import ErrorKind, OperationError, _failure
+from axis.errors import (
+    ApiError,
+    AxisException,
+    RequestError,
+)
+from axis.interfaces.device_configuration.device_configuration_handler import (
+    DeviceConfigurationHandler,
+)
+from axis.interfaces.mqtt import MqttClientHandler
+from axis.interfaces.vapix import InterfaceInspectionError
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
+
+    from app.application.records import DeviceRecord
+    from axis.device import AxisDevice
+    from axis.interfaces.api_handler import ApiHandler
+
+from app.application.operations.connection import (
+    _device,
+    _redact_text,
+    _row,
+    normalize_payload,
+)
+
+
+def _api_rows(device: AxisDevice) -> list[dict[str, object]]:
+    interfaces = {
+        str(handler.api_id): name
+        for name, handler in device.vapix.interfaces().items()
+        if handler.api_id is not None
+    }
+    rows = []
+    for api in device.vapix.api_discovery.values():
+        row = _row(api, device.config.password)
+        api_id = row.get("id")
+        if isinstance(api_id, str) and api_id in interfaces:
+            row["interface_name"] = interfaces[api_id]
+        rows.append(row)
+    return rows
+
+
+async def list_apis(record: DeviceRecord) -> list[dict[str, object]]:
+    """List advertised APIs and their implemented interface names, without probing."""
+    async with _device(record.config) as device:
+        if not await device.vapix.api_discovery.update():
+            msg = "API discovery is unavailable."
+            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+        return _api_rows(device)
+
+
+async def read_configuration_documentation(
+    record: DeviceRecord, api_id: str, major_version: str
+) -> dict[str, object]:
+    """Fetch one advertised configuration API's documentation without device writes."""
+    async with _device(record.config) as device:
+        docs = await device.vapix.device_configuration.documentation(
+            api_id, major_version
+        )
+        if any(
+            _redact_text(text, device.config.password) != text
+            for text in (docs.doc, docs.model, docs.rest_openapi)
+        ):
+            msg = "Documentation contains sensitive data and cannot be returned intact."
+            raise OperationError(msg, kind=ErrorKind.RESPONSE)
+        return _row(docs, device.config.password)
+
+
+async def read_configuration_resource(
+    record: DeviceRecord, api_id: str, major_version: str, kind: str
+) -> object:
+    """Read one advertised resource, redacting sensitive REST configuration."""
+    async with _device(record.config) as device:
+        content = await device.vapix.device_configuration.resource(
+            api_id, major_version, kind
+        )
+        password = device.config.password
+        if kind != "rest_api":
+            if _redact_text(content, password) != content:
+                msg = "Documentation contains sensitive data and cannot be returned intact."
+                raise OperationError(msg, kind=ErrorKind.RESPONSE)
+            return content
+        try:
+            payload: object = orjson.loads(content)
+        except orjson.JSONDecodeError as err:
+            msg = "Invalid device configuration REST response."
+            raise OperationError(msg, kind=ErrorKind.RESPONSE) from err
+        if isinstance(payload, dict) and payload.get("status") == "error":
+            msg = "Device configuration REST read failed."
+            raise OperationError(msg, kind=ErrorKind.RESPONSE)
+        return normalize_payload(payload, password)
+
+
+async def list_interfaces(record: DeviceRecord) -> list[dict[str, object]]:
+    """Check which library handlers the device advertises or responds to."""
+    async with _device(record.config) as device:
+        try:
+            states = await device.vapix.inspect_interfaces(
+                refresh_discovery=True, probe=True
+            )
+        except InterfaceInspectionError as exc:
+            cause = exc.cause
+            failure = _failure(cause)
+            detail = type(cause).__name__
+            if exc.decoder:
+                detail += f" in {exc.decoder}"
+            msg = f"Could not inspect interface {exc.interface} ({detail})."
+            raise OperationError(msg, kind=failure.kind) from None
+        return [_row(state, device.config.password) for state in states.values()]
+
+
+def _traverse(value: object, path: str) -> object:
+    for token in (part for part in path.split(".") if part):
+        if isinstance(value, dict):
+            if token not in value:
+                msg = "Response path does not exist."
+                raise OperationError(msg, kind=ErrorKind.VALIDATION)
+            value = value[token]
+        elif isinstance(value, list):
+            if not token.isdecimal() or int(token) >= len(value):
+                msg = "Response path does not exist."
+                raise OperationError(msg, kind=ErrorKind.VALIDATION)
+            value = value[int(token)]
+        else:
+            msg = "Response path cannot be traversed."
+            raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    return value
+
+
+async def _prepare_interface_read(device: AxisDevice) -> bool:
+    """Load what one handler read depends on, or return False to initialize fully.
+
+    API discovery supplies handler versions. Basic Device Information supplies
+    the product name that marks companion devices, and needs a login, so a
+    successful read also confirms the credentials.
+    """
+    vapix = device.vapix
+    try:
+        if (
+            not await vapix.api_discovery.update()
+            or not vapix.basic_device_info.listed_in_api_discovery
+            or not await vapix.basic_device_info.update()
+        ):
+            return False
+    except RequestError:
+        raise
+    except AxisException:
+        return False
+    if "Companion" in vapix.product_full_name:
+        device.config.is_companion = True
+    return True
+
+
+@contextmanager
+def _device_errors(device: AxisDevice) -> Generator[None]:
+    """Raise errors the device reports, instead of reading them as missing data.
+
+    Use this only around the read the user asked for. Initialization reads many
+    APIs, and one that reports an error must not stop the others.
+    """
+    device.vapix.raise_api_errors = True
+    try:
+        yield
+    finally:
+        device.vapix.raise_api_errors = False
+
+
+async def _read_handler(device: AxisDevice, handler: ApiHandler[Any]) -> bool:
+    """Read one handler after a narrow preparation, then after full initialization.
+
+    Connection and timeout errors, and errors the device reports, are raised at
+    once, since full initialization would only repeat them.
+    """
+    if await _prepare_interface_read(device):
+        try:
+            with _device_errors(device):
+                if handler.initialized or await handler.update():
+                    return True
+        except RequestError, ApiError:
+            raise
+        except AxisException:
+            pass
+    await device.vapix.initialize()
+    if handler.initialized and len(handler) > 0:
+        return True
+    # Initialization reads an API that reports an error as empty. Ask again.
+    with _device_errors(device):
+        return await handler.update()
+
+
+async def _read_mqtt(handler: MqttClientHandler) -> dict[str, object]:
+    """Read MQTT settings, which the library does not load as handler items.
+
+    ``client`` avoids the name ``config``, which normalization removes.
+    """
+    client = await handler.get_client_status()
+    return {
+        "client": client.config,
+        "event_publication": await handler.get_event_publication_config(),
+        "status": {
+            "connection_status": client.status.connection_status,
+            "state": client.status.state,
+        },
+    }
+
+
+async def read_interface(
+    record: DeviceRecord, name: str, path: str | None = None
+) -> object:
+    """Read a handler's data, optionally selecting a value with a dotted path."""
+    async with _device(record.config) as device:
+        handler = device.vapix.interfaces().get(name)
+        if handler is None:
+            msg = "Unknown device interface."
+            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+        items: dict[str, object]
+        if isinstance(handler, (DeviceConfigurationHandler, MqttClientHandler)):
+            if not await _prepare_interface_read(device):
+                await device.vapix.initialize()
+            if isinstance(handler, MqttClientHandler):
+                with _device_errors(device):
+                    items = await _read_mqtt(handler)
+            else:
+                await handler.refresh()
+                items = dict(handler.items())
+        elif await _read_handler(device, handler):
+            items = dict(handler.items())
+        else:
+            msg = "Device interface is unavailable."
+            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+        payload = normalize_payload(items, device.config.password)
+        return _traverse(payload, path) if path else payload
+
+
+async def parameters(record: DeviceRecord) -> object:
+    """Read device parameters with credentials and private fields removed."""
+    async with _device(record.config) as device:
+        if not await device.vapix.params.update():
+            msg = "Device parameters are unavailable."
+            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+        return normalize_payload(
+            dict(device.vapix.params.items()), device.config.password
+        )

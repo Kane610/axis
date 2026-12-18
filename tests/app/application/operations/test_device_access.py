@@ -272,7 +272,7 @@ async def test_configuration_valueerror_redacts_exception(
 ) -> None:
     """Settings validation ValueErrors inside operations have safe error messages."""
     configuration = MagicMock(side_effect=ValueError(record.config.password))
-    monkeypatch.setattr(operations, "Configuration", configuration)
+    monkeypatch.setattr(operations.connection, "Configuration", configuration)
     with pytest.raises(
         operations.OperationError, match="Device operation failed"
     ) as exc:
@@ -429,7 +429,7 @@ async def test_concurrent_health_owns_independent_targets_and_sessions(
             ready.set()
         return instance
 
-    monkeypatch.setattr(operations, "AxisDevice", construct)
+    monkeypatch.setattr(operations.connection, "AxisDevice", construct)
     results = await asyncio.gather(
         operations.read_health(record), operations.read_health(other)
     )
