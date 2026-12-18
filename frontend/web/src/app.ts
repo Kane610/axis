@@ -46,11 +46,9 @@ import {
   type LiveEvent,
   supportDescription,
 } from "./features/events";
-import {
-  DeviceViewsView,
-  deviceViewsStyles,
-  eventTopicLabel,
-} from "./features/device-views-view";
+import { DeviceViewsView } from "./features/device-views-view";
+import { deviceViewsStyles } from "./features/device-views-styles";
+import { eventTopicLabel } from "./features/device-views-renderers";
 import { deviceName } from "./device-name";
 import { contentStyles } from "./resources/theme";
 import "./components/axis-button";
