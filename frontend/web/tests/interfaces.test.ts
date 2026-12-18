@@ -411,3 +411,49 @@ test("selecting another interface discards every editor's unsaved state", async 
     firmwareUpgradeOpen: false,
   });
 });
+
+test("only the latest configuration resource read is shown", async () => {
+  const { controller, request } = setup();
+  const pending: ((value: unknown) => void)[] = [];
+  request.mockImplementation(
+    () => new Promise((resolve) => pending.push(resolve)) as never,
+  );
+  controller.openConfigurationApi("mdnssd");
+  const documentation = controller.readConfigurationResource(
+    "A",
+    "mdnssd",
+    "v2",
+    "doc",
+  );
+  const openApi = controller.readConfigurationResource(
+    "A",
+    "mdnssd",
+    "v2",
+    "rest_openapi",
+  );
+  expect(request).toHaveBeenLastCalledWith(
+    "device/configuration-resource",
+    expect.objectContaining({ api_id: "mdnssd", resource: "rest_openapi" }),
+  );
+  pending[1]("new result");
+  await openApi;
+  pending[0]("stale result");
+  await documentation;
+  expect(controller.state.configurationResource).toEqual({
+    kind: "rest_openapi",
+    pending: false,
+    result: "new result",
+  });
+
+  const rest = controller.readConfigurationResource(
+    "A",
+    "mdnssd",
+    "v2",
+    "rest_api",
+  );
+  controller.closeConfigurationApi();
+  controller.openConfigurationApi("other");
+  pending[2]({ stale: true });
+  await rest;
+  expect(controller.state.configurationResource).toBeNull();
+});

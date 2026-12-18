@@ -1,13 +1,14 @@
 import { expect, test, vi } from "vitest";
 
-import type { AxisConnection } from "../src/data/connection";
+import { AxisConnection } from "../src/data/connection";
+import type { Device } from "../src/data/devices";
 import { ApplicationsController } from "../src/features/applications";
 import { AppState } from "../src/controllers/app-state";
 import { DeviceViews } from "../src/controllers/device-views";
 
-function controller(state: AppState) {
+function controller(state: AppState, connection = {} as AxisConnection) {
   const host = {
-    connection: {} as AxisConnection,
+    connection,
     deviceViews: new DeviceViews(vi.fn()),
     capabilities: new Map<string, { firmware: string }>(),
     state,
@@ -109,4 +110,78 @@ test("restores cached summaries as stale read-only state without fabricating liv
   expect(applications.applicationPolicyStale).toBe(true);
   expect(applications.applicationStatus("A")).toBe("cached");
   expect(applications.applicationStatus("A")).not.toBe("fresh");
+});
+
+type PendingRequest = {
+  type: string;
+  params: unknown;
+  resolve(value: unknown): void;
+  reject(error: Error): void;
+};
+
+/** Holds every WebSocket request until the test answers it. */
+function liveController() {
+  const state = connectedState("A");
+  const connection = new AxisConnection(vi.fn());
+  const requests: PendingRequest[] = [];
+  vi.spyOn(connection, "callWS").mockImplementation(
+    (type: string, params: unknown) =>
+      new Promise((resolve, reject) =>
+        requests.push({ type, params, resolve, reject }),
+      ) as never,
+  );
+  const applications = controller(state, connection);
+  const settle = () => new Promise((resolve) => setTimeout(resolve));
+  const take = async (type: string) => {
+    await settle();
+    const index = requests.findIndex((request) => request.type === type);
+    expect(index, `${type} request`).toBeGreaterThanOrEqual(0);
+    return requests.splice(index, 1)[0];
+  };
+  return { applications, requests, settle, take };
+}
+
+test("an older unsigned-policy read does not undo a confirmed policy change", async () => {
+  const { applications, settle, take } = liveController();
+  const opening = applications.openApplications("A");
+  (await take("device/application-support")).resolve({
+    apis: null,
+    supported: true,
+  });
+  const olderPolicy = await take("device/application-policy");
+  (await take("device/applications")).resolve([]);
+  await opening;
+
+  void applications.loadApplicationInfo("A");
+  (await take("device/application-policy")).resolve(false);
+  await settle();
+  expect(applications.applicationPolicy).toBe(false);
+
+  applications.policyConfirmation = false;
+  const changing = applications.applyPolicy({ serial: "A" } as Device);
+  const change = await take("device/application-policy-set");
+  expect(change.params).toMatchObject({ previous: false, value: true });
+  change.resolve(null);
+  await changing;
+  olderPolicy.resolve(false);
+  await settle();
+
+  expect(applications.applicationPolicy).toBe(true);
+  expect(applications.applicationPolicyStale).toBe(false);
+});
+
+test("late support discovery does not replace a refreshed API list", async () => {
+  const { applications, take } = liveController();
+  const deviceViews = applications.host.deviceViews;
+  const support = applications.ensureApplicationSupport("A");
+  const discovery = await take("device/application-support");
+  deviceViews.setData("A", {
+    ...deviceViews.data("A"),
+    apis: [{ id: "fresh-api" }] as never,
+  });
+  discovery.resolve({ apis: [{ id: "older-api" }], supported: true });
+  await support;
+
+  expect(applications.applicationSupported).toBe(true);
+  expect(deviceViews.data("A").apis).toEqual([{ id: "fresh-api" }]);
 });
