@@ -191,7 +191,7 @@ published library contains nothing from the app.
 | VAPIX request, response, enum, or parser | Existing `axis/models/` feature |
 | Endpoint support, device control, transport, or event handling | Existing library interfaces/transport |
 | Device and handler lifecycle | Existing device/VAPIX orchestration |
-| Reusable application read or mutation workflow | `frontend/app/application/operations.py` |
+| Reusable application read or mutation workflow | The feature's module in `frontend/app/application/operations/`, for example `ports.py`; shared connection and redaction helpers are in `connection.py` |
 | Count the device HTTP requests a piece of work sends, for diagnostics | `frontend/app/application/diagnostics.py` |
 | Keep device connections open between a long-running application's reads | `frontend/app/application/sessions.py` |
 | Firmware batch scheduling and post-upgrade verification | `frontend/app/application/firmware_updates.py` |
@@ -588,9 +588,13 @@ Use the nearest relevant test file for any behavior change:
 | `frontend/app/cli/` | `tests/app/cli/` |
 | `frontend/app/web/` | `tests/app/web/` |
 
-Tests of device operations (`frontend/app/application/operations.py`) are grouped by
-feature in `tests/app/application/operations/`, for example `test_ports.py`. Their
-`conftest.py` provides a saved device (`record`) and a fake device (`device`).
+Device operations (`frontend/app/application/operations/`) have one module per
+feature, and their tests mirror them in `tests/app/application/operations/`, for
+example `ports.py` and `test_ports.py`. Callers use the package,
+`operations.set_port_state`; a test that replaces something an operation uses
+patches the module where it is used, such as `operations.connection.AxisDevice`.
+The tests' `conftest.py` provides a saved device (`record`) and a fake device
+(`device`).
 
 When a second test file needs the same fixture, move it to the nearest shared
 `conftest.py`. Put shared functions in that folder's `helpers.py` instead of

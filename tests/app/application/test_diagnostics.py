@@ -43,7 +43,9 @@ async def test_sessions_are_untraced_without_a_counter(record: DeviceRecord) -> 
     """Outside a counting block, sessions are created exactly as before."""
     assert request_trace_configs() == []
     with patch.object(
-        operations, "ClientSession", wraps=operations.ClientSession
+        operations.connection,
+        "ClientSession",
+        wraps=operations.connection.ClientSession,
     ) as session:
         await operations.probe_device(record)
     assert session.call_args.kwargs["trace_configs"] is None

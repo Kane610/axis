@@ -520,7 +520,7 @@ def test_removal_confirmation_and_selection(runtime: Runtime) -> None:
 @pytest.mark.parametrize("action", ["create", "update", "delete"])
 def test_account_previews_never_connect(runtime: Runtime, action: str) -> None:
     """Preview does not need a password or invoke any network operation."""
-    with patch.object(operations, "change_account", new=AsyncMock()) as change:
+    with patch.object(operations.accounts, "change_account", new=AsyncMock()) as change:
         arguments = ["accounts", action, "viewer", "--device", "SERIAL", "--json"]
         if action == "update":
             arguments.extend(["--privilege", "viewer"])
@@ -548,7 +548,7 @@ def test_account_apply_and_username_validation(
     )
     password = tmp_path / "password"
     password.write_text("private-password")
-    with patch.object(operations, "change_account", new=AsyncMock()) as change:
+    with patch.object(operations.accounts, "change_account", new=AsyncMock()) as change:
         result = invoke(
             runtime,
             [
@@ -645,7 +645,9 @@ def test_direct_account_interruption_keeps_status_130(
 
 def test_account_privilege_only_update(runtime: Runtime) -> None:
     """Changing privileges does not demand or overwrite an existing password."""
-    with patch.object(operations, "change_account", new=AsyncMock()) as operation:
+    with patch.object(
+        operations.accounts, "change_account", new=AsyncMock()
+    ) as operation:
         result = invoke(
             runtime,
             [
@@ -667,7 +669,7 @@ def test_account_privilege_only_update(runtime: Runtime) -> None:
     with (
         patch.object(click, "confirm", return_value=False),
         patch.object(commands, "secret") as secret,
-        patch.object(operations, "change_account", new=AsyncMock()),
+        patch.object(operations.accounts, "change_account", new=AsyncMock()),
     ):
         result = invoke(
             runtime,
@@ -687,7 +689,9 @@ def test_account_privilege_only_update(runtime: Runtime) -> None:
     with (
         patch.object(click, "confirm", return_value=True),
         patch.object(commands, "secret", return_value="new-hidden") as secret,
-        patch.object(operations, "change_account", new=AsyncMock()) as operation,
+        patch.object(
+            operations.accounts, "change_account", new=AsyncMock()
+        ) as operation,
     ):
         result = invoke(
             runtime,

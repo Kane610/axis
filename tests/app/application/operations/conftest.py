@@ -118,5 +118,5 @@ def device(monkeypatch: pytest.MonkeyPatch, real_device: AxisDevice) -> MagicMoc
         instance.connector = config.session.connector
         return instance
 
-    monkeypatch.setattr(operations, "AxisDevice", construct)
+    monkeypatch.setattr(operations.connection, "AxisDevice", construct)
     return instance

@@ -184,7 +184,9 @@ def test_offline_account_intentions(
     record: DeviceRecord, device: MagicMock, action: str
 ) -> None:
     """Preparing an immutable intention neither connects nor contains credentials."""
-    with patch.object(operations, "ClientSession", side_effect=AssertionError):
+    with patch.object(
+        operations.connection, "ClientSession", side_effect=AssertionError
+    ):
         intent = operations.prepare_account_change(record, action, "alice", "operator")
         preview = intent.preview()
     assert preview["status"] == "preview"

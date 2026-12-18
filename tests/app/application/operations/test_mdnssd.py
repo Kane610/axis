@@ -199,8 +199,10 @@ async def test_set_mdnssd_through_real_handler(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Refresh configuration and send exactly one documented property write."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
-    monkeypatch.setattr(operations, "_identity", AsyncMock())
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
+    monkeypatch.setattr(operations.mdnssd, "_identity", AsyncMock())
     axis_device.vapix.basic_device_info.initialized = True
     axis_device.vapix.basic_device_info.update_items(
         {"0": MagicMock(serial_number=record.serial)}
@@ -237,8 +239,10 @@ async def test_mdnssd_web_operations_through_real_handler(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Read each property and run exactly one device-triggered scan."""
-    monkeypatch.setattr(operations, "AxisDevice", lambda _config: axis_device)
-    monkeypatch.setattr(operations, "_identity", AsyncMock())
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
+    monkeypatch.setattr(operations.mdnssd, "_identity", AsyncMock())
     axis_device.vapix.basic_device_info.initialized = True
     axis_device.vapix.basic_device_info.update_items(
         {"0": MagicMock(serial_number=record.serial)}
