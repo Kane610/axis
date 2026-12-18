@@ -3,9 +3,11 @@
 import asyncio
 from dataclasses import dataclass
 import logging
+import re
 from typing import TYPE_CHECKING, Any, Literal
 
 import aiohttp
+import orjson
 
 from ..errors import (
     AxisException,
@@ -61,6 +63,59 @@ if TYPE_CHECKING:
     from ..models.stream_profile import StreamProfile
 
 LOGGER = logging.getLogger(__name__)
+
+REDACTED = "***"
+SECRET_NAME_PARTS = ("passphrase", "passwd", "password", "pwd", "secret", "token")
+SECRET_LINE = re.compile(
+    rb"^([^=\r\n]*(?:" + b"|".join(part.encode() for part in SECRET_NAME_PARTS) + rb")"
+    rb"[^=\r\n]*)=[^\r\n]*",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _is_secret(name: str) -> bool:
+    """Return whether a field name suggests that its value is a secret."""
+    lowered = name.lower()
+    return any(part in lowered for part in SECRET_NAME_PARTS)
+
+
+def _redact_fields(fields: dict[str, str] | None) -> dict[str, str] | None:
+    """Return form fields or query parameters with secret values hidden."""
+    if not fields:
+        return fields
+    return {
+        name: REDACTED if _is_secret(name) else value for name, value in fields.items()
+    }
+
+
+def _redact_json(value: Any) -> Any:
+    """Hide values stored under secret names at any depth of decoded JSON."""
+    if isinstance(value, dict):
+        return {
+            name: REDACTED if _is_secret(name) else _redact_json(item)
+            for name, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_json(item) for item in value]
+    return value
+
+
+def _redact_body(body: bytes | None) -> bytes | None:
+    """Return a request or reply body with secret values hidden, for logging.
+
+    JSON bodies are redacted by key; other bodies by ``name=value`` lines, the
+    format ``param.cgi`` uses.
+    """
+    if not body:
+        return body
+    try:
+        decoded = orjson.loads(body)
+    except orjson.JSONDecodeError:
+        return SECRET_LINE.sub(rb"\1=" + REDACTED.encode(), body)
+    if not isinstance(decoded, (dict, list)):
+        return body
+    return orjson.dumps(_redact_json(decoded))
+
 
 TIME_OUT = 15
 
@@ -647,7 +702,15 @@ class Vapix:
     ) -> bytes:
         """Send an HTTP request, handle failures, and optionally retry with Basic authentication."""
         url = self.device.config.url + path
-        LOGGER.debug("%s, %s, '%s', '%s', '%s'", method, url, content, data, params)
+        if LOGGER.isEnabledFor(logging.DEBUG):
+            LOGGER.debug(
+                "%s, %s, '%s', '%s', '%s'",
+                method,
+                url,
+                _redact_body(content),
+                _redact_fields(data),
+                _redact_fields(params),
+            )
 
         try:
             (
@@ -701,12 +764,13 @@ class Vapix:
             msg = "Unexpected device read redirect."
             raise ResponseError(msg)
 
-        LOGGER.debug(
-            "Response (from %s %s): %s",
-            self.device.config.host,
-            path,
-            response_content,
-        )
+        if LOGGER.isEnabledFor(logging.DEBUG):
+            LOGGER.debug(
+                "Response (from %s %s): %s",
+                self.device.config.host,
+                path,
+                _redact_body(response_content),
+            )
 
         return response_content
 
