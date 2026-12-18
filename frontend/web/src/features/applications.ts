@@ -1,25 +1,16 @@
-import { restoreFocus } from "../components/focus";
+import { ApplicationInstallationController } from "./application-installation";
+import { ApplicationLicenseController } from "./application-license";
+import { ApplicationUpdatesController } from "./application-updates";
 import type { AppState } from "../controllers/app-state";
-import {
-  ApplicationWriteError,
-  type AxisConnection,
-  type ConnectionStatus,
-} from "../data/connection";
+import { observeFields } from "../controllers/observe-fields";
+import { type AxisConnection, type ConnectionStatus } from "../data/connection";
 import {
   controlApplication,
-  fetchAcapInstallCandidates,
   fetchAcapUpdates,
   fetchApplicationPolicy,
-  fetchApplicationSdks,
   fetchApplicationSupport,
   fetchApplications,
-  fetchArchitecture,
-  installApplication,
-  installCatalogApplication,
-  removeApplicationLicense,
   setApplicationPolicy,
-  updateApplication,
-  uploadApplicationLicense,
   type AcapCandidate,
   type AcapUpdate,
   type Application,
@@ -131,101 +122,32 @@ export class ApplicationsController {
     app: Application;
     action: ApplicationAction;
   } | null = null;
-  updateApp: Application | null = null;
-  expandedUpdates = false;
-  updateConfirmation: {
-    app: Application;
-    candidate: AcapCandidate;
-  } | null = null;
-  updateRecovery: {
-    app: Application;
-    candidate: AcapCandidate;
-    message: string;
-    eligible: boolean;
-    status: "checking" | "installed" | "missing" | "changed" | "unavailable";
-    confirming: boolean;
-    refreshError: string;
-  } | null = null;
-  installationOpen = false;
-  installationFile: File | null = null;
-  installationError = "";
-  installationDragging = false;
-  installCandidates: AcapCandidate[] | null = null;
-  installCandidatesLoading = false;
-  installCandidatesError = "";
-  installAppsExpanded = false;
-  installExpandedApp = "";
-  installCandidatesExpanded = false;
-  installCandidate: AcapCandidate | null = null;
-  installDetail: AcapCandidate | null = null;
-  installCandidatesRequest = 0;
   applicationMessage = "";
   applicationResult: Application | null = null;
   applicationFailed = false;
-  applicationArchitecture = "";
-  applicationSdks = "";
   policyConfirmation: boolean | null = null;
-  licenseSelection: Application | null = null;
-  licenseOpen = false;
-  licenseAppName = "";
-  licenseFile: File | null = null;
-  licenseError = "";
-  licenseDragging = false;
-  architectureRequest = 0;
   applicationInfoRequest = 0;
-  recoveryRequest = 0;
+
+  readonly license = new ApplicationLicenseController(this);
+  readonly updates = new ApplicationUpdatesController(this);
+  readonly installation = new ApplicationInstallationController(this);
 
   constructor(readonly host: ApplicationsHost) {
-    for (const key of [
-      "applicationsOpen",
-      "selectedApplication",
-      "applicationLoading",
-      "applicationPending",
-      "applicationConfirmation",
-      "updateApp",
-      "expandedUpdates",
-      "updateConfirmation",
-      "updateRecovery",
-      "installationOpen",
-      "installationFile",
-      "installationError",
-      "installationDragging",
-      "installCandidates",
-      "installCandidatesLoading",
-      "installCandidatesError",
-      "installAppsExpanded",
-      "installExpandedApp",
-      "installCandidatesExpanded",
-      "installCandidate",
-      "installDetail",
-      "applicationMessage",
-      "applicationResult",
-      "applicationFailed",
-      "applicationArchitecture",
-      "applicationSdks",
-      "policyConfirmation",
-      "licenseSelection",
-      "licenseOpen",
-      "licenseAppName",
-      "licenseFile",
-      "licenseError",
-      "licenseDragging",
-    ] as const)
-      this.observeState(key);
-  }
-
-  private observeState<K extends keyof ApplicationsController>(key: K): void {
-    let value = this[key];
-    Object.defineProperty(this, key, {
-      configurable: true,
-      enumerable: true,
-      get: () => value,
-      set: (next: this[K]) => {
-        if (Object.is(value, next)) return;
-        value = next;
-        this.host.requestUpdate();
-      },
-    });
+    observeFields(
+      this,
+      [
+        "applicationsOpen",
+        "selectedApplication",
+        "applicationLoading",
+        "applicationPending",
+        "applicationConfirmation",
+        "applicationMessage",
+        "applicationResult",
+        "applicationFailed",
+        "policyConfirmation",
+      ],
+      () => this.host.requestUpdate(),
+    );
   }
 
   private record(serial = this.host.state.selected): ApplicationRecord {
@@ -373,7 +295,7 @@ export class ApplicationsController {
   }
 
   preventsFileDrop(): boolean {
-    return this.installationOpen || this.licenseOpen;
+    return this.installation.open || this.license.open;
   }
 
   markStale(serial: string): void {
@@ -397,8 +319,8 @@ export class ApplicationsController {
 
   refreshActive(serial: string): void {
     if (this.host.state.selected !== serial || !this.applicationsOpen) return;
-    if (this.updateRecovery) {
-      void this.refreshUpdateRecovery(serial);
+    if (this.updates.recovery) {
+      void this.updates.refreshRecovery(serial);
       return;
     }
     void this.refreshApplications(serial);
@@ -414,7 +336,7 @@ export class ApplicationsController {
       ++record.listRequest;
       ++record.policyRequest;
       ++record.updatesRequest;
-      ++this.recoveryRequest;
+      ++this.updates.recoveryRequest;
       this.applicationLoading = false;
       this.applicationUpdatesLoading = false;
     }
@@ -489,7 +411,7 @@ export class ApplicationsController {
   dismiss(): void {
     if (this.applicationPending) return;
     const serial = this.host.state.selected;
-    ++this.recoveryRequest;
+    ++this.updates.recoveryRequest;
     if (serial) this.clearCachedApplicationViews(serial);
     const hadRecord = this.records.has(serial);
     const record = this.record(serial);
@@ -508,28 +430,28 @@ export class ApplicationsController {
     this.applicationListError = "";
     this.selectedApplication = null;
     this.clearApplicationUpdates();
-    ++this.architectureRequest;
+    ++this.installation.architectureRequest;
     ++this.applicationInfoRequest;
-    this.applicationArchitecture = "";
-    this.applicationSdks = "";
+    this.installation.architecture = "";
+    this.installation.sdks = "";
     this.applicationPolicy = null;
-    this.licenseSelection = null;
-    this.licenseOpen = false;
-    this.licenseAppName = "";
-    this.licenseFile = null;
-    this.licenseError = "";
-    this.licenseDragging = false;
+    this.license.selection = null;
+    this.license.open = false;
+    this.license.appName = "";
+    this.license.file = null;
+    this.license.error = "";
+    this.license.dragging = false;
     this.applicationConfirmation = null;
-    this.installationOpen = false;
-    this.installationFile = null;
-    this.installationError = "";
-    this.installationDragging = false;
+    this.installation.open = false;
+    this.installation.file = null;
+    this.installation.error = "";
+    this.installation.dragging = false;
     this.applicationMessage = "";
     this.host.requestUpdate();
   }
 
   disconnect(status: ConnectionStatus): void {
-    ++this.recoveryRequest;
+    ++this.updates.recoveryRequest;
     for (const [serial, record] of this.records) {
       ++record.refreshRequest;
       ++record.listRequest;
@@ -553,23 +475,23 @@ export class ApplicationsController {
     this.applicationLoading = false;
     this.applicationConfirmation = null;
     this.policyConfirmation = null;
-    ++this.architectureRequest;
+    ++this.installation.architectureRequest;
     ++this.applicationInfoRequest;
-    if (this.updateRecovery) {
+    if (this.updates.recovery) {
       this.applicationsStale = true;
-      this.updateRecovery = {
-        ...this.updateRecovery,
+      this.updates.recovery = {
+        ...this.updates.recovery,
         status: "unavailable",
         confirming: false,
       };
-    } else if (!this.applicationPending || !this.updateConfirmation)
+    } else if (!this.applicationPending || !this.updates.confirmation)
       this.clearApplicationUpdates(true);
-    ++this.installCandidatesRequest;
-    this.installDetail = null;
-    this.installCandidatesLoading = false;
-    this.installCandidate = null;
-    if (this.installationOpen)
-      this.installCandidatesError =
+    ++this.installation.candidatesRequest;
+    this.installation.detail = null;
+    this.installation.candidatesLoading = false;
+    this.installation.candidate = null;
+    if (this.installation.open)
+      this.installation.candidatesError =
         "Connection lost. Reconnect to check catalog packages.";
     this.host.requestUpdate();
   }
@@ -599,12 +521,12 @@ export class ApplicationsController {
         return;
       }
       void this.loadApplicationInfo(serial);
-      if (this.updateRecovery) void this.refreshUpdateRecovery(serial);
+      if (this.updates.recovery) void this.updates.refreshRecovery(serial);
       else void this.loadApplications(serial);
-      if (this.installationOpen) {
-        void this.loadArchitecture(serial);
-        void this.loadApplicationSdks(serial);
-        void this.loadInstallCandidates(serial);
+      if (this.installation.open) {
+        void this.installation.loadArchitecture(serial);
+        void this.installation.loadSdks(serial);
+        void this.installation.loadCandidates(serial);
       }
     });
   }
@@ -761,7 +683,7 @@ export class ApplicationsController {
   async openApplications(serial: string, refresh = false): Promise<void> {
     if (this.applicationPending) return;
     void this.host.loadDeviceCache(serial);
-    ++this.recoveryRequest;
+    ++this.updates.recoveryRequest;
     this.host.state.loading = null;
     this.applicationsOpen = true;
     this.host.clearRestartConfirmation();
@@ -773,9 +695,9 @@ export class ApplicationsController {
     this.applicationMessage = "";
     this.applicationConfirmation = null;
     this.policyConfirmation = null;
-    this.installationOpen = false;
-    this.installationFile = null;
-    this.installationError = "";
+    this.installation.open = false;
+    this.installation.file = null;
+    this.installation.error = "";
     const applicationStatus = this.record(serial).refresh;
     if (!refresh && applicationStatus && !applicationStatus.persisted) return;
     if (applicationStatus?.persisted) applicationStatus.persisted = false;
@@ -815,7 +737,7 @@ export class ApplicationsController {
     ++record.updatesRequest;
     this.applicationConfirmation = null;
     this.policyConfirmation = null;
-    this.updateConfirmation = null;
+    this.updates.confirmation = null;
     this.applicationLoading = true;
     this.applicationUpdatesLoading = false;
     this.staleApplicationRefresh(serial);
@@ -962,10 +884,10 @@ export class ApplicationsController {
       this.applicationUpdatesStale = false;
     }
     this.applicationUpdatesLoading = false;
-    this.updateApp = null;
-    this.expandedUpdates = false;
-    this.updateConfirmation = null;
-    this.updateRecovery = null;
+    this.updates.app = null;
+    this.updates.expanded = false;
+    this.updates.confirmation = null;
+    this.updates.recovery = null;
   }
 
   async loadAcapUpdates(serial: string): Promise<void> {
@@ -1017,22 +939,6 @@ export class ApplicationsController {
     }
   }
 
-  async loadArchitecture(serial: string): Promise<void> {
-    const request = ++this.architectureRequest;
-    this.applicationArchitecture = "Loading…";
-    try {
-      const architecture = await fetchArchitecture(
-        this.host.connection,
-        serial,
-      );
-      if (request === this.architectureRequest && this.applicationsOpen)
-        this.applicationArchitecture = architecture;
-    } catch (error) {
-      if (request === this.architectureRequest && this.applicationsOpen)
-        this.applicationArchitecture = `Unavailable: ${(error as Error).message}`;
-    }
-  }
-
   async loadApplicationInfo(serial: string): Promise<void> {
     const record = this.record(serial);
     const policyRequest = ++record.policyRequest;
@@ -1069,19 +975,6 @@ export class ApplicationsController {
         record.policyError = `Unavailable: ${(error as Error).message}`;
         this.setApplicationPart(serial, "policy", "failed");
       }
-    }
-  }
-
-  async loadApplicationSdks(serial: string): Promise<void> {
-    const request = ++this.applicationInfoRequest;
-    this.applicationSdks = "Loading…";
-    try {
-      const sdks = await fetchApplicationSdks(this.host.connection, serial);
-      if (request === this.applicationInfoRequest && this.installationOpen)
-        this.applicationSdks = sdks.length ? sdks.join(", ") : "None reported";
-    } catch (error) {
-      if (request === this.applicationInfoRequest && this.installationOpen)
-        this.applicationSdks = `Unavailable: ${(error as Error).message}`;
     }
   }
 
@@ -1126,168 +1019,30 @@ export class ApplicationsController {
     }
   }
 
-  async applyLicense(device: Device): Promise<void> {
-    const selection = this.licenseSelection;
-    if (
-      !selection ||
-      this.licenseAppName !== selection.name ||
-      !this.applications?.includes(selection) ||
-      this.applicationPending ||
-      this.host.state.status !== "connected"
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationMessage = "";
-    this.licenseError = "";
-    try {
-      await removeApplicationLicense(
-        this.host.connection,
-        device.serial,
-        selection,
-      );
-      this.licenseSelection = null;
-      this.licenseOpen = false;
-      this.licenseAppName = "";
-      this.licenseFile = null;
-      this.applicationFailed = false;
-      this.applicationMessage = "License change accepted.";
-      this.invalidateDeviceViews(device.serial);
-      await this.loadApplications(device.serial);
-    } catch (error) {
-      this.licenseSelection = null;
-      this.licenseAppName = "";
-      this.licenseFile = null;
-      this.licenseError = (error as Error).message;
-      this.applicationFailed = true;
-      this.applicationMessage = (error as Error).message;
-      this.applications = null;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-      if (!this.licenseOpen)
-        void this.host
-          .updateComplete()
-          .then(() =>
-            this.host
-              .root()
-              .querySelector<HTMLElement>(".license-trigger")
-              ?.focus(),
-          );
-    }
-  }
-
-  closeLicense(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    if (this.applicationPending) return;
-    this.licenseOpen = false;
-    this.licenseSelection = null;
-    this.licenseAppName = "";
-    this.licenseFile = null;
-    this.licenseError = "";
-    this.licenseDragging = false;
-    void this.host
-      .updateComplete()
-      .then(() =>
-        this.host
-          .root()
-          .querySelector<HTMLElement>(".license-trigger")
-          ?.focus(),
-      );
-  }
-
-  selectLicenseFile(files: FileList | null): void {
-    if (!files || files.length === 0 || this.applicationPending) return;
-    this.licenseFile = null;
-    this.licenseError = "";
-    if (files.length !== 1) {
-      this.licenseError = "Choose one license file.";
-      return;
-    }
-    const file = files[0];
-    if (!file.size || file.size > 1024 * 1024) {
-      this.licenseError = "Choose a non-empty license file up to 1 MiB.";
-      return;
-    }
-    this.licenseFile = file;
-  }
-
-  async uploadLicense(device: Device): Promise<void> {
-    const file = this.licenseFile;
-    const app = this.applications?.find(
-      (item) => item.name === this.licenseAppName,
-    );
-    if (
-      !file ||
-      !app ||
-      this.licenseSelection ||
-      this.applicationPending ||
-      this.host.state.status !== "connected"
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationMessage = "";
-    this.licenseError = "";
-    try {
-      await uploadApplicationLicense(
-        this.host.connection,
-        device.serial,
-        app,
-        file,
-      );
-      this.licenseOpen = false;
-      this.licenseFile = null;
-      this.licenseAppName = "";
-      this.applicationFailed = false;
-      this.applicationMessage = "License change accepted.";
-      this.invalidateDeviceViews(device.serial);
-      await this.loadApplications(device.serial);
-    } catch (error) {
-      this.licenseFile = null;
-      this.licenseAppName = "";
-      this.licenseError = (error as Error).message;
-      this.applicationFailed = true;
-      this.applicationMessage = (error as Error).message;
-      this.applications = null;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-      if (!this.licenseOpen)
-        void this.host
-          .updateComplete()
-          .then(() =>
-            this.host
-              .root()
-              .querySelector<HTMLElement>(".license-trigger")
-              ?.focus(),
-          );
-    }
-  }
-
   closeApplications(restore = true): void {
     if (this.applicationPending) return;
-    ++this.recoveryRequest;
+    ++this.updates.recoveryRequest;
     this.applicationsOpen = false;
-    this.updateApp = null;
-    this.expandedUpdates = false;
-    this.updateConfirmation = null;
-    this.updateRecovery = null;
-    ++this.architectureRequest;
+    this.updates.app = null;
+    this.updates.expanded = false;
+    this.updates.confirmation = null;
+    this.updates.recovery = null;
+    ++this.installation.architectureRequest;
     ++this.applicationInfoRequest;
-    this.applicationArchitecture = "";
-    this.applicationSdks = "";
-    this.licenseSelection = null;
-    this.licenseOpen = false;
-    this.licenseAppName = "";
-    this.licenseFile = null;
-    this.licenseError = "";
-    this.licenseDragging = false;
+    this.installation.architecture = "";
+    this.installation.sdks = "";
+    this.license.selection = null;
+    this.license.open = false;
+    this.license.appName = "";
+    this.license.file = null;
+    this.license.error = "";
+    this.license.dragging = false;
     this.selectedApplication = null;
     this.applicationConfirmation = null;
-    this.installationOpen = false;
-    this.installationFile = null;
-    this.installationError = "";
-    this.installationDragging = false;
+    this.installation.open = false;
+    this.installation.file = null;
+    this.installation.error = "";
+    this.installation.dragging = false;
     this.applicationMessage = "";
     if (restore) {
       void this.host
@@ -1365,334 +1120,6 @@ export class ApplicationsController {
       this.invalidateDeviceViews(device.serial);
     } finally {
       this.applicationPending = false;
-    }
-  }
-
-  async applyApplicationUpdate(device: Device): Promise<void> {
-    const selection = this.updateConfirmation;
-    if (
-      !selection ||
-      !this.applications?.includes(selection.app) ||
-      this.applicationsStale ||
-      this.applicationSupported !== true ||
-      this.applicationUpdatesLoading ||
-      this.applicationUpdatesStale ||
-      !!this.applicationUpdatesError ||
-      !this.applicationUpdates.some(
-        (update) =>
-          update.name === selection.app.name &&
-          update.version === selection.app.version &&
-          update.status === selection.app.status &&
-          update.candidates.includes(selection.candidate),
-      ) ||
-      this.applicationPending ||
-      this.host.state.status !== "connected"
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationMessage = "";
-    try {
-      await updateApplication(
-        this.host.connection,
-        device.serial,
-        selection.app,
-        selection.candidate,
-      );
-      this.updateConfirmation = null;
-      this.updateApp = null;
-      await this.verifyApplicationWrite(device, "Updated", selection.candidate);
-    } catch (error) {
-      this.updateConfirmation = null;
-      this.applicationsStale = true;
-      this.updateRecovery = {
-        ...selection,
-        message: (error as Error).message,
-        eligible:
-          error instanceof ApplicationWriteError && error.deviceCode === 27,
-        status:
-          this.host.state.status === "connected" ? "checking" : "unavailable",
-        confirming: false,
-        refreshError: "",
-      };
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-    }
-    if (this.updateRecovery) await this.refreshUpdateRecovery(device.serial);
-  }
-
-  async refreshUpdateRecovery(serial: string): Promise<void> {
-    if (!this.updateRecovery || this.host.state.status !== "connected") return;
-    this.applicationsStale = true;
-    const recovery = (this.updateRecovery = {
-      ...this.updateRecovery,
-      status: "checking",
-      confirming: false,
-      refreshError: "",
-    });
-    const operation = ++this.recoveryRequest;
-    this.applicationLoading = true;
-    try {
-      const applications = await fetchApplications(
-        this.host.connection,
-        serial,
-      );
-      if (
-        operation !== this.recoveryRequest ||
-        this.updateRecovery !== recovery
-      )
-        return;
-      const app = applications.find((item) => item.name === recovery.app.name);
-      this.applications = applications;
-      this.applicationsStale = false;
-      this.updateRecovery = {
-        ...recovery,
-        status: !app
-          ? "missing"
-          : app.version === recovery.app.version &&
-              app.status === recovery.app.status &&
-              app.vendor === recovery.app.vendor
-            ? "installed"
-            : "changed",
-      };
-    } catch (error) {
-      if (
-        operation === this.recoveryRequest &&
-        this.updateRecovery === recovery
-      )
-        this.updateRecovery = {
-          ...recovery,
-          status: "unavailable",
-          refreshError: (error as Error).message,
-        };
-    } finally {
-      if (operation === this.recoveryRequest) this.applicationLoading = false;
-    }
-  }
-
-  async applyApplicationReplacement(device: Device): Promise<void> {
-    const recovery = this.updateRecovery;
-    if (
-      !recovery ||
-      !recovery.confirming ||
-      !recovery.eligible ||
-      !recovery.candidate.replacement ||
-      !["installed", "missing"].includes(recovery.status) ||
-      this.applicationPending ||
-      this.host.state.status !== "connected" ||
-      this.applicationsStale
-    )
-      return;
-    this.applicationPending = true;
-    try {
-      await this.host.connection.replaceApplication(
-        device.serial,
-        recovery.app,
-        recovery.candidate,
-        recovery.status === "installed",
-      );
-      this.updateRecovery = null;
-      this.updateApp = null;
-      await this.verifyApplicationWrite(
-        device,
-        "Installed",
-        recovery.candidate,
-      );
-    } catch (error) {
-      this.updateRecovery = {
-        ...recovery,
-        message: (error as Error).message,
-        status:
-          this.host.state.status === "connected" ? "checking" : "unavailable",
-        confirming: false,
-        refreshError: "",
-      };
-      this.applicationsStale = true;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-    }
-    if (this.updateRecovery) await this.refreshUpdateRecovery(device.serial);
-  }
-
-  closeUpdateDialog(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    if (this.applicationPending) return;
-    if (event?.type === "cancel" && this.updateConfirmation) {
-      this.backToUpdateVersions();
-      return;
-    }
-    if (
-      this.updateRecovery &&
-      !this.applicationsStale &&
-      !this.applications?.some(
-        (app) => app.name === this.updateRecovery?.app.name,
-      )
-    )
-      this.selectedApplication = null;
-    else if (this.updateRecovery && !this.applicationsStale)
-      this.selectedApplication =
-        this.applications?.find(
-          (app) => app.name === this.updateRecovery?.app.name,
-        ) ?? null;
-    this.updateRecovery = null;
-    this.updateApp = null;
-    this.updateConfirmation = null;
-    this.expandedUpdates = false;
-  }
-
-  backToUpdateVersions(): void {
-    const filename = this.updateConfirmation?.candidate.package.filename;
-    this.updateConfirmation = null;
-    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
-      selector: ".update-dialog axis-button[data-package-file]",
-      attribute: "data-package-file",
-      value: filename,
-    });
-  }
-
-  async loadInstallCandidates(serial: string): Promise<void> {
-    this.installDetail = null;
-    const request = ++this.installCandidatesRequest;
-    this.installCandidatesLoading = true;
-    this.installCandidates = null;
-    this.installCandidatesError = "";
-    this.installCandidate = null;
-    try {
-      const catalog = await this.host.connection.callWS("acap/catalog", {});
-      if (catalog.error) throw new Error(catalog.error);
-      const candidates =
-        catalog.folder && catalog.packages.length
-          ? await fetchAcapInstallCandidates(this.host.connection, serial)
-          : [];
-      if (
-        request === this.installCandidatesRequest &&
-        this.installationOpen &&
-        this.host.state.selected === serial
-      ) {
-        this.installCandidates = [...candidates].sort((a, b) =>
-          compareApplicationVersions(a.package.version, b.package.version),
-        );
-        if (catalog.errors.length)
-          this.installCandidatesError =
-            "Some packages could not be inspected. Check Server settings.";
-      }
-    } catch (error) {
-      if (request === this.installCandidatesRequest && this.installationOpen)
-        this.installCandidatesError = (error as Error).message;
-    } finally {
-      if (request === this.installCandidatesRequest)
-        this.installCandidatesLoading = false;
-    }
-  }
-
-  openInstallation(serial: string): void {
-    this.applicationMessage = "";
-    this.installationError = "";
-    this.installationOpen = true;
-    this.installAppsExpanded = false;
-    this.installExpandedApp = "";
-    this.installCandidatesExpanded = false;
-    void this.loadArchitecture(serial);
-    void this.loadApplicationSdks(serial);
-    void this.loadInstallCandidates(serial);
-  }
-
-  closeInstallation(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    if (this.applicationPending) return;
-    this.installDetail = null;
-    ++this.architectureRequest;
-    ++this.applicationInfoRequest;
-    this.installationOpen = false;
-    this.installationFile = null;
-    ++this.installCandidatesRequest;
-    this.installCandidates = null;
-    this.installCandidatesLoading = false;
-    this.installCandidatesError = "";
-    this.installCandidate = null;
-    this.installationError = "";
-    this.installationDragging = false;
-    void this.host
-      .updateComplete()
-      .then(() =>
-        this.host
-          .root()
-          .querySelector<HTMLElement>(".installation-trigger")
-          ?.focus(),
-      );
-  }
-
-  selectInstallationFile(files: FileList | null): void {
-    if (!files || files.length === 0 || this.applicationPending) return;
-    this.installationFile = null;
-    this.installCandidate = null;
-    this.installationError = "";
-    if (files.length !== 1) {
-      this.installationError = "Choose one application package.";
-      return;
-    }
-    const file = files[0];
-    if (
-      !file.name.toLowerCase().endsWith(".eap") ||
-      file.size === 0 ||
-      file.size > 1024 * 1024 * 1024
-    ) {
-      this.installationError =
-        "Choose a non-empty .eap file up to 1024 MB (1 GiB).";
-      return;
-    }
-    this.installationFile = file;
-  }
-
-  async applyInstallation(device: Device): Promise<void> {
-    const file = this.installationFile;
-    const candidate = this.installCandidate;
-    const before = this.applications ?? [];
-    if (
-      (!file && !candidate) ||
-      this.applicationPending ||
-      this.host.state.status !== "connected"
-    )
-      return;
-    this.applicationPending = true;
-    this.applicationMessage = "";
-    this.installationError = "";
-    try {
-      if (candidate)
-        await installCatalogApplication(
-          this.host.connection,
-          device.serial,
-          candidate,
-        );
-      else if (file)
-        await installApplication(this.host.connection, device.serial, file);
-      this.installationOpen = false;
-      this.installationFile = null;
-      this.installCandidate = null;
-      ++this.installCandidatesRequest;
-      await this.verifyApplicationWrite(device, "Installed", candidate, before);
-    } catch (error) {
-      this.installationFile = null;
-      this.installCandidate = null;
-      this.applicationFailed = true;
-      this.applicationMessage = (error as Error).message;
-      this.installationError = (error as Error).message;
-      this.applications = null;
-      this.invalidateDeviceViews(device.serial);
-    } finally {
-      this.applicationPending = false;
-      if (!this.installationOpen)
-        void this.host
-          .updateComplete()
-          .then(() =>
-            this.host
-              .root()
-              .querySelector<HTMLElement>(".installation-trigger")
-              ?.focus(),
-          );
     }
   }
 }

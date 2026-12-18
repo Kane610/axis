@@ -3,7 +3,8 @@ import { html, nothing } from "lit";
 import type { Device } from "../data/devices";
 import { deviceName } from "../device-name";
 import { type DeviceViews } from "../controllers/device-views";
-import { isFirmwareInfo, type InterfacesController } from "./interfaces";
+import { isFirmwareInfo } from "./interface-firmware";
+import type { InterfacesController } from "./interfaces";
 import type { FirmwareAction } from "../data/devices";
 import { renderOnlineFirmware } from "./firmware-online-view";
 import type { ViewHost } from "./device-views-view";
@@ -81,7 +82,7 @@ export class DeviceFirmwareView {
       <axis-button
         class="firmware-upgrade-trigger"
         ?disabled=${!enabled || status.is_committed === false}
-        @click=${this.interfaces.openFirmwareUpgrade}
+        @click=${this.interfaces.firmware.openUpgrade}
         >Upgrade firmware</axis-button
       >
       ${status.is_committed === false ? html`<p>Commit the active firmware before upgrading.</p>` : nothing}
@@ -115,7 +116,7 @@ export class DeviceFirmwareView {
                 variant="brand"
                 .busy=${state.firmwarePending}
                 ?disabled=${!enabled}
-                @click=${() => this.interfaces.firmwareWrite(device.serial)}
+                @click=${() => this.interfaces.firmware.write(device.serial)}
                 >Confirm</axis-button
               >
               <axis-button
@@ -150,8 +151,8 @@ export class DeviceFirmwareView {
         .heading=${"Upgrade firmware"}
         .closeDisabled=${state.firmwarePending}
         .preventDrops=${true}
-        @axis-close=${this.interfaces.closeFirmwareUpgrade}
-        @axis-cancel=${this.interfaces.closeFirmwareUpgrade}
+        @axis-close=${this.interfaces.firmware.closeUpgrade}
+        @axis-cancel=${this.interfaces.firmware.closeUpgrade}
         .content=${html`
           <p>
             Choose a server image or upload a firmware .bin file up to 1024 MB
@@ -229,7 +230,7 @@ export class DeviceFirmwareView {
                 });
                 return;
               }
-              this.interfaces.selectFirmwareFile(event.dataTransfer.files);
+              this.interfaces.firmware.selectFile(event.dataTransfer.files);
             }}
           >
             <p>Drag and drop a firmware file here</p>
@@ -248,7 +249,7 @@ export class DeviceFirmwareView {
               ?disabled=${!enabled}
               @change=${(event: Event) => {
                 const input = event.currentTarget as HTMLInputElement;
-                this.interfaces.selectFirmwareFile(input.files);
+                this.interfaces.firmware.selectFile(input.files);
                 input.value = "";
               }}
             />
@@ -335,13 +336,13 @@ export class DeviceFirmwareView {
               ?disabled=${!enabled || (!state.firmwareFile && !state.firmwareImage)}
               @click=${() => {
                 this.interfaces.update({ firmwareConfirm: "upgrade" });
-                void this.interfaces.firmwareWrite(device.serial);
+                void this.interfaces.firmware.write(device.serial);
               }}
               >Confirm upgrade</axis-button
             >
             <axis-button
               ?disabled=${state.firmwarePending}
-              @click=${this.interfaces.closeFirmwareUpgrade}
+              @click=${this.interfaces.firmware.closeUpgrade}
               >Cancel</axis-button
             >
           </div>

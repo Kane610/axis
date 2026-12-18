@@ -1,14 +1,14 @@
 import { html } from "lit";
 import { sortByName } from "../components/axis-button-list";
 import type { ManagedPortSnapshot } from "../data/devices";
+import { formatPirSensitivity } from "./interface-pir";
 import {
-  formatPirSensitivity,
   managedPortFields,
   portChanges,
   portSettingFields,
   validPortChanges,
   type PortEdit,
-} from "./interfaces";
+} from "./interface-ports";
 
 type Field = {
   key: string;

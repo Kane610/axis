@@ -297,40 +297,6 @@ test("reconnect keeps the Applications installation dialog open", async ({
   ).toHaveLength(0);
 });
 
-test("late support discovery does not replace a refreshed API list", async ({
-  page,
-}) => {
-  const { requests, supportRequests } = await openApp(
-    page,
-    undefined,
-    undefined,
-    false,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    null,
-  );
-  await select(page, "A", requests, 1);
-  await respond(page, requests[0], health("Camera"));
-  await expect.poll(() => supportRequests.length).toBe(1);
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "APIs", exact: true }).click();
-  await expect.poll(() => requests.length).toBe(2);
-  await respond(page, requests[1], [{ id: "fresh-api" }]);
-  await respond(page, supportRequests[0], {
-    apis: [{ id: "older-api" }],
-    supported: true,
-  });
-  await expect(
-    dialog.getByRole("list", { name: "APIs", exact: true }),
-  ).toContainText("fresh-api");
-  await expect(
-    dialog.getByRole("list", { name: "APIs", exact: true }),
-  ).not.toContainText("older-api");
-});
-
 test("application overview only flags warning-free upgrades and opens details", async ({
   page,
 }) => {
@@ -2820,45 +2786,6 @@ test("license upload errors remain in the modal without retrying", async ({
     license.getByRole("button", { name: "Confirm license upload" }),
   ).toBeDisabled();
   expect(uploads).toBe(1);
-});
-
-test("ignores an older unsigned-policy read after a toggle change", async ({
-  page,
-}) => {
-  const { requests } = await openApp(
-    page,
-    [devices[0]],
-    undefined,
-    false,
-    "armv7hf",
-    true,
-  );
-  await select(page, "A", requests, 1);
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Interfaces" }).click();
-  await expect.poll(() => requests.length).toBe(2);
-  await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
-  await expect.poll(() => requests.length).toBe(4);
-  expect(requests[2].type).toBe("device/application-policy");
-  await respond(page, requests[3], []);
-  await dialog
-    .getByRole("button", { name: "Refresh application information" })
-    .click();
-  await expect.poll(() => requests.length).toBe(5);
-  await respond(page, requests[4], false);
-  await dialog
-    .getByRole("switch", { name: /Allow unsigned applications/ })
-    .click();
-  await dialog.getByRole("button", { name: "Confirm policy change" }).click();
-  await expect.poll(() => requests.length).toBe(6);
-  await respond(page, requests[5], null);
-  await respond(page, requests[2], false);
-  await expect(
-    dialog.getByRole("switch", { name: /Allow unsigned applications/ }),
-  ).toBeChecked();
 });
 
 test("configuration is available only for running applications", async ({

@@ -1,0 +1,216 @@
+/**
+ * Upgrades, rolls back, commits and purges device firmware from the interface
+ * details.
+ */
+import {
+  firmwareAction,
+  type FirmwareInfo,
+  type FirmwareOptions,
+} from "../data/devices";
+import type { InterfaceContext } from "./interface-state";
+
+export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("status" in value) ||
+    !("versions" in value) ||
+    !Array.isArray(value.versions) ||
+    !value.versions.every((version: unknown) => typeof version === "string") ||
+    !value.status ||
+    typeof value.status !== "object"
+  )
+    return false;
+  const status = value.status as Record<string, unknown>;
+  return (
+    typeof status.active_firmware_version === "string" &&
+    (status.active_firmware_part === null ||
+      typeof status.active_firmware_part === "string") &&
+    ["inactive_firmware_version", "pending_commit", "last_upgrade_at"].every(
+      (key) => status[key] === null || typeof status[key] === "string",
+    ) &&
+    (status.is_committed === null ||
+      typeof status.is_committed === "boolean") &&
+    (status.time_to_rollback === null ||
+      typeof status.time_to_rollback === "number")
+  );
+}
+
+export class FirmwareController {
+  private firmwareActionGeneration = 0;
+
+  constructor(private readonly context: InterfaceContext) {}
+
+  /** Forgets unsaved edits and late results when the details close or change. */
+  discard(): void {
+    this.context.state.firmwareConfirm = null;
+    this.context.state.firmwareFile = null;
+    this.context.state.firmwareImage = null;
+    this.context.state.firmwareFileError = "";
+    this.context.state.firmwareUpgradeOpen = false;
+    this.context.state.firmwareDragging = false;
+    this.context.state.firmwareMessage = "";
+    this.firmwareActionGeneration++;
+  }
+
+  openUpgrade = (): void => {
+    this.context.update({
+      firmwareUpgradeOpen: true,
+      firmwareConfirm: null,
+      firmwareMessage: "",
+      firmwareFile: null,
+      firmwareImage: null,
+      firmwareFileError: "",
+      firmwareMode: "none",
+      firmwareCommit: "default",
+      firmwareRollback: "default",
+      firmwareDragging: false,
+    });
+  };
+
+  closeUpgrade = (): void => {
+    if (this.context.state.firmwarePending) return;
+    this.context.update({
+      firmwareUpgradeOpen: false,
+      firmwareConfirm: null,
+      firmwareFile: null,
+      firmwareImage: null,
+      firmwareFileError: "",
+      firmwareDragging: false,
+    });
+    void this.context.host
+      .updateComplete()
+      .then(() =>
+        this.context.host
+          .root()
+          .querySelector<HTMLElement>(".firmware-upgrade-trigger")
+          ?.focus(),
+      );
+  };
+
+  selectFile(files: FileList | null): void {
+    if (!files || files.length === 0 || this.context.state.firmwarePending)
+      return;
+    const file = files[0];
+    if (
+      files.length !== 1 ||
+      !file.name.toLowerCase().endsWith(".bin") ||
+      file.size === 0 ||
+      file.size > 1024 * 1024 * 1024
+    ) {
+      this.context.update({
+        firmwareFile: null,
+        firmwareImage: null,
+        firmwareFileError:
+          "Choose one non-empty .bin file up to 1024 MB (1 GiB).",
+      });
+      return;
+    }
+    this.context.update({
+      firmwareFile: file,
+      firmwareImage: null,
+      firmwareFileError: "",
+    });
+  }
+
+  write = async (serial: string): Promise<void> => {
+    const action = this.context.state.firmwareConfirm;
+    const value = this.context.views
+      .data(serial)
+      .interfaceResults?.get("firmware_management");
+    if (
+      !action ||
+      this.context.state.firmwarePending ||
+      !isFirmwareInfo(value) ||
+      (action === "upgrade" && value.status.is_committed === false) ||
+      this.context.views.resultStatus(serial, "firmware_management") !== "fresh"
+    )
+      return;
+    const previous = {
+      active_firmware_version: value.status.active_firmware_version,
+      active_firmware_part: value.status.active_firmware_part,
+      inactive_firmware_version: value.status.inactive_firmware_version,
+      is_committed: value.status.is_committed,
+      pending_commit: value.status.pending_commit,
+      last_upgrade_at: value.status.last_upgrade_at,
+    };
+    const file = this.context.state.firmwareFile;
+    const image = this.context.state.firmwareImage;
+    const generation = this.firmwareActionGeneration;
+    if (
+      action === "upgrade" &&
+      ((!image &&
+        (!file ||
+          !file.name.toLowerCase().endsWith(".bin") ||
+          !file.size ||
+          file.size > 1024 * 1024 * 1024)) ||
+        !/^(default|never|[0-9]+)$/.test(this.context.state.firmwareRollback))
+    ) {
+      this.context.update({
+        firmwareFileError:
+          "Choose a non-empty .bin file up to 1 GiB and a valid rollback value.",
+      });
+      return;
+    }
+    this.context.update({ firmwarePending: true, firmwareMessage: "" });
+    try {
+      if (action === "upgrade" && (file || image)) {
+        const options: FirmwareOptions = {
+          previous,
+          factory_default_mode: this.context.state.firmwareMode,
+          auto_commit: this.context.state.firmwareCommit,
+          auto_rollback: this.context.state.firmwareRollback,
+        };
+        if (image)
+          await this.context.connection.upgradeCatalogFirmware(
+            serial,
+            image,
+            options,
+          );
+        else if (file)
+          await this.context.connection.upgradeFirmware(serial, file, options);
+      } else if (action !== "upgrade") {
+        await firmwareAction(
+          this.context.connection,
+          serial,
+          action,
+          previous,
+          this.context.state.firmwareMode === "hard" ? "hard" : "soft",
+        );
+      }
+      if (generation === this.firmwareActionGeneration)
+        this.context.update({
+          firmwareMessage:
+            "Firmware operation requested. Check the device status after it reconnects.",
+          firmwareFailed: false,
+        });
+    } catch (error) {
+      if (generation === this.firmwareActionGeneration)
+        this.context.update({
+          firmwareMessage: (error as Error).message,
+          firmwareFailed: true,
+        });
+    } finally {
+      this.context.host.invalidate(serial, true);
+      this.context.views.invalidateResult(serial, "firmware_management");
+      this.context.update({
+        firmwareConfirm: null,
+        firmwareFile: null,
+        firmwareImage: null,
+        firmwarePending: false,
+        firmwareUpgradeOpen: false,
+        firmwareDragging: false,
+      });
+      await this.context.read(serial, "firmware_management");
+      if (action === "upgrade")
+        void this.context.host
+          .updateComplete()
+          .then(() =>
+            this.context.host
+              .root()
+              .querySelector<HTMLElement>(".firmware-upgrade-trigger")
+              ?.focus(),
+          );
+    }
+  };
+}

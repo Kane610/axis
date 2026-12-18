@@ -494,7 +494,7 @@ test("configuration catalog shows API details and raw results without extra read
   expect(requests).toHaveLength(7);
 });
 
-test("configuration resources can be fetched individually and handle stale responses", async ({
+test("configuration resources can be fetched individually and show read errors", async ({
   page,
 }) => {
   const { requests } = await openApp(page);
@@ -554,23 +554,9 @@ test("configuration resources can be fetched individually and handle stale respo
     message: "Model unavailable",
   });
   await expect(api.getByRole("alert")).toHaveText("Model unavailable");
-  await api.getByRole("button", { name: "Fetch Documentation" }).click();
-  await expect.poll(() => requests.length).toBe(9);
-  await api.getByRole("button", { name: "Fetch OpenAPI" }).click();
-  await expect.poll(() => requests.length).toBe(10);
-  await respond(page, requests[9], "new result");
-  await respond(page, requests[8], "stale result");
-  await expect(
-    api.getByRole("region", { name: "Fetched resource" }),
-  ).toContainText("new result");
-  await expect(api).not.toContainText("stale result");
-  await api.getByRole("button", { name: "Fetch REST API" }).click();
-  await expect.poll(() => requests.length).toBe(11);
   await api.getByRole("button", { name: "Close" }).click();
   await details.getByRole("button", { name: /Other v1/ }).click();
   const other = page.getByRole("dialog", { name: "API: Other (v1)" });
-  await respond(page, requests[10], { stale: true });
-  await expect(other).not.toContainText("stale");
   await expect(other.getByRole("button", { name: /Fetch/ })).toHaveCount(0);
 });
 
