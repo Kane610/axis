@@ -365,6 +365,7 @@ def _request_error(cause: Exception) -> RequestError:
         (_request_error(SSLError("secret")), ErrorKind.CERTIFICATE),
         (_request_error(TimeoutError("secret")), ErrorKind.TIMEOUT),
         (_request_error(ClientConnectionError("secret")), ErrorKind.CONNECTION),
+        (_request_error(ClientPayloadError("secret")), ErrorKind.RESPONSE),
         (ClientConnectionError("secret"), ErrorKind.CONNECTION),
         (PathNotFound("secret"), ErrorKind.UNSUPPORTED),
         (MethodNotAllowed("secret"), ErrorKind.UNSUPPORTED),

@@ -84,6 +84,8 @@ def _failure(
         kind = ErrorKind.CERTIFICATE
     elif isinstance(exc, TimeoutError) or isinstance(cause, TimeoutError):
         kind = ErrorKind.TIMEOUT
+    elif isinstance(cause, ClientPayloadError):
+        kind = ErrorKind.RESPONSE
     elif isinstance(exc, (RequestError, ClientConnectionError)):
         kind = ErrorKind.CONNECTION
     elif isinstance(exc, (PathNotFound, MethodNotAllowed)):
