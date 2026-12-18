@@ -1,6 +1,6 @@
 """Connection settings for an Axis device's HTTP and event-stream APIs."""
 
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, field
 import enum
 import logging
 from typing import TYPE_CHECKING
@@ -50,7 +50,7 @@ class Configuration:
     host: str
     _: KW_ONLY
     username: str
-    password: str
+    password: str = field(repr=False)
     port: int = 0
     web_proto: WebProtocol = WebProtocol.HTTP
     verify_ssl: bool = False

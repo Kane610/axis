@@ -499,3 +499,11 @@ def test_client_connection_state_missing():
 
     result = ClientConnectionState._missing_("not connected")
     assert result == ClientConnectionState.DISCONNECTED
+
+
+def test_client_config_repr_hides_password() -> None:
+    """Leave the broker password out of client configuration text."""
+    config = ClientConfig(Server("192.168.0.1"), password="hunter2", username="joe")
+
+    assert "hunter2" not in repr(config)
+    assert "username='joe'" in repr(config)

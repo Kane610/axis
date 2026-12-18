@@ -168,3 +168,11 @@ async def test_configuration_rejects_invalid_host_values(
             username="root",
             password="pass",
         )
+
+
+async def test_configuration_repr_hides_password(session: ClientSession) -> None:
+    """Leave the device password out of the text shown for the settings."""
+    config = Configuration(session, "192.168.0.1", username="root", password="hunter2")
+
+    assert "hunter2" not in repr(config)
+    assert "username='root'" in repr(config)

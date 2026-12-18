@@ -4,6 +4,7 @@ pytest --cov-report term-missing --cov=axis.vapix tests/test_vapix.py
 """
 
 from copy import deepcopy
+import logging
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
@@ -20,7 +21,7 @@ from axis.errors import (
     Unauthorized,
 )
 from axis.interfaces.api_handler import HandlerGroup
-from axis.interfaces.vapix import InterfaceInspectionError
+from axis.interfaces.vapix import InterfaceInspectionError, _redact_body
 from axis.models.api import BytesResponse, raise_reported_error
 from axis.models.api_discovery import ListApisRequest
 from axis.models.applications.application import (
@@ -30,13 +31,14 @@ from axis.models.applications.application import (
 from axis.models.basic_device_info import GetAllPropertiesRequest
 from axis.models.configuration import AuthScheme
 from axis.models.light_control import GetLightInformationRequest
+from axis.models.mqtt import ClientConfig, ConfigureClientRequest, Server
 from axis.models.parameters.param_cgi import ParamRequest
 from axis.models.port_management import (
     GetPortsRequest,
     PortConfiguration,
     SetPortsRequest,
 )
-from axis.models.pwdgrp_cgi import SecondaryGroup
+from axis.models.pwdgrp_cgi import CreateUserRequest, SecondaryGroup
 from axis.models.stream_profile import ListStreamProfilesRequest, StreamProfile
 from axis.models.temperature_control import GetStatusAllRequest
 from axis.models.user_group import GetUserGroupRequest, GetUserGroupResponse
@@ -1155,3 +1157,103 @@ def test_digest_middleware_unavailable(monkeypatch, vapix: Vapix) -> None:
     monkeypatch.setattr(aiohttp, "DigestAuthMiddleware", None, raising=False)
 
     assert vapix._aiohttp_digest_middleware_obj() is None
+
+
+async def test_debug_log_hides_account_passwords(
+    mock_vapix_request, vapix: Vapix, caplog: pytest.LogCaptureFixture
+):
+    """Keep a new account's password out of the request debug log."""
+    mock_vapix_request(CreateUserRequest, text="")
+    caplog.set_level(logging.DEBUG, logger="axis.interfaces.vapix")
+
+    await vapix.api_request(
+        CreateUserRequest(user="joe", pwd="hunter2", sgrp=SecondaryGroup.ADMIN)
+    )
+
+    assert "hunter2" not in caplog.text
+    assert "'pwd': '***'" in caplog.text
+    assert "'user': 'joe'" in caplog.text
+
+
+async def test_debug_log_hides_passwords_in_json_bodies(
+    mock_vapix_request, vapix: Vapix, caplog: pytest.LogCaptureFixture
+):
+    """Hide passwords nested anywhere in JSON request and reply bodies."""
+    mock_vapix_request(
+        ConfigureClientRequest,
+        json={"apiVersion": "1.0", "data": [{"token": "reply-secret"}, 1]},
+    )
+    caplog.set_level(logging.DEBUG, logger="axis.interfaces.vapix")
+
+    await vapix.api_request(
+        ConfigureClientRequest(
+            ClientConfig(Server("192.168.0.1"), password="hunter2", username="joe")
+        )
+    )
+
+    assert "hunter2" not in caplog.text
+    assert "reply-secret" not in caplog.text
+    assert '"password":"***"' in caplog.text
+    assert '"username":"joe"' in caplog.text
+
+
+async def test_debug_log_hides_passwords_in_parameter_lists(
+    mock_vapix_request, vapix: Vapix, caplog: pytest.LogCaptureFixture
+):
+    """Hide password parameters in param.cgi replies and query parameters."""
+    mock_vapix_request(
+        ParamRequest,
+        text="root.SMTP.Password=hunter2\r\nroot.SMTP.User=joe\n",
+    )
+    caplog.set_level(logging.DEBUG, logger="axis.interfaces.vapix")
+
+    await vapix.request(
+        "post", "/axis-cgi/param.cgi", params={"action": "list", "Token": "abc"}
+    )
+
+    log = "\n".join(
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "axis.interfaces.vapix"
+    )
+    assert "hunter2" not in log
+    assert "abc" not in log
+    assert "'Token': '***'" in log
+    assert "root.SMTP.Password=***" in log
+    assert "root.SMTP.User=joe" in log
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (None, None),
+        (b"", b""),
+        (b"1", b"1"),
+        (b"<Envelope>token</Envelope>", b"<Envelope>token</Envelope>"),
+    ],
+)
+def test_redact_body_keeps_bodies_without_secret_fields(
+    body: bytes | None, expected: bytes | None
+):
+    """Log empty, scalar JSON, and XML bodies without secret fields as they are."""
+    assert _redact_body(body) == expected
+
+
+async def test_debug_log_is_not_built_without_debug_logging(
+    mock_vapix_request,
+    vapix: Vapix,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    """Skip redaction work for requests while debug logging is off."""
+    mock_vapix_request(CreateUserRequest, text="")
+    caplog.set_level(logging.INFO, logger="axis.interfaces.vapix")
+    redact = MagicMock()
+    monkeypatch.setattr("axis.interfaces.vapix._redact_body", redact)
+    monkeypatch.setattr("axis.interfaces.vapix._redact_fields", redact)
+
+    await vapix.api_request(
+        CreateUserRequest(user="joe", pwd="hunter2", sgrp=SecondaryGroup.ADMIN)
+    )
+
+    redact.assert_not_called()
