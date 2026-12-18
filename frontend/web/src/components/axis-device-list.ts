@@ -1,4 +1,5 @@
 import { LitElement, css, html, nothing } from "lit";
+import { macKey } from "../mac-key";
 import type {
   Device,
   DiscoveredDevice,
@@ -15,15 +16,6 @@ export type DiscoveryState =
   | { status: "complete"; devices: DiscoveredDevice[] }
   | { status: "interrupted"; devices: DiscoveredDevice[] }
   | { status: "error"; devices: DiscoveredDevice[]; message: string };
-
-export function macKey(value: string | undefined): string | undefined {
-  const key = value
-    ?.trim()
-    .toLowerCase()
-    .replace(/\*+$/, "")
-    .replace(/[:-]/g, "");
-  return key && /^[0-9a-f]{12}$/.test(key) ? key : undefined;
-}
 
 function deviceLabel(
   name: string,

@@ -1,24 +1,18 @@
 import { LitElement, html, nothing } from "lit";
-import { keyed } from "lit/directives/keyed.js";
 import {
   AxisConnection,
   type CacheChange,
   type ConnectionStatus,
 } from "./data/connection";
 import {
-  configureDevice,
   discoverDevices,
   fetchApis,
   fetchDeviceCache,
   fetchDevices,
-  fetchDeviceSettings,
   fetchHealth,
   fetchInterfaces,
-  saveDevice,
   type CachedDeviceViews,
   type Device,
-  type DeviceConnection,
-  type DeviceSettings,
   type DiscoveredDevice,
 } from "./data/devices";
 import { ServerSettingsController } from "./features/server-settings";
@@ -44,13 +38,15 @@ import { deviceViewsStyles } from "./features/device-views-styles";
 import { deviceName } from "./device-name";
 import { appStyles } from "./app-styles";
 import { EventsView } from "./features/events-view";
+import { DeviceSettingsController } from "./features/device-settings";
+import { DeviceSettingsView } from "./features/device-settings-view";
 import { contentStyles } from "./resources/theme";
 import "./components/axis-button";
 import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
 import "./components/axis-dialog";
-import { macKey, type DiscoveryState } from "./components/axis-device-list";
+import { type DiscoveryState } from "./components/axis-device-list";
 import "./components/axis-view-status";
 import type { ViewStatus } from "./components/axis-view-status";
 import { AppState } from "./controllers/app-state";
@@ -91,31 +87,6 @@ const CONNECTION_LABELS = {
   "link-required": "Access link required",
 } as const;
 
-const defaultPort = (protocol: string): number =>
-  protocol === "https" ? 443 : 80;
-
-function submittedPort(values: FormData, original?: Device): number {
-  const port = Number(values.get("port"));
-  const protocol = String(values.get("web_proto") ?? "");
-  if (original?.web_proto === protocol && original.port === port) return port;
-  return port === defaultPort(protocol) ? 0 : port;
-}
-
-function connectionDraft(
-  values: FormData,
-  original?: Device,
-): DeviceConnection {
-  const text = (name: string) => String(values.get(name) ?? "");
-  return {
-    host: text("host"),
-    port: submittedPort(values, original),
-    username: text("username"),
-    password: text("password"),
-    web_proto: text("web_proto"),
-    verify_ssl: values.has("verify_ssl"),
-  };
-}
-
 type DeviceCapabilities = {
   firmware: string;
 };
@@ -124,14 +95,6 @@ class AxisApp extends LitElement {
   static properties = {
     devices: { state: true },
     discovery: { state: true },
-    registration: { state: true },
-    saving: { state: true },
-    saveError: { state: true },
-    settings: { state: true },
-    settingsPending: { state: true },
-    settingsError: { state: true },
-    connectionEdited: { state: true },
-    connectionTest: { state: true },
     discoveryWarning: { state: true },
   };
 
@@ -152,26 +115,9 @@ class AxisApp extends LitElement {
     this.requestUpdate();
   });
   private readonly capabilities = new Map<string, DeviceCapabilities>();
-  private registration: DiscoveredDevice | null = null;
-  private saving = false;
-  private saveError = "";
-  private settings: { serial: string; value?: DeviceSettings } | null = null;
-  private settingsPending = false;
-  private settingsError = "";
-  private connectionEdited = false;
-  private connectionTest: {
-    pending: boolean;
-    message?: string;
-    failed?: boolean;
-    draft?: DeviceConnection;
-  } | null = null;
   private discoveryWarning = "";
   private refreshId = 0;
   private backdropPressed = false;
-  private readonly portDrafts = new WeakMap<
-    HTMLSelectElement,
-    { protocol: string; ports: Map<string, string> }
-  >();
   private identityUpdateTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly connection = new AxisConnection(
     (status) => this.connectionChanged(status),
@@ -194,6 +140,42 @@ class AxisApp extends LitElement {
     updateComplete: () => this.updateComplete,
     root: () => this.renderRoot,
   });
+  private readonly deviceSettings = new DeviceSettingsController({
+    connection: this.connection,
+    state: this.state,
+    events: this.events,
+    requestUpdate: () => this.requestUpdate(),
+    updateComplete: () => this.updateComplete,
+    root: () => this.renderRoot,
+    discovery: () => this.discovery,
+    refreshDevices: () => this.refreshDevices(),
+    replaceDevice: (serial, changed) => {
+      this.devices = this.devices.map((device) =>
+        device.serial === serial ? changed : device,
+      );
+    },
+    connectionChanged: (serial) => {
+      this.applications.invalidateDeviceViews(serial);
+      this.applications.forget(serial);
+      this.interfaces.update({ selected: null });
+      if (this.events.open) this.events.start();
+      else
+        void this.showDeviceView(
+          serial,
+          this.applications.applicationsOpen
+            ? "Applications"
+            : this.state.deviceView,
+          true,
+        );
+    },
+  });
+  private readonly deviceSettingsView = new DeviceSettingsView(
+    this.deviceSettings,
+    {
+      discovery: () => this.discovery,
+      dismissDevice: (event) => this.dismissDevice(event),
+    },
+  );
 
   private readonly serverSettings = new ServerSettingsController(
     this,
@@ -358,7 +340,7 @@ class AxisApp extends LitElement {
       this.state.selected !== serial ||
       this.state.status !== "connected" ||
       this.serverSettings.state.open ||
-      this.registration ||
+      this.deviceSettings.registration ||
       this.applications.applicationPending ||
       this.events.open
     )
@@ -397,7 +379,7 @@ class AxisApp extends LitElement {
     if (!dialog) return;
     const hasView =
       this.serverSettings.state.open ||
-      this.registration !== null ||
+      this.deviceSettings.registration !== null ||
       this.state.selected !== "";
     this.toggleAttribute("modal-open", hasView || this.firmwareUpdates.open);
     if (hasView) {
@@ -409,7 +391,7 @@ class AxisApp extends LitElement {
         this.renderRoot.querySelector("h1")?.focus();
     }
     this.interfaces.syncDialog(
-      !this.settings && !this.applications.applicationsOpen,
+      !this.deviceSettings.settings && !this.applications.applicationsOpen,
     );
     this.serverSettings.syncDialog();
     this.applicationsView.syncDialogs();
@@ -418,7 +400,9 @@ class AxisApp extends LitElement {
         "axis-dialog.event-log",
       )
       ?.syncOpen(
-        this.events.open && !this.settings && this.events.selection !== null,
+        this.events.open &&
+          !this.deviceSettings.settings &&
+          this.events.selection !== null,
       );
     this.renderRoot
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
@@ -430,8 +414,8 @@ class AxisApp extends LitElement {
   private dismissDevice(event?: Event): void {
     event?.preventDefault();
     if (
-      this.saving ||
-      this.settingsPending ||
+      this.deviceSettings.saving ||
+      this.deviceSettings.settingsPending ||
       this.serverSettings.state.pending ||
       this.interfaces.state.restartPending ||
       this.interfaces.state.firmwarePending ||
@@ -445,10 +429,10 @@ class AxisApp extends LitElement {
       this.deviceViews.dismiss(serial, this.capabilities.has(serial));
     }
     this.applications.dismiss();
-    this.registration = null;
+    this.deviceSettings.registration = null;
     this.serverSettings.close();
-    this.settings = null;
-    this.connectionTest = null;
+    this.deviceSettings.settings = null;
+    this.deviceSettings.connectionTest = null;
     this.state.selected = "";
     this.interfaces.reset();
     this.state.loading = null;
@@ -490,13 +474,13 @@ class AxisApp extends LitElement {
         status: "interrupted",
         devices: this.discovery.devices,
       };
-    this.registration = null;
+    this.deviceSettings.registration = null;
     this.serverSettings.close();
-    this.settings = null;
-    this.connectionTest = null;
-    this.settingsPending = false;
-    this.saving = false;
-    this.saveError = "";
+    this.deviceSettings.settings = null;
+    this.deviceSettings.connectionTest = null;
+    this.deviceSettings.settingsPending = false;
+    this.deviceSettings.saving = false;
+    this.deviceSettings.saveError = "";
     if (status !== "reconnecting") {
       this.deviceViews.clear();
       this.interfaces.update({ selected: null });
@@ -570,11 +554,11 @@ class AxisApp extends LitElement {
   private async scanLocalNetwork(): Promise<void> {
     if (
       this.state.status !== "connected" ||
-      this.saving ||
+      this.deviceSettings.saving ||
       this.discovery?.status === "scanning"
     )
       return;
-    this.registration = null;
+    this.deviceSettings.registration = null;
     let scan = {
       status: "scanning",
       devices: this.discovery?.devices ?? [],
@@ -615,94 +599,6 @@ class AxisApp extends LitElement {
           message: (error as Error).message,
         };
     }
-  }
-
-  private openRegistration(device: DiscoveredDevice): void {
-    this.events.close();
-    this.connectionTest = null;
-    this.registration = device;
-    this.saveError = "";
-    this.state.selected = "";
-  }
-
-  private registrationBlock(target: DiscoveredDevice): string {
-    if (this.discovery?.status === "scanning")
-      return "Wait for discovery to finish before testing the connection.";
-    const mac = macKey(target.macaddress) ?? target.macaddress;
-    const confirmed =
-      this.discovery?.status === "complete" &&
-      this.discovery.devices.some(
-        (device) =>
-          device.host === target.host &&
-          (macKey(device.macaddress) ?? device.macaddress) === mac,
-      );
-    return confirmed
-      ? ""
-      : "This device was not confirmed. Close this form and run discovery again.";
-  }
-
-  private async submitRegistration(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const target = this.registration;
-    if (
-      !(form instanceof HTMLFormElement) ||
-      !target ||
-      this.registrationBlock(target) ||
-      this.saving ||
-      this.connectionTest?.pending
-    )
-      return;
-    const values = new FormData(form);
-    const draft = connectionDraft(values);
-    if (!this.connectionVerified(draft)) return;
-    const password = form.querySelector<HTMLInputElement>(
-      'input[name="password"]',
-    );
-    if (password) password.value = "";
-    this.connectionTest = null;
-    this.saving = true;
-    this.saveError = "";
-    try {
-      const serial = await saveDevice(this.connection, {
-        ...draft,
-        host: target.host,
-        alias: String(values.get("alias") ?? ""),
-      });
-      if (this.registration !== target) return;
-      this.registration = null;
-      this.saving = false;
-      this.state.selected = serial;
-      this.state.deviceView = "Health";
-      const content = this.renderRoot.querySelector(".dialog-content");
-      if (content) content.scrollTop = 0;
-      await this.refreshDevices();
-    } catch (error) {
-      if (this.registration === target)
-        this.saveError = (error as Error).message;
-    } finally {
-      if (this.registration === target) this.saving = false;
-    }
-  }
-
-  private renderRegistration(target: DiscoveredDevice) {
-    const blocked = this.registrationBlock(target);
-    return keyed(
-      target.host,
-      html`
-        <axis-card>
-          <h3>Save discovered device</h3>
-          <p>
-            ${
-              blocked && this.discovery?.status !== "scanning"
-                ? blocked
-                : "Enter the device credentials to read its identity and save it locally."
-            }
-          </p>
-          ${this.renderSettingsForm(target, blocked)}
-        </axis-card>
-      `,
-    );
   }
 
   private deviceViewKey(view: StatusView): ReadKey {
@@ -951,386 +847,6 @@ class AxisApp extends LitElement {
     this.syncDeviceReadLoading();
   }
 
-  private async openSettings(serial: string): Promise<void> {
-    if (this.events.selection) this.events.closeSelection();
-    this.events.suspend();
-    this.connectionTest = null;
-    this.connectionEdited = false;
-    const request = { serial };
-    this.settingsError = "";
-    this.settings = request;
-    try {
-      const value = await fetchDeviceSettings(this.connection, serial);
-      if (this.settings !== request) return;
-      this.settings = { serial, value };
-      await this.updateComplete;
-      this.renderRoot
-        .querySelector<HTMLInputElement>(".settings-form input")
-        ?.focus();
-    } catch (error) {
-      if (this.settings === request)
-        this.settingsError = (error as Error).message;
-    }
-  }
-
-  private async closeSettings(): Promise<void> {
-    this.settings = null;
-    this.connectionTest = null;
-    if (this.events.open && this.state.status === "connected")
-      this.events.start();
-    await this.updateComplete;
-    this.renderRoot
-      .querySelector<HTMLButtonElement>(".settings-trigger")
-      ?.focus();
-  }
-
-  private async submitSettings(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const target = this.settings;
-    const form = event.currentTarget;
-    if (
-      !target?.value ||
-      this.settingsPending ||
-      this.connectionTest?.pending ||
-      !(form instanceof HTMLFormElement)
-    )
-      return;
-    const values = new FormData(form);
-    const draft = connectionDraft(values, target.value.device);
-    if (
-      this.needsConnectionTest(draft, target.value) &&
-      !this.connectionVerified(draft)
-    )
-      return;
-    this.settingsError = "";
-    this.settingsPending = true;
-    try {
-      const result = await configureDevice(this.connection, target.serial, {
-        ...draft,
-        alias: String(values.get("alias") ?? ""),
-      });
-      if (this.settings !== target) return;
-      this.devices = this.devices.map((device) =>
-        device.serial === target.serial ? result.device : device,
-      );
-      this.settingsPending = false;
-      void this.closeSettings();
-      if (result.connection_changed) {
-        this.applications.invalidateDeviceViews(target.serial);
-        this.applications.forget(target.serial);
-        this.interfaces.update({ selected: null });
-        if (this.events.open) this.events.start();
-        else
-          void this.showDeviceView(
-            target.serial,
-            this.applications.applicationsOpen
-              ? "Applications"
-              : this.state.deviceView,
-            true,
-          );
-      }
-    } catch (error) {
-      if (this.settings === target)
-        this.settingsError = (error as Error).message;
-    } finally {
-      if (this.settings === target) this.settingsPending = false;
-    }
-  }
-
-  private renderSettings() {
-    const value = this.settings?.value;
-    return html`
-      <axis-card>
-        <h3>Device settings</h3>
-        <p>These settings affect how Axis connects, not the device itself.</p>
-        ${!value && this.settingsError ? html`<p class="error" role="alert">${this.settingsError}</p>` : nothing}
-        ${
-          value
-            ? this.renderSettingsForm(value)
-            : this.settingsError
-              ? html`<button type="button" @click=${this.closeSettings}>
-                  Back
-                </button>`
-              : html`<p role="status">Loading settings…</p>`
-        }
-      </axis-card>
-    `;
-  }
-
-  private async testConnection(event: Event): Promise<void> {
-    const button = event.currentTarget;
-    const form = button instanceof HTMLElement ? button.closest("form") : null;
-    if (!form || this.connectionTest?.pending || !form.reportValidity()) return;
-    const registration = this.registration;
-    const saved = this.settings?.value?.device;
-    if (!registration && !saved) return;
-    if (registration && this.registrationBlock(registration)) return;
-    const draft = connectionDraft(new FormData(form), saved);
-    const request = { pending: true };
-    this.connectionTest = request;
-    this.settingsError = "";
-    this.saveError = "";
-    try {
-      const serial = saved
-        ? await this.connection.callWS("device/test-connection", {
-            ...draft,
-            device: saved.serial,
-          })
-        : await this.connection.callWS("devices/test-connection", draft);
-      if (this.connectionTest === request) {
-        this.connectionTest = {
-          pending: false,
-          draft,
-          message: `Connection successful (serial: ${serial}).`,
-        };
-      }
-    } catch (error) {
-      if (this.connectionTest === request) {
-        this.connectionTest = {
-          pending: false,
-          failed: true,
-          message: (error as Error).message,
-        };
-      }
-    }
-  }
-
-  private connectionVerified(draft: DeviceConnection): boolean {
-    const verified = this.connectionTest?.draft;
-    return (
-      verified !== undefined &&
-      JSON.stringify(verified) === JSON.stringify(draft)
-    );
-  }
-
-  private needsConnectionTest(
-    draft: DeviceConnection,
-    original: DeviceSettings,
-  ): boolean {
-    const { device, username } = original;
-    return (
-      draft.host.trim() !== device.host ||
-      draft.port !== device.port ||
-      draft.web_proto !== device.web_proto ||
-      draft.verify_ssl !== device.verify_ssl ||
-      draft.username.trim() !== username ||
-      draft.password !== ""
-    );
-  }
-
-  private updateConnectionTest(event: Event): void {
-    if (
-      this.connectionTest?.pending ||
-      !(
-        event.target instanceof HTMLInputElement ||
-        event.target instanceof HTMLSelectElement
-      ) ||
-      event.target.name === "alias" ||
-      !(event.currentTarget instanceof HTMLFormElement)
-    )
-      return;
-    // The protocol change handler restores the port before this event reaches the form.
-    if (event.type === "input" && event.target instanceof HTMLSelectElement)
-      return;
-    this.connectionTest = null;
-    this.saveError = "";
-    this.settingsError = "";
-    const saved = this.settings?.value;
-    if (saved) {
-      this.connectionEdited = this.needsConnectionTest(
-        connectionDraft(new FormData(event.currentTarget), saved.device),
-        saved,
-      );
-    }
-  }
-
-  private switchPortProtocol(event: Event, initialProtocol: string): void {
-    const select = event.currentTarget;
-    if (!(select instanceof HTMLSelectElement)) return;
-    const port = select.form?.elements.namedItem("port");
-    if (!(port instanceof HTMLInputElement)) return;
-    const draft = this.portDrafts.get(select) ?? {
-      protocol: initialProtocol,
-      ports: new Map<string, string>(),
-    };
-    draft.ports.set(draft.protocol, port.value);
-    draft.protocol = select.value;
-    port.value =
-      draft.ports.get(draft.protocol) ?? String(defaultPort(draft.protocol));
-    this.portDrafts.set(select, draft);
-  }
-
-  private renderSettingsForm(
-    target: DeviceSettings | DiscoveredDevice,
-    blocked = "",
-  ) {
-    const registering = !("device" in target);
-    const pending = registering ? this.saving : this.settingsPending;
-    const testing = this.connectionTest?.pending ?? false;
-    const saveLabel = registering ? "Save device" : "Save settings";
-    const test = this.connectionTest;
-    const mustTest = (registering || this.connectionEdited) && !test?.draft;
-    const saveError = registering ? this.saveError : this.settingsError;
-    const defaultName = registering
-      ? target.name.trim() || target.host
-      : deviceName({ ...target.device, alias: "" });
-    const protocol = registering ? "https" : target.device.web_proto;
-    const port =
-      (registering ? 0 : target.device.port) || defaultPort(protocol);
-    return html`
-      <form
-        class="settings-form"
-        method="post"
-        @submit=${registering ? this.submitRegistration : this.submitSettings}
-        @input=${this.updateConnectionTest}
-        @change=${this.updateConnectionTest}
-        @keydown=${(event: KeyboardEvent) => {
-          if (
-            event.key !== "Enter" ||
-            event.isComposing ||
-            !(event.target instanceof HTMLInputElement) ||
-            event.target.type === "checkbox"
-          )
-            return;
-          event.preventDefault();
-          if (
-            !pending &&
-            !testing &&
-            !blocked &&
-            !mustTest &&
-            event.currentTarget instanceof HTMLFormElement
-          )
-            event.currentTarget.requestSubmit();
-        }}
-      >
-        <fieldset ?disabled=${pending || testing}>
-          <legend>General</legend>
-          <label>
-            Alias
-            <input
-              name="alias"
-              .value=${registering ? "" : target.device.alias}
-              placeholder=${defaultName}
-            />
-          </label>
-        </fieldset>
-        <fieldset ?disabled=${pending || testing}>
-          <legend>Connection</legend>
-          <label>
-            Address
-            <input
-              name="host"
-              .value=${registering ? target.host : target.device.host}
-              ?readonly=${registering}
-              required
-            />
-          </label>
-          <label>
-            Port
-            <input
-              name="port"
-              type="number"
-              min="1"
-              max="65535"
-              .value=${String(port)}
-              required
-            />
-          </label>
-          <label>
-            Username
-            <input
-              name="username"
-              autocomplete="username"
-              .value=${registering ? "" : target.username}
-              required
-            />
-          </label>
-          <label>
-            ${registering ? "Password" : "New password"}
-            <input
-              name="password"
-              type="password"
-              autocomplete=${registering ? "current-password" : "new-password"}
-              placeholder=${registering ? nothing : "Keep current password"}
-              ?required=${registering}
-            />
-          </label>
-        </fieldset>
-        <fieldset ?disabled=${pending || testing}>
-          <legend>Advanced</legend>
-          <label>
-            Protocol
-            <select
-              name="web_proto"
-              @change=${(event: Event) => this.switchPortProtocol(event, protocol)}
-            >
-              <option value="https" ?selected=${protocol === "https"}>
-                HTTPS
-              </option>
-              <option value="http" ?selected=${protocol === "http"}>
-                HTTP
-              </option>
-            </select>
-          </label>
-          <label class="certificate">
-            <input
-              name="verify_ssl"
-              type="checkbox"
-              .checked=${!registering && target.device.verify_ssl}
-            />
-            Verify HTTPS certificates
-          </label>
-          ${
-            registering
-              ? html`<small class="warning">
-                  Turning verification off allows self-signed certificates but
-                  skips certificate checks. HTTP is not encrypted. Verify the
-                  address and only continue if you trust the device and network.
-                </small>`
-              : html`<small>
-                  Use HTTPS with certificate verification when possible. HTTP is
-                  not encrypted.
-                </small>`
-          }
-        </fieldset>
-        <div class="actions">
-          <axis-button
-            type="submit"
-            variant=${saveError ? "danger" : "brand"}
-            .busy=${pending}
-            ?disabled=${pending || testing || mustTest || Boolean(blocked)}
-            title=${blocked || saveError || (mustTest ? "Test the connection before saving." : "")}
-          >
-            ${saveLabel}
-          </axis-button>
-          <axis-button
-            type="button"
-            variant=${test?.failed ? "danger" : test?.draft ? "success" : "neutral"}
-            .busy=${testing}
-            ?disabled=${pending || testing || Boolean(blocked)}
-            title=${blocked || test?.message || ""}
-            @click=${this.testConnection}
-          >
-            Test connection
-          </axis-button>
-          <axis-button
-            type="button"
-            ?disabled=${pending}
-            @click=${registering ? this.dismissDevice : this.closeSettings}
-          >
-            Cancel
-          </axis-button>
-        </div>
-        <div class="form-status" role="status">
-          ${blocked || (test?.draft ? test.message : "")}
-        </div>
-        <div class="form-status" role="alert">
-          ${saveError || (test?.failed ? test.message : "")}
-        </div>
-      </form>
-    `;
-  }
-
   private renderConnectionStatus(label: string) {
     return html`
       <span class="connection-status" data-state=${this.state.status}>
@@ -1358,7 +874,7 @@ class AxisApp extends LitElement {
   /** A device write or settings change is in progress; navigation waits. */
   private get deviceWritePending(): boolean {
     return (
-      this.settingsPending ||
+      this.deviceSettings.settingsPending ||
       this.interfaces.state.restartPending ||
       this.interfaces.state.firmwarePending ||
       this.applications.applicationPending
@@ -1368,7 +884,9 @@ class AxisApp extends LitElement {
   /** A child dialog is open over the device dialog. */
   private get deviceDialogCovered(): boolean {
     return Boolean(
-      (this.events.open && !this.settings && this.events.selection) ||
+      (this.events.open &&
+        !this.deviceSettings.settings &&
+        this.events.selection) ||
       (this.interfaces.state.detailsOpen && this.interfaces.state.selected) ||
       this.serverSettings.state.group ||
       this.applications.installationOpen ||
@@ -1380,7 +898,7 @@ class AxisApp extends LitElement {
 
   /** The view is shown, so selecting its navigation button refreshes it. */
   private viewOpen(view: DeviceNavigation): boolean {
-    if (this.settings) return false;
+    if (this.deviceSettings.settings) return false;
     if (view === "Events") return this.events.open;
     if (this.events.open) return false;
     if (view === "Applications") return this.applications.applicationsOpen;
@@ -1394,7 +912,7 @@ class AxisApp extends LitElement {
    * it. Unlike viewOpen, Applications counts even while Events covers it.
    */
   private refreshOnSelect(view: DeviceNavigation): boolean {
-    if (this.settings) return false;
+    if (this.deviceSettings.settings) return false;
     if (view === "Events") return this.events.open;
     if (view === "Applications") return this.applications.applicationsOpen;
     return (
@@ -1445,7 +963,7 @@ class AxisApp extends LitElement {
     const status = CONNECTION_LABELS[this.state.status];
     const hasView =
       this.serverSettings.state.open ||
-      this.registration !== null ||
+      this.deviceSettings.registration !== null ||
       this.state.selected !== "";
     const error = this.state.error
       ? html`<p class="error" role="alert">${this.state.error}</p>`
@@ -1463,7 +981,7 @@ class AxisApp extends LitElement {
             aria-label="Updates"
             aria-description=${this.firmwareUpdates.progressLabel}
             title=${this.firmwareUpdates.progressLabel}
-            ?disabled=${!connected || this.saving}
+            ?disabled=${!connected || this.deviceSettings.saving}
             @click=${this.firmwareUpdates.show}
           >
             ${updateGraphic(this.firmwareUpdates.indicator)} Updates
@@ -1471,7 +989,7 @@ class AxisApp extends LitElement {
           <button
             type="button"
             class="server-settings-trigger"
-            ?disabled=${!connected || this.saving}
+            ?disabled=${!connected || this.deviceSettings.saving}
             @click=${() => {
               this.events.close();
               void this.serverSettings.open();
@@ -1485,25 +1003,25 @@ class AxisApp extends LitElement {
           .devices=${this.devices}
           .discovery=${this.discovery}
           .selected=${this.state.selected}
-          .connected=${connected && !this.saving}
+          .connected=${connected && !this.deviceSettings.saving}
           .warning=${this.discoveryWarning}
           .firmwareCatalog=${this.serverSettings.state.firmwareCatalog}
           .firmwareCatalogError=${this.serverSettings.state.firmwareCatalogError}
           @axis-scan=${this.scanLocalNetwork}
           @axis-select=${(event: CustomEvent<string>) => {
-            this.registration = null;
+            this.deviceSettings.registration = null;
             void this.showDeviceView(event.detail, "Health");
           }}
-          @axis-register=${(event: CustomEvent<DiscoveredDevice>) => this.openRegistration(event.detail)}
+          @axis-register=${(event: CustomEvent<DiscoveredDevice>) => this.deviceSettings.openRegistration(event.detail)}
         >
         </axis-device-list>
       </main>
       <axis-dialog
         .eventContext=${this}
         .dialogClass=${"device-dialog"}
-        .heading=${this.serverSettings.state.open ? "Server settings" : this.registration ? this.registration.name.trim() || this.registration.host : device ? deviceName(device) : "Device details"}
+        .heading=${this.serverSettings.state.open ? "Server settings" : this.deviceSettings.registration ? this.deviceSettings.registration.name.trim() || this.deviceSettings.registration.host : device ? deviceName(device) : "Device details"}
         .covered=${this.deviceDialogCovered}
-        .closeDisabled=${this.saving || this.serverSettings.state.pending || this.deviceWritePending}
+        .closeDisabled=${this.deviceSettings.saving || this.serverSettings.state.pending || this.deviceWritePending}
         .autofocusClose=${true}
         .contentClass=${"panels"}
         @axis-close=${this.dismissDevice}
@@ -1528,9 +1046,10 @@ class AxisApp extends LitElement {
         }}
         @axis-cancel=${(request: CustomEvent<Event>) => {
           const event = request.detail;
-          if (this.settings) {
+          if (this.deviceSettings.settings) {
             event.preventDefault();
-            if (!this.settingsPending) void this.closeSettings();
+            if (!this.deviceSettings.settingsPending)
+              void this.deviceSettings.closeSettings();
             return;
           }
           if (this.applications.applicationsOpen) {
@@ -1545,9 +1064,9 @@ class AxisApp extends LitElement {
             ? html`<button
                 type="button"
                 class="settings-trigger"
-                aria-pressed=${String(this.settings !== null)}
+                aria-pressed=${String(this.deviceSettings.settings !== null)}
                 ?disabled=${!connected || this.deviceWritePending}
-                @click=${() => (this.settings ? this.closeSettings() : this.openSettings(device.serial))}
+                @click=${() => (this.deviceSettings.settings ? this.deviceSettings.closeSettings() : this.deviceSettings.openSettings(device.serial))}
               >
                 Settings
               </button>`
@@ -1566,8 +1085,8 @@ class AxisApp extends LitElement {
                       ?disabled=${!connected || this.deviceWritePending}
                       @click=${() => {
                         const refresh = this.refreshOnSelect(view);
-                        this.settings = null;
-                        this.connectionTest = null;
+                        this.deviceSettings.settings = null;
+                        this.deviceSettings.connectionTest = null;
                         this.interfaces.update({ restartConfirming: false });
                         void this.showDeviceView(device.serial, view, refresh);
                       }}
@@ -1586,10 +1105,10 @@ class AxisApp extends LitElement {
         }
         .content=${html`
           ${hasView ? error : nothing}
-          ${device && !this.settings ? this.renderCacheWarnings(device.serial) : nothing}
+          ${device && !this.deviceSettings.settings ? this.renderCacheWarnings(device.serial) : nothing}
           ${this.serverSettings.state.open ? renderServerSettings(this.serverSettings) : nothing}
-          ${this.registration ? this.renderRegistration(this.registration) : nothing}
-          ${this.settings ? this.renderSettings() : device && this.events.open ? this.eventsView.renderEvents() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
+          ${this.deviceSettings.registration ? this.deviceSettingsView.renderRegistration(this.deviceSettings.registration) : nothing}
+          ${this.deviceSettings.settings ? this.deviceSettingsView.renderSettings() : device && this.events.open ? this.eventsView.renderEvents() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
         `}
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
