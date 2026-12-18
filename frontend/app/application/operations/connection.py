@@ -1,4 +1,4 @@
-"""Open device connections and keep passwords out of what operations return."""
+"""Open device connections, share request timeouts, and keep passwords out of results."""
 
 from base64 import b64decode
 from collections.abc import AsyncGenerator, Mapping
