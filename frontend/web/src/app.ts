@@ -1,7 +1,5 @@
-import { LitElement, css, html, nothing } from "lit";
+import { LitElement, html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
-import { repeat } from "lit/directives/repeat.js";
-import { restoreFocus } from "./components/focus";
 import {
   AxisConnection,
   type CacheChange,
@@ -40,19 +38,15 @@ import {
   renderServerSettingsDialog,
 } from "./features/server-settings-view";
 import { InterfacesController } from "./features/interfaces";
-import {
-  EventsController,
-  formatReceived,
-  type LiveEvent,
-  supportDescription,
-} from "./features/events";
+import { EventsController } from "./features/events";
 import { DeviceViewsView } from "./features/device-views-view";
 import { deviceViewsStyles } from "./features/device-views-styles";
-import { eventTopicLabel } from "./features/device-views-renderers";
 import { deviceName } from "./device-name";
+import { appStyles } from "./app-styles";
+import { EventsView } from "./features/events-view";
 import { contentStyles } from "./resources/theme";
 import "./components/axis-button";
-import { buttonListStyles, sortByName } from "./components/axis-button-list";
+import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
 import "./components/axis-dialog";
@@ -147,283 +141,7 @@ class AxisApp extends LitElement {
     applicationsStyles,
     deviceViewsStyles,
     firmwareUpdatesStyles,
-    css`
-      .live-events {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-      }
-      .live-events li {
-        /* Skip layout and paint for rows outside the visible log. */
-        content-visibility: auto;
-        contain-intrinsic-size: auto 2rem;
-        border-block-end: 1px solid var(--axis-color-border);
-      }
-      .live-events summary {
-        cursor: pointer;
-        padding-block: var(--axis-space-1);
-        overflow-wrap: anywhere;
-      }
-      .live-events time,
-      .event-raw time {
-        font-variant-numeric: tabular-nums;
-      }
-      .live-events pre,
-      .event-raw pre {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        margin-block: var(--axis-space-1) var(--axis-space-2);
-      }
-      .event-sources .button-list {
-        grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-      }
-      .event-unsupported {
-        color: var(--axis-color-warning);
-      }
-      main {
-        max-inline-size: var(--axis-content-width);
-        margin-inline: auto;
-        padding: var(--axis-space-6);
-      }
-      header {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        align-items: baseline;
-        gap: var(--axis-space-4);
-      }
-      .app-heading {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--axis-space-2);
-        margin-block-end: var(--axis-space-4);
-      }
-      .app-heading h1 {
-        margin-block-end: 0;
-      }
-      .connection-heading {
-        display: inline-block;
-        min-inline-size: 0;
-        max-inline-size: 100%;
-        margin-inline-end: auto;
-      }
-      .connection-status {
-        display: block;
-        block-size: 3px;
-        margin-block-start: var(--axis-space-1);
-        border-radius: var(--axis-radius-control);
-        background-color: var(--axis-color-danger);
-      }
-      .connection-status[data-state="connected"] {
-        background-color: var(--axis-color-success);
-      }
-      .connection-status:is(
-        [data-state="connecting"],
-        [data-state="reconnecting"]
-      ) {
-        background-color: light-dark(#a94c00, #ffd08a);
-        animation: connection-pulse 1.6s ease-in-out infinite alternate;
-      }
-      @keyframes connection-pulse {
-        to {
-          opacity: 0.55;
-        }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .connection-status:is(
-          [data-state="connecting"],
-          [data-state="reconnecting"]
-        ) {
-          animation: none;
-        }
-      }
-      .panels {
-        display: grid;
-        gap: var(--axis-space-4);
-      }
-      dialog {
-        box-sizing: border-box;
-        inline-size: min(
-          var(--axis-content-width),
-          calc(100% - var(--axis-space-4))
-        );
-        max-inline-size: none;
-        inset-block: var(--axis-dialog-top) auto;
-        margin-block: 0;
-        max-block-size: calc(
-          100dvh - var(--axis-dialog-top) - var(--axis-space-2)
-        );
-        padding: 0;
-        border: var(--axis-border-width) solid var(--axis-color-border);
-        border-radius: var(--axis-radius-card);
-        background: var(--axis-color-background);
-        color: var(--axis-color-text);
-        overflow: hidden;
-      }
-      dialog[open] {
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr);
-      }
-      dialog::backdrop {
-        background: rgb(0 0 0 / 55%);
-      }
-      dialog.installation-dialog,
-      dialog.application-dialog,
-      dialog.update-dialog,
-      dialog.axis-dialog:not(.device-dialog),
-      dialog.license-dialog {
-        inline-size: min(36rem, calc(100% - var(--axis-space-4)));
-        inset: 0;
-        margin: auto;
-        max-block-size: calc(100dvh - var(--axis-space-4));
-      }
-      .folder-browser {
-        margin-block: var(--axis-space-3);
-        padding: var(--axis-space-3);
-        border: var(--axis-border-width) solid var(--axis-color-border);
-        border-radius: var(--axis-radius-card);
-      }
-      .folder-browser p {
-        overflow-wrap: anywhere;
-      }
-      .folder-list {
-        display: grid;
-        justify-items: start;
-        gap: var(--axis-space-1);
-      }
-      .dialog-header {
-        padding: var(--axis-space-4);
-        border-block-end: var(--axis-border-width) solid
-          var(--axis-color-border);
-      }
-      .dialog-heading {
-        flex-wrap: nowrap;
-        align-items: start;
-      }
-      .dialog-header h2 {
-        margin: 0;
-        min-inline-size: 0;
-        overflow-wrap: anywhere;
-      }
-      .dialog-controls {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        gap: var(--axis-space-2);
-      }
-      .dialog-controls button:not(:disabled),
-      .server-settings-trigger:not(:disabled),
-      .updates-trigger:not(:disabled) {
-        cursor: pointer;
-      }
-      .updates-trigger {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--axis-space-2);
-      }
-      .dialog-controls button:not(:disabled):hover,
-      .server-settings-trigger:not(:disabled):hover,
-      .updates-trigger:not(:disabled):hover {
-        background: var(--axis-color-surface-muted);
-      }
-      .server-interfaces label {
-        display: flex;
-        align-items: baseline;
-        gap: var(--axis-space-2);
-      }
-      .server-interface-detail {
-        font-size: 0.875rem;
-        font-weight: 400;
-      }
-      .device-views axis-button::part(base) {
-        border-color: transparent;
-        background: transparent;
-      }
-      .device-views axis-button.active::part(base) {
-        border-color: var(--axis-color-border);
-        background: var(--axis-color-surface-muted);
-        color: var(--axis-color-primary);
-      }
-      .view-label {
-        position: relative;
-        display: inline-block;
-      }
-      .view-label axis-view-status {
-        position: absolute;
-        inset-block-start: 100%;
-        inset-inline: 0;
-      }
-      .settings-form input::placeholder {
-        color: color-mix(
-          in srgb,
-          var(--axis-color-text) 70%,
-          var(--axis-color-surface)
-        );
-        opacity: 1;
-      }
-      .settings-form fieldset + fieldset {
-        margin-block-start: var(--axis-space-4);
-      }
-      .settings-form legend {
-        font-weight: var(--axis-font-weight-medium);
-        margin-block-end: var(--axis-space-2);
-      }
-      .dialog-content {
-        overflow: auto;
-        overscroll-behavior: contain;
-        padding: var(--axis-space-4);
-      }
-      dialog[data-covered] > .dialog-content {
-        overflow: hidden;
-      }
-      .error {
-        color: var(--axis-color-danger);
-      }
-      .cache-warning {
-        color: var(--axis-color-warning);
-      }
-      fieldset {
-        display: grid;
-        gap: var(--axis-space-3);
-        border: 0;
-        padding: 0;
-        margin: 0;
-        min-inline-size: 0;
-      }
-      label {
-        display: grid;
-        gap: var(--axis-space-1);
-        max-inline-size: 28rem;
-      }
-      .certificate {
-        display: block;
-      }
-      input,
-      select,
-      button {
-        font: inherit;
-        color: inherit;
-      }
-      input:not([type="checkbox"]),
-      select,
-      button {
-        min-block-size: var(--axis-control-height);
-        padding-inline: var(--axis-space-3);
-        border: var(--axis-border-width) solid var(--axis-color-border);
-        border-radius: var(--axis-radius-control);
-        background: var(--axis-color-surface);
-      }
-      .form-status,
-      .connection-status [role="status"] {
-        position: absolute;
-        clip-path: inset(50%);
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        white-space: nowrap;
-      }
-    `,
+    appStyles,
   ];
 
   private readonly state = new AppState(() => this.requestUpdate());
@@ -470,6 +188,12 @@ class AxisApp extends LitElement {
   private readonly events = new EventsController(this.connection, () =>
     this.requestUpdate(),
   );
+  private readonly eventsView = new EventsView(this.events, {
+    state: this.state,
+    eventContext: this,
+    updateComplete: () => this.updateComplete,
+    root: () => this.renderRoot,
+  });
 
   private readonly serverSettings = new ServerSettingsController(
     this,
@@ -1615,227 +1339,6 @@ class AxisApp extends LitElement {
     `;
   }
 
-  private renderEvents() {
-    return html`
-      <section aria-label="Live events">
-        <h2>Events</h2>
-        <p role=${this.events.state === "error" ? "alert" : "status"}>
-          ${this.events.status()}
-        </p>
-        ${
-          this.events.state === "error"
-            ? html`<axis-button
-                data-event-retry
-                ?disabled=${this.state.status !== "connected"}
-                @click=${() => this.events.start()}
-                >Retry</axis-button
-              >`
-            : nothing
-        }
-        ${
-          this.events.dropped
-            ? html`<p class="events-dropped">
-                ${this.events.droppedMessage()}
-              </p>`
-            : nothing
-        }
-        ${
-          this.events.state === "live" && !this.events.entries.length
-            ? html`<p>Waiting for events.</p>`
-            : nothing
-        }
-        <axis-button-list
-          .eventContext=${this}
-          .label=${"Event topics"}
-          .items=${[
-            html`<li>
-              <axis-button
-                data-event-all
-                @click=${() => this.events.select(null)}
-                >View all events</axis-button
-              >
-            </li>`,
-            ...sortByName(
-              [...this.events.groups],
-              (topic) => eventTopicLabel(topic).title,
-            ).map((topic) => {
-              const { title, subtitle } = eventTopicLabel(topic);
-              const sources = this.events.groupSources(topic);
-              const latest = sources.reduce<LiveEvent | null>(
-                (newest, [, { latest }]) =>
-                  !newest || latest.sequence > newest.sequence
-                    ? latest
-                    : newest,
-                null,
-              );
-              const count = sources.reduce(
-                (total, [, summary]) => total + summary.count,
-                0,
-              );
-              const status = this.events.groupStatus(topic);
-              return html`<li>
-                <axis-button
-                  data-live-event-topic=${topic}
-                  @click=${() => this.events.select(topic)}
-                >
-                  <span class="application-info"
-                    ><span>${title}</span
-                    >${subtitle ? html`<span class="application-meta">${subtitle}</span>` : nothing}${
-                      latest
-                        ? html`<span class="application-meta"
-                            >${count.toLocaleString("en-US")}
-                            ${count === 1 ? "event" : "events"}, last at
-                            ${formatReceived(latest.received)}</span
-                          >`
-                        : nothing
-                    }${
-                      status
-                        ? html`<span class="application-meta event-unsupported"
-                            >${status}</span
-                          >`
-                        : nothing
-                    }</span
-                  >
-                </axis-button>
-              </li>`;
-            }),
-          ]}
-        ></axis-button-list>
-      </section>
-    `;
-  }
-
-  private closeEventLog(): void {
-    const selection = this.events.selection;
-    this.events.closeSelection();
-    if (!selection) return;
-    restoreFocus(this.updateComplete, () => this.renderRoot, {
-      selector: "[data-live-event-topic]",
-      attribute: "data-live-event-topic",
-      value: selection.topic,
-      fallback: selection.topic === null ? "[data-event-all]" : undefined,
-    });
-  }
-
-  /** One compact log row that expands to the event's JSON. */
-  private renderEventRow(entry: LiveEvent, withTopic: boolean) {
-    const parts = [
-      withTopic ? eventTopicLabel(entry.group).title : "",
-      entry.sourceLabel,
-      entry.state ? `state "${entry.state}"` : "",
-      entry.operation,
-      entry.reading,
-    ].filter(Boolean);
-    return html`<li>
-      <details>
-        <summary>
-          <time>${formatReceived(entry.received)}</time> ${parts.join(" · ")}
-        </summary>
-        <pre>${entry.text}</pre>
-      </details>
-    </li>`;
-  }
-
-  private renderEventLog() {
-    const selection = this.events.selection;
-    const topic = selection?.topic ?? null;
-    return html`
-      <axis-dialog
-        class="event-log"
-        .eventContext=${this}
-        .dialogClass=${"event-log-dialog"}
-        .heading=${topic === null ? "All events" : eventTopicLabel(topic).title}
-        .autofocusClose=${true}
-        @axis-close=${this.closeEventLog}
-        @axis-cancel=${this.closeEventLog}
-        .content=${topic === null ? this.renderAllEvents() : this.renderTopicEvents(topic)}
-      ></axis-dialog>
-    `;
-  }
-
-  private renderAllEvents() {
-    const events = this.events.newestFirst(null);
-    return html`
-      ${events.length === 0 ? html`<p>No events received yet.</p>` : nothing}
-      <ol class="live-events">
-        ${repeat(
-          events,
-          (entry) => entry.sequence,
-          (entry) => this.renderEventRow(entry, true),
-        )}
-      </ol>
-    `;
-  }
-
-  private renderTopicEvents(topic: string) {
-    const sources = this.events.groupSources(topic);
-    const selected = this.events.selectedSource();
-    if (!selected) return html`<p>No events received yet.</p>`;
-    const [key, { latest }] = selected;
-    const earlier = this.events
-      .sourceHistory(topic, key)
-      .filter((entry) => entry.sequence !== latest.sequence);
-    const description = supportDescription(latest.support);
-    return html`
-      <div class="event-sources">
-        <axis-button-list
-          .eventContext=${this}
-          .label=${"Event sources"}
-          .items=${sources.map(
-            ([source, { latest: event, count }]) =>
-              html`<li>
-                <axis-button
-                  data-event-source=${event.sourceLabel}
-                  variant=${source === key ? "brand" : "neutral"}
-                  appearance=${source === key ? "accent" : "outlined"}
-                  .pressed=${source === key}
-                  @click=${() => this.events.selectSource(source)}
-                  ><span class="application-info">
-                    <span>${event.sourceLabel}</span>
-                    ${event.reading ? html`<span class="application-meta">${event.reading}</span>` : nothing}
-                    <span class="application-meta"
-                      >${[
-                        event.state ? `state "${event.state}"` : "",
-                        event.operation,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}</span
-                    >
-                    <span class="application-meta"
-                      >${formatReceived(event.received)} ·
-                      ${count.toLocaleString("en-US")}
-                      ${count === 1 ? "event" : "events"}</span
-                    >
-                  </span></axis-button
-                >
-              </li>`,
-          )}
-        ></axis-button-list>
-      </div>
-      ${description ? html`<p class="event-support">${description}</p>` : nothing}
-      <p>Topic: <code>${latest.topic || topic}</code></p>
-      <section class="event-raw" aria-label="Latest event">
-        <h3>Latest event from ${latest.sourceLabel}</h3>
-        <p>Received at <time>${formatReceived(latest.received)}</time></p>
-        <pre>${latest.text}</pre>
-      </section>
-      ${
-        earlier.length
-          ? html`<section aria-label="Earlier events">
-              <h3>Earlier events from ${latest.sourceLabel}</h3>
-              <ol class="live-events">
-                ${repeat(
-                  earlier,
-                  (entry) => entry.sequence,
-                  (entry) => this.renderEventRow(entry, false),
-                )}
-              </ol>
-            </section>`
-          : nothing
-      }
-    `;
-  }
-
   private renderCacheWarnings(serial: string) {
     if (this.events.open) return nothing;
     const view = this.applications.applicationsOpen
@@ -2086,11 +1589,11 @@ class AxisApp extends LitElement {
           ${device && !this.settings ? this.renderCacheWarnings(device.serial) : nothing}
           ${this.serverSettings.state.open ? renderServerSettings(this.serverSettings) : nothing}
           ${this.registration ? this.renderRegistration(this.registration) : nothing}
-          ${this.settings ? this.renderSettings() : device && this.events.open ? this.renderEvents() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
+          ${this.settings ? this.renderSettings() : device && this.events.open ? this.eventsView.renderEvents() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
         `}
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
-      ${device && this.events.open ? this.renderEventLog() : nothing}
+      ${device && this.events.open ? this.eventsView.renderEventLog() : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
       ${renderFirmwareUpdates(this.firmwareUpdates, this)}
       ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
