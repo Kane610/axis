@@ -38,7 +38,7 @@ export class ApplicationInstallationView {
         .closeDisabled=${this.applications.applicationPending}
         .covered=${Boolean(this.applications.installation.detail && this.applications.installation.open)}
         .preventDrops=${true}
-        @axis-close=${this.applications.installation.close.bind(this.applications)}
+        @axis-close=${this.applications.installation.close.bind(this.applications.installation)}
         @axis-cancel=${(event: CustomEvent<Event>) => this.applications.installation.close(event.detail)}
         .content=${html`
           <p>
@@ -310,7 +310,7 @@ export class ApplicationInstallationView {
             >
             <axis-button
               ?disabled=${this.applications.applicationPending}
-              @click=${this.applications.installation.close.bind(this.applications)}
+              @click=${this.applications.installation.close.bind(this.applications.installation)}
               >Cancel</axis-button
             >
           </div>

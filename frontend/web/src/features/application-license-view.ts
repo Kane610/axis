@@ -23,7 +23,7 @@ export class ApplicationLicenseView {
         .heading=${"Manage licenses"}
         .closeDisabled=${this.applications.applicationPending}
         .preventDrops=${true}
-        @axis-close=${this.applications.license.close.bind(this.applications)}
+        @axis-close=${this.applications.license.close.bind(this.applications.license)}
         @axis-cancel=${(event: CustomEvent<Event>) => this.applications.license.close(event.detail)}
         .content=${html`
           <p>
@@ -155,7 +155,7 @@ export class ApplicationLicenseView {
             >
             <axis-button
               ?disabled=${this.applications.applicationPending}
-              @click=${this.applications.license.close.bind(this.applications)}
+              @click=${this.applications.license.close.bind(this.applications.license)}
               >Cancel</axis-button
             >
           </div>

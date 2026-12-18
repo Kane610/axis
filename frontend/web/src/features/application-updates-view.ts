@@ -31,7 +31,7 @@ export class ApplicationUpdatesView {
         .dialogClass=${"update-dialog"}
         .heading=${`Application versions: ${app?.nice_name || app?.name || ""}`}
         .closeDisabled=${this.applications.applicationPending}
-        @axis-close=${this.applications.updates.close.bind(this.applications)}
+        @axis-close=${this.applications.updates.close.bind(this.applications.updates)}
         @axis-cancel=${(event: CustomEvent<Event>) => this.applications.updates.close(event.detail)}
         .content=${html`
           ${

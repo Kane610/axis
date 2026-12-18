@@ -2060,7 +2060,7 @@ slot[name=end]::slotted(*),
         .closeDisabled=${this.applications.applicationPending}
         .covered=${!!(this.applications.installation.detail&&this.applications.installation.open)}
         .preventDrops=${!0}
-        @axis-close=${this.applications.installation.close.bind(this.applications)}
+        @axis-close=${this.applications.installation.close.bind(this.applications.installation)}
         @axis-cancel=${n=>this.applications.installation.close(n.detail)}
         .content=${o`
           <p>
@@ -2214,7 +2214,7 @@ slot[name=end]::slotted(*),
             >
             <axis-button
               ?disabled=${this.applications.applicationPending}
-              @click=${this.applications.installation.close.bind(this.applications)}
+              @click=${this.applications.installation.close.bind(this.applications.installation)}
               >Cancel</axis-button
             >
           </div>
@@ -2243,7 +2243,7 @@ slot[name=end]::slotted(*),
         .heading=${"Manage licenses"}
         .closeDisabled=${this.applications.applicationPending}
         .preventDrops=${!0}
-        @axis-close=${this.applications.license.close.bind(this.applications)}
+        @axis-close=${this.applications.license.close.bind(this.applications.license)}
         @axis-cancel=${s=>this.applications.license.close(s.detail)}
         .content=${o`
           <p>
@@ -2324,7 +2324,7 @@ slot[name=end]::slotted(*),
             >
             <axis-button
               ?disabled=${this.applications.applicationPending}
-              @click=${this.applications.license.close.bind(this.applications)}
+              @click=${this.applications.license.close.bind(this.applications.license)}
               >Cancel</axis-button
             >
           </div>
@@ -2336,7 +2336,7 @@ slot[name=end]::slotted(*),
         .dialogClass=${"update-dialog"}
         .heading=${`Application versions: ${i?.nice_name||i?.name||""}`}
         .closeDisabled=${this.applications.applicationPending}
-        @axis-close=${this.applications.updates.close.bind(this.applications)}
+        @axis-close=${this.applications.updates.close.bind(this.applications.updates)}
         @axis-cancel=${c=>this.applications.updates.close(c.detail)}
         .content=${o`
           ${n?o`
