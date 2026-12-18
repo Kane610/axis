@@ -38,7 +38,7 @@ items. Sizes: S is under a day, M is a few days, L is a week or more.
 1. Mark the bundle as generated and excluded from diffs (S).
 2. Live-events performance test with a recorded baseline (S).
 3. `pnpm dev`: an esbuild watch build with sourcemaps (S).
-4. Split `web/tests/app.spec.js` by feature with a shared mock-server helper (M).
+4. Split `frontend/web/tests/app.spec.js` by feature with a shared mock-server helper (M).
 5. A test that guards the default `axis web` startup behavior (S).
 
 ### Phase 2: Live-events performance
@@ -78,7 +78,7 @@ the rules stay where they are enforced.
    instead of `BroadcastChannel`, so browsers on other computers hear about
    them too.
 2. Done: `--bind` and repeatable `--allow-host`. `axis web` without them is
-   unchanged; `tests/web/test_default_startup.py` guards that.
+   unchanged; `tests/app/web/test_default_startup.py` guards that.
 3. Done, built in: `--certfile` and `--keyfile` serve HTTPS and `wss`. Plain
    HTTP on the home network stays allowed, at the maintainer's request (home
    use only for now); the server prints a warning when it is used.

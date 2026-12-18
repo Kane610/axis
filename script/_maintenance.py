@@ -24,12 +24,14 @@ from packaging.version import Version
 import tomlkit
 
 ROOT = Path(__file__).resolve().parent.parent
+APP_MANIFEST = Path("frontend/pyproject.toml")
 PR_FILES = (
     "pyproject.toml",
+    "frontend/pyproject.toml",
     "uv.lock",
-    "web/package.json",
-    "web/pnpm-lock.yaml",
-    "axis/web/static/app.js",
+    "frontend/web/package.json",
+    "frontend/web/pnpm-lock.yaml",
+    "frontend/app/web/static/app.js",
 )
 SUMMARY_PLACEHOLDER = '[One-sentence summary, e.g., "Adds new PTZ handler with PARAM_CGI_FALLBACK support"]'
 NOTES_PLACEHOLDER = "[Context for reviewers: what to focus on, known limitations, decisions made, or why this approach was chosen]"
@@ -400,7 +402,7 @@ def publish_pr(
         for item in (
             "`uv run ruff check .` passes",
             "`uv run ruff format --check .` passes",
-            "`uv run mypy axis` passes",
+            "`uv run mypy axis frontend/app script` passes",
             "`uv run pytest` passes (coverage ≥95%)",
             "Commit hooks modified files? If so, re-staged and re-ran checks",
             "No unrelated code/formatting changes",
@@ -430,6 +432,27 @@ def publish_pr(
             cwd=ROOT,
             check=True,
         )
+
+
+def _arrays(document: tomlkit.TOMLDocument) -> list[Any]:
+    """Return the requirement lists of one manifest that the bump updates."""
+    project = document["project"]
+    return [
+        document["build-system"]["requires"],
+        project["dependencies"],
+        *project.get("optional-dependencies", {}).values(),
+        *document.get("dependency-groups", {}).values(),
+    ]
+
+
+def _members(document: tomlkit.TOMLDocument) -> set[str]:
+    """Return the workspace projects a manifest depends on, which have no PyPI version."""
+    sources = document.get("tool", {}).get("uv", {}).get("sources", {})
+    return {
+        canonicalize_name(name)
+        for name, source in sources.items()
+        if isinstance(source, dict) and source.get("workspace")
+    }
 
 
 def updated_requirement(requirement: Requirement, version: str) -> str:
@@ -517,7 +540,7 @@ def main(
     uv = shutil.which("uv")
     if not uv:
         sys.exit("uv is required. Run ./script/setup.sh first.")
-    frontend = ROOT / "web"
+    frontend = ROOT / "frontend" / "web"
     package = json.loads((frontend / "package.json").read_text())
     expected = package["packageManager"].removeprefix("pnpm@").split("+")[0]
     pnpm = (
@@ -534,7 +557,7 @@ def main(
     )
     if not shutil.which(pnpm[0]):
         sys.exit(
-            "Install Node.js with npm, or the pnpm version pinned in web/package.json."
+            "Install Node.js with npm, or the pnpm version pinned in frontend/web/package.json."
         )
     if pnpm[0] == "npm":
         sys.stdout.write(
@@ -573,17 +596,17 @@ def main(
     ]
     if len(floors) != 1:
         sys.exit("Expected one >= Python minimum in requires-python.")
-    arrays = [
-        document["build-system"]["requires"],
-        project["dependencies"],
-        *project.get("optional-dependencies", {}).values(),
-        *document.get("dependency-groups", {}).values(),
-    ]
+    manifests = [(path, document)]
+    if (app_path := ROOT / APP_MANIFEST).is_file():
+        manifests.append((app_path, tomlkit.parse(app_path.read_text())))
+    arrays = [array for _path, manifest in manifests for array in _arrays(manifest)]
+    members = {member for _path, manifest in manifests for member in _members(manifest)}
     requirements = [
-        Requirement(value)
+        requirement
         for array in arrays
         for value in array
         if isinstance(value, str)
+        and canonicalize_name((requirement := Requirement(value)).name) not in members
     ]
     if any(requirement.url for requirement in requirements):
         sys.exit(
@@ -638,10 +661,11 @@ def main(
         for index, value in enumerate(array):
             if isinstance(value, str):
                 normalized = str(Requirement(value))
-                replacement = replacements[normalized]
+                replacement = replacements.get(normalized, normalized)
                 if replacement != normalized:
                     array[index] = replacement
-    path.write_text(tomlkit.dumps(document))
+    for manifest_path, manifest in manifests:
+        manifest_path.write_text(tomlkit.dumps(manifest))
     if version:
         subprocess.run(  # noqa: S603
             [uv, "version", version, "--frozen", "--project", str(ROOT)],

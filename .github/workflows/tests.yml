@@ -19,7 +19,7 @@ jobs:
         shard: [1, 2, 3]
     defaults:
       run:
-        working-directory: web
+        working-directory: frontend/web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -29,7 +29,7 @@ jobs:
           node-version: "24"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          package_json_file: web/package.json
+          package_json_file: frontend/web/package.json
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
       - name: Install test browser
@@ -44,7 +44,7 @@ jobs:
         run: pnpm test:e2e --shard=${{ matrix.shard }}/3 --workers=2
       - name: Verify packaged frontend is up to date
         if: matrix.shard == 1
-        run: git diff --exit-code -- ../axis/web/static/
+        run: git diff --exit-code -- ../app/web/static/
 
   frontend:
     name: Frontend
@@ -69,9 +69,9 @@ jobs:
           - name: Formatting
             command: ruff format --check .
           - name: Typing
-            command: mypy axis script
+            command: mypy axis frontend/app script
           - name: Typing (ty, advisory)
-            command: ty check axis --output-format=github
+            command: ty check axis frontend/app --output-format=github
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -86,7 +86,7 @@ jobs:
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Install dependencies
-        run: uv sync --locked --extra cli --extra requirements --extra requirements-test
+        run: uv sync --locked --extra requirements --extra requirements-test
       - name: Run ${{ matrix.name }}
         id: check
         continue-on-error: ${{ matrix.name == 'Typing (ty, advisory)' }}
@@ -119,7 +119,7 @@ jobs:
         run: uv lock --check
       - name: Install dependencies
         run: |
-          uv sync --locked --extra cli --extra requirements --extra requirements-test
+          uv sync --locked --extra requirements --extra requirements-test
       - name: Test with pytest
         id: pytest
         run: |
@@ -219,4 +219,4 @@ jobs:
         run: uv run --locked python script/check_cli_install.py
       - name: Test tab completion in Zsh
         run: |
-          uv run --locked --extra cli --extra requirements --extra requirements-test pytest tests/cli/test_completion.py --no-cov -n0
+          uv run --locked --extra requirements --extra requirements-test pytest tests/app/cli/test_completion.py --no-cov -n0

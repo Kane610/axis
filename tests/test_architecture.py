@@ -1,18 +1,13 @@
-"""Test that library, service, and CLI imports stay separate."""
+"""Test that the library, shared application code, and presentation stay separate."""
 
 import ast
 from importlib.util import resolve_name
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PRESENTATION = (
-    "axis.cli",
-    "axis.gui",
-    "axis.web",
-    "axis.__main__",
-    "click",
-    "prompt_toolkit",
-)
+APP = ROOT / "frontend" / "app"
+TERMINAL = ("click", "prompt_toolkit")
+PRESENTATION = ("app.cli", "app.web", *TERMINAL)
 
 
 def _dependencies(source: str, package: str) -> set[str]:
@@ -40,53 +35,67 @@ def _forbidden(source: str, package: str, prefixes: tuple[str, ...]) -> set[str]
     }
 
 
-def test_library_and_application_dependency_direction() -> None:
-    """Keep the library independent of CLI imports and services independent of UI code."""
+def _package(path: Path, root: Path) -> str:
+    return ".".join(path.relative_to(root).parts[:-1])
+
+
+def _violations(
+    paths: list[Path], root: Path, prefixes: tuple[str, ...]
+) -> dict[str, set[str]]:
     violations: dict[str, set[str]] = {}
-    for path in (ROOT / "axis").rglob("*.py"):
-        relative = path.relative_to(ROOT)
-        if relative.parts[1] in {"cli", "web"} or relative == Path("axis/__main__.py"):
-            continue
-        application = relative.parts[1] == "application"
-        prefixes = PRESENTATION if application else (*PRESENTATION, "axis.application")
-        package = ".".join(relative.parts[:-1])
-        forbidden = _forbidden(path.read_text(), package, prefixes)
+    for path in paths:
+        forbidden = _forbidden(path.read_text(), _package(path, root), prefixes)
         if forbidden:
-            violations[str(relative)] = forbidden
-    assert not violations, violations
+            violations[str(path.relative_to(ROOT))] = forbidden
+    return violations
+
+
+def test_library_does_not_depend_on_the_app() -> None:
+    """Home Assistant installs the library without the app or terminal packages."""
+    paths = sorted((ROOT / "axis").rglob("*.py"))
+    assert paths
+    assert not _violations(paths, ROOT, ("app", *TERMINAL))
+
+
+def test_shared_application_code_does_not_depend_on_presentation() -> None:
+    """The CLI and web client share application code that has no UI of its own."""
+    paths = sorted((APP / "application").rglob("*.py"))
+    assert paths
+    assert not _violations(paths, APP.parent, PRESENTATION)
+
+
+def test_web_does_not_depend_on_cli() -> None:
+    """Web presentation uses shared application code rather than terminal code."""
+    paths = sorted((APP / "web").rglob("*.py"))
+    assert paths
+    assert not _violations(paths, APP.parent, ("app.cli", *TERMINAL))
 
 
 def test_boundaries_detect_relative_and_nested_imports() -> None:
     """Moving an import into a function or type-checking block cannot bypass policy."""
     source = """
 from .. import cli
-from axis import application
+from app import web
 if TYPE_CHECKING:
     from click import Context
 def helper():
     import prompt_toolkit.completion
 """
-    forbidden = _forbidden(source, "axis.models", (*PRESENTATION, "axis.application"))
+    forbidden = _forbidden(source, "app.application", PRESENTATION)
     assert {
-        "axis.cli",
-        "axis.application",
+        "app.cli",
+        "app.web",
         "click",
         "prompt_toolkit.completion",
     } <= forbidden
     assert not _forbidden(
         "from axis.models.configuration import Configuration",
-        "axis.application",
+        "app.application",
         PRESENTATION,
     )
-
-
-def test_web_does_not_depend_on_cli() -> None:
-    """Web presentation uses shared services rather than terminal code."""
-    for path in (ROOT / "axis" / "web").rglob("*.py"):
-        package = ".".join(path.relative_to(ROOT).parts[:-1])
-        assert not _forbidden(
-            path.read_text(), package, ("axis.cli", "click", "prompt_toolkit")
-        )
+    assert _forbidden("import app.application", "axis.models", ("app",)) == {
+        "app.application"
+    }
 
 
 def test_test_files_do_not_import_each_other() -> None:

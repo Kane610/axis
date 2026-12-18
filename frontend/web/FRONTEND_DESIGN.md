@@ -1,0 +1,619 @@
+# Web interface behavior and ownership
+
+This document records the implemented interaction contract and ownership of the
+local web interface. Keep it aligned with the implementation and regression
+tests when changing behavior.
+
+The goal is to make the interface easier to extend by sharing presentation and
+interaction patterns, without replacing the existing Lit components with a new
+framework or creating a class hierarchy for its own sake. Use the existing
+Applications experience as the reference; preserve workflow-specific behavior.
+
+## Button-list ordering
+
+Sort named button lists alphabetically by their visible name, using natural
+numeric ordering (for example, Camera 2 before Camera 10). Apply the same ordering
+to live and cached applications, APIs, interfaces, server settings, suggested
+applications, and folders. List registered devices first, then discovered devices,
+sorting each group alphabetically. Fall back
+to the displayed ID or host when a name is missing. Sort copies rather than
+mutating the source data. Keep device-view navigation in its established order
+and version choices newest first; action controls retain their workflow order.
+
+## Views, navigation, and refresh
+
+- Device navigation has a button for each view: Device information, Applications, APIs,
+  Interfaces, and Events. Selecting a view opens it; selecting an active cached
+  view again explicitly refreshes it. Interface dialogs have an explicit refresh control;
+  reopening a dialog reuses its cached result.
+- Show available cached content immediately. The content itself looks the same
+  as freshly fetched content; the status line communicates its freshness.
+- Fetch a view when it is first opened. After a browser or local server restart,
+  show persisted data immediately and refresh the view when it is first opened.
+  Switching back to a view already opened in the current session does not itself
+  fetch data or change its status.
+- Do not periodically refresh device views. After reconnecting, refresh the
+  active view. After an action changes data, refresh the affected active view.
+  A user can explicitly refresh other views.
+- A refresh does not replace existing content with a loading screen. If it
+  fails, keep available content and show the error in the affected view.
+- Show the animated dashed border on a view or interface-result button while
+  its reads are in progress, including background refreshes with cached data.
+  Switching to already-loaded data without a read does not show the border.
+
+### Live events
+
+The Events view owns one transient stream for the selected device. Start it only
+while the view is visible, stop it when leaving or changing devices, and resume
+it after reconnecting. Keep at most the latest 1,000 decoded events in memory;
+never write them to the device cache. Show connection and failure states, with
+a Retry button after a failure. Device transport prefers an advertised WebSocket
+and falls back to RTSP on failure; the status line names the transport and the
+fallback. When the server falls behind it drops the oldest pending events and
+keeps streaming; show the dropped total. A reconnect cannot recover events missed while
+disconnected. Unknown and normally filtered topics are included without
+changing the library's regular event subscriptions.
+The Events button uses the shared status bar: green after the active stream
+receives an event, yellow otherwise. Reset it on interruption or when leaving
+the view, even if earlier events remain visible after reconnecting.
+Show a full-history button first, followed by naturally sorted topic-base
+buttons that appear as events arrive. Keep every observed topic button until
+the view is closed, independently of the 1,000-event history limit. Unknown
+bases use the full topic rather than combining unrelated events. Each topic
+button shows its event count and last arrival time, and says when the library
+does not support or filters the topic, judged from every source's latest event,
+or when only some of its sources are delivered. Each button opens a live-updating
+modal; closing it returns focus to that button.
+
+The view is a library development tool, so it shows how the library reads each
+event. The server adds `library` (whether the event manager delivers, drops as
+unsupported, or filters the topic, and for delivered events the `is_tripped`
+reading and whether it comes from a topic mapping or the value) and
+`received_at` to each live event, outside the device library's event path.
+
+The full-history modal lists events newest first as one-line rows (arrival
+time, topic, source, state, operation, library reading) that expand to the
+event's JSON. A topic modal shows one button per source (topic and source id)
+with the library's reading, state, operation, last arrival time and count of
+its latest event; the first source is selected by default. Below them it
+explains the selected source's library support and full topic, then shows its
+latest event as JSON, replaced in place, and its earlier retained events as
+expandable rows. Source summaries, like topic buttons, outlive the event
+history. The interface does not mention the history limit; the latest data is
+what most use needs.
+
+### API list
+
+Sort APIs alphabetically by name, falling back to ID when the name is missing.
+Read API Discovery first; when it advertises Device Configuration, also read its
+discovery catalog. Show entries from both sources together, with their source,
+name, ID, version, status, and destination. Source checkboxes only filter the
+display; they do not initiate reads. Report catalog errors separately and keep
+the last available results on failed refreshes. Select a Device Configuration
+entry to see its discovery details and fetch advertised resources. Keep versions
+and entries from different sources separate. Prefer the implemented interface named by the server's
+optional `interface_name` field, derived from the library's existing API IDs
+without probing or initializing handlers. Application-support discovery returns
+the same bindings. Do not duplicate the library's API-to-interface map in the
+frontend. Older API records can also use a supported interface snapshot matched
+by API ID.
+
+Implemented APIs reuse the interface controller: Basic Device Information opens
+Device information, Application opens Applications, and API Discovery opens APIs.
+Other implemented APIs open the shared result modal above the API list.
+Keep the API view selected, restore focus to the API button when the modal closes,
+and share the interface's data, pending read, refresh time, and errors. Reconnect
+refreshes the open result rather than the API list. Show the same result status
+line and busy outline as the interface entry. Shortcuts to dedicated views have
+no independent result status.
+
+Only APIs without an implemented destination use documentation links. These open
+HTTP or HTTPS URLs without embedded credentials in a new tab, without granting
+access to the opener. If neither an implementation nor a usable URL is available,
+keep the API visible as a disabled button labeled "Documentation unavailable".
+Do not duplicate the list as raw JSON or separate documentation links.
+
+### Interfaces
+
+Show supported interfaces in an alphabetical, full-width button list. Keep
+unsupported interfaces disabled in a collapsed section at the bottom, also
+sorted alphabetically. Supported interfaces remain visible even if found only by
+probing or prior initialization rather than advertised. Include
+support, API ID/version from the inspection snapshot, initialization, reported item count,
+advertisement, and probe details from the interface inspection snapshot. These
+describe that inspection, not the freshness of a later interface-data read. Provide the same details as an
+accessible button description, while keeping the interface name as its label.
+Device Configuration interfaces use their own discovery catalog. If
+authentication or permission prevents discovery, show availability as unknown
+and allow a read or retry; do not label it unsupported. Show readable names for
+Device Configuration interfaces, with their source and version when known.
+Show Basic Device Info's CGI device-information action and Device Configuration
+anonymous-access action as separate flat buttons, keeping their support, version,
+destination, and errors independent. If their support differs, show each action
+in its appropriate section. Internal interface identifiers remain unchanged.
+Configuration results use the same details modal.
+The Device Configuration catalog displays APIs as a searchable list; selecting an API
+opens its cached discovery details in a separate modal. Offer raw data for the
+catalog and each API without issuing additional reads. Keep unexpected catalog
+entries accessible through raw data and return focus to the selected API after
+closing its modal. Offer explicit reads of each advertised REST root and
+documentation resource, displaying the selected response or error without
+automatically reading device settings. REST results may omit sensitive fields.
+
+Regular interface buttons open a details modal rather than inline JSON.
+Keep the list visible behind it, preserve each interface's read status, and return
+focus to its button when the modal closes. Show cached results during refresh;
+show errors and explicit retry controls inside the modal. Closing a modal does
+not cancel its read or reopen it when that read completes. Reopening cached
+results does not fetch again; Refresh interface performs a fresh read. Reconnect
+refreshes an open interface modal, or the Interfaces list when no modal is open.
+Temperature control displays sensors, heaters, and fans in grouped lists, with
+reported readings and actuator status; unexpected response shapes remain visible
+as JSON.
+mDNS-SD settings show editable controls populated from the last interface read.
+Each setting is saved separately, with a warning before disabling discovery. Writes
+verify device identity and both reviewed settings, then refresh after success
+or failure. Preserve unrelated unsaved edits after refresh when their underlying
+value has not changed; otherwise require the user to discard and review them.
+Editing requires a fresh read; unexpected responses remain JSON.
+Device-triggered discovery asks for service types and a 1–15 second duration,
+requires explicit confirmation, verifies device identity, and sends the scan
+once. Show returned addresses and services or an explicit error; an empty
+service list is sent as-is. Closing the view does not start another scan.
+I/O port management, legacy port.cgi, light control, and PIR sensor configuration
+show their reported fields in lists. PIR sensors with configurable sensitivity and
+a reported value can be edited between 0 and 1 using the action on the sensor
+card. While editing, a controls card appears beside the reported values, or
+below them on narrow screens. Reported and edited sensitivity values are rounded
+to at most two decimal places. Editing offers a horizontal slider with 0.01
+increments and a synchronized numeric field; neither writes
+until Save is selected, and Cancel discards the draft. Saving verifies the device and
+the full previously reviewed sensor value, then refreshes the sensor list to show the
+device's potentially rounded value. Failed or uncertain writes also trigger a
+refresh; stale data cannot be edited until a read succeeds. Legacy port.cgi shows
+the reported input and output configuration. Its editor
+offers the reported direction, usage, names, trigger and active conditions,
+button, timing, and mode settings. Direction and usage are editable only when
+the port reports that it is configurable; other reported settings remain
+editable on fixed-direction ports. Save checks the device identity and the
+complete reviewed configuration, sends only changed values, and refreshes
+after success or failure. Stale data cannot be edited until a read succeeds.
+Unexpected response shapes remain visible as JSON.
+Output cards also offer an active-state switch next to the configuration
+action, including when there are no editable settings. Read the actual active
+state with port.cgi rather than deriving it from the configured circuit
+condition. The switch shows the last read, not a live subscription, and is
+disabled when that state is unavailable or stale. Before a change, verify the
+device, output direction, and previously displayed state; send the action only
+once and refresh the settings and state after success or failure.
+I/O Port Management offers the same editor and switch using getPorts data.
+Name, usage and normal state can be edited on fixed-direction ports, while
+read-only ports cannot be changed. Active means that the reported circuit state
+differs from normal; unknown states disable the switch. Changing an output's
+normal state may change its circuit; changing direction or normal state cancels
+a sequence. Writes verify the
+reviewed port, are sent once, and refresh after success or failure; errors can
+indicate a partially applied or unknown outcome.
+Users lists device accounts and their reported access-group memberships. User
+groups shows the current account and its reported memberships, not all groups
+on the device. Both are read-only and retain unexpected responses as JSON.
+Event instances lists readable topic names as buttons, with the ONVIF path below
+the Axis name when both are present and a friendly name when supplied. Search
+filters names and topics. Selecting one opens its definition in a separate
+modal with status badges, source and data items, the original topic, and
+serialized JSON. These are event definitions, not live event updates.
+Firmware management reads current status and API versions in its interface
+dialog. Firmware writes require fresh reviewed status and explicit confirmation.
+Upgrade opens a separate dialog like application installation, with file
+selection or drag-and-drop, visible selection, reset and automatic
+commit/rollback options, and an explicit confirmation. Validate one non-empty
+`.bin` file up to 1 GiB before upload. Explain the loss of previous firmware, application
+changes, reboot and possible network changes before confirmation. A rollback
+time is the value at the last read, not a live countdown. After any write,
+invalidate device views and refresh firmware status; if the device is
+unreachable, keep the operation outcome visible and require a fresh read before
+another write. Disable closing the upgrade dialog during the upload and return
+focus to the upgrade action when it closes. A server firmware folder can be
+configured and rescanned in Server settings. Show unverified suggestions based
+on saved device identity and image metadata or filename in Updates and the
+upgrade dialog. Exclude known older or equal releases; label unorderable versions
+separately. Keep saved-device and Updates row metadata to
+`IP/host - MAC/serial - current version`, omitting an unknown version. Do not
+append model, hardware, timestamps, refresh advisories, or suggestions to these
+metadata lines. Explain that neither compatibility nor signatures are verified
+and that the device validates the image. Server-selected files are snapshotted
+and their reviewed digest and live device identity are checked before writing.
+Firmware files are never persisted in the view cache.
+
+On legacy devices, firmware reads return the verified installed version with
+`active_firmware_part: null`, all other modern-only status fields null, and no
+supported modern API versions. Hide modern-only status and action controls.
+Allow upgrades with preserved settings or a hard reset; disable soft reset and
+hide automatic commit/rollback options. Keep unconfirmed individual upload
+outcomes visible. Updates verifies the serial and target version without
+requiring legacy devices to report a modern commit state.
+
+The **Updates** button beside Server settings opens a separate batch modal.
+Default to devices with known newer matching firmware and preselect their
+highest known newer version. Show all registered devices on request; unknown
+comparisons require explicit selection and are never bulk-selected by default.
+Checkboxes opt devices out of **Update selected (N)**. Each row also supports
+individual review and update, regardless of its bulk checkbox.
+
+Default to sequential execution. Parallel mode accepts a positive integer
+limit or all selected devices at once. Confirmation lists immutable reviewed
+device/image choices, uses live firmware status, and warns about simultaneous
+outages. Batches use no factory reset and the device's default automatic
+commit/rollback policy; custom options remain in the existing upgrade dialog.
+
+Online discovery stays separate from local installation: Check online runs
+server-owned metadata reads, and Latest published is never presented as a
+verified recommendation. Show devices with newer online or local firmware;
+online-only results cannot enable image selection or upgrade actions. Keep
+per-device cached versions, successful check timestamps, stale/error state, and
+release-folder links in Updates selection and the individual firmware view.
+Read cached server status while checks run even if Updates is closed; idle
+status reads are bounded to once a minute and make no external requests.
+Server settings exposes an opt-in daily check, off by default. Do not download
+or install images automatically.
+
+Offer Download firmware for a newer published release when a firmware folder is
+configured. Send only the device and reviewed version, never a remote URL or
+destination filename. Show server-owned byte progress, completion, and retryable
+failures in the shared online view. Poll once a second while downloads are queued
+or active, including when panes are closed. Refresh the local catalog on completion,
+but leave installation and per-device selection to the existing reviewed flow.
+
+Starting a batch replaces selection/review with a focused execution view.
+Render only the batch's jobs, independently of registration or catalog
+filtering. Keep device metadata compact, show the version transition, and put a
+fixed-size state graphic before the status label and right-aligned elapsed
+timer. Hide terminal timers without shifting the graphic or row layout; retain
+durations, filenames, response times, and technical messages in expandable
+details. Respect reduced motion and do not invent percentage progress.
+
+The server owns batch execution independently of browser requests. Keep
+progress across modal closure and socket reconnects. Subscribe to authenticated,
+revision-ordered progress notifications at application scope and use one-second
+fallback polling while the pane is open, a batch is running, or status is
+uncertain. Never retry a submission automatically after a lost response. Block
+new submissions until server progress can be read again. Use server timestamps
+to render per-device elapsed time and exclude queue waiting. Preserve checking,
+uploading, waiting, responding, verifying, updated, awaiting-commit, failed,
+unverified, and skipped states. A device response is not proof of installation.
+
+The Updates button retains a fixed-width state graphic when the pane is closed:
+animated for running/queued work, green for all attempted updates succeeding,
+red for all attempts definitively failing, amber for mixed/awaiting/unverified
+results, and neutral for all skipped. Disconnection or failed progress reads
+show status unavailable, not a stale success/failure indicator. Keep accessible
+status descriptions and tooltips; do not rely on color alone.
+
+When all jobs finish, show a bottom summary with counts and batch wall-clock
+duration, not summed parallel durations. Keep results visible until the user
+chooses Back to available updates, which also acknowledges the button indicator.
+Check unresolved devices repeats verification only, never uploads. Catalog
+refreshes must not inject selection warnings into execution or result rows.
+
+Only queued jobs can be excluded or stopped. Hold same-device write exclusion
+through verification, revalidate registration/image/status before sending a
+single upgrade, and verify serial plus target version before success.
+Verification is bounded to ten minutes. Keep previously active jobs visible
+even when catalog refresh removes their now-current image. The queue retains
+only the latest batch, in server memory; server shutdown stops queued work and
+never resumes interrupted writes. Explain this lifecycle in the modal.
+
+The basic_device_info, applications, and api_discovery buttons open Device
+information, Applications, and APIs respectively. Device information shows
+all Basic Device Info properties alongside identity, firmware, and read time,
+not operational health checks. Show empty properties as "Not reported", and
+display the web URL as text rather than an unreviewed navigation link. Preserve the
+existing `Health` internal view key, `device/health` command, persisted `health`
+section, and Python APIs, including the older-device identity fallback.
+
+### Data status lines
+
+Show a line beneath each device-view and individual interface-result button's
+label, inside the button. The Interfaces line describes the interface list;
+each interface line describes its own result. The basic_device_info,
+applications, and api_discovery shortcuts open their destination views rather than interface results,
+so they have no separate result lines. Both entry points reuse their destination
+view's data, refresh status, and errors without a separate interface read.
+Dialogs use their parent view's status rather than adding a line per dialog.
+
+| State                                     | Line             |
+| ----------------------------------------- | ---------------- |
+| No data available                         | Red              |
+| Cached data                               | Yellow           |
+| Fetching, with or without cached data     | Pulsating yellow |
+| Required view data refreshed successfully | Green            |
+
+Before a view has been loaded, red means no data, not an error. A successful
+empty result is valid data and turns the line green; the view explains the
+empty result. If a fetch fails without data, show red and the error. If cached
+data exists, keep it and show yellow and the error. Hovering the line shows the
+last complete successful refresh time in local time, when available.
+
+Navigation alone does not make data stale. There is no age-based expiry. After
+a browser or server restart, persisted data starts yellow. During its refresh
+the line pulsates yellow, then turns green on success.
+
+For views made up of multiple reads, such as the Applications list, policy, and
+update indicators, keep the line pulsating while requested pieces are loading.
+Turn it green only when all data required for the displayed view has refreshed
+successfully. If a piece fails, retain available content, show its specific
+error, and leave the line yellow if data is available. An unsupported optional
+feature is presented as unsupported, not as a failed refresh.
+
+## Persistent cache
+
+The local server owns a separate, owner-restricted cache file next to each
+selected device registry. It is local data, not encrypted. Browsers access it
+through the authenticated server. It survives browser closure and server
+restart and is separate from the saved-device registry.
+
+Persist reviewed fields needed for:
+
+- Device identity and read time.
+- API names, versions, status, and reviewed documentation links.
+- Interface names and support information.
+- Application overview names, status, versions, signatures, and displayed
+  update indicators.
+- The last successful refresh time.
+
+Do not persist credentials, passwords, access tokens, uploaded files, settings
+forms, unreviewed URLs, or arbitrary interface responses. Individual interface
+results are memory-only until reviewed. Application detail fields beyond the
+overview, such as resources and license metadata, are also not persisted until
+reviewed. After restart those details require a live read; if it fails, show
+them as unavailable rather than guessing or treating missing fields as empty.
+
+The implementation must define and review the exact allowlisted fields and
+values before writing them. Cache entries are associated with the registry and
+device; cache data is not authority for device writes.
+
+The version 1 cache file is `<registry-name>.web-cache.json`, beside the
+registry, with an owner-only mode. Its top-level shape is:
+
+```json
+{
+  "schema_version": 1,
+  "devices": {
+    "<serial>": {
+      "<view>": {
+        "refreshed_at": 1767225600000,
+        "data": "<allowlisted fields>"
+      }
+    }
+  }
+}
+```
+
+The persisted view sections are:
+
+- `health`: serial, product, model, firmware version, and device read time.
+  The optional `device_information` record contains the 14 Basic Device Info
+  properties: architecture, brand, build date, firmware version, hardware ID,
+  product full name, number, short name, type and variant, serial number, SoC,
+  SoC serial number, and web URL (text only). It is null for older-device
+  fallback results. Older cache entries without this record remain readable.
+- `identity`: last verified serial and useful identity fields, retained when
+  other views are invalidated. Missing or unknown fields in a later read retain
+  their prior values, which may predate the most recent check.
+- `apis`: ID, name, version, status, a reviewed HTTP(S) documentation link, and
+  optional `interface_name` identifying the existing library handler. Older
+  entries without this binding remain readable.
+- `interfaces`: name, support, API identity/version, initialization/listing
+  state, item count, and probe state.
+- `applications`: package name, display name, status, version, and signature
+  status only.
+- `policy`: the reported unsigned-application policy.
+- `updates`: application name, installed version/status, and available
+  candidate versions only.
+
+Credentials, target URLs, arbitrary interface results, application detail
+fields, catalog package metadata, and unreviewed links are not part of this
+schema. Corrupt or unsupported cache files are errors and must not be replaced
+by an ordinary save.
+
+The whole cache file is limited to 8 MiB. Check the serialized byte size before
+replacing the existing file. An oversized update leaves the last valid snapshot
+intact and reports a cache-save warning; it does not discard entries or turn a
+successful live read into a failure.
+
+### Invalidation and errors
+
+- Delete a device's persisted cache when the device is removed. Connection
+  changes invalidate views but retain last-known identity; alias-only changes
+  keep the cache.
+- A verified identity or firmware change invalidates affected cached data.
+- After a device restart or an application-changing action, keep affected
+  content visible, mark it yellow, and refresh it. Do the same when a write
+  outcome is uncertain, and show the error.
+- Provide a confirmed **Clear cached data** action in Server settings. It
+  removes saved view data including last-known identity, not devices,
+  credentials, or application packages. It stops queued startup reads and
+  prevents in-flight startup reads from repopulating the cache.
+  Open views may retain their in-memory content until closed or refreshed.
+- At server startup, attempt a bounded device-information refresh for every
+  registered device. Report failures while keeping prior verified identity.
+- A missing cache is normal on first use. If it is unreadable, corrupt, or in
+  an unsupported format, report that saved data is unavailable and continue
+  with live reads. Do not silently overwrite an unsupported format.
+- If saving fails, keep current data usable but report that it may not survive
+  a restart.
+
+### Connections, tabs, and other computers
+
+Treat a server restart and temporary connection interruption alike. Retain
+displayed data, mark it yellow, and refresh the active view after reconnecting.
+Other views remain yellow until explicitly refreshed or first opened after a
+restart. Do not automatically retry interrupted writes; preserve their
+uncertain-outcome warnings.
+
+Device changes and cache clearing notify every other connected tab, in this
+browser or on another computer, so they invalidate or mark affected data
+yellow as appropriate. The tab that saw the change sends `cache/notify`, and
+the server forwards it as `cache/changed` to the other connections; a tab that
+is disconnected at that moment misses it and relies on the refresh after it
+reconnects. An affected active view refreshes; no write is repeated. Each tab
+retains its own navigation and scroll position.
+
+Share identical in-flight reads for the same device and view across tabs.
+Different views can load independently; a later explicit refresh starts a new
+read. Results invalidated by a device change must not overwrite newer state.
+Resolve device identifiers once: the operation, coordination key, and cache
+entry use the same device and connection snapshot, even if an alias changes.
+Do not add a general request queue or concurrency limit without a demonstrated
+need.
+
+## Lists and dialogs
+
+### Button lists
+
+Use the Applications list as the default: full-width rows with a primary label
+and optional supporting details or warnings. Share the layout, not a mandatory
+data model or workflow. Depending on the screen, a row may open details,
+expand nested choices, or select an item. Preserve ordering, controls, and
+selection behavior specific to each list.
+
+### Dialogs and scrolling
+
+The Server settings button opens a modal containing buttons for Discovery
+network interfaces, ACAP packages, and Saved device-view data. Each group opens
+a child modal. Discovery and package settings save independently without applying
+another group's unsaved edits. Saving returns to the group list; cancelling or
+closing a group discards its draft. Cache clearing retains its explicit
+confirmation and does not save settings. A pending save or cache clear blocks
+closing its modal until the operation completes.
+Each group submits only its own settings. The server preserves omitted fields;
+an explicit `null` selects automatic discovery or clears the ACAP folder.
+Catalogue and folder-browser responses cannot replace results from a newer
+request or a later settings session.
+
+Use a shared dialog shell with a title, Close button, and independently
+scrolling content. Keep the device dialog's special positioning and center
+nested dialogs. Each workflow retains its own Escape, close, focus, and
+pending-action rules. Confirmation remains within the current dialog rather
+than requiring a new modal.
+
+There is only one vertical scroll area for the active screen:
+
+- With no dialog open, the device list page scrolls normally.
+- With dialogs open, only the topmost dialog's content scrolls. Its title and
+  Close control stay visible; the page and underlying dialogs stay fixed.
+- Folder lists, long forms, and technical output expand into that scroll area
+  rather than creating nested vertical scrollbars. Wide data may still scroll
+  horizontally.
+- Closing a dialog restores the underlying screen's previous scroll position.
+
+Keep the current behavior where clicking the device-dialog backdrop can
+discard unsaved settings. New accessibility work is deferred; preserve existing
+keyboard, focus, and accessibility behavior during the refactor.
+
+## Actions and errors
+
+Require a successful current-session refresh of relevant application data
+before enabling start, stop, restart, uninstall, update, or license changes.
+After restart, while that refresh is pending or has failed, leave cached
+information visible but disable those actions and offer retry. Installation
+also requires current support and package checks. Device restart and settings
+retain their existing confirmation and connection-test rules; their
+availability is not tied to cached device information.
+
+Show refresh errors within the affected view without replacing cached content
+or opening another dialog. Keep the error until a successful retry. If there is
+no data, show the error and a Retry action. Write errors remain in the
+originating view or dialog; explicitly warn if the outcome is uncertain.
+Preserve current confirmation, pending-operation, and verification safeguards.
+
+## Screens and workflows to preserve
+
+The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
+[the device list](src/components/axis-device-list.ts), and
+[the device-information view](src/components/axis-device-health.ts). The
+[browser tests](tests/e2e/) provide regression examples, one file per feature
+with shared setup in [helpers.js](tests/e2e/helpers.js).
+
+| Screen or workflow               | Purpose and important behavior                                                                                                                                             |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks. |
+| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                           |
+| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch.                                                                                         |
+| APIs                             | Show API data and safe documentation links.                                                                                                                                |
+| Interfaces                       | Browse interface results and confirm device restart; a restart request is not proof of completion. The applications interface opens Applications.                          |
+| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                          |
+| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                   |
+| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                        |
+| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                   |
+| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                     |
+| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.          |
+| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                |
+
+## Package catalog checks
+
+The server retains its five-minute local ACAP folder scan. Periodic
+browser-triggered application update assessments have been removed: checking
+the device for updates happens on demand, such as loading or refreshing
+Applications or following a relevant change. A filesystem watcher is a
+possible separate improvement, not a prerequisite for this refactor.
+
+## Ownership
+
+Use composition rather than a shared workflow base class or a generic screen
+registry. Each feature owns its state and actions; shared controls know only
+about presentation and interaction.
+
+| Owner                                                         | Responsibility                                                                                                                                                            |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Application shell](src/app.ts)                               | Connection lifecycle, discovery, selected device, top-level navigation, device registration/settings, and feature composition                                             |
+| [Device views](src/controllers/device-views.ts)               | One per-device owner of displayed device information/API/interface data, freshness, request generations, saved-cache loading, warnings, and memory-only interface results |
+| [Applications controller](src/features/applications.ts)       | Per-device application records, support and composite refresh, saved summaries, current-session write guards, installation, updates, licenses, and confirmations          |
+| [Applications view](src/features/applications-view.ts)        | Application overview, details, installation, versions, and license presentation and dialog synchronization                                                                |
+| [Server settings controller](src/features/server-settings.ts) | Group drafts, partial saves, folder browsing, catalogue request ordering, and cache clearing                                                                              |
+| [Server settings view](src/features/server-settings-view.ts)  | Settings group list, forms, and child-dialog presentation                                                                                                                 |
+| [Interfaces controller](src/features/interfaces.ts)           | Interface selection, result reads, modal focus/visibility, and confirmed device restart                                                                                   |
+| [Device-view presentation](src/features/device-views-view.ts) | Device information, API documentation buttons, interface summaries, and interface results and controls                                                                    |
+| [WebSocket data layer](src/data/)                             | Typed commands/results and transport lifecycle                                                                                                                            |
+| [Shared controls](src/components/)                            | Buttons, lists, dialog shell, freshness indicators, and focus restoration                                                                                                 |
+
+Feature templates render into the existing application root. This preserves
+theme styles, focus targets, and the single-scroll dialog layout without
+introducing another shadow-root boundary. The shell owns one
+[AppState](src/controllers/app-state.ts) with the connection status, selected
+device and view, view loading, and shell error. Features read and change it
+directly; setting a new value re-renders. Other feature lifecycle events go
+through typed callbacks; features do not receive the whole application. Do not
+mirror a feature's state back into shell fields or introduce a second store of
+selected data. To return focus after a dialog or editor closes, use
+[restoreFocus](src/components/focus.ts).
+
+Each interface's details dialog is described by one entry in the interface
+table in [the device-view presentation](src/features/device-views-view.ts):
+its description, button hint, notices, covering child dialog, and result
+renderer. Interfaces without an entry get a read-only description and their
+reported fields or JSON. Add or change an interface's presentation there
+rather than adding checks of its name elsewhere.
+
+The [server](../app/web/server/) coordinates device reads and binds them to
+resolved device records. It has one module per feature: `app.py` creates the
+routes, access checks, and uploads; `commands.py` dispatches WebSocket
+commands to `devices.py`, `device_commands.py`, `settings.py`,
+`discovery.py`, `catalogs.py`, `view_cache.py`, and `events.py`; and
+`coordination.py` shares identical in-flight reads. The [cache](../app/web/cache.py) owns the allowlisted
+schema and owner-restricted atomic file boundary. These remain separate from
+frontend state; cached data is never authority for a device write.
+
+## Verification
+
+Use focused controller tests for response ordering, invalidation, hydration,
+composite status, and retained content after failure. Keep browser regressions
+for cache transitions, reconnects, cross-tab invalidation, write safeguards,
+alphabetical lists, focus, dismissal, and scrolling. Keep Python and TypeScript
+wire contracts aligned when commands change.
+
+The [cache tests](../../tests/app/web/test_cache.py) exercise persistence, size limits,
+and failed writes; the [server tests](../../tests/app/web/server/) exercise
+partial settings, shared-read behavior, and resolved device identity. Follow
+the commands in [CONTRIBUTING.md](../../CONTRIBUTING.md) and regenerate the packaged
+bundle through the frontend build rather than editing it manually.

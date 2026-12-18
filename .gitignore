@@ -106,9 +106,9 @@ venv.bak/
 .mypy_cache/
 
 .vscode
-web/node_modules/
-web/test-results/
-web/playwright-report/
+frontend/web/node_modules/
+frontend/web/test-results/
+frontend/web/playwright-report/
 # Claude Code personal settings
 .claude/settings.local.json
 .claude/worktrees/

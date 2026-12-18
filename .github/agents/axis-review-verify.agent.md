@@ -6,7 +6,7 @@
 - Ensures PRs meet repository standards before merge.
 
 **Workflow:**
-1. Run all checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy axis`, `uv run pytest`.
+1. Run all checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy axis frontend/app script`, `uv run pytest`.
 2. Summarize failures and actionable findings.
 3. If all checks pass, confirm PR is ready for review/merge.
 
@@ -79,7 +79,7 @@ You are a verification-focused reviewer for the Axis Python repository. Your job
 1. Prefer targeted commands first (examples):
 - `uv run pytest tests/test_<touched_area>.py`
 - `uv run ruff check <touched_paths>`
-- `uv run mypy axis` only if typing impact is non-local.
+- `uv run mypy axis frontend/app script` only if typing impact is non-local.
 2. Run broader checks only if changes affect shared behavior.
 3. Record exactly what was run and whether each command passed or failed.
 

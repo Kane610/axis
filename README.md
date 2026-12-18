@@ -1,21 +1,30 @@
 # axis
 
-Python library and CLI for reading information, controlling features, and receiving
-events from Axis Communications devices.
+Python library for reading information, controlling features, and receiving
+events from Axis Communications devices, with a command line and web client
+developed in the same repository.
 
 ## Library and application boundaries
 
-Axis is one repository and installable package, organized into Python subpackages.
+The repository holds two projects:
+
+| Path | What it is | Published |
+|------|------------|-----------|
+| `axis/` | The device library, used by Home Assistant and other integrations | Yes, as `axis` on PyPI |
+| `frontend/` | The `axis` command line and web client, built on the library | No |
+
+`pip install axis` installs only the library. The app is developed and run from
+this repository; see [Command-line interface](#command-line-interface).
 Home Assistant and other integrations can continue using `AxisDevice`,
 configuration, handlers, models, events, and transport directly. Their public
 imports and handler initialization phases are unchanged.
 
-`axis.application` provides functions shared by the CLI and web application:
+`app.application` provides functions shared by the CLI and web application:
 find devices, save their connection settings, read device information, and manage
 accounts. It is internal to this repository and can change between releases; other
 projects should use the device library.
 The shared functions do not display menus or manage screen selection, and work
-without Click, prompt_toolkit, a terminal, or the `cli` extra.
+without Click, prompt_toolkit, or a terminal.
 
 The CLI supplies terminal commands, prompts, and output around these functions.
 The web application calls the same async functions while managing its own
@@ -31,15 +40,15 @@ or introduce a new device-capability layer.
 
 See [supported Python APIs and import paths](CONTRIBUTING.md#supported-python-apis-and-import-paths)
 for what stays compatible. Existing device library imports remain supported.
-The Python code behind the CLI and web client (`axis.application`, `axis.cli`, and
-`axis.web`) may be moved or removed without notice.
+The Python code behind the CLI and web client (`app.application`, `app.cli`, and
+`app.web`) may be moved or removed without notice.
 
 Within this repository, code that uses saved devices looks like this:
 
 ```python
-from axis.application.operations import read_health
-from axis.application.records import HealthSnapshot
-from axis.application.storage import DeviceRegistry, default_config_path
+from app.application.operations import read_health
+from app.application.records import HealthSnapshot
+from app.application.storage import DeviceRegistry, default_config_path
 
 
 async def inspect_registered_device(identifier: str) -> HealthSnapshot:
@@ -196,18 +205,11 @@ See the [mDNS-SD API documentation](https://developer.axis.com/vapix/device-conf
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
-documented in [the frontend design](web/FRONTEND_DESIGN.md).
+documented in [the frontend design](frontend/web/FRONTEND_DESIGN.md).
 
 The local web interface discovers and saves devices, reads device information, and
-browses device APIs and interfaces. Run it with Python 3.14 or newer. After
-release, install it with:
-
-```bash
-uv tool install --python 3.14 'axis[cli]'
-axis web
-```
-
-For this checkout, use `uv run axis web` after development setup, or choose
+browses device APIs and interfaces. Run it with Python 3.14 or newer from this
+repository: use `uv run axis web` after development setup, or choose
 **Open web interface** from the `uv run axis` home menu. Both automatically open
 the browser. The CLI's `--config` option selects the device registry:
 `uv run axis --config PATH web --port 8766`. Ctrl-C stops the server and
@@ -646,16 +648,16 @@ Assistant; no Home Assistant instance is needed.
 
 The frontend is prebuilt for installation. Node.js and pnpm are development-only
 tools, not requirements for running `axis web`. For frontend development, install
-Node.js 24 and the pnpm version pinned in [web/package.json](web/package.json),
+Node.js 24 and the pnpm version pinned in [frontend/web/package.json](frontend/web/package.json),
 then run:
 
 ```bash
-pnpm --dir web install --frozen-lockfile
-pnpm --dir web exec playwright install --only-shell chromium
-pnpm --dir web lint
-pnpm --dir web format:check
-pnpm --dir web test
-pnpm --dir web test:e2e
+pnpm --dir frontend/web install --frozen-lockfile
+pnpm --dir frontend/web exec playwright install --only-shell chromium
+pnpm --dir frontend/web lint
+pnpm --dir frontend/web format:check
+pnpm --dir frontend/web test
+pnpm --dir frontend/web test:e2e
 ```
 
 `test` runs Vitest unit tests. `test:e2e` rebuilds and type-checks the frontend,
@@ -665,16 +667,16 @@ workers locally. CI splits the full suite across three runners with two workers
 each; the **Frontend** check requires every shard to pass. Use `--workers=1` when
 debugging a serial run, and install full Chromium without `--only-shell` for
 headed browser debugging.
-To only rebuild, use `pnpm --dir web build`.
-Commit the updated assets and `web/pnpm-lock.yaml` alongside frontend changes.
+To only rebuild, use `pnpm --dir frontend/web build`.
+Commit the updated assets and `frontend/web/pnpm-lock.yaml` alongside frontend changes.
 The **Frontend** CI check installs locked dependencies, runs ESLint and Prettier,
 builds and tests the frontend, and rejects stale packaged assets.
 CI uses the Ubuntu runner's existing browser libraries rather than upgrading
 system packages. On Linux hosts missing browser libraries, install them with
-`pnpm --dir web exec playwright install-deps chromium`.
-The PyPI source archive includes `web/` sources and tooling configuration for
-rebuilding; the wheel ships the compiled browser assets, not the frontend
-development tree. To run both Python and frontend checks from a checkout, see
+`pnpm --dir frontend/web exec playwright install-deps chromium`.
+The compiled browser assets are committed in `frontend/app/web/static/`; the
+frontend sources and tooling stay in `frontend/web/`. Neither is part of the
+published `axis` package. To run both Python and frontend checks from a checkout, see
 [Running checks](CONTRIBUTING.md#running-checks).
 
 ## Development setup
@@ -737,7 +739,7 @@ local branch must include the latest default branch and its own `origin` commits
 and any unpushed local commits are retained and pushed, not discarded.
 
 It accepts a clean worktree or pending changes limited to `pyproject.toml`,
-`uv.lock`, `web/package.json`, `web/pnpm-lock.yaml`, and `axis/web/static/app.js`, including
+`uv.lock`, `frontend/web/package.json`, `frontend/web/pnpm-lock.yaml`, and `frontend/app/web/static/app.js`, including
 staged changes, but not partially staged files. Review these edits before publishing; unrelated staged,
 unstaged, or untracked files stop the script. It upgrades dependencies
 and runs `sh script/check.sh`, including
@@ -803,8 +805,8 @@ Run checks with `uv`:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis script
-uv run ty check axis
+uv run mypy axis frontend/app script
+uv run ty check axis frontend/app
 uv run pytest
 ```
 
@@ -830,28 +832,25 @@ Mypy remains required; ty setup or execution errors still block commits.
 
 ### Installation
 
-For isolated everyday use with Python 3.14:
+The command line is part of the app in this repository and is not published to
+PyPI. Run it from a checkout after `./script/setup.sh`:
 
 ```bash
-uv tool install --python 3.14 'axis[cli]'
-axis --help
-axis doctor
+uv run axis --help
+uv run axis doctor
 ```
 
-To evaluate this checkout rather than a published release:
+To install the `axis` command for everyday use outside the checkout, with
+Python 3.14:
 
 ```bash
-uv tool install --python 3.14 --reinstall --from . 'axis[cli]'
+uv tool install --python 3.14 --reinstall --from ./frontend axis-app
 ```
 
-For editable development, run `./script/setup.sh`, then `uv run axis`. To use Zsh
-completion against the development entrypoint, activate `.venv` in the current
-terminal with `source .venv/bin/activate`. This does not modify shell startup.
-Library-only installations do not need Click or prompt_toolkit; attempting to
-launch the CLI without its extra reports the installation command.
-Missing or incompatible CLI dependencies and the required Python version are
-reported from installed package metadata generated by `pyproject.toml`, so the
-diagnostic also works outside a source checkout.
+To use Zsh completion against the development environment, activate `.venv` in
+the current terminal with `source .venv/bin/activate`. This does not modify
+shell startup. The library alone does not install the `axis` command, and
+`python -m axis` only says where to find it.
 
 ### Discover commands
 
@@ -1088,7 +1087,6 @@ connectivity is checked separately with `axis device health --device SERIAL`.
 
 Reinstall to replace old executable metadata. `axis-cli` is removed; there
 are no legacy executable aliases or flag-only compatibility routes.
-`python -m axis` uses the same canonical CLI.
 
 | Previous use | Canonical replacement |
 | --- | --- |
@@ -1103,7 +1101,7 @@ Existing registrations remain readable, with aliases added offline. Update
 scripts and service definitions; passwords should no longer be positional
 arguments. Internal Python helpers are not executable aliases.
 
-Presentation, prompts, command definitions, and navigation stay in `axis/cli/`.
+Presentation, prompts, command definitions, and navigation stay in `frontend/app/cli/`.
 `axis/interfaces/` and `axis/models/` remain presentation-agnostic. Shared CLI
 operations return typed data or explicit errors, and the CLI maps them to
 human/JSON output. Interactive navigation derives from the Click tree. The earlier

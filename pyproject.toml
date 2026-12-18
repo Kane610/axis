@@ -25,23 +25,15 @@ dependencies    = [
     "faust-cchardet>=3.2.0",
     "orjson>=3.13.0",
     "packaging>=26.4",
-    "tomli-w>=1.2.0",
     "xmltodict>=1.0.5",
-    "zeroconf>=0.154.0",
 ]
 
 [project.optional-dependencies]
-cli = [
-    "click>=8.5.1,<9",
-    "prompt-toolkit>=3.0.53,<4",
-    "psutil>=7.2.2",
-]
 requirements = [
     "aiohttp==3.14.5",
     "orjson==3.13.0",
     "packaging==26.4",
     "xmltodict==1.1.1",
-    "zeroconf>=0.154.0",
 ]
 requirements-test = [
     "mypy==2.4.1",
@@ -66,8 +58,21 @@ requirements-dev = [
 "Bug Reports" = "https://github.com/Kane610/axis/issues"
 "Forum" = "https://community.home-assistant.io/t/axis-camera-component/"
 
-[project.scripts]
-axis = "axis.cli.entrypoint:main"
+[dependency-groups]
+# The app in app/ is developed here but never published; this makes
+# `uv run axis` work in the repository.
+dev = ["axis-app"]
+
+[tool.uv.workspace]
+members = ["frontend"]
+
+[tool.uv.sources]
+axis-app = { workspace = true }
+
+[tool.uv.config-settings-package]
+# A plain path entry lets mypy and editors find the app, and keeps the app/
+# directory in the repository root from shadowing the package.
+axis-app = { editable_mode = "compat" }
 
 [tool.coverage.report]
 fail_under = 100
@@ -80,7 +85,6 @@ include = ["axis*"]
 
 [tool.setuptools.package-data]
 "axis" = ["py.typed"]
-"axis.web" = ["static/*"]
 
 [tool.mypy]
 python_version = "3.14"
@@ -105,7 +109,7 @@ warn_unused_ignores = true
 respect-type-ignore-comments = false
 
 [tool.pytest.ini_options]
-addopts = "-n auto --dist=worksteal --cov=axis --cov-report term-missing"
+addopts = "-n auto --dist=worksteal --cov=axis --cov=app --cov-report term-missing"
 filterwarnings = ["error"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -191,7 +195,7 @@ fixture-parentheses = false
 
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
-known-first-party = ["axis"]
+known-first-party = ["app", "axis"]
 combine-as-imports = true
 
 [tool.ruff.lint.mccabe]

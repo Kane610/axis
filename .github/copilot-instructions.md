@@ -8,7 +8,7 @@
 - Standard full checks:
 	- `uv run ruff check .`
 	- `uv run ruff format --check .`
-	- `uv run mypy axis`
+	- `uv run mypy axis frontend/app script`
 	- `uv run pytest`
 - After code changes, run targeted tests for touched files first; run broader validation when shared behavior is affected.
 
@@ -19,15 +19,17 @@
   concise; update that guide instead of duplicating its architecture rules here.
 - Follow that guide's "Supported Python APIs and import paths" section: only
   the device library is a stable API. Preserve its existing imports and require
-  compatibility review for changes to it. `axis/application/`, `axis/cli/`, and
-  `axis/web/` are internal; move or remove their code without keeping old imports,
+  compatibility review for changes to it. `frontend/app/application/`, `frontend/app/cli/`, and
+  `frontend/app/web/` are internal; move or remove their code without keeping old imports,
   but keep the `axis` command and the web client working.
-- Keep one repository/distribution with Python subpackages. The device library
-  must remain directly usable by Home Assistant and other integrations without
-  application registries or optional presentation dependencies.
+- The repository holds the device library in `axis/`, the only project
+  published to PyPI, and the unpublished app in `frontend/` (CLI, web client, and
+  their shared application code). The device library must remain directly
+  usable by Home Assistant and other integrations, and must never import the
+  app.
 - Shared workflows, records, persistence, and discovery belong in
-  `axis/application/`; terminal parsing, prompts, completion, and rendering stay
-  in `axis/cli/`. Core code must not import applications/presentation, and
+  `frontend/app/application/`; terminal parsing, prompts, completion, and rendering stay
+  in `frontend/app/cli/`. Core code must not import applications/presentation, and
   application code must not import CLI/GUI dependencies.
 - Do not restructure `axis/models/`, `axis/interfaces/`, or `axis/vapix/` as part
   of application separation. A future capability layer or model regrouping
@@ -48,7 +50,7 @@ cost on the event path is paid by all of them.
 
 - Do not add work, fields, or formatting to `Event`, `EventManager`, or the
   stream transports unless the library itself needs it. Put web or CLI needs in
-  `axis/application/` or `axis/web/` instead.
+  `frontend/app/application/` or `frontend/app/web/` instead.
 - Keep library changes backward compatible. When a change touches the library's
   public API or per-event work, say so explicitly and explain the cost.
 

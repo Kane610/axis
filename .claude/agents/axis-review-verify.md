@@ -14,9 +14,9 @@ issues.
 1. Start with targeted commands for the touched areas:
    - `uv run pytest tests/test_<area>.py --no-cov`
    - `uv run ruff check <paths>` and `uv run ruff format --check <paths>`
-   - `uv run mypy axis` when typing changes reach beyond one module
-   - In `web/`: `pnpm lint`, `pnpm test`, and `pnpm build` when frontend
-     sources changed; check that `axis/web/static/app.js` matches the build.
+   - `uv run mypy axis frontend/app script` when typing changes reach beyond one module
+   - In `frontend/web/`: `pnpm lint`, `pnpm test`, and `pnpm build` when frontend
+     sources changed; check that `frontend/app/web/static/app.js` matches the build.
 2. Run the full suite (`uv run pytest`, which enforces 100% coverage, or
    `sh script/check.sh`) only when shared behavior is affected or when asked
    whether the branch is ready.
