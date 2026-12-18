@@ -1240,20 +1240,20 @@ def test_redact_body_keeps_bodies_without_secret_fields(
 
 
 async def test_debug_log_is_not_built_without_debug_logging(
-    mock_vapix_request, vapix: Vapix, monkeypatch: pytest.MonkeyPatch
+    mock_vapix_request,
+    vapix: Vapix,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
 ):
     """Skip redaction work for requests while debug logging is off."""
     mock_vapix_request(CreateUserRequest, text="")
-    logging.getLogger("axis.interfaces.vapix").setLevel(logging.INFO)
+    caplog.set_level(logging.INFO, logger="axis.interfaces.vapix")
     redact = MagicMock()
     monkeypatch.setattr("axis.interfaces.vapix._redact_body", redact)
     monkeypatch.setattr("axis.interfaces.vapix._redact_fields", redact)
 
-    try:
-        await vapix.api_request(
-            CreateUserRequest(user="joe", pwd="hunter2", sgrp=SecondaryGroup.ADMIN)
-        )
-    finally:
-        logging.getLogger("axis.interfaces.vapix").setLevel(logging.NOTSET)
+    await vapix.api_request(
+        CreateUserRequest(user="joe", pwd="hunter2", sgrp=SecondaryGroup.ADMIN)
+    )
 
     redact.assert_not_called()
