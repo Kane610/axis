@@ -1,35 +1,29 @@
 import { restoreFocus } from "../components/focus";
-import type { AppState } from "../controllers/app-state";
 import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
   readConfigurationResource,
-  discoverMdnsSd,
   readFirmware,
   readPortStates,
   restartDevice,
-  firmwareAction,
-  setManagedPort,
-  setMdnsSdSetting,
-  setPirSensitivity,
-  setPortConfiguration,
-  setPortState,
   type Device,
-  type FirmwareAction,
-  type FirmwareInfo,
-  type FirmwareImage,
   type FirmwareMatch,
-  type FirmwareOptions,
-  type ManagedPortSnapshot,
-  type MdnsSdSettings,
   type ConfigurationResource,
-  type MdnsSdDiscoveredDevice,
 } from "../data/devices";
 import type {
   DeviceViews,
   ReadKey,
   StatusView,
 } from "../controllers/device-views";
+import type {
+  InterfaceContext,
+  InterfacesHost,
+  InterfacesState,
+} from "./interface-state";
+import { FirmwareController } from "./interface-firmware";
+import { MdnsSdController } from "./interface-mdnssd";
+import { PirController } from "./interface-pir";
+import { PortController } from "./interface-ports";
 
 export function interfaceView(
   name: string,
@@ -79,213 +73,12 @@ export function interfacePresentation(
   return { title: name };
 }
 
-export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    !("status" in value) ||
-    !("versions" in value) ||
-    !Array.isArray(value.versions) ||
-    !value.versions.every((version: unknown) => typeof version === "string") ||
-    !value.status ||
-    typeof value.status !== "object"
-  )
-    return false;
-  const status = value.status as Record<string, unknown>;
-  return (
-    typeof status.active_firmware_version === "string" &&
-    (status.active_firmware_part === null ||
-      typeof status.active_firmware_part === "string") &&
-    ["inactive_firmware_version", "pending_commit", "last_upgrade_at"].every(
-      (key) => status[key] === null || typeof status[key] === "string",
-    ) &&
-    (status.is_committed === null ||
-      typeof status.is_committed === "boolean") &&
-    (status.time_to_rollback === null ||
-      typeof status.time_to_rollback === "number")
-  );
-}
-
-export function mdnsSdSettings(value: unknown): MdnsSdSettings | null {
-  if (!value || typeof value !== "object" || !("0" in value)) return null;
-  const item = value["0"];
-  if (
-    !item ||
-    typeof item !== "object" ||
-    !("enabled" in item) ||
-    !("friendly_name" in item) ||
-    typeof item.enabled !== "boolean" ||
-    typeof item.friendly_name !== "string"
-  )
-    return null;
-  return { enabled: item.enabled, friendly_name: item.friendly_name };
-}
-
-export function formatPirSensitivity(value: number): string {
-  return String(Number(value.toFixed(2)));
-}
-
-export const portSettingFields: {
-  key: string;
-  label: string;
-  options?: string[];
-  integer?: boolean;
-}[] = [
-  { key: "direction", label: "Direction", options: ["input", "output"] },
-  { key: "usage", label: "Usage" },
-  { key: "input_name", label: "Input name" },
-  {
-    key: "input_trigger",
-    label: "Input trigger condition",
-    options: ["open", "closed"],
-  },
-  { key: "output_name", label: "Output name" },
-  {
-    key: "output_active",
-    label: "Active output condition",
-    options: ["open", "closed"],
-  },
-  {
-    key: "output_button",
-    label: "Output button",
-    options: ["none", "pulse", "actinact"],
-  },
-  { key: "output_delay_time", label: "Output delay (seconds)", integer: true },
-  {
-    key: "output_mode",
-    label: "Output mode",
-    options: ["monostable", "bistable"],
-  },
-  { key: "output_pulse_time", label: "Output pulse time", integer: true },
-];
-
-export const managedPortFields = [
-  { key: "name", label: "Name" },
-  { key: "usage", label: "Usage" },
-  { key: "direction", label: "Direction", options: ["input", "output"] },
-  {
-    key: "normal_state",
-    label: "Normal circuit state",
-    options: ["open", "closed"],
-  },
-];
-
-export type PortEdit = {
-  serial: string;
-  id: string;
-  configurable: boolean;
-  previous: Record<string, string>;
-  values: Record<string, string>;
-  managedPrevious?: ManagedPortSnapshot;
-};
-
-export function portChanges(edit: PortEdit): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(edit.values).filter(
-      ([key, value]) => value !== edit.previous[key],
-    ),
-  );
-}
-
-export function validPortChanges(edit: PortEdit): boolean {
-  return Object.entries(portChanges(edit)).every(([key, value]) => {
-    const field = (
-      edit.managedPrevious ? managedPortFields : portSettingFields
-    ).find((entry) => entry.key === key);
-    return (
-      !!field &&
-      Object.hasOwn(edit.previous, key) &&
-      (edit.configurable ||
-        (key !== "direction" && (edit.managedPrevious || key !== "usage"))) &&
-      (!field.options || field.options.includes(value)) &&
-      (!("integer" in field) || !field.integer || /^-?\d+$/.test(value))
-    );
-  });
-}
-
-type InterfacesState = {
-  selected: string | null;
-  detailsOpen: boolean;
-  eventTopic: string | null;
-  eventSearch: string;
-  configurationApi: string | null;
-  configurationApiPage: boolean;
-  showDiscoveryApis: boolean;
-  showConfigurationApis: boolean;
-  configurationSearch: string;
-  configurationRaw: boolean;
-  configurationApiRaw: boolean;
-  configurationResource: {
-    kind: ConfigurationResource;
-    pending: boolean;
-    result?: unknown;
-    error?: string;
-  } | null;
-  restartConfirming: boolean;
-  restartPending: boolean;
-  restartMessage: string;
-  restartFailed: boolean;
-  mdnsEdit: {
-    serial: string;
-    previous: MdnsSdSettings;
-    values: MdnsSdSettings;
-    conflict: boolean;
-  } | null;
-  mdnsPending: boolean;
-  mdnsMessage: string;
-  mdnsFailed: boolean;
-  mdnsScanServices: string;
-  mdnsScanSeconds: string;
-  mdnsScanConfirming: boolean;
-  mdnsScanPending: boolean;
-  mdnsScanSerial: string | null;
-  mdnsScanError: string;
-  mdnsScanResults: MdnsSdDiscoveredDevice[] | null;
-  pirEdit: {
-    serial: string;
-    id: string;
-    previous: number;
-    value: string;
-  } | null;
-  pirPending: boolean;
-  pirMessage: string;
-  pirFailed: boolean;
-  portEdit: PortEdit | null;
-  portPending: boolean;
-  portMessage: string;
-  portFailed: boolean;
-  firmwarePending: boolean;
-  firmwareConfirm: FirmwareAction | "upgrade" | null;
-  firmwareMessage: string;
-  firmwareFailed: boolean;
-  firmwareFile: File | null;
-  firmwareImage: FirmwareImage | null;
-  firmwareFileError: string;
-  firmwareUpgradeOpen: boolean;
-  firmwareDragging: boolean;
-  firmwareMode: "none" | "soft" | "hard";
-  firmwareCommit: "never" | "boot" | "started" | "default";
-  firmwareRollback: string;
-};
-
-type InterfacesHost = {
-  /** Shell state: connection, selected device and view, loading, error. */
-  readonly state: AppState;
-  exists(serial: string): boolean;
-  requestUpdate(): void;
-  updateComplete(): Promise<boolean>;
-  root(): Pick<ParentNode, "querySelector" | "querySelectorAll">;
-  syncLoading(): void;
-  openApplications(serial: string): Promise<void>;
-  showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
-  invalidate(serial: string, keepSelectedInterface?: boolean): void;
-};
-
 export class InterfacesController {
-  private portActionGeneration = 0;
-  private firmwareActionGeneration = 0;
   private configurationResourceGeneration = 0;
-  private mdnsScanGeneration = 0;
+  readonly mdns: MdnsSdController;
+  readonly pir: PirController;
+  readonly ports: PortController;
+  readonly firmware: FirmwareController;
 
   readonly state: InterfacesState = {
     selected: null,
@@ -342,7 +135,20 @@ export class InterfacesController {
     private readonly views: DeviceViews,
     private readonly host: InterfacesHost,
     readonly firmwareMatches: (serial: string) => FirmwareMatch[] = () => [],
-  ) {}
+  ) {
+    const context: InterfaceContext = {
+      state: this.state,
+      connection,
+      views,
+      host,
+      update: (patch) => this.update(patch),
+      read: (serial, name) => this.read(serial, name),
+    };
+    this.mdns = new MdnsSdController(context);
+    this.pir = new PirController(context);
+    this.ports = new PortController(context);
+    this.firmware = new FirmwareController(context);
+  }
 
   update(patch: Partial<InterfacesState>): void {
     if (
@@ -358,27 +164,10 @@ export class InterfacesController {
       this.state.configurationApiRaw = false;
       this.state.configurationResource = null;
       this.configurationResourceGeneration++;
-      this.state.mdnsEdit = null;
-      this.state.mdnsMessage = "";
-      this.state.mdnsScanServices = "";
-      this.state.mdnsScanSeconds = "5";
-      this.state.mdnsScanConfirming = false;
-      this.state.mdnsScanError = "";
-      this.state.mdnsScanResults = null;
-      this.mdnsScanGeneration++;
-      this.state.pirEdit = null;
-      this.state.pirMessage = "";
-      this.state.portEdit = null;
-      this.state.portMessage = "";
-      this.state.firmwareConfirm = null;
-      this.state.firmwareFile = null;
-      this.state.firmwareImage = null;
-      this.state.firmwareFileError = "";
-      this.state.firmwareUpgradeOpen = false;
-      this.state.firmwareDragging = false;
-      this.state.firmwareMessage = "";
-      this.firmwareActionGeneration++;
-      this.portActionGeneration++;
+      this.mdns.discard();
+      this.pir.discard();
+      this.ports.discard();
+      this.firmware.discard();
     }
     Object.assign(this.state, patch);
     this.host.syncLoading();
@@ -450,65 +239,6 @@ export class InterfacesController {
           this.state.selected === "firmware_management" &&
           this.state.firmwareUpgradeOpen,
       );
-  }
-
-  openFirmwareUpgrade = (): void => {
-    this.update({
-      firmwareUpgradeOpen: true,
-      firmwareConfirm: null,
-      firmwareMessage: "",
-      firmwareFile: null,
-      firmwareImage: null,
-      firmwareFileError: "",
-      firmwareMode: "none",
-      firmwareCommit: "default",
-      firmwareRollback: "default",
-      firmwareDragging: false,
-    });
-  };
-
-  closeFirmwareUpgrade = (): void => {
-    if (this.state.firmwarePending) return;
-    this.update({
-      firmwareUpgradeOpen: false,
-      firmwareConfirm: null,
-      firmwareFile: null,
-      firmwareImage: null,
-      firmwareFileError: "",
-      firmwareDragging: false,
-    });
-    void this.host
-      .updateComplete()
-      .then(() =>
-        this.host
-          .root()
-          .querySelector<HTMLElement>(".firmware-upgrade-trigger")
-          ?.focus(),
-      );
-  };
-
-  selectFirmwareFile(files: FileList | null): void {
-    if (!files || files.length === 0 || this.state.firmwarePending) return;
-    const file = files[0];
-    if (
-      files.length !== 1 ||
-      !file.name.toLowerCase().endsWith(".bin") ||
-      file.size === 0 ||
-      file.size > 1024 * 1024 * 1024
-    ) {
-      this.update({
-        firmwareFile: null,
-        firmwareImage: null,
-        firmwareFileError:
-          "Choose one non-empty .bin file up to 1024 MB (1 GiB).",
-      });
-      return;
-    }
-    this.update({
-      firmwareFile: file,
-      firmwareImage: null,
-      firmwareFileError: "",
-    });
   }
 
   openEvent = (topic: string): void => {
@@ -694,436 +424,6 @@ export class InterfacesController {
     );
   }
 
-  changeMdns(
-    serial: string,
-    previous: MdnsSdSettings,
-    change:
-      | { field: "enabled"; value: boolean }
-      | { field: "friendly_name"; value: string },
-  ): void {
-    const current =
-      this.state.mdnsEdit?.serial === serial ? this.state.mdnsEdit : null;
-    const snapshot = current?.previous ?? { ...previous };
-    const values = {
-      ...(current?.values ?? snapshot),
-      [change.field]: change.value,
-    };
-    this.update({
-      mdnsEdit:
-        values.enabled === snapshot.enabled &&
-        values.friendly_name === snapshot.friendly_name
-          ? null
-          : { serial, previous: snapshot, values, conflict: false },
-      mdnsMessage: "",
-    });
-  }
-
-  cancelMdns = (): void => {
-    const edit = this.state.mdnsEdit;
-    const field =
-      edit && edit.values.enabled !== edit.previous.enabled
-        ? "enabled"
-        : "friendly_name";
-    this.update({ mdnsEdit: null, mdnsMessage: "" });
-    void this.host
-      .updateComplete()
-      .then(() =>
-        this.host
-          .root()
-          .querySelector<HTMLInputElement>(`[data-mdns-field="${field}"]`)
-          ?.focus(),
-      );
-  };
-
-  async saveMdns(field: "enabled" | "friendly_name"): Promise<void> {
-    const edit = this.state.mdnsEdit;
-    const name = "device_configuration.mdnssd";
-    if (
-      !edit ||
-      edit.conflict ||
-      edit.values[field] === edit.previous[field] ||
-      this.state.mdnsPending
-    )
-      return;
-    if (this.views.resultStatus(edit.serial, name) !== "fresh") {
-      this.update({
-        mdnsMessage: "Refresh mDNS-SD settings before saving.",
-        mdnsFailed: true,
-      });
-      return;
-    }
-    this.update({ mdnsPending: true, mdnsMessage: "" });
-    try {
-      await setMdnsSdSetting(
-        this.connection,
-        edit.serial,
-        field,
-        edit.previous,
-        edit.values[field],
-      );
-      if (this.state.mdnsEdit === edit)
-        this.update({
-          mdnsMessage: "mDNS-SD change accepted.",
-          mdnsFailed: false,
-        });
-    } catch (error) {
-      if (this.state.mdnsEdit === edit)
-        this.update({
-          mdnsMessage: (error as Error).message,
-          mdnsFailed: true,
-        });
-    } finally {
-      this.views.invalidateResult(edit.serial, name);
-      await this.read(edit.serial, name);
-      if (this.state.mdnsEdit === edit) {
-        const other = field === "enabled" ? "friendly_name" : "enabled";
-        const otherChanged = edit.values[other] !== edit.previous[other];
-        const current = mdnsSdSettings(
-          this.views.data(edit.serial).interfaceResults?.get(name),
-        );
-        if (!otherChanged) {
-          this.update({ mdnsEdit: null });
-        } else if (
-          current &&
-          this.views.resultStatus(edit.serial, name) === "fresh" &&
-          current[other] === edit.previous[other]
-        ) {
-          this.update({
-            mdnsEdit: {
-              serial: edit.serial,
-              previous: { ...current },
-              values: { ...current, [other]: edit.values[other] },
-              conflict: false,
-            },
-          });
-        } else {
-          this.update({
-            mdnsEdit: {
-              ...edit,
-              values: current
-                ? { ...current, [other]: edit.values[other] }
-                : edit.values,
-              conflict: true,
-            },
-            mdnsMessage: `${this.state.mdnsFailed ? `${this.state.mdnsMessage} ` : ""}Another unsaved change needs review. Discard it and review the current settings before editing again.`,
-            mdnsFailed: true,
-          });
-        }
-      }
-      this.update({ mdnsPending: false });
-    }
-  }
-
-  async scanMdns(serial: string): Promise<void> {
-    const seconds = Number(this.state.mdnsScanSeconds);
-    if (
-      this.state.mdnsScanPending ||
-      !this.state.mdnsScanConfirming ||
-      !/^\d+$/.test(this.state.mdnsScanSeconds) ||
-      !Number.isInteger(seconds) ||
-      seconds < 1 ||
-      seconds > 15
-    )
-      return;
-    const services = this.state.mdnsScanServices
-      .split(",")
-      .map((item) => item.trim())
-      .filter(Boolean);
-    const generation = ++this.mdnsScanGeneration;
-    this.update({
-      mdnsScanPending: true,
-      mdnsScanSerial: serial,
-      mdnsScanConfirming: false,
-      mdnsScanError: "",
-      mdnsScanResults: null,
-    });
-    try {
-      const results = await discoverMdnsSd(
-        this.connection,
-        serial,
-        services,
-        seconds,
-      );
-      if (generation === this.mdnsScanGeneration)
-        this.update({ mdnsScanResults: results });
-    } catch (error) {
-      if (generation === this.mdnsScanGeneration)
-        this.update({ mdnsScanError: (error as Error).message });
-    } finally {
-      this.update({ mdnsScanPending: false, mdnsScanSerial: null });
-    }
-  }
-
-  editPir(serial: string, id: string, previous: number): void {
-    this.update({
-      pirEdit: {
-        serial,
-        id,
-        previous,
-        value: formatPirSensitivity(previous),
-      },
-      pirMessage: "",
-    });
-    void this.host
-      .updateComplete()
-      .then(() =>
-        this.host
-          .root()
-          .querySelector<HTMLInputElement>("[data-pir-slider]")
-          ?.focus(),
-      );
-  }
-
-  cancelPir(): void {
-    const id = this.state.pirEdit?.id;
-    this.update({ pirEdit: null, pirMessage: "" });
-    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
-      selector: "[data-pir-edit]",
-      attribute: "data-pir-edit",
-      value: id,
-    });
-  }
-
-  changePir(value: string, rounded = false): void {
-    if (!this.state.pirEdit) return;
-    this.state.pirEdit.value = value;
-    this.update({
-      pirMessage: rounded ? "Sensitivity rounded to two decimal places." : "",
-      pirFailed: false,
-    });
-  }
-
-  async savePir(): Promise<void> {
-    const edit = this.state.pirEdit;
-    if (!edit || this.state.pirPending) return;
-    const value = Number(edit.value);
-    if (
-      !edit.value.trim() ||
-      !Number.isFinite(value) ||
-      value < 0 ||
-      value > 1
-    ) {
-      this.update({
-        pirMessage: "Enter a sensitivity from 0 to 1.",
-        pirFailed: true,
-      });
-      return;
-    }
-    if (
-      this.views.resultStatus(edit.serial, "pir_sensor_configuration") !==
-      "fresh"
-    ) {
-      this.update({
-        pirMessage: "Refresh the sensor before saving.",
-        pirFailed: true,
-      });
-      return;
-    }
-    this.update({ pirPending: true, pirMessage: "" });
-    try {
-      await setPirSensitivity(
-        this.connection,
-        edit.serial,
-        Number(edit.id),
-        edit.previous,
-        value,
-      );
-      if (this.state.pirEdit === edit)
-        this.update({
-          pirEdit: null,
-          pirMessage:
-            "Sensitivity change accepted. The device may round the value.",
-          pirFailed: false,
-        });
-    } catch (error) {
-      if (this.state.pirEdit === edit)
-        this.update({
-          pirEdit: null,
-          pirMessage: (error as Error).message,
-          pirFailed: true,
-        });
-    } finally {
-      this.views.invalidateResult(edit.serial, "pir_sensor_configuration");
-      await this.read(edit.serial, "pir_sensor_configuration");
-      this.update({ pirPending: false });
-    }
-  }
-
-  editPort(
-    serial: string,
-    id: string,
-    configurable: boolean,
-    previous: Record<string, string>,
-    managedPrevious?: ManagedPortSnapshot,
-  ): void {
-    this.update({
-      portEdit: {
-        serial,
-        id,
-        configurable,
-        previous: { ...previous },
-        values: { ...previous },
-        managedPrevious,
-      },
-      portMessage: "",
-    });
-    void this.host
-      .updateComplete()
-      .then(() =>
-        this.host
-          .root()
-          .querySelector<HTMLElement>("[data-port-field]")
-          ?.focus(),
-      );
-  }
-
-  cancelPort(): void {
-    const id = this.state.portEdit?.id;
-    this.update({ portEdit: null, portMessage: "" });
-    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
-      selector: "[data-port-edit]",
-      attribute: "data-port-edit",
-      value: id,
-    });
-  }
-
-  changePort(key: string, value: string): void {
-    if (!this.state.portEdit) return;
-    this.state.portEdit.values[key] = value;
-    this.update({ portMessage: "", portFailed: false });
-  }
-
-  async savePort(): Promise<void> {
-    const edit = this.state.portEdit;
-    if (!edit || this.state.portPending) return;
-    const settings = portChanges(edit);
-    if (!Object.keys(settings).length || !validPortChanges(edit)) {
-      this.update({
-        portMessage: "Enter valid port settings.",
-        portFailed: true,
-      });
-      return;
-    }
-    const name = edit.managedPrevious ? "io_port_management" : "port_cgi";
-    if (this.views.resultStatus(edit.serial, name) !== "fresh") {
-      this.update({
-        portMessage: "Refresh the port before saving.",
-        portFailed: true,
-      });
-      return;
-    }
-    this.update({ portPending: true, portMessage: "" });
-    try {
-      if (edit.managedPrevious)
-        await setManagedPort(
-          this.connection,
-          edit.serial,
-          edit.id,
-          edit.managedPrevious,
-          settings,
-        );
-      else
-        await setPortConfiguration(
-          this.connection,
-          edit.serial,
-          edit.id,
-          edit.previous,
-          edit.configurable,
-          settings,
-        );
-      if (this.state.portEdit === edit)
-        this.update({
-          portEdit: null,
-          portMessage: "Port configuration change accepted.",
-          portFailed: false,
-        });
-    } catch (error) {
-      if (this.state.portEdit === edit)
-        this.update({
-          portEdit: null,
-          portMessage: (error as Error).message,
-          portFailed: true,
-        });
-    } finally {
-      this.views.invalidateResult(edit.serial, name);
-      await this.read(edit.serial, name);
-      this.update({ portPending: false });
-    }
-  }
-
-  async togglePort(
-    serial: string,
-    id: string,
-    previous: boolean,
-  ): Promise<void> {
-    if (
-      this.state.portPending ||
-      this.state.portEdit ||
-      this.views.resultStatus(serial, "port_cgi") !== "fresh" ||
-      this.views.data(serial).portStates?.[id] !== previous
-    )
-      return;
-    const generation = ++this.portActionGeneration;
-    this.update({ portPending: true, portMessage: "" });
-    try {
-      await setPortState(this.connection, serial, id, previous);
-      if (this.portActionGeneration === generation)
-        this.update({
-          portMessage: "Output change accepted.",
-          portFailed: false,
-        });
-    } catch (error) {
-      if (this.portActionGeneration === generation)
-        this.update({
-          portMessage: (error as Error).message,
-          portFailed: true,
-        });
-    } finally {
-      this.views.invalidateResult(serial, "port_cgi");
-      await this.read(serial, "port_cgi");
-      this.update({ portPending: false });
-    }
-  }
-
-  async toggleManagedPort(
-    serial: string,
-    id: string,
-    previous: ManagedPortSnapshot,
-  ): Promise<void> {
-    if (
-      this.state.portPending ||
-      this.state.portEdit ||
-      this.views.resultStatus(serial, "io_port_management") !== "fresh" ||
-      previous.readonly ||
-      previous.direction !== "output" ||
-      !["open", "closed"].includes(previous.state) ||
-      !["open", "closed"].includes(previous.normal_state)
-    )
-      return;
-    const generation = ++this.portActionGeneration;
-    this.update({ portPending: true, portMessage: "" });
-    try {
-      await setManagedPort(this.connection, serial, id, previous, {
-        state: previous.state === "open" ? "closed" : "open",
-      });
-      if (this.portActionGeneration === generation)
-        this.update({
-          portMessage: "Output change accepted.",
-          portFailed: false,
-        });
-    } catch (error) {
-      if (this.portActionGeneration === generation)
-        this.update({
-          portMessage: (error as Error).message,
-          portFailed: true,
-        });
-    } finally {
-      this.views.invalidateResult(serial, "io_port_management");
-      await this.read(serial, "io_port_management");
-      this.update({ portPending: false });
-    }
-  }
-
   close = (): void => {
     const name = this.state.selected;
     this.hide();
@@ -1156,103 +456,6 @@ export class InterfacesController {
         restartConfirming: false,
         restartPending: false,
       });
-    }
-  };
-
-  firmwareWrite = async (serial: string): Promise<void> => {
-    const action = this.state.firmwareConfirm;
-    const value = this.views
-      .data(serial)
-      .interfaceResults?.get("firmware_management");
-    if (
-      !action ||
-      this.state.firmwarePending ||
-      !isFirmwareInfo(value) ||
-      (action === "upgrade" && value.status.is_committed === false) ||
-      this.views.resultStatus(serial, "firmware_management") !== "fresh"
-    )
-      return;
-    const previous = {
-      active_firmware_version: value.status.active_firmware_version,
-      active_firmware_part: value.status.active_firmware_part,
-      inactive_firmware_version: value.status.inactive_firmware_version,
-      is_committed: value.status.is_committed,
-      pending_commit: value.status.pending_commit,
-      last_upgrade_at: value.status.last_upgrade_at,
-    };
-    const file = this.state.firmwareFile;
-    const image = this.state.firmwareImage;
-    const generation = this.firmwareActionGeneration;
-    if (
-      action === "upgrade" &&
-      ((!image &&
-        (!file ||
-          !file.name.toLowerCase().endsWith(".bin") ||
-          !file.size ||
-          file.size > 1024 * 1024 * 1024)) ||
-        !/^(default|never|[0-9]+)$/.test(this.state.firmwareRollback))
-    ) {
-      this.update({
-        firmwareFileError:
-          "Choose a non-empty .bin file up to 1 GiB and a valid rollback value.",
-      });
-      return;
-    }
-    this.update({ firmwarePending: true, firmwareMessage: "" });
-    try {
-      if (action === "upgrade" && (file || image)) {
-        const options: FirmwareOptions = {
-          previous,
-          factory_default_mode: this.state.firmwareMode,
-          auto_commit: this.state.firmwareCommit,
-          auto_rollback: this.state.firmwareRollback,
-        };
-        if (image)
-          await this.connection.upgradeCatalogFirmware(serial, image, options);
-        else if (file)
-          await this.connection.upgradeFirmware(serial, file, options);
-      } else if (action !== "upgrade") {
-        await firmwareAction(
-          this.connection,
-          serial,
-          action,
-          previous,
-          this.state.firmwareMode === "hard" ? "hard" : "soft",
-        );
-      }
-      if (generation === this.firmwareActionGeneration)
-        this.update({
-          firmwareMessage:
-            "Firmware operation requested. Check the device status after it reconnects.",
-          firmwareFailed: false,
-        });
-    } catch (error) {
-      if (generation === this.firmwareActionGeneration)
-        this.update({
-          firmwareMessage: (error as Error).message,
-          firmwareFailed: true,
-        });
-    } finally {
-      this.host.invalidate(serial, true);
-      this.views.invalidateResult(serial, "firmware_management");
-      this.update({
-        firmwareConfirm: null,
-        firmwareFile: null,
-        firmwareImage: null,
-        firmwarePending: false,
-        firmwareUpgradeOpen: false,
-        firmwareDragging: false,
-      });
-      await this.read(serial, "firmware_management");
-      if (action === "upgrade")
-        void this.host
-          .updateComplete()
-          .then(() =>
-            this.host
-              .root()
-              .querySelector<HTMLElement>(".firmware-upgrade-trigger")
-              ?.focus(),
-          );
     }
   };
 }

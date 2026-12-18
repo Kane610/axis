@@ -138,7 +138,7 @@ export class DeviceViewsView {
         previous: Record<string, string>,
         managedPrevious?: ManagedPortSnapshot,
       ) =>
-        this.interfaces.editPort(
+        this.interfaces.ports.edit(
           device.serial,
           id,
           configurable,
@@ -146,13 +146,13 @@ export class DeviceViewsView {
           managedPrevious,
         ),
       change: (key: string, value: string) =>
-        this.interfaces.changePort(key, value),
-      save: () => void this.interfaces.savePort(),
-      cancel: () => this.interfaces.cancelPort(),
+        this.interfaces.ports.change(key, value),
+      save: () => void this.interfaces.ports.save(),
+      cancel: () => this.interfaces.ports.cancel(),
       toggle: (id: string, previous: boolean) =>
-        void this.interfaces.togglePort(device.serial, id, previous),
+        void this.interfaces.ports.toggle(device.serial, id, previous),
       toggleManaged: (id: string, previous: ManagedPortSnapshot) =>
-        void this.interfaces.toggleManagedPort(device.serial, id, previous),
+        void this.interfaces.ports.toggleManaged(device.serial, id, previous),
     };
   }
 
@@ -247,11 +247,11 @@ export class DeviceViewsView {
                 ? this.interfaces.state.pirEdit
                 : null,
             start: (id: string, previous: number) =>
-              this.interfaces.editPir(context.device.serial, id, previous),
+              this.interfaces.pir.edit(context.device.serial, id, previous),
             change: (value: string, rounded?: boolean) =>
-              this.interfaces.changePir(value, rounded),
-            save: () => void this.interfaces.savePir(),
-            cancel: () => this.interfaces.cancelPir(),
+              this.interfaces.pir.change(value, rounded),
+            save: () => void this.interfaces.pir.save(),
+            cancel: () => this.interfaces.pir.cancel(),
           },
         }),
     },

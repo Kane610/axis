@@ -149,13 +149,13 @@ test("firmware actions require fresh reviewed status and refresh after an uncert
   };
   request.mockResolvedValueOnce({ status, versions: ["1.4"] });
   await controller.show("A", "firmware_management");
-  await controller.firmwareWrite("A");
+  await controller.firmware.write("A");
   expect(request).toHaveBeenCalledTimes(1);
   controller.update({ firmwareConfirm: "rollback" });
   request
     .mockRejectedValueOnce(new Error("Outcome unknown"))
     .mockRejectedValueOnce(new Error("Offline"));
-  await controller.firmwareWrite("A");
+  await controller.firmware.write("A");
   expect(request).toHaveBeenNthCalledWith(2, "device/firmware-action", {
     device: "A",
     action: "rollback",
@@ -173,7 +173,7 @@ test("firmware actions require fresh reviewed status and refresh after an uncert
   expect(controller.state.firmwareMessage).toBe("Outcome unknown");
   expect(views.resultStatus("A", "firmware_management")).toBe("cached");
   controller.update({ firmwareConfirm: "rollback" });
-  await controller.firmwareWrite("A");
+  await controller.firmware.write("A");
   expect(request).toHaveBeenCalledTimes(3);
 });
 
@@ -185,12 +185,12 @@ test("legacy status can be reviewed and uploaded without modern commit metadata"
     .spyOn(connection, "upgradeFirmware")
     .mockRejectedValue(new Error("Legacy result unconfirmed"));
   await controller.show("A", "firmware_management");
-  controller.openFirmwareUpgrade();
+  controller.firmware.openUpgrade();
   controller.update({
     firmwareFile: new File(["firmware"], "upgrade.bin"),
     firmwareConfirm: "upgrade",
   });
-  await controller.firmwareWrite("A");
+  await controller.firmware.write("A");
   expect(upload).toHaveBeenCalledOnce();
   expect(upload.mock.calls[0]?.[2]).toMatchObject({
     previous: {
@@ -226,16 +226,16 @@ test("PIR changes validate, write the reviewed value, and refresh after failure 
   const sensors = { "0": { id: "0", sensitivity: 0.5, configurable: true } };
   request.mockResolvedValueOnce(sensors);
   await controller.show("A", "pir_sensor_configuration");
-  controller.editPir("A", "0", 0.5);
+  controller.pir.edit("A", "0", 0.5);
   controller.state.pirEdit!.value = "2";
-  await controller.savePir();
+  await controller.pir.save();
   expect(controller.state.pirMessage).toContain("0 to 1");
   expect(request).toHaveBeenCalledTimes(1);
   controller.state.pirEdit!.value = "0.8";
   request.mockResolvedValueOnce(null).mockResolvedValueOnce({
     "0": { ...sensors["0"], sensitivity: 0.79 },
   });
-  await controller.savePir();
+  await controller.pir.save();
   expect(request).toHaveBeenNthCalledWith(2, "device/pir-sensitivity-set", {
     device: "A",
     sensor_id: 0,
@@ -252,11 +252,11 @@ test("PIR changes validate, write the reviewed value, and refresh after failure 
   ).toEqual({
     "0": { ...sensors["0"], sensitivity: 0.79 },
   });
-  controller.editPir("A", "0", 0.79);
+  controller.pir.edit("A", "0", 0.79);
   request
     .mockRejectedValueOnce(new Error("Outcome unknown"))
     .mockRejectedValueOnce(new Error("Read failed"));
-  await controller.savePir();
+  await controller.pir.save();
   expect(controller.state.pirMessage).toBe("Outcome unknown");
   expect(views.resultStatus("A", "pir_sensor_configuration")).toBe("cached");
 });
@@ -267,7 +267,7 @@ test("mDNS-SD changes use the reviewed settings and refresh after failure or suc
   const settings = { enabled: true, friendly_name: "Camera" };
   request.mockResolvedValueOnce({ "0": { id: "0", ...settings } });
   await controller.show("A", name);
-  controller.changeMdns("A", settings, {
+  controller.mdns.change("A", settings, {
     field: "friendly_name",
     value: "Front door",
   });
@@ -276,7 +276,7 @@ test("mDNS-SD changes use the reviewed settings and refresh after failure or suc
     .mockResolvedValueOnce({
       "0": { id: "0", enabled: true, friendly_name: "Front door" },
     });
-  await controller.saveMdns("friendly_name");
+  await controller.mdns.save("friendly_name");
   expect(request).toHaveBeenNthCalledWith(2, "device/mdnssd-setting", {
     device: "A",
     field: "friendly_name",
@@ -289,15 +289,15 @@ test("mDNS-SD changes use the reviewed settings and refresh after failure or suc
     name,
   });
   const updated = { enabled: true, friendly_name: "Front door" };
-  controller.changeMdns("A", updated, { field: "enabled", value: false });
+  controller.mdns.change("A", updated, { field: "enabled", value: false });
   request
     .mockRejectedValueOnce(new Error("Outcome unknown"))
     .mockRejectedValueOnce(new Error("Offline"));
-  await controller.saveMdns("enabled");
+  await controller.mdns.save("enabled");
   expect(controller.state.mdnsMessage).toBe("Outcome unknown");
   expect(views.resultStatus("A", name)).toBe("cached");
-  controller.changeMdns("A", updated, { field: "enabled", value: false });
-  await controller.saveMdns("enabled");
+  controller.mdns.change("A", updated, { field: "enabled", value: false });
+  await controller.mdns.save("enabled");
   expect(controller.state.mdnsMessage).toContain("Refresh");
   expect(request).toHaveBeenCalledTimes(5);
 });
@@ -313,7 +313,7 @@ test("closing an output action does not show its result in a reopened dialog", a
       resolve = done;
     }),
   );
-  const action = controller.togglePort("A", "0", false);
+  const action = controller.ports.toggle("A", "0", false);
   controller.close();
   await controller.show("A", "port_cgi");
   request.mockResolvedValueOnce(ports).mockResolvedValueOnce({ "0": true });
@@ -337,7 +337,7 @@ test("managed ports save reviewed settings and refresh after an uncertain toggle
   const ports = { relay: { id: "relay", ...previous } };
   request.mockResolvedValueOnce(ports);
   await controller.show("A", "io_port_management");
-  controller.editPort(
+  controller.ports.edit(
     "A",
     "relay",
     false,
@@ -349,9 +349,9 @@ test("managed ports save reviewed settings and refresh after an uncertain toggle
     },
     previous,
   );
-  controller.changePort("usage", "alarm");
+  controller.ports.change("usage", "alarm");
   request.mockResolvedValueOnce(null).mockResolvedValueOnce(ports);
-  await controller.savePort();
+  await controller.ports.save();
   expect(request).toHaveBeenNthCalledWith(2, "device/managed-port-set", {
     device: "A",
     port_id: "relay",
@@ -366,7 +366,7 @@ test("managed ports save reviewed settings and refresh after an uncertain toggle
   request
     .mockRejectedValueOnce(new Error("Outcome unknown"))
     .mockRejectedValueOnce(new Error("Read failed"));
-  await controller.toggleManagedPort("A", "relay", previous);
+  await controller.ports.toggleManaged("A", "relay", previous);
   expect(request).toHaveBeenNthCalledWith(4, "device/managed-port-set", {
     device: "A",
     port_id: "relay",
@@ -376,6 +376,38 @@ test("managed ports save reviewed settings and refresh after an uncertain toggle
   });
   expect(controller.state.portMessage).toBe("Outcome unknown");
   expect(views.resultStatus("A", "io_port_management")).toBe("cached");
-  await controller.toggleManagedPort("A", "relay", previous);
+  await controller.ports.toggleManaged("A", "relay", previous);
   expect(request).toHaveBeenCalledTimes(5);
+});
+
+test("selecting another interface discards every editor's unsaved state", async () => {
+  const { controller, request } = setup();
+  request.mockResolvedValue({});
+  await controller.show("A", "pir_sensor_configuration");
+  controller.pir.edit("A", "0", 0.5);
+  controller.ports.edit("A", "1", true, { usage: "door" });
+  controller.mdns.change(
+    "A",
+    { enabled: true, friendly_name: "Camera" },
+    { field: "friendly_name", value: "Door" },
+  );
+  controller.firmware.openUpgrade();
+  controller.update({
+    mdnsScanServices: "_http._tcp",
+    mdnsScanResults: [],
+    firmwareConfirm: "rollback",
+  });
+
+  await controller.show("A", "light_control");
+
+  expect(controller.state).toMatchObject({
+    selected: "light_control",
+    pirEdit: null,
+    portEdit: null,
+    mdnsEdit: null,
+    mdnsScanServices: "",
+    mdnsScanResults: null,
+    firmwareConfirm: null,
+    firmwareUpgradeOpen: false,
+  });
 });
