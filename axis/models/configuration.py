@@ -54,6 +54,11 @@ class Configuration:
     port: int = 0
     web_proto: WebProtocol = WebProtocol.HTTP
     verify_ssl: bool = False
+    """Check the device's TLS certificate on the websocket event stream.
+
+    Only the websocket connection uses this. HTTP requests go through
+    ``session``, so they check certificates as that session is set up to.
+    """
     is_companion: bool = False
     auth_scheme: AuthScheme = AuthScheme.AUTO
     websocket_enabled: bool = False

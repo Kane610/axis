@@ -555,7 +555,26 @@ class Vapix:
         )
 
     async def initialize_param_cgi(self, preload_data: bool = True) -> None:
-        """Read parameter groups and initialize handlers that use parameter-based support."""
+        """Read parameter groups and initialize handlers that use parameter-based support.
+
+        With ``preload_data``, every parameter group is read in one request.
+        Without it, which is how ``initialize`` calls this, only the groups
+        needed for what API discovery did not cover are read:
+
+        - Properties, always: the product identity, and the flags that tell
+          which APIs an older device supports.
+        - Brand, when Basic Device Info is unsupported or could not be read.
+        - I/O ports, when the I/O port management API is unsupported.
+        - Stream profiles, when the stream profile API is unsupported.
+        - Image, when the view area API is supported: the image sources that
+          view areas are cut from.
+
+        If the device has no properties group, no parameter-based fallback is
+        possible and the method stops. Otherwise it initializes the handlers
+        in the parameter fallback phase, builds the port list from the I/O
+        port group when the newer port API is missing, and reads the PTZ
+        group when the properties report PTZ support.
+        """
         tasks: list[Awaitable[bool]] = []
 
         if preload_data:
