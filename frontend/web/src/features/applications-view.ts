@@ -1,136 +1,11 @@
-import { css, html, nothing } from "lit";
-import { restoreFocus } from "../components/focus";
-import {
-  type AcapCandidate,
-  type Application,
-  type Device,
-} from "../data/devices";
-import { isApplicationVersion } from "../application-versions";
+import { html, nothing } from "lit";
+import { type Application, type Device } from "../data/devices";
 import { sortByName } from "../components/axis-button-list";
 import { ApplicationsController } from "./applications";
-
-export const applicationsStyles = css`
-  .license-dialog select {
-    box-sizing: border-box;
-    inline-size: 100%;
-    min-inline-size: 0;
-    max-inline-size: 100%;
-  }
-  .installation-drop {
-    display: grid;
-    justify-items: center;
-    gap: var(--axis-space-3);
-    padding: var(--axis-space-4);
-    border: 2px dashed var(--axis-color-border);
-    border-radius: var(--axis-radius-card);
-    background: var(--axis-color-surface);
-    text-align: center;
-  }
-  .installation-drop[data-dragging] {
-    border-color: var(--axis-color-primary);
-    background: var(--axis-color-surface-muted);
-  }
-  .installation-drop p {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .installation-selection,
-  .firmware-selection {
-    box-sizing: border-box;
-    inline-size: 100%;
-    padding: var(--axis-space-3);
-    border: var(--axis-border-width) solid var(--axis-color-border);
-    border-radius: var(--axis-radius-control);
-    background: var(--axis-color-surface-muted);
-    text-align: start;
-  }
-  .installation-selection p + p,
-  .firmware-selection p + p {
-    margin-block-start: var(--axis-space-2);
-  }
-  .application-info {
-    display: grid;
-    gap: var(--axis-space-1);
-    min-inline-size: 0;
-  }
-  .install-versions {
-    margin-block-start: var(--axis-space-2);
-    margin-inline-start: var(--axis-space-3);
-    padding-inline-start: var(--axis-space-3);
-    border-inline-start: 2px solid var(--axis-color-primary);
-  }
-  .application-meta {
-    font-size: 0.875rem;
-    font-weight: 400;
-    opacity: 0.9;
-  }
-  .application-update {
-    color: var(--axis-color-success);
-  }
-  .application-heading {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: var(--axis-space-3);
-  }
-  .application-heading h4 {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-  .policy-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--axis-space-2);
-  }
-  .policy-toggle input {
-    appearance: none;
-    box-sizing: border-box;
-    inline-size: 2.75rem;
-    block-size: 1.5rem;
-    border: 1px solid var(--axis-color-border);
-    border-radius: 1rem;
-    background: var(--axis-color-surface-muted);
-    cursor: pointer;
-  }
-  .policy-toggle input::before {
-    content: "";
-    display: block;
-    inline-size: 1rem;
-    block-size: 1rem;
-    margin: 0.1875rem;
-    border-radius: 50%;
-    background: var(--axis-color-text);
-  }
-  .policy-toggle input:checked {
-    background: var(--axis-color-primary);
-  }
-  .policy-toggle input:checked::before {
-    transform: translateX(1.25rem);
-    background: var(--axis-color-on-primary);
-  }
-  .policy-toggle input:focus-visible {
-    outline: var(--axis-focus-ring);
-    outline-offset: 2px;
-  }
-  .policy-toggle input:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
-  .application-status {
-    font-weight: var(--axis-font-weight-medium);
-    color: var(--axis-color-warning);
-  }
-  .application-status[data-status="Running"] {
-    color: var(--axis-color-success);
-  }
-  .update-warning {
-    color: var(--axis-color-warning);
-  }
-  .application-dialog dl {
-    margin-block: var(--axis-space-2);
-  }
-`;
+import { AcapCandidatesView } from "./application-candidates-view";
+import { ApplicationInstallationView } from "./application-installation-view";
+import { ApplicationLicenseView } from "./application-license-view";
+import { ApplicationUpdatesView } from "./application-updates-view";
 
 export type ApplicationsViewHost = {
   root(): Pick<ParentNode, "querySelector" | "querySelectorAll">;
@@ -139,10 +14,28 @@ export type ApplicationsViewHost = {
 };
 
 export class ApplicationsView {
+  private readonly candidates: AcapCandidatesView;
+  private readonly installation: ApplicationInstallationView;
+  private readonly updates: ApplicationUpdatesView;
+  private readonly license: ApplicationLicenseView;
+
   constructor(
     private readonly applications: ApplicationsController,
     private readonly host: ApplicationsViewHost,
-  ) {}
+  ) {
+    this.candidates = new AcapCandidatesView(host);
+    this.installation = new ApplicationInstallationView(
+      applications,
+      host,
+      this.candidates,
+    );
+    this.updates = new ApplicationUpdatesView(
+      applications,
+      host,
+      this.candidates,
+    );
+    this.license = new ApplicationLicenseView(applications, host);
+  }
 
   syncDialogs(): void {
     const root = this.host.root();
@@ -152,28 +45,29 @@ export class ApplicationsView {
       if (open && !dialog.open) dialog.showModal();
       else if (!open && dialog.open) dialog.close();
     };
-    sync(".installation-dialog", this.applications.installationOpen);
+    sync(".installation-dialog", this.applications.installation.open);
     root
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
         "axis-dialog.package-detail",
       )
       ?.syncOpen(
         Boolean(
-          this.applications.installDetail && this.applications.installationOpen,
+          this.applications.installation.detail &&
+          this.applications.installation.open,
         ),
       );
     sync(".application-dialog", this.applications.selectedApplication !== null);
-    sync(".update-dialog", this.applications.updateApp !== null);
-    sync(".license-dialog", this.applications.licenseOpen);
+    sync(".update-dialog", this.applications.updates.app !== null);
+    sync(".license-dialog", this.applications.license.open);
   }
 
   renderDialogs(device: Device, connected: boolean) {
     return html`
-      ${this.renderInstallationDialog(device, connected)}
-      ${this.renderInstallDetail(connected)}
+      ${this.installation.render(device, connected)}
+      ${this.installation.renderDetail(connected)}
       ${this.renderApplicationDialog(device, connected)}
-      ${this.renderUpdateDialog(device, connected)}
-      ${this.renderLicenseDialog(device, connected)}
+      ${this.updates.render(device, connected)}
+      ${this.license.render(device, connected)}
     `;
   }
 
@@ -238,11 +132,11 @@ export class ApplicationsView {
       this.applications.applicationPending ||
       this.applications.policyConfirmation !== null ||
       this.applications.applicationConfirmation !== null ||
-      this.applications.updateApp !== null ||
-      this.applications.updateConfirmation !== null ||
-      this.applications.licenseSelection !== null ||
-      this.applications.installationOpen ||
-      this.applications.licenseOpen ||
+      this.applications.updates.app !== null ||
+      this.applications.updates.confirmation !== null ||
+      this.applications.license.selection !== null ||
+      this.applications.installation.open ||
+      this.applications.license.open ||
       this.applications.applicationSupported !== true;
     const result = this.applications.applicationResult;
     const stopped =
@@ -371,7 +265,7 @@ export class ApplicationsView {
               class="installation-trigger"
               variant="brand"
               ?disabled=${controlsDisabled}
-              @click=${() => this.applications.openInstallation(device.serial)}
+              @click=${() => this.applications.installation.show(device.serial)}
               >Install application</axis-button
             >
             <axis-button
@@ -379,8 +273,8 @@ export class ApplicationsView {
               ?disabled=${controlsDisabled || !this.applications.applications?.length}
               @click=${() => {
                 this.applications.applicationMessage = "";
-                this.applications.licenseError = "";
-                this.applications.licenseOpen = true;
+                this.applications.license.error = "";
+                this.applications.license.open = true;
               }}
               >Manage licenses</axis-button
             >
@@ -442,7 +336,7 @@ export class ApplicationsView {
                     ${this.applications.applicationPolicyError || "Refresh required."}
                   </p>
                   <axis-button
-                    ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationPending || this.applications.installationOpen || this.applications.licenseOpen}
+                    ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationPending || this.applications.installation.open || this.applications.license.open}
                     @click=${() => this.applications.loadApplicationInfo(device.serial)}
                     >Refresh application information</axis-button
                   >`
@@ -486,7 +380,7 @@ export class ApplicationsView {
             ? html`${this.applications.applicationListError && !this.applications.applicationMessage ? html`<p role="alert">${this.applications.applicationListError}</p>` : nothing}
                 ${this.applications.applicationsStale ? html`<p role="status">Application list may be out of date.</p>` : nothing}
                 <axis-button
-                  ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updateApp !== null}
+                  ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updates.app !== null}
                   @click=${() => this.applications.loadApplications(device.serial)}
                   >Refresh applications</axis-button
                 >`
@@ -546,7 +440,7 @@ export class ApplicationsView {
       (this.applications.applicationLoading &&
         this.applications.applications === null) ||
       this.applications.applicationPending ||
-      this.applications.updateApp !== null;
+      this.applications.updates.app !== null;
     const url = app ? this.applicationUrl(device, app) : null;
     const canOpenConfiguration = app?.status === "Running" && !controlsDisabled;
     return html`
@@ -555,7 +449,7 @@ export class ApplicationsView {
         .dialogClass=${"application-dialog"}
         .heading=${app?.nice_name || app?.name || ""}
         .closeDisabled=${this.applications.applicationPending}
-        .covered=${this.applications.updateApp !== null}
+        .covered=${this.applications.updates.app !== null}
         @axis-close=${this.closeApplicationDialog.bind(this)}
         @axis-cancel=${(event: CustomEvent<Event>) => this.closeApplicationDialog(event.detail)}
         .content=${html`
@@ -572,7 +466,7 @@ export class ApplicationsView {
                             Application details may be out of date.
                           </p>
                           <axis-button
-                            ?disabled=${!connected || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updateApp !== null}
+                            ?disabled=${!connected || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updates.app !== null}
                             @click=${() => this.applications.loadApplications(device.serial)}
                             >Refresh applications</axis-button
                           >`
@@ -635,8 +529,8 @@ export class ApplicationsView {
                           ?disabled=${controlsDisabled || this.applications.applicationUpdatesLoading || this.applications.applicationUpdatesStale || !!this.applications.applicationUpdatesError}
                           @click=${() => {
                             this.applications.applicationMessage = "";
-                            this.applications.updateApp = app;
-                            this.applications.expandedUpdates = false;
+                            this.applications.updates.app = app;
+                            this.applications.updates.expanded = false;
                           }}
                           >View versions
                           (${update.candidates.length})</axis-button
@@ -738,765 +632,6 @@ export class ApplicationsView {
                 `
               : nothing
           }
-        `}
-      ></axis-dialog>
-    `;
-  }
-
-  renderAcapFindings(candidate: AcapCandidate) {
-    const labels = {
-      incompatible: "Incompatible",
-      unknown: "Unknown",
-      not_checked: "Not checked",
-      review: "Review",
-    };
-    return candidate.findings.map(
-      (finding) =>
-        html`<p class=${finding.kind === "not_checked" ? "" : "update-warning"}>
-          ${labels[finding.kind]}: ${finding.message}
-        </p>`,
-    );
-  }
-
-  renderAcapCandidates(
-    candidates: AcapCandidate[],
-    expanded: boolean,
-    disabled: boolean,
-    mode: "update" | "install",
-    select: (candidate: AcapCandidate) => void,
-    toggle: () => void,
-    selected?: AcapCandidate | null,
-  ) {
-    return html`
-      <axis-button-list
-        .eventContext=${this.host.eventContext}
-        .label=${"Package versions"}
-        .items=${(expanded ? candidates : candidates.slice(0, 5)).map(
-          (candidate) =>
-            html`<li>
-              <axis-button
-                data-package-file=${candidate.package.filename}
-                ?disabled=${disabled}
-                .pressed=${mode === "install" ? candidate === selected : undefined}
-                @click=${() => select(candidate)}
-              >
-                <span class="application-info">
-                  <span>Version ${candidate.package.version || "Unknown"}</span>
-                  <span class="application-meta"
-                    >${candidate.package.vendor || "Unknown vendor"} —
-                    Signature:
-                    ${candidate.package.signature === "present_unverified" ? "present, not verified" : candidate.package.signature === "not_detected" ? "not detected" : "unknown"}</span
-                  >
-                  ${candidate === selected ? html`<span class="application-meta">Selected</span>` : nothing}
-                  ${this.renderCandidateBadges(candidate, candidate === candidates[0])}
-                </span>
-              </axis-button>
-            </li>`,
-        )}
-      ></axis-button-list>
-      ${candidates.length > 5 ? html`<axis-button ?disabled=${disabled} .expanded=${expanded} @click=${toggle}>${expanded ? "Show fewer versions" : `Show ${candidates.length - 5} more ${candidates.length === 6 ? "version" : "versions"}`}</axis-button>` : nothing}
-    `;
-  }
-
-  closeInstallDetail(event?: Event): void {
-    event?.preventDefault();
-    event?.stopPropagation();
-    this.applications.installDetail = null;
-  }
-
-  renderCandidateBadges(candidate: AcapCandidate, newest = false) {
-    const incompatible = candidate.findings.some(
-      (finding) => finding.kind === "incompatible",
-    );
-    const unknown = candidate.findings.some(
-      (finding) => finding.kind === "unknown",
-    );
-    return html`
-      ${newest && isApplicationVersion(candidate.package.version) ? html`<span class="application-meta">Newest</span>` : nothing}
-      ${candidate.downgrade ? html`<span class="application-meta update-warning">Downgrade</span>` : nothing}
-      ${incompatible ? html`<span class="application-meta update-warning">Declared incompatibility</span>` : nothing}
-      ${unknown ? html`<span class="application-meta update-warning">Verification incomplete</span>` : nothing}
-      ${candidate.warnings.length && !incompatible && !unknown && !candidate.downgrade ? html`<span class="application-meta update-warning">Review needed</span>` : nothing}
-    `;
-  }
-
-  renderPackageDetails(candidate: AcapCandidate) {
-    const packageFile = candidate.package;
-    return html`
-      <dl>
-        <dt>Application</dt>
-        <dd>${packageFile.friendly_name || packageFile.name || "Unknown"}</dd>
-        <dt>Version</dt>
-        <dd>${packageFile.version || "Unknown"}</dd>
-        <dt>Source</dt>
-        <dd>Server catalog</dd>
-        <dt>Vendor</dt>
-        <dd>${packageFile.vendor || "Unknown"}</dd>
-        <dt>Signature</dt>
-        <dd>
-          ${packageFile.signature === "present_unverified" ? "Present, not verified" : packageFile.signature === "not_detected" ? "Not detected" : "Unknown"}
-        </dd>
-        <dt>Compatible AXIS OS</dt>
-        <dd>
-          ${packageFile.os_ranges?.length ? packageFile.os_ranges.map(([min, max]) => `${min || "?"}–${max || "?"}`).join(", ") : "Unknown"}
-        </dd>
-      </dl>
-      ${this.renderAcapFindings(candidate)}
-      <details>
-        <summary>Technical details</summary>
-        <dl>
-          <dt>File</dt>
-          <dd>${packageFile.filename}</dd>
-          <dt>Vendor ID</dt>
-          <dd>${packageFile.vendor_id || "Unknown"}</dd>
-          <dt>Architecture</dt>
-          <dd>${packageFile.architecture || "Unknown"}</dd>
-          <dt>SDK</dt>
-          <dd>${packageFile.sdk || "Unknown"}</dd>
-          <dt>Size</dt>
-          <dd>
-            ${packageFile.size === undefined ? "Unknown" : `${packageFile.size} bytes`}
-          </dd>
-        </dl>
-      </details>
-    `;
-  }
-
-  renderInstallDetail(connected: boolean) {
-    const candidate = this.applications.installDetail;
-    const packageFile = candidate?.package;
-    return html`<axis-dialog
-      .eventContext=${this.host.eventContext}
-      class="package-detail"
-      .dialogClass=${"package-dialog"}
-      .heading=${`${packageFile?.friendly_name || packageFile?.name || "Package"} — ${packageFile?.version || "Unknown version"}`}
-      @axis-close=${this.closeInstallDetail.bind(this)}
-      @axis-cancel=${(event: CustomEvent<Event>) => this.closeInstallDetail(event.detail)}
-      .content=${
-        candidate && packageFile
-          ? html`
-              ${this.renderPackageDetails(candidate)}
-              <axis-button
-                variant="brand"
-                ?disabled=${!connected || this.applications.applicationPending || !this.applications.installCandidates?.includes(candidate)}
-                @click=${() => {
-                  this.applications.installCandidate = candidate;
-                  this.applications.installationFile = null;
-                  this.applications.installationError = "";
-                  this.applications.installDetail = null;
-                  void this.host
-                    .updateComplete()
-                    .then(() =>
-                      this.host
-                        .root()
-                        .querySelector<HTMLElement>(".installation-selection")
-                        ?.focus(),
-                    );
-                }}
-                >Select package</axis-button
-              >
-            `
-          : nothing
-      }
-    ></axis-dialog>`;
-  }
-
-  renderUpdateDialog(device: Device, connected: boolean) {
-    const app = this.applications.updateApp;
-    const selection = this.applications.updateConfirmation;
-    const recovery = this.applications.updateRecovery;
-    const update = this.applications.applicationUpdates.find(
-      (item) =>
-        item.name === app?.name &&
-        item.version === app.version &&
-        item.status === app.status,
-    );
-    return html`
-      <axis-dialog
-        .eventContext=${this.host.eventContext}
-        .dialogClass=${"update-dialog"}
-        .heading=${`Application versions: ${app?.nice_name || app?.name || ""}`}
-        .closeDisabled=${this.applications.applicationPending}
-        @axis-close=${this.applications.closeUpdateDialog.bind(this.applications)}
-        @axis-cancel=${(event: CustomEvent<Event>) => this.applications.closeUpdateDialog(event.detail)}
-        .content=${html`
-          ${
-            recovery
-              ? html`
-                  <p role="alert">${recovery.message}</p>
-                  <p>
-                    Package: ${recovery.candidate.package.filename}
-                    (${recovery.candidate.package.version || "unknown version"})
-                  </p>
-                  ${
-                    recovery.status === "checking"
-                      ? html`<p role="status">
-                          Checking installed applications…
-                        </p>`
-                      : recovery.status === "unavailable"
-                        ? html`<p role="alert">
-                              Could not check installed
-                              applications${recovery.refreshError ? `: ${recovery.refreshError}` : "."}
-                            </p>
-                            <axis-button
-                              ?disabled=${!connected || this.applications.applicationPending}
-                              @click=${() => this.applications.refreshUpdateRecovery(device.serial)}
-                              >Check applications</axis-button
-                            >`
-                        : recovery.status === "changed"
-                          ? html`<p role="alert">
-                              The application changed. Close this dialog and
-                              review its current state before continuing.
-                            </p>`
-                          : recovery.status === "missing"
-                            ? html`<p>
-                                The application is no longer installed.
-                              </p>`
-                            : html`<p>The application is still installed.</p>`
-                  }
-                  ${
-                    recovery.eligible &&
-                    recovery.candidate.replacement &&
-                    (recovery.status === "installed" ||
-                      recovery.status === "missing")
-                      ? recovery.confirming
-                        ? html` <p>
-                              ${recovery.status === "installed" ? `Remove ${recovery.app.nice_name || recovery.app.name} ${recovery.app.version || "unknown version"} and install ${recovery.candidate.package.version || "unknown version"}? Removal deletes the application's data and settings. The new installation may fail.` : `Install ${recovery.candidate.package.version || "unknown version"}? The device will make the final compatibility and signature checks.`}
-                            </p>
-                            ${this.renderAcapFindings({ ...recovery.candidate, ...recovery.candidate.replacement })}
-                            <div class="actions">
-                              <axis-button
-                                variant=${recovery.status === "installed" ? "danger" : "brand"}
-                                .busy=${this.applications.applicationPending}
-                                ?disabled=${!connected || this.applications.applicationPending}
-                                @click=${() => this.applications.applyApplicationReplacement(device)}
-                                >Confirm
-                                ${recovery.status === "installed" ? "remove and install" : "install"}</axis-button
-                              >
-                              <axis-button
-                                ?disabled=${this.applications.applicationPending}
-                                @click=${() => (this.applications.updateRecovery = { ...recovery, confirming: false })}
-                                >Cancel</axis-button
-                              >
-                            </div>`
-                        : html` <p>
-                              ${recovery.status === "installed" ? "The device rejected this upgrade because the vendor IDs differ. Removing the existing application allows you to try installing this package instead." : "You can install the reviewed package now that the application is absent."}
-                            </p>
-                            <axis-button
-                              variant=${recovery.status === "installed" ? "danger" : "brand"}
-                              ?disabled=${!connected || this.applications.applicationPending}
-                              @click=${() => (this.applications.updateRecovery = { ...recovery, confirming: true })}
-                              >${recovery.status === "installed" ? "Remove and install" : "Install"}</axis-button
-                            >`
-                      : nothing
-                  }
-                `
-              : selection && app
-                ? html`
-                    ${this.renderPackageDetails(selection.candidate)}
-                    <p>
-                      Change ${app.nice_name || app.name} from
-                      ${app.version || "unknown version"} to
-                      ${selection.candidate.package.version || "unknown version"}
-                      using ${selection.candidate.package.filename}? An
-                      interrupted or failed upgrade can remove both versions.
-                      Signature status:
-                      ${selection.candidate.package.signature === "present_unverified" ? "present, not verified" : selection.candidate.package.signature === "not_detected" ? "not detected" : "unknown"}.
-                      The device makes the final vendor ID and signature checks.
-                    </p>
-                    ${selection.candidate.warnings.length ? html`<p>Confirming acknowledges these findings; the device may still reject the package.</p>` : nothing}
-                    <div class="actions">
-                      <axis-button
-                        variant="brand"
-                        .busy=${this.applications.applicationPending}
-                        ?disabled=${!connected || this.applications.applicationPending || this.applications.applicationUpdatesLoading || this.applications.applicationUpdatesStale || !!this.applications.applicationUpdatesError}
-                        @click=${() => this.applications.applyApplicationUpdate(device)}
-                        >Confirm
-                        ${selection.candidate.downgrade ? "downgrade" : "update"}</axis-button
-                      >
-                      <axis-button
-                        ?disabled=${this.applications.applicationPending}
-                        @click=${() => this.applications.backToUpdateVersions()}
-                        >Back to versions</axis-button
-                      >
-                    </div>
-                  `
-                : update && app
-                  ? this.renderAcapCandidates(
-                      update.candidates,
-                      this.applications.expandedUpdates,
-                      !connected ||
-                        this.applications.applicationPending ||
-                        this.applications.applicationUpdatesLoading ||
-                        this.applications.applicationUpdatesStale ||
-                        !!this.applications.applicationUpdatesError,
-                      "update",
-                      (candidate) =>
-                        (this.applications.updateConfirmation = {
-                          app,
-                          candidate,
-                        }),
-                      () =>
-                        (this.applications.expandedUpdates =
-                          !this.applications.expandedUpdates),
-                    )
-                  : html`<p>
-                      Versions are no longer available. Close and refresh the
-                      application list.
-                    </p>`
-          }
-        `}
-      ></axis-dialog>
-    `;
-  }
-
-  renderInstallationDialog(device: Device, connected: boolean) {
-    const groups = new Map<string, AcapCandidate[]>();
-    for (const candidate of this.applications.installCandidates ?? []) {
-      const name = candidate.package.name;
-      const group = groups.get(name);
-      if (group) group.push(candidate);
-      else groups.set(name, [candidate]);
-    }
-    const apps = sortByName(
-      [...groups.entries()],
-      ([, candidates]) =>
-        candidates[0].package.friendly_name || candidates[0].package.name,
-    );
-    return html`
-      <axis-dialog
-        .eventContext=${this.host.eventContext}
-        .dialogClass=${"installation-dialog"}
-        .heading=${"Install application"}
-        .closeDisabled=${this.applications.applicationPending}
-        .covered=${Boolean(this.applications.installDetail && this.applications.installationOpen)}
-        .preventDrops=${true}
-        @axis-close=${this.applications.closeInstallation.bind(this.applications)}
-        @axis-cancel=${(event: CustomEvent<Event>) => this.applications.closeInstallation(event.detail)}
-        .content=${html`
-          <p>
-            Choose a server package or upload an .eap file up to 1024 MB (1
-            GiB). Administrator credentials are required.
-          </p>
-          <details>
-            <summary>Device requirements</summary>
-            <p>
-              Hardware architecture:
-              ${this.applications.applicationArchitecture}
-            </p>
-            <p>Supported SDKs: ${this.applications.applicationSdks}</p>
-            <p>
-              Unsigned applications:
-              ${this.applications.applicationPolicy === null ? this.applications.applicationPolicyError : this.applications.applicationPolicy ? "Allowed" : "Not allowed"}
-            </p>
-            <p>
-              Signed packages may temporarily require approximately twice their
-              size in available device RAM during installation.
-            </p>
-          </details>
-          <h3>Available server packages</h3>
-          ${this.applications.installCandidatesLoading ? html`<p role="status">Checking server packages…</p>` : nothing}
-          ${this.applications.installCandidatesError ? html`<p class="error" role="alert">${this.applications.installCandidatesError}</p>` : nothing}
-          ${this.applications.installCandidates?.length === 0 ? html`<p>No new applications found in the server catalog.</p>` : nothing}
-          <axis-button-list
-            .eventContext=${this.host.eventContext}
-            .label=${"Suggested applications"}
-            .items=${(this.applications.installAppsExpanded
-              ? apps
-              : apps.slice(0, 5)
-            ).map(([name, candidates]) => {
-              const candidate = candidates[0];
-              const friendly = candidate.package.friendly_name || name;
-              const label = friendly === name ? name : `${friendly} (${name})`;
-              return html`
-                <li>
-                  <axis-button
-                    ?disabled=${!connected || this.applications.applicationPending}
-                    .expanded=${this.applications.installExpandedApp === name}
-                    variant=${this.applications.installExpandedApp === name ? "brand" : "neutral"}
-                    @click=${() => {
-                      this.applications.installExpandedApp =
-                        this.applications.installExpandedApp === name
-                          ? ""
-                          : name;
-                      this.applications.installCandidatesExpanded = false;
-                    }}
-                  >
-                    <span class="application-info">
-                      <span>${label}</span>
-                      <span class="application-meta">
-                        ${candidate.package.vendor || "Unknown vendor"} —
-                        Version ${candidate.package.version || "Unknown"} —
-                        Signature:
-                        ${candidate.package.signature === "present_unverified" ? "present, not verified" : candidate.package.signature === "not_detected" ? "not detected" : "unknown"}
-                      </span>
-                      <span class="application-meta">
-                        ${candidates.length}
-                        ${candidates.length === 1 ? "version" : "versions"}
-                        available
-                      </span>
-                      ${this.renderCandidateBadges(candidate)}
-                    </span>
-                  </axis-button>
-                  ${
-                    this.applications.installExpandedApp === name
-                      ? html`<section
-                          class="install-versions"
-                          aria-label=${`Versions of ${label}`}
-                        >
-                          <p>Choose a version of ${friendly}</p>
-                          ${this.renderAcapCandidates(
-                            candidates,
-                            this.applications.installCandidatesExpanded,
-                            !connected || this.applications.applicationPending,
-                            "install",
-                            (candidate) => {
-                              this.applications.installDetail = candidate;
-                            },
-                            () =>
-                              (this.applications.installCandidatesExpanded =
-                                !this.applications.installCandidatesExpanded),
-                            this.applications.installCandidate,
-                          )}
-                        </section>`
-                      : nothing
-                  }
-                </li>
-              `;
-            })}
-          ></axis-button-list>
-          ${
-            apps.length > 5
-              ? html`
-                  <div class="actions">
-                    <axis-button
-                      ?disabled=${!connected || this.applications.applicationPending}
-                      @click=${() => (this.applications.installAppsExpanded = !this.applications.installAppsExpanded)}
-                      >${this.applications.installAppsExpanded ? "Show fewer applications" : `Show ${apps.length - 5} more ${apps.length === 6 ? "application" : "applications"}`}</axis-button
-                    >
-                  </div>
-                `
-              : nothing
-          }
-          <h3>Choose a package file</h3>
-          <div
-            class="installation-drop"
-            role="region"
-            aria-label="Application package drop area"
-            ?data-dragging=${this.applications.installationDragging}
-            @dragover=${(event: DragEvent) => {
-              event.preventDefault();
-              if (!connected || this.applications.applicationPending) return;
-              if (event.dataTransfer?.types.includes("Files")) {
-                event.dataTransfer.dropEffect = "copy";
-                this.applications.installationDragging = true;
-              }
-            }}
-            @dragleave=${(event: DragEvent) => {
-              if (
-                !(event.relatedTarget instanceof Node) ||
-                !(event.currentTarget as HTMLElement).contains(
-                  event.relatedTarget,
-                )
-              )
-                this.applications.installationDragging = false;
-            }}
-            @drop=${(event: DragEvent) => {
-              event.preventDefault();
-              this.applications.installationDragging = false;
-              if (!connected || this.applications.applicationPending) return;
-              if (!event.dataTransfer?.files.length) {
-                this.applications.installationFile = null;
-                this.applications.installCandidate = null;
-                this.applications.installationError =
-                  "Drop one application package.";
-                return;
-              }
-              this.applications.selectInstallationFile(
-                event.dataTransfer.files,
-              );
-            }}
-          >
-            <p>Drag and drop an application package here</p>
-            <span>or</span>
-            <axis-button
-              class="choose-file"
-              ?disabled=${!connected || this.applications.applicationPending}
-              .expanded=${this.applications.installAppsExpanded}
-              @click=${() =>
-                this.host
-                  .root()
-                  .querySelector<HTMLInputElement>(".installation-file")
-                  ?.click()}
-              >Choose file</axis-button
-            >
-            <input
-              class="installation-file"
-              type="file"
-              accept=".eap"
-              hidden
-              ?disabled=${!connected || this.applications.applicationPending}
-              @change=${(event: Event) => {
-                const input = event.target as HTMLInputElement;
-                this.applications.selectInstallationFile(input.files);
-                input.value = "";
-              }}
-            />
-          </div>
-          <section
-            class="installation-selection"
-            aria-label="Selected application"
-            tabindex="-1"
-          >
-            <h3>Selected application</h3>
-            ${
-              this.applications.installCandidate ||
-              this.applications.installationFile
-                ? html`
-                    <p>New applications are not started automatically.</p>
-                    ${this.applications.installationFile ? html`<p>A matching application may be upgraded or downgraded. If an upgrade fails or is interrupted, both versions may be removed. A running application restarts after an upgrade.</p>` : nothing}
-                  `
-                : nothing
-            }
-            <p role="status">
-              ${
-                this.applications.installCandidate
-                  ? html`<strong>Selected server package:</strong>
-                      ${this.applications.installCandidate.package.friendly_name || this.applications.installCandidate.package.name},
-                      ${this.applications.installCandidate.package.version || "unknown version"}
-                      (${this.applications.installCandidate.package.filename})`
-                  : this.applications.installationFile
-                    ? html`<strong>Selected:</strong>
-                        ${this.applications.installationFile.name}`
-                    : "No application package selected."
-              }
-            </p>
-            ${
-              this.applications.installCandidate ||
-              this.applications.installationFile
-                ? html`
-                    <p>
-                      Source:
-                      ${this.applications.installCandidate ? "Server catalog" : "Uploaded file"}
-                    </p>
-                    ${this.applications.installationFile ? html`<p>Package metadata and compatibility have not been checked locally. The device validates the uploaded package.</p>` : nothing}
-                    <axis-button
-                      ?disabled=${!connected || this.applications.applicationPending}
-                      @click=${() => {
-                        const filename =
-                          this.applications.installCandidate?.package.filename;
-                        this.applications.installCandidate = null;
-                        this.applications.installationFile = null;
-                        this.applications.installationError = "";
-                        restoreFocus(
-                          this.host.updateComplete(),
-                          () => this.host.root(),
-                          {
-                            selector:
-                              ".installation-dialog axis-button[data-package-file]",
-                            attribute: "data-package-file",
-                            value: filename,
-                            fallback: ".installation-dialog .choose-file",
-                          },
-                        );
-                      }}
-                      >Change selection</axis-button
-                    >
-                  `
-                : nothing
-            }
-            ${
-              this.applications.installCandidate
-                ? html`
-                    <p>
-                      Signature:
-                      ${this.applications.installCandidate.package.signature === "present_unverified" ? "present, not verified" : this.applications.installCandidate.package.signature === "not_detected" ? "not detected" : "unknown"}.
-                      The device makes the final vendor ID and signature checks.
-                    </p>
-                    ${this.renderAcapFindings(this.applications.installCandidate)}
-                    ${this.applications.installCandidate.warnings.length ? html`<p>Confirming acknowledges these findings; the device may still reject the package.</p>` : nothing}
-                  `
-                : nothing
-            }
-          </section>
-          ${
-            this.applications.installationError
-              ? html`<p class="error" role="alert">
-                  ${this.applications.installationError}
-                </p>`
-              : nothing
-          }
-          ${
-            this.applications.applicationPending
-              ? html`<p role="status">Uploading and installing application…</p>`
-              : nothing
-          }
-          <div class="actions">
-            <axis-button
-              variant="brand"
-              .busy=${this.applications.applicationPending}
-              ?disabled=${!connected || this.applications.applicationPending || (this.applications.installationFile === null && this.applications.installCandidate === null)}
-              @click=${() => this.applications.applyInstallation(device)}
-              >Confirm installation</axis-button
-            >
-            <axis-button
-              ?disabled=${this.applications.applicationPending}
-              @click=${this.applications.closeInstallation.bind(this.applications)}
-              >Cancel</axis-button
-            >
-          </div>
-        `}
-      ></axis-dialog>
-    `;
-  }
-
-  renderLicenseDialog(device: Device, connected: boolean) {
-    const app = this.applications.applications?.find(
-      (item) => item.name === this.applications.licenseAppName,
-    );
-    return html`
-      <axis-dialog
-        .eventContext=${this.host.eventContext}
-        .dialogClass=${"license-dialog"}
-        .heading=${"Manage licenses"}
-        .closeDisabled=${this.applications.applicationPending}
-        .preventDrops=${true}
-        @axis-close=${this.applications.closeLicense.bind(this.applications)}
-        @axis-cancel=${(event: CustomEvent<Event>) => this.applications.closeLicense(event.detail)}
-        .content=${html`
-          <p>
-            Choose an application and a license file up to 1 MiB. Administrator
-            credentials are required. Uploading a license may replace an
-            existing key.
-          </p>
-          <label>
-            Application
-            <select
-              aria-label="Application"
-              .value=${this.applications.licenseAppName}
-              ?disabled=${!connected || this.applications.applicationPending}
-              @change=${(event: Event) => {
-                this.applications.licenseAppName = (
-                  event.currentTarget as HTMLSelectElement
-                ).value;
-                this.applications.licenseSelection = null;
-              }}
-            >
-              <option value="">Select an application</option>
-              ${this.applications.applications?.map((app) => html`<option value=${app.name}>${app.nice_name || app.name} (${app.name})</option>`)}
-            </select>
-          </label>
-          ${app ? html`<p>License status: ${app.license_status}</p>` : nothing}
-          ${
-            app &&
-            (app.license_status === "Valid" || app.license_status === "Invalid")
-              ? this.applications.licenseSelection === app
-                ? html`<p>
-                      Remove the license for ${app.nice_name || app.name}?
-                    </p>
-                    <div class="actions">
-                      <axis-button
-                        variant="danger"
-                        .busy=${this.applications.applicationPending}
-                        ?disabled=${!connected || this.applications.applicationPending}
-                        @click=${() => this.applications.applyLicense(device)}
-                        >Confirm license removal</axis-button
-                      >
-                      <axis-button
-                        ?disabled=${this.applications.applicationPending}
-                        @click=${() => (this.applications.licenseSelection = null)}
-                        >Cancel removal</axis-button
-                      >
-                    </div>`
-                : html`<axis-button
-                    variant="danger"
-                    ?disabled=${!connected || this.applications.applicationPending}
-                    @click=${() => (this.applications.licenseSelection = app)}
-                    >Remove license</axis-button
-                  >`
-              : nothing
-          }
-          <div
-            class="installation-drop"
-            role="region"
-            aria-label="License file drop area"
-            ?data-dragging=${this.applications.licenseDragging}
-            @dragover=${(event: DragEvent) => {
-              event.preventDefault();
-              if (
-                !connected ||
-                this.applications.applicationPending ||
-                this.applications.licenseSelection
-              )
-                return;
-              if (event.dataTransfer?.types.includes("Files")) {
-                event.dataTransfer.dropEffect = "copy";
-                this.applications.licenseDragging = true;
-              }
-            }}
-            @dragleave=${(event: DragEvent) => {
-              if (
-                !(event.relatedTarget instanceof Node) ||
-                !(event.currentTarget as HTMLElement).contains(
-                  event.relatedTarget,
-                )
-              )
-                this.applications.licenseDragging = false;
-            }}
-            @drop=${(event: DragEvent) => {
-              event.preventDefault();
-              this.applications.licenseDragging = false;
-              if (
-                !connected ||
-                this.applications.applicationPending ||
-                this.applications.licenseSelection
-              )
-                return;
-              if (!event.dataTransfer?.files.length) {
-                this.applications.licenseFile = null;
-                this.applications.licenseError = "Drop one license file.";
-                return;
-              }
-              this.applications.selectLicenseFile(event.dataTransfer.files);
-            }}
-          >
-            <p>Drag and drop a license file here</p>
-            <span>or</span>
-            <axis-button
-              ?disabled=${!connected || this.applications.applicationPending || this.applications.licenseSelection !== null}
-              @click=${() => this.host.root().querySelector<HTMLInputElement>(".license-file")?.click()}
-              >Choose file</axis-button
-            >
-            <input
-              class="license-file"
-              type="file"
-              accept=".xml"
-              hidden
-              ?disabled=${!connected || this.applications.applicationPending || this.applications.licenseSelection !== null}
-              @change=${(event: Event) => {
-                const input = event.target as HTMLInputElement;
-                this.applications.selectLicenseFile(input.files);
-                input.value = "";
-              }}
-            />
-            ${this.applications.licenseFile ? html`<p>Selected: ${this.applications.licenseFile.name}</p>` : nothing}
-          </div>
-          ${this.applications.licenseError ? html`<p class="error" role="alert">${this.applications.licenseError}</p>` : nothing}
-          ${this.applications.applicationPending ? html`<p role="status">${this.applications.licenseSelection ? "Removing license…" : "Uploading license file…"}</p>` : nothing}
-          <div class="actions">
-            <axis-button
-              variant="brand"
-              .busy=${this.applications.applicationPending}
-              ?disabled=${!connected || this.applications.applicationPending || this.applications.licenseSelection !== null || !this.applications.licenseAppName || this.applications.licenseFile === null}
-              @click=${() => this.applications.uploadLicense(device)}
-              >Confirm license upload</axis-button
-            >
-            <axis-button
-              ?disabled=${this.applications.applicationPending}
-              @click=${this.applications.closeLicense.bind(this.applications)}
-              >Cancel</axis-button
-            >
-          </div>
         `}
       ></axis-dialog>
     `;

@@ -23,10 +23,8 @@ import {
   updateGraphic,
 } from "./features/firmware-updates-view";
 import { ApplicationsController } from "./features/applications";
-import {
-  ApplicationsView,
-  applicationsStyles,
-} from "./features/applications-view";
+import { ApplicationsView } from "./features/applications-view";
+import { applicationsStyles } from "./features/applications-styles";
 import {
   renderServerSettings,
   renderServerSettingsDialog,
@@ -889,10 +887,10 @@ class AxisApp extends LitElement {
         this.events.selection) ||
       (this.interfaces.state.detailsOpen && this.interfaces.state.selected) ||
       this.serverSettings.state.group ||
-      this.applications.installationOpen ||
+      this.applications.installation.open ||
       this.applications.selectedApplication ||
-      this.applications.updateApp ||
-      this.applications.licenseOpen,
+      this.applications.updates.app ||
+      this.applications.license.open,
     );
   }
 
