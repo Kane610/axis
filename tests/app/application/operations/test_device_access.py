@@ -346,6 +346,13 @@ async def test_typed_health_rejects_malformed_identity(
     assert device.config.session.closed
 
 
+def _request_error(cause: Exception) -> RequestError:
+    """Return a RequestError raised from a transport failure, as the library does."""
+    error = RequestError("secret")
+    error.__cause__ = cause
+    return error
+
+
 @pytest.mark.parametrize(
     ("failure", "kind"),
     [
@@ -355,6 +362,9 @@ async def test_typed_health_rejects_malformed_identity(
         (SSLError("secret"), ErrorKind.CERTIFICATE),
         (TimeoutError("secret"), ErrorKind.TIMEOUT),
         (RequestError("secret"), ErrorKind.CONNECTION),
+        (_request_error(SSLError("secret")), ErrorKind.CERTIFICATE),
+        (_request_error(TimeoutError("secret")), ErrorKind.TIMEOUT),
+        (_request_error(ClientConnectionError("secret")), ErrorKind.CONNECTION),
         (ClientConnectionError("secret"), ErrorKind.CONNECTION),
         (PathNotFound("secret"), ErrorKind.UNSUPPORTED),
         (MethodNotAllowed("secret"), ErrorKind.UNSUPPORTED),

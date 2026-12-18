@@ -1257,3 +1257,77 @@ async def test_debug_log_is_not_built_without_debug_logging(
     )
 
     redact.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError(),
+        aiohttp.ClientConnectionError("refused"),
+        aiohttp.ClientError("client error"),
+    ],
+)
+@pytest.mark.parametrize("method", ["api_request_once", "upload_multipart", "probe"])
+async def test_single_requests_raise_request_error_with_cause(
+    monkeypatch, vapix: Vapix, error: Exception, method: str
+) -> None:
+    """Report transport failures from writes, uploads, and probes as RequestError."""
+    monkeypatch.setattr(vapix, "_perform_request", AsyncMock(side_effect=error))
+    calls = {
+        "api_request_once": lambda: vapix.api_request_once(
+            CreateUserRequest(user="joe", pwd="pwd", sgrp=SecondaryGroup.ADMIN)
+        ),
+        "upload_multipart": lambda: vapix.upload_multipart(
+            "/axis-cgi/upload.cgi", aiohttp.FormData(), request_timeout=5
+        ),
+        "probe": vapix.probe,
+    }
+
+    with pytest.raises(RequestError) as caught:
+        await calls[method]()
+
+    assert caught.value.__cause__ is error
+
+
+@pytest.mark.parametrize("method", ["api_request_once", "upload_multipart"])
+async def test_single_requests_are_sent_once(
+    http_route_mock, vapix: Vapix, method: str
+) -> None:
+    """Send writes and uploads once, without a Basic retry or following redirects."""
+    vapix.device.config.auth_scheme = AuthScheme.AUTO
+    route = http_route_mock.post("/axis-cgi/pwdgrp.cgi").respond(
+        401, headers={"WWW-Authenticate": 'Basic realm="AXIS"'}
+    )
+    calls = {
+        "api_request_once": lambda: vapix.api_request_once(
+            CreateUserRequest(user="joe", pwd="pwd", sgrp=SecondaryGroup.ADMIN)
+        ),
+        "upload_multipart": lambda: vapix.upload_multipart(
+            "/axis-cgi/pwdgrp.cgi", aiohttp.FormData({"a": "b"}), request_timeout=5
+        ),
+    }
+
+    with pytest.raises(Unauthorized):
+        await calls[method]()
+    assert route.call_count == 1
+
+    route.respond(302, headers={"Location": "/elsewhere"})
+    with pytest.raises(ResponseError, match="Unexpected device redirect"):
+        await calls[method]()
+    assert route.call_count == 2
+
+
+async def test_api_request_once_raises_reported_errors(
+    mock_vapix_request, vapix: Vapix
+) -> None:
+    """Apply raise_api_errors to writes as well as to ordinary requests."""
+    mock_vapix_request(
+        ListViewAreasRequest,
+        json={"apiVersion": "1.0", "error": {"code": 2100, "message": "No"}},
+    )
+    vapix.raise_api_errors = True
+
+    with pytest.raises(ApiError) as caught:
+        await vapix.api_request_once(ListViewAreasRequest(api_version="1.0"))
+
+    assert caught.value.code == 2100
