@@ -5,7 +5,13 @@ import urllib
 
 import pytest
 
-from axis.models.pwdgrp_cgi import GetUsersRequest, SecondaryGroup, User
+from axis.models.pwdgrp_cgi import (
+    CreateUserRequest,
+    GetUsersRequest,
+    ModifyUserRequest,
+    SecondaryGroup,
+    User,
+)
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
 
@@ -270,3 +276,13 @@ users="userv,usero,userop,usera"
 viewer="usera,usero,userop,uservp,sdk,wwwaovp,wwwaov,wwwov,wwwovp,wwwav,root,userv,wwwv"
 digusers="root,operator,viewer"
 """
+
+
+def test_account_request_repr_hides_password() -> None:
+    """Leave new and changed account passwords out of request text."""
+    create = CreateUserRequest(user="joe", pwd="hunter2", sgrp=SecondaryGroup.ADMIN)
+    modify = ModifyUserRequest(user="joe", pwd="hunter2")
+
+    assert "hunter2" not in repr(create)
+    assert "hunter2" not in repr(modify)
+    assert "user='joe'" in repr(modify)

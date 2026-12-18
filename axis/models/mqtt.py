@@ -1,6 +1,6 @@
 """Models for configuring the VAPIX MQTT client and publishing device events."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import enum
 from typing import Any, Literal, NotRequired, Self, TypedDict
 
@@ -398,7 +398,7 @@ class ClientConfig:
 
     If LWT is not required, this parameter is not included.
     """
-    password: str | None = None
+    password: str | None = field(default=None, repr=False)
     """The password that should be used for authentication."""
     ssl: Ssl | None = None
     """Contains the options related to the SSL connection.
