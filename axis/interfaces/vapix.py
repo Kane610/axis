@@ -1,6 +1,7 @@
 """Manage one device's VAPIX API handlers and send requests through its HTTP session."""
 
 import asyncio
+from contextlib import contextmanager
 from dataclasses import dataclass
 import logging
 import re
@@ -53,7 +54,7 @@ from .view_areas import ViewAreaHandler
 from .virtual_input import VirtualInputHandler
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Iterator
     from contextlib import AbstractAsyncContextManager
 
     from yarl import URL
@@ -79,9 +80,12 @@ def _is_secret(name: str) -> bool:
     return any(part in lowered for part in SECRET_NAME_PARTS)
 
 
-def _redact_fields(fields: dict[str, str] | None) -> dict[str, str] | None:
-    """Return form fields or query parameters with secret values hidden."""
-    if not fields:
+def _redact_fields[T](fields: T) -> T | dict[str, str]:
+    """Return form fields or query parameters with secret values hidden.
+
+    Multipart form data is returned as it is: its repr does not show the values.
+    """
+    if not isinstance(fields, dict) or not fields:
         return fields
     return {
         name: REDACTED if _is_secret(name) else value for name, value in fields.items()
@@ -118,6 +122,24 @@ def _redact_body(body: bytes | None) -> bytes | None:
 
 
 TIME_OUT = 15
+
+
+@contextmanager
+def _request_errors() -> Iterator[None]:
+    """Raise timeouts and aiohttp failures as RequestError, keeping the cause."""
+    try:
+        yield
+    except TimeoutError as err:
+        message = "Timeout"
+        raise RequestError(message) from err
+    except aiohttp.ClientConnectionError as err:
+        LOGGER.debug("%s", err)
+        message = f"Connection error: {err}"
+        raise RequestError(message) from err
+    except aiohttp.ClientError as err:
+        LOGGER.debug("%s", err)
+        message = f"Unknown error: {err}"
+        raise RequestError(message) from err
 
 
 class UploadDigestError(ResponseError):
@@ -603,22 +625,7 @@ class Vapix:
         api_request: ApiRequest[ApiResponseT],
     ) -> ApiResponseT:
         """Send an API request and decode its bytes using the request's response type."""
-        params = api_request.params or {}
-        if self.device.config.is_companion and api_request.supports_companion_param:
-            params["Axis-Orig-Sw"] = "true"
-        bytes_data = await self.request(
-            method=api_request.method,
-            path=api_request.path,
-            content=api_request.content,
-            data=api_request.data,
-            headers=api_request.headers,
-            params=params,
-        )
-        if self.raise_api_errors:
-            raise_reported_error(bytes_data)
-
-        decoder = api_request.response_type
-        return decoder.decode(bytes_data)
+        return await self._api_request(api_request, allow_auto_basic_retry=True)
 
     async def api_request_once[ApiResponseT](
         self,
@@ -626,26 +633,13 @@ class Vapix:
         *,
         request_timeout: float = TIME_OUT,
     ) -> ApiResponseT:
-        """Send a request without redirects or automatic Basic authentication retries."""
-        params = api_request.params or {}
-        if self.device.config.is_companion and api_request.supports_companion_param:
-            params["Axis-Orig-Sw"] = "true"
-        status, _headers, content = await self._perform_request(
-            method=api_request.method,
-            url=self.device.config.url + api_request.path,
-            content=api_request.content,
-            data=api_request.data,
-            headers=api_request.headers,
-            params=params,
-            request_timeout=request_timeout,
-            allow_redirects=False,
+        """Send a request exactly once: no redirects and no automatic Basic retry.
+
+        Use it for writes, which must not reach the device twice.
+        """
+        return await self._api_request(
+            api_request, allow_redirects=False, request_timeout=request_timeout
         )
-        if status >= 400:
-            raise_error(status)
-        if status >= 300:
-            msg = "Unexpected device write redirect."
-            raise ResponseError(msg)
-        return api_request.response_type.decode(content)
 
     async def api_request_no_redirect[ApiResponseT](
         self, api_request: ApiRequest[ApiResponseT]
@@ -654,20 +648,40 @@ class Vapix:
         if api_request.method.lower() != "get":
             msg = "Only GET requests can use this read method."
             raise ValueError(msg)
-        params = api_request.params or {}
-        if self.device.config.is_companion and api_request.supports_companion_param:
-            params["Axis-Orig-Sw"] = "true"
-        content = await self._request(
+        return await self._api_request(
+            api_request, allow_auto_basic_retry=True, allow_redirects=False
+        )
+
+    async def _api_request[ApiResponseT](
+        self,
+        api_request: ApiRequest[ApiResponseT],
+        *,
+        allow_auto_basic_retry: bool = False,
+        allow_redirects: bool = True,
+        request_timeout: float = TIME_OUT,
+    ) -> ApiResponseT:
+        """Send an API request, then decode the reply or raise the error it reports."""
+        bytes_data = await self._request(
             method=api_request.method,
             path=api_request.path,
             content=api_request.content,
             data=api_request.data,
             headers=api_request.headers,
-            params=params,
-            allow_auto_basic_retry=True,
-            allow_redirects=False,
+            params=self._api_params(api_request),
+            allow_auto_basic_retry=allow_auto_basic_retry,
+            allow_redirects=allow_redirects,
+            request_timeout=request_timeout,
         )
-        return api_request.response_type.decode(content)
+        if self.raise_api_errors:
+            raise_reported_error(bytes_data)
+        return api_request.response_type.decode(bytes_data)
+
+    def _api_params(self, api_request: ApiRequest[Any]) -> dict[str, str]:
+        """Return the request's query parameters, marked for companion devices."""
+        params = api_request.params or {}
+        if self.device.config.is_companion and api_request.supports_companion_param:
+            params["Axis-Orig-Sw"] = "true"
+        return params
 
     async def request(
         self,
@@ -694,13 +708,19 @@ class Vapix:
         method: str,
         path: str,
         content: bytes | None = None,
-        data: dict[str, str] | None = None,
+        data: dict[str, str] | aiohttp.FormData | None = None,
         headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
         allow_auto_basic_retry: bool = False,
         allow_redirects: bool = True,
+        request_timeout: float = TIME_OUT,
     ) -> bytes:
-        """Send an HTTP request, handle failures, and optionally retry with Basic authentication."""
+        """Send an HTTP request, handle failures, and optionally retry with Basic authentication.
+
+        Transport failures are raised as ``RequestError`` with the original
+        error as its cause. Without ``allow_redirects``, a redirect raises
+        ``ResponseError`` instead of being followed.
+        """
         url = self.device.config.url + path
         if LOGGER.isEnabledFor(logging.DEBUG):
             LOGGER.debug(
@@ -712,7 +732,7 @@ class Vapix:
                 _redact_fields(params),
             )
 
-        try:
+        with _request_errors():
             (
                 status_code,
                 response_headers,
@@ -724,23 +744,9 @@ class Vapix:
                 data=data,
                 headers=headers,
                 params=params,
-                **({} if allow_redirects else {"allow_redirects": False}),
+                request_timeout=request_timeout,
+                allow_redirects=allow_redirects,
             )
-
-        except TimeoutError as errt:
-            message = "Timeout"
-            raise RequestError(message) from errt
-
-        except Exception as err:
-            if isinstance(err, aiohttp.ClientConnectionError):
-                LOGGER.debug("%s", err)
-                message = f"Connection error: {err}"
-                raise RequestError(message) from err
-            if isinstance(err, aiohttp.ClientError):
-                LOGGER.debug("%s", err)
-                message = f"Unknown error: {err}"
-                raise RequestError(message) from err
-            raise
 
         if status_code >= 400:
             if self._should_retry_with_basic(response_headers, allow_auto_basic_retry):
@@ -755,13 +761,14 @@ class Vapix:
                     params=params,
                     allow_auto_basic_retry=False,
                     allow_redirects=allow_redirects,
+                    request_timeout=request_timeout,
                 )
 
             LOGGER.debug("status=%s headers=%s", status_code, response_headers)
             raise_error(status_code)
 
         if not allow_redirects and status_code >= 300:
-            msg = "Unexpected device read redirect."
+            msg = "Unexpected device redirect."
             raise ResponseError(msg)
 
         if LOGGER.isEnabledFor(logging.DEBUG):
@@ -807,16 +814,13 @@ class Vapix:
 
         The caller checks the status. Leaving the context closes the connection.
         """
-        params = api_request.params or {}
-        if self.device.config.is_companion and api_request.supports_companion_param:
-            params["Axis-Orig-Sw"] = "true"
         return self._session_request(
             api_request.method,
             self.device.config.url + api_request.path,
             api_request.content,
             api_request.data,
             api_request.headers,
-            params,
+            self._api_params(api_request),
             request_timeout=request_timeout,
             allow_redirects=False,
         )
@@ -859,17 +863,22 @@ class Vapix:
         return session.request(method, url, **request_kwargs)
 
     async def probe(self) -> None:
-        """Check for an HTTP response without redirects or claiming device identity."""
-        await self._perform_request(
-            method="head",
-            url=self.device.config.url + "/",
-            content=None,
-            data=None,
-            headers=None,
-            params=None,
-            request_timeout=2,
-            allow_redirects=False,
-        )
+        """Check for an HTTP response without redirects or claiming device identity.
+
+        Any HTTP status counts as a response. Transport failures are raised as
+        ``RequestError`` with the original error as its cause.
+        """
+        with _request_errors():
+            await self._perform_request(
+                method="head",
+                url=self.device.config.url + "/",
+                content=None,
+                data=None,
+                headers=None,
+                params=None,
+                request_timeout=2,
+                allow_redirects=False,
+            )
 
     async def upload_multipart(
         self,
@@ -880,22 +889,14 @@ class Vapix:
         params: dict[str, str] | None = None,
     ) -> bytes:
         """Send one multipart request without redirect or automatic Basic retry."""
-        status, _headers, content = await self._perform_request(
+        return await self._request(
             method="post",
-            url=self.device.config.url + path,
-            content=None,
+            path=path,
             data=data,
-            headers=None,
             params=params,
-            request_timeout=request_timeout,
             allow_redirects=False,
+            request_timeout=request_timeout,
         )
-        if status >= 400:
-            raise_error(status)
-        if status >= 300:
-            msg = "Unexpected upload redirect."
-            raise ResponseError(msg)
-        return content
 
     def _aiohttp_digest_middleware_obj(self) -> Any | None:
         """Create aiohttp digest middleware when available and relevant."""

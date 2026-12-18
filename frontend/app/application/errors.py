@@ -74,14 +74,18 @@ def _failure(
     outcome_unknown: bool = False,
     message: str = "Device operation failed.",
 ) -> OperationError:
+    # The library raises transport failures as RequestError caused by the original.
+    cause = exc.__cause__ if isinstance(exc, RequestError) else None
     if isinstance(exc, (Unauthorized, LoginRequired)):
         kind = ErrorKind.AUTHENTICATION
     elif isinstance(exc, Forbidden):
         kind = ErrorKind.PERMISSION
-    elif isinstance(exc, SSLError):
+    elif isinstance(exc, SSLError) or isinstance(cause, SSLError):
         kind = ErrorKind.CERTIFICATE
-    elif isinstance(exc, TimeoutError):
+    elif isinstance(exc, TimeoutError) or isinstance(cause, TimeoutError):
         kind = ErrorKind.TIMEOUT
+    elif isinstance(cause, ClientPayloadError):
+        kind = ErrorKind.RESPONSE
     elif isinstance(exc, (RequestError, ClientConnectionError)):
         kind = ErrorKind.CONNECTION
     elif isinstance(exc, (PathNotFound, MethodNotAllowed)):
