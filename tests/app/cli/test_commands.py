@@ -122,6 +122,13 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["accounts", "create"],
         ["accounts", "update"],
         ["accounts", "delete"],
+        ["siren"],
+        ["siren", "status"],
+        ["siren", "patterns"],
+        ["siren", "profiles"],
+        ["siren", "start"],
+        ["siren", "start-profile"],
+        ["siren", "stop"],
         ["doctor"],
         ["web"],
         ["completion", "zsh"],
@@ -1074,3 +1081,228 @@ def test_main_success_and_explicit_failure() -> None:
     with patch.object(cli, "main", return_value=1), pytest.raises(SystemExit) as caught:
         commands.main()
     assert caught.value.code == 1
+
+
+SIREN_DATA = {
+    "capabilities": {
+        "health_check_support": False,
+        "maintenance_mode_support": False,
+        "patterns": {
+            "siren": [
+                {
+                    "name": "Siren: Evac",
+                    "colors": None,
+                    "intensity": {
+                        "3": {"default": 1, "possible": [1, 2]},
+                        "4": {"default": 2, "possible": [1, 2, 3]},
+                    },
+                    "priority": {"default": 3, "possible": [1, 2, 3]},
+                    "speed": None,
+                },
+                {
+                    "name": "Off",
+                    "colors": None,
+                    "intensity": {},
+                    "priority": None,
+                    "speed": None,
+                },
+            ]
+        },
+        "poe_class": "4",
+    },
+    "profiles": {
+        "Alarm": {
+            "id": "Alarm",
+            "description": "Loud alarm",
+            "signals": {"siren": {}, "light": {}},
+        }
+    },
+    "status": [
+        {
+            "duration_left": 12,
+            "function": "siren",
+            "id": 1,
+            "profile": None,
+            "signal": {"pattern": "Siren: Evac", "intensity": 3, "priority": None},
+        },
+        {
+            "duration_left": None,
+            "function": "light",
+            "id": "a",
+            "profile": "Alarm",
+            "signal": {"pattern": "Rotate", "intensity": None, "priority": 2},
+        },
+    ],
+}
+
+
+def test_siren_reads(runtime: Runtime) -> None:
+    """List patterns, profiles and running operations from one shared read each."""
+    with patch.object(
+        operations, "read_interface", new=AsyncMock(return_value=SIREN_DATA)
+    ) as read:
+        patterns = invoke(runtime, ["siren", "patterns", "-d", "front door", "--json"])
+        profiles = invoke(runtime, ["siren", "profiles", "-d", "front door", "--json"])
+        status = invoke(runtime, ["siren", "status", "-d", "front door", "--json"])
+        table = invoke(runtime, ["siren", "status", "-d", "front door"])
+    assert read.await_args.args[1] == "siren_and_light"
+    assert json.loads(patterns.stdout) == [
+        {
+            "function": "siren",
+            "pattern": "Siren: Evac",
+            "intensities": "1, 2, 3",
+            "default_intensity": 2,
+            "priorities": "1, 2, 3",
+        },
+        {
+            "function": "siren",
+            "pattern": "Off",
+            "intensities": "",
+            "default_intensity": "",
+            "priorities": "",
+        },
+    ]
+    assert json.loads(profiles.stdout) == [
+        {"name": "Alarm", "functions": "siren, light", "description": "Loud alarm"}
+    ]
+    assert json.loads(status.stdout) == [
+        {
+            "function": "siren",
+            "id": 1,
+            "pattern": "Siren: Evac",
+            "intensity": 3,
+            "priority": "",
+            "seconds_left": 12,
+            "profile": "",
+        },
+        {
+            "function": "light",
+            "id": "a",
+            "pattern": "Rotate",
+            "intensity": "",
+            "priority": 2,
+            "seconds_left": "",
+            "profile": "Alarm",
+        },
+    ]
+    assert table.stdout.splitlines()[0].split() == [
+        "function",
+        "id",
+        "pattern",
+        "intensity",
+        "priority",
+        "seconds_left",
+        "profile",
+    ]
+
+
+@pytest.mark.parametrize("data", [{}, ["unexpected"]])
+def test_siren_idle(runtime: Runtime, data: object) -> None:
+    """Say plainly when nothing runs, and keep an empty JSON list for scripts."""
+    with patch.object(operations, "read_interface", new=AsyncMock(return_value=data)):
+        text = invoke(runtime, ["siren", "status", "-d", "front door"])
+        as_json = invoke(runtime, ["siren", "status", "-d", "front door", "--json"])
+    assert text.stdout == "Nothing is running.\n"
+    assert json.loads(as_json.stdout) == []
+
+
+def test_siren_start_requires_confirmation(runtime: Runtime) -> None:
+    """A script must pass --yes before the siren sounds."""
+    with patch.object(operations, "start_siren_and_light", new=AsyncMock()) as start:
+        result = invoke(runtime, ["siren", "start", "Siren: Evac", "-d", "front door"])
+    assert result.exit_code == 2
+    assert "Requires --yes" in result.output
+    start.assert_not_awaited()
+
+
+def test_siren_start(runtime: Runtime) -> None:
+    """Start a pattern with its settings and print the operation IDs."""
+    reply = {"light_id": None, "siren_id": 1}
+    with patch.object(
+        operations, "start_siren_and_light", new=AsyncMock(return_value=reply)
+    ) as start:
+        result = invoke(
+            runtime,
+            [
+                "siren",
+                "start",
+                "Siren: Evac",
+                "--intensity",
+                "3",
+                "--duration",
+                "10",
+                "--priority",
+                "2",
+                "-d",
+                "front door",
+                "--yes",
+                "--json",
+            ],
+        )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == reply
+    assert start.await_args.kwargs == {
+        "pattern": "Siren: Evac",
+        "intensity": 3,
+        "duration": 10,
+        "priority": 2,
+    }
+
+
+def test_siren_start_profile_confirmed_interactively(runtime: Runtime) -> None:
+    """Ask before starting a profile in a terminal, and start it once confirmed."""
+    runtime.interactive = True
+    with patch.object(
+        operations,
+        "start_siren_and_light",
+        new=AsyncMock(return_value={"light_id": 2, "siren_id": None}),
+    ) as start:
+        result = CliRunner().invoke(
+            cli,
+            ["siren", "start-profile", "Alarm", "-d", "front door"],
+            obj=runtime,
+            input="y\n",
+        )
+    assert result.exit_code == 0, result.output
+    assert "Start profile 'Alarm' on SERIAL (camera.local)?" in result.output
+    assert start.await_args.kwargs == {"profile": "Alarm"}
+
+
+@pytest.mark.parametrize(
+    ("args", "kwargs"),
+    [
+        (["--siren-id", "1"], {"siren_id": 1}),
+        (["--light-id", "a"], {"light_id": "a"}),
+        (["--profile", "Alarm"], {"profile": "Alarm"}),
+        (["--all"], {"stop_all": True}),
+    ],
+)
+def test_siren_stop(runtime: Runtime, args: list[str], kwargs: dict) -> None:
+    """Stop exactly one target without asking first."""
+    expected = {"siren_id": None, "light_id": None, "profile": None, "stop_all": False}
+    with patch.object(operations, "stop_siren_and_light", new=AsyncMock()) as stop:
+        result = invoke(runtime, ["siren", "stop", *args, "-d", "front door", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"status": "stopped", "serial": "SERIAL"}
+    assert stop.await_args.kwargs == expected | kwargs
+
+
+@pytest.mark.parametrize("args", [[], ["--all", "--siren-id", "1"]])
+def test_siren_stop_needs_one_target(runtime: Runtime, args: list[str]) -> None:
+    """Refuse a stop without exactly one target before contacting the device."""
+    with patch.object(operations, "stop_siren_and_light", new=AsyncMock()) as stop:
+        result = invoke(runtime, ["siren", "stop", *args, "-d", "front door"])
+    assert result.exit_code == 2
+    assert "exactly one of" in result.output
+    stop.assert_not_awaited()
+
+
+def test_siren_write_interrupted(runtime: Runtime) -> None:
+    """An interrupted write tells the user to read the status, never retrying."""
+    with patch.object(
+        operations, "stop_siren_and_light", new=AsyncMock(side_effect=KeyboardInterrupt)
+    ):
+        result = invoke(runtime, ["siren", "stop", "--all", "-d", "front door"])
+    assert result.exit_code == 130
+    assert "outcome may be unknown" in result.output
+    assert "axis siren status" in result.output

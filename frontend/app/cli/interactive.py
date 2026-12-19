@@ -290,6 +290,49 @@ def _choose_interface(runtime: Runtime, record: DeviceRecord) -> str | None:
     )
 
 
+def _choose_siren_value(
+    runtime: Runtime, record: DeviceRecord, kind: str
+) -> str | None:
+    """Offer the device's siren patterns or profiles as numbered choices.
+
+    The list comes from a live, read-only read, so names never have to be
+    remembered; m still allows typing one.
+    """
+    from app.cli import commands  # noqa: PLC0415 - commands imports this module
+
+    click.echo(f"Reading the device's {kind}s (live, read-only network requests).")
+    data = commands.siren_data(runtime, record)
+    rows = (
+        commands.siren_pattern_rows(data)
+        if kind == "pattern"
+        else commands.siren_profile_rows(data)
+    )
+    names = [str(row["pattern" if kind == "pattern" else "name"]) for row in rows]
+    while True:
+        if not names:
+            click.echo(f"The device reports no {kind}s. Use m to enter one.")
+        for index, row in enumerate(rows, 1):
+            details = (
+                f"{row['function']}; intensities {row['intensities'] or 'not reported'}"
+                if kind == "pattern"
+                else str(row["description"] or row["functions"])
+            )
+            click.echo(
+                f"  {index}. {display_text(names[index - 1])}  |  {display_text(details)}"
+            )
+        answer = click.prompt(
+            f"{kind.capitalize()} number; m enters a name (Enter/b returns)",
+            default="b",
+        ).strip()
+        if answer in {"", "b"}:
+            return None
+        if answer == "m":
+            return str(click.prompt(f"{kind.capitalize()} name"))
+        if answer.isdecimal() and 1 <= int(answer) <= len(names):
+            return names[int(answer) - 1]
+        click.echo(f"Choose a listed {kind} number, m, or b.", err=True)
+
+
 def select_discovered_host(
     devices: list[dict[str, str]], parameter: click.Option
 ) -> str | None:
@@ -322,6 +365,37 @@ def select_discovered_host(
         if answer.isdecimal() and 1 <= int(answer) <= len(devices):
             return devices[int(answer) - 1]["host"]
         click.echo("Choose a discovered device number, m, or b.", err=True)
+
+
+def _argument_value(
+    runtime: Runtime, command: click.Command, parameter: click.Argument
+) -> object:
+    """Ask for one positional argument, offering choices where the device has them."""
+    if parameter.name == "interface":
+        value = _choose_interface(runtime, runtime.device(None))
+        if value is None:
+            raise click.Abort
+    elif command.name in {"start", "start-profile"} and parameter.name in {
+        "pattern",
+        "profile",
+    }:
+        value = _choose_siren_value(runtime, runtime.device(None), parameter.name)
+        if value is None:
+            raise click.Abort
+    elif parameter.name == "name" and command.name == "alias":
+        value = click.prompt(
+            "New local alias (example: front-door; empty clears it)",
+            default="",
+            type=parameter.type,
+        )
+    else:
+        label = (
+            "Remote account login name (example: viewer)"
+            if parameter.name == "username"
+            else (parameter.name or "Value").replace("_", " ").capitalize()
+        )
+        value = click.prompt(label, type=parameter.type)
+    return value
 
 
 def guided_arguments(
@@ -383,23 +457,7 @@ def guided_arguments(
         ):
             click.echo(f"Allowed values: {', '.join(map(str, parameter.type.choices))}")
         if isinstance(parameter, click.Argument):
-            if parameter.name == "interface":
-                value = _choose_interface(runtime, runtime.device(None))
-                if value is None:
-                    raise click.Abort
-            elif parameter.name == "name" and command.name == "alias":
-                value = click.prompt(
-                    "New local alias (example: front-door; empty clears it)",
-                    default="",
-                    type=parameter.type,
-                )
-            else:
-                label = (
-                    "Remote account login name (example: viewer)"
-                    if parameter.name == "username"
-                    else (parameter.name or "Value").replace("_", " ").capitalize()
-                )
-                value = click.prompt(label, type=parameter.type)
+            value = _argument_value(runtime, command, parameter)
             args.append(str(value))
             continue
         if not isinstance(parameter, click.Option):
@@ -522,7 +580,7 @@ def launch(runtime: Runtime, command: click.Group) -> None:
     """Separate saved-device management from operations on a chosen device."""
     paths = _command_paths(command, [])
     device_menu = click.Group(
-        help="Choose a saved device, then read data, listen to events, or manage accounts."
+        help="Choose a saved device, then read data, listen to events, manage accounts, or sound sirens."
     )
     tools_menu = click.Group(
         help="Check the local installation or set up shell completion."
@@ -548,6 +606,7 @@ def launch(runtime: Runtime, command: click.Group) -> None:
         "params": "Parameters",
         "events": "Events",
         "accounts": "Accounts",
+        "siren": "Sirens",
     }
     stack: list[tuple[click.Group, list[str]]] = [(home, [])]
     while True:
