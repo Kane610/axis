@@ -58,6 +58,7 @@ TIMEOUT_MESSAGES = {
     "device/port-configuration-set": "Port configuration outcome is unknown. Refresh before trying again.",
     "device/port-state-set": "Output change outcome is unknown. Refresh before trying again.",
     "device/port-states": TIMEOUT,
+    "device/probe": TIMEOUT,
     "device/read": TIMEOUT,
     "device/restart": "Restart outcome is unknown. Check the device before trying again.",
     "device/settings": TIMEOUT,

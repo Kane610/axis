@@ -8,6 +8,7 @@ view. Entries made with ``_change`` discard the reads that a change outdates.
 # ruff: noqa: PLW0108
 
 import asyncio
+import json
 from typing import TYPE_CHECKING, Any
 
 from app.application import operations
@@ -151,6 +152,21 @@ def _mdnssd_property(message: Message) -> tuple[str]:
     if not isinstance(field, str) or field not in ("enabled", "friendly_name"):
         raise ValueError
     return (field,)
+
+
+def _probe(message: Message) -> tuple[str, str, str, str]:
+    """Take a JSON API probe's values; the operation checks what they contain."""
+    path, method = message.get("path"), message.get("method")
+    api_version, params = message.get("api_version"), message.get("params")
+    if (
+        not isinstance(path, str)
+        or not isinstance(method, str)
+        or not isinstance(api_version, str)
+        or (params is not None and not isinstance(params, dict))
+    ):
+        raise ValueError
+    # Parameters travel as sorted JSON so identical probes share one read.
+    return path, method, api_version, json.dumps(params, sort_keys=True)
 
 
 def _configuration_resource(message: Message) -> tuple[str, str, str]:
@@ -393,6 +409,12 @@ DEVICE_COMMANDS = {
         arguments=_mdnssd_property,
     ),
     "device/port-states": _read(lambda record: operations.read_port_states(record)),
+    "device/probe": _read(
+        lambda record, path, method, api_version, params: operations.probe_json_api(
+            record, path, method, api_version, json.loads(params)
+        ),
+        arguments=_probe,
+    ),
     "device/read": _read(
         lambda record, name: operations.read_interface(record, name),
         arguments=_interface_name,

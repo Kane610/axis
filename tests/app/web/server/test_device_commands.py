@@ -577,6 +577,43 @@ async def test_read_configuration_interface(
     await socket.close()
 
 
+async def test_probe_json_api(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    wire_results: dict[str, object],
+) -> None:
+    """Pass a probe to the shared operation and return the device's reply."""
+    probe = AsyncMock(return_value=wire_results["device/probe"])
+    monkeypatch.setattr(operations, "probe_json_api", probe)
+    socket = await connect(client)
+    args = {
+        "device": "SERIAL",
+        "path": "/axis-cgi/siren_and_light.cgi",
+        "method": "getSupportedVersions",
+        "api_version": "1.0",
+    }
+    assert await command(socket, type="device/probe", **args) == {
+        "id": 1,
+        "result": wire_results["device/probe"],
+    }
+    assert probe.await_args.args[1:] == (
+        "/axis-cgi/siren_and_light.cgi",
+        "getSupportedVersions",
+        "1.0",
+        None,
+    )
+    await command(socket, type="device/probe", **args, params={"id": 1})
+    assert probe.await_args.args[4] == {"id": 1}
+    for override in ({"path": None}, {"method": 1}, {"api_version": 1.0}):
+        assert "error" in await command(
+            socket, type="device/probe", **{**args, **override}
+        )
+    result = await command(socket, type="device/probe", **args, params=[1])
+    assert "error" in result
+    assert probe.await_count == 2
+    await socket.close()
+
+
 async def test_read_configuration_resource(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
