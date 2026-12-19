@@ -573,7 +573,8 @@ class StopRequest(SirenAndLightRequest, ApiRequest[StopResponse]):
 
     def __post_init__(self) -> None:
         """Require exactly one target, as the API does."""
-        targets = (self.functions, self.light_id, self.profile, self.siren_id)
+        functions = self.functions or None
+        targets = (functions, self.light_id, self.profile, self.siren_id)
         if sum(target is not None for target in targets) != 1:
             msg = "Stop exactly one of: functions, a siren, a light or a profile."
             raise ValueError(msg)

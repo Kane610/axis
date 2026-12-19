@@ -455,7 +455,9 @@ def test_invalid_start(kwargs) -> None:
         StartRequest(**kwargs)
 
 
-@pytest.mark.parametrize("kwargs", [{}, {"siren_id": 1, "light_id": 2}])
+@pytest.mark.parametrize(
+    "kwargs", [{}, {"functions": []}, {"siren_id": 1, "light_id": 2}]
+)
 def test_invalid_stop(kwargs) -> None:
     """Require exactly one target."""
     with pytest.raises(ValueError, match="Stop exactly one"):
