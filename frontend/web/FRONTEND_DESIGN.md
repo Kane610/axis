@@ -535,6 +535,11 @@ nested dialogs. Each workflow retains its own Escape, close, focus, and
 pending-action rules. Confirmation remains within the current dialog rather
 than requiring a new modal.
 
+Only a running write keeps a dialog open: while it runs, Close is disabled and
+Escape does nothing. A read never blocks closing; closing cancels it, and its
+late response is ignored. Track reads and writes in separate fields, such as
+Server settings' `loading` and `pending`, so a read cannot disable Close.
+
 There is only one vertical scroll area for the active screen:
 
 - With no dialog open, the device list page scrolls normally.

@@ -20,7 +20,7 @@ export function renderServerSettingsDialog(settings: ServerSettingsController) {
 export function renderServerSettings(settings: ServerSettingsController) {
   return html`
     ${settings.state.error && !settings.state.group ? html`<p role="alert">${settings.state.error}</p>` : nothing}
-    ${settings.state.pending && !settings.state.settings ? html`<p role="status">Loading server settings…</p>` : nothing}
+    ${settings.state.loading ? html`<p role="status">Loading server settings…</p>` : nothing}
     <axis-button-list
       .eventContext=${settings}
       .label=${"Server settings"}

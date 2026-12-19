@@ -24,6 +24,9 @@ type SettingsState = {
   open: boolean;
   group: SettingsGroup | null;
   settings: ServerSettings | null;
+  /** The settings are being read; this never blocks closing the dialog. */
+  loading: boolean;
+  /** A save or cache clear is running; closing waits for it. */
   pending: boolean;
   error: string;
   cacheClearConfirming: boolean;
@@ -52,6 +55,7 @@ export class ServerSettingsController {
     open: false,
     group: null,
     settings: null,
+    loading: false,
     pending: false,
     error: "",
     cacheClearConfirming: false,
@@ -99,7 +103,8 @@ export class ServerSettingsController {
       error: "",
       cacheClearConfirming: false,
       cacheClearSucceeded: false,
-      pending: true,
+      loading: true,
+      pending: false,
     });
     try {
       const settings = await this.connection.callWS("server/settings", {});
@@ -110,7 +115,7 @@ export class ServerSettingsController {
       if (current() && this.state.open)
         this.update({ error: (error as Error).message });
     } finally {
-      if (current()) this.update({ pending: false });
+      if (current()) this.update({ loading: false });
     }
   };
 
@@ -118,7 +123,7 @@ export class ServerSettingsController {
     this.settingsRequest.cancel();
     this.catalogRequest.cancel();
     this.closeFolderBrowser();
-    this.update({ open: false, group: null, pending: false });
+    this.update({ open: false, group: null, loading: false, pending: false });
   }
 
   syncDialog(): void {

@@ -121,3 +121,19 @@ test("a folder listing from a cancelled browse cannot replace a newer one", asyn
   expect(controller.state.folderBrowser).toMatchObject({ path: "/new" });
   expect(controller.state.folderBrowserPending).toBe(false);
 });
+
+test("loading settings never blocks closing, and a late response is ignored", async () => {
+  const { controller, request } = setup();
+  const read = deferred<ServerSettings>();
+  request.mockReturnValueOnce(read.promise);
+  const opening = controller.open();
+  expect(controller.state).toMatchObject({ loading: true, pending: false });
+  controller.close();
+  read.resolve(settings);
+  await opening;
+  expect(controller.state).toMatchObject({
+    open: false,
+    loading: false,
+    settings: null,
+  });
+});
