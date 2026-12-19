@@ -43,7 +43,6 @@ export type DeviceViewReadsHost = {
   /** The saved devices. */
   devices(): Device[];
   root(): Pick<ParentNode, "querySelector">;
-  requestUpdate(): void;
   broadcastCacheMessage(message: CacheChange): void;
 };
 
@@ -117,7 +116,6 @@ export class DeviceViewReadsController {
       this.host.state.error = "";
       this.host.state.loading = null;
       this.host.events.show(serial);
-      this.host.requestUpdate();
       return;
     }
     this.host.events.close();
