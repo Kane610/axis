@@ -1,4 +1,5 @@
 import type { AxisConnection } from "../data/connection";
+import { LatestRequest } from "../controllers/latest-request";
 import type {
   AcapCatalog,
   FirmwareCatalog,
@@ -66,10 +67,10 @@ export class ServerSettingsController {
     firmwareCatalog: null,
     firmwareCatalogError: "",
   };
-  private settingsRequest = 0;
-  private folderBrowserRequest = 0;
-  private catalogRequest = 0;
-  private firmwareCatalogRequest = 0;
+  private readonly settingsRequest = new LatestRequest();
+  private readonly folderBrowserRequest = new LatestRequest();
+  private readonly catalogRequest = new LatestRequest();
+  private readonly firmwareCatalogRequest = new LatestRequest();
 
   constructor(
     private readonly host: SettingsHost,
@@ -83,8 +84,8 @@ export class ServerSettingsController {
   }
 
   open = async (): Promise<void> => {
-    const request = ++this.settingsRequest;
-    ++this.catalogRequest;
+    const current = this.settingsRequest.start();
+    this.catalogRequest.cancel();
     this.closeFolderBrowser();
     this.update({
       open: true,
@@ -99,20 +100,20 @@ export class ServerSettingsController {
     });
     try {
       const settings = await this.connection.callWS("server/settings", {});
-      if (request !== this.settingsRequest || !this.state.open) return;
+      if (!current() || !this.state.open) return;
       this.update({ settings, ...this.draft(settings) });
       if (settings.acap_folder) void this.loadAcapCatalog();
     } catch (error) {
-      if (request === this.settingsRequest && this.state.open)
+      if (current() && this.state.open)
         this.update({ error: (error as Error).message });
     } finally {
-      if (request === this.settingsRequest) this.update({ pending: false });
+      if (current()) this.update({ pending: false });
     }
   };
 
   close(): void {
-    ++this.settingsRequest;
-    ++this.catalogRequest;
+    this.settingsRequest.cancel();
+    this.catalogRequest.cancel();
     this.closeFolderBrowser();
     this.update({ open: false, group: null, pending: false });
   }
@@ -171,7 +172,7 @@ export class ServerSettingsController {
   };
 
   closeFolderBrowser = (): void => {
-    ++this.folderBrowserRequest;
+    this.folderBrowserRequest.cancel();
     this.update({
       folderBrowserOpen: false,
       folderBrowser: null,
@@ -181,7 +182,7 @@ export class ServerSettingsController {
   };
 
   browseFolders = async (path: string | null): Promise<void> => {
-    const request = ++this.folderBrowserRequest;
+    const current = this.folderBrowserRequest.start();
     this.update({
       folderBrowserOpen: true,
       folderBrowserPending: true,
@@ -191,48 +192,46 @@ export class ServerSettingsController {
       const result = await this.connection.callWS("server/browse-folders", {
         path,
       });
-      if (request === this.folderBrowserRequest && this.state.open)
-        this.update({ folderBrowser: result });
+      if (current() && this.state.open) this.update({ folderBrowser: result });
     } catch (error) {
-      if (request === this.folderBrowserRequest && this.state.open)
+      if (current() && this.state.open)
         this.update({ folderBrowserError: (error as Error).message });
     } finally {
-      if (request === this.folderBrowserRequest)
-        this.update({ folderBrowserPending: false });
+      if (current()) this.update({ folderBrowserPending: false });
     }
   };
 
   loadAcapCatalog = async (rescan = false): Promise<void> => {
-    const request = ++this.catalogRequest;
+    const current = this.catalogRequest.start();
     this.update({ catalogError: "" });
     try {
       const catalog = await this.connection.callWS(
         rescan ? "acap/scan" : "acap/catalog",
         {},
       );
-      if (request === this.catalogRequest && this.state.open)
+      if (current() && this.state.open)
         this.update({ catalog, catalogError: catalog.error });
     } catch (error) {
-      if (request === this.catalogRequest && this.state.open)
+      if (current() && this.state.open)
         this.update({ catalogError: (error as Error).message });
     }
   };
 
   loadFirmwareCatalog = async (rescan = false): Promise<void> => {
-    const request = ++this.firmwareCatalogRequest;
+    const current = this.firmwareCatalogRequest.start();
     this.update({ firmwareCatalogError: "" });
     try {
       const firmwareCatalog = await this.connection.callWS(
         rescan ? "firmware/scan" : "firmware/catalog",
         {},
       );
-      if (request === this.firmwareCatalogRequest)
+      if (current())
         this.update({
           firmwareCatalog,
           firmwareCatalogError: firmwareCatalog.error,
         });
     } catch (error) {
-      if (request === this.firmwareCatalogRequest)
+      if (current())
         this.update({
           firmwareCatalog: null,
           firmwareCatalogError: (error as Error).message,
@@ -241,7 +240,7 @@ export class ServerSettingsController {
   };
 
   clearFirmwareCatalog(): void {
-    ++this.firmwareCatalogRequest;
+    this.firmwareCatalogRequest.cancel();
     this.update({ firmwareCatalog: null, firmwareCatalogError: "" });
   }
 
@@ -268,8 +267,8 @@ export class ServerSettingsController {
       });
       return;
     }
-    const request = ++this.settingsRequest;
-    if (group === "ACAP packages") ++this.catalogRequest;
+    const current = this.settingsRequest.start();
+    if (group === "ACAP packages") this.catalogRequest.cancel();
     this.update({ pending: true, error: "" });
     try {
       const saved = await this.connection.callWS("server/configure", {
@@ -283,7 +282,7 @@ export class ServerSettingsController {
               ? { acap_folder: this.state.folder.trim() || null }
               : { firmware_folder: this.state.folder.trim() || null }),
       });
-      if (request !== this.settingsRequest || !this.state.open) return;
+      if (!current() || !this.state.open) return;
       this.update({ settings: saved, pending: false });
       this.closeServerSettingsGroup();
       if (group === "ACAP packages") void this.loadAcapCatalog();
@@ -292,30 +291,30 @@ export class ServerSettingsController {
         void this.loadFirmwareCatalog();
       }
     } catch (error) {
-      if (request === this.settingsRequest && this.state.open)
+      if (current() && this.state.open)
         this.update({ error: (error as Error).message });
     } finally {
-      if (request === this.settingsRequest) this.update({ pending: false });
+      if (current()) this.update({ pending: false });
     }
   };
 
   clearCachedData = async (): Promise<void> => {
     if (!this.state.cacheClearConfirming || this.state.pending) return;
-    const request = ++this.settingsRequest;
+    const current = this.settingsRequest.start();
     this.update({ pending: true, error: "", cacheClearSucceeded: false });
     try {
       await this.connection.callWS("server/cache-clear", { confirmed: true });
       this.cacheCleared();
-      if (request === this.settingsRequest && this.state.open)
+      if (current() && this.state.open)
         this.update({
           cacheClearConfirming: false,
           cacheClearSucceeded: true,
         });
     } catch (error) {
-      if (request === this.settingsRequest && this.state.open)
+      if (current() && this.state.open)
         this.update({ error: (error as Error).message });
     } finally {
-      if (request === this.settingsRequest) this.update({ pending: false });
+      if (current()) this.update({ pending: false });
     }
   };
 }

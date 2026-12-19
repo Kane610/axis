@@ -2,6 +2,7 @@
  * Upgrades, rolls back, commits and purges device firmware from the interface
  * details.
  */
+import { LatestRequest } from "../controllers/latest-request";
 import {
   firmwareAction,
   type FirmwareInfo,
@@ -37,7 +38,7 @@ export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
 }
 
 export class FirmwareController {
-  private firmwareActionGeneration = 0;
+  private readonly firmwareActionRequest = new LatestRequest();
 
   constructor(private readonly context: InterfaceContext) {}
 
@@ -50,7 +51,7 @@ export class FirmwareController {
     this.context.state.firmwareUpgradeOpen = false;
     this.context.state.firmwareDragging = false;
     this.context.state.firmwareMessage = "";
-    this.firmwareActionGeneration++;
+    this.firmwareActionRequest.cancel();
   }
 
   openUpgrade = (): void => {
@@ -136,7 +137,7 @@ export class FirmwareController {
     };
     const file = this.context.state.firmwareFile;
     const image = this.context.state.firmwareImage;
-    const generation = this.firmwareActionGeneration;
+    const generation = this.firmwareActionRequest.watch();
     if (
       action === "upgrade" &&
       ((!image &&
@@ -178,14 +179,14 @@ export class FirmwareController {
           this.context.state.firmwareMode === "hard" ? "hard" : "soft",
         );
       }
-      if (generation === this.firmwareActionGeneration)
+      if (generation())
         this.context.update({
           firmwareMessage:
             "Firmware operation requested. Check the device status after it reconnects.",
           firmwareFailed: false,
         });
     } catch (error) {
-      if (generation === this.firmwareActionGeneration)
+      if (generation())
         this.context.update({
           firmwareMessage: (error as Error).message,
           firmwareFailed: true,

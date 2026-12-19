@@ -12,6 +12,7 @@ import {
   type Device,
 } from "../data/devices";
 import { compareApplicationVersions } from "../application-versions";
+import { LatestRequest } from "../controllers/latest-request";
 import { observeFields } from "../controllers/observe-fields";
 import type { ApplicationsController } from "./applications";
 
@@ -28,10 +29,10 @@ export class ApplicationInstallationController {
   candidatesExpanded = false;
   candidate: AcapCandidate | null = null;
   detail: AcapCandidate | null = null;
-  candidatesRequest = 0;
+  readonly candidatesRequest = new LatestRequest();
   architecture = "";
   sdks = "";
-  architectureRequest = 0;
+  readonly architectureRequest = new LatestRequest();
 
   constructor(private readonly applications: ApplicationsController) {
     observeFields(
@@ -57,46 +58,40 @@ export class ApplicationInstallationController {
   }
 
   async loadArchitecture(serial: string): Promise<void> {
-    const request = ++this.architectureRequest;
+    const current = this.architectureRequest.start();
     this.architecture = "Loading…";
     try {
       const architecture = await fetchArchitecture(
         this.applications.host.connection,
         serial,
       );
-      if (
-        request === this.architectureRequest &&
-        this.applications.applicationsOpen
-      )
+      if (current() && this.applications.applicationsOpen)
         this.architecture = architecture;
     } catch (error) {
-      if (
-        request === this.architectureRequest &&
-        this.applications.applicationsOpen
-      )
+      if (current() && this.applications.applicationsOpen)
         this.architecture = `Unavailable: ${(error as Error).message}`;
     }
   }
 
   async loadSdks(serial: string): Promise<void> {
-    const request = ++this.applications.applicationInfoRequest;
+    const request = this.applications.applicationInfoRequest.start();
     this.sdks = "Loading…";
     try {
       const sdks = await fetchApplicationSdks(
         this.applications.host.connection,
         serial,
       );
-      if (request === this.applications.applicationInfoRequest && this.open)
+      if (request() && this.open)
         this.sdks = sdks.length ? sdks.join(", ") : "None reported";
     } catch (error) {
-      if (request === this.applications.applicationInfoRequest && this.open)
+      if (request() && this.open)
         this.sdks = `Unavailable: ${(error as Error).message}`;
     }
   }
 
   async loadCandidates(serial: string): Promise<void> {
     this.detail = null;
-    const request = ++this.candidatesRequest;
+    const current = this.candidatesRequest.start();
     this.candidatesLoading = true;
     this.candidates = null;
     this.candidatesError = "";
@@ -115,7 +110,7 @@ export class ApplicationInstallationController {
             )
           : [];
       if (
-        request === this.candidatesRequest &&
+        current() &&
         this.open &&
         this.applications.host.state.selected === serial
       ) {
@@ -127,10 +122,10 @@ export class ApplicationInstallationController {
             "Some packages could not be inspected. Check Server settings.";
       }
     } catch (error) {
-      if (request === this.candidatesRequest && this.open)
+      if (current() && this.open)
         this.candidatesError = (error as Error).message;
     } finally {
-      if (request === this.candidatesRequest) this.candidatesLoading = false;
+      if (current()) this.candidatesLoading = false;
     }
   }
 
@@ -151,11 +146,11 @@ export class ApplicationInstallationController {
     event?.stopPropagation();
     if (this.applications.applicationPending) return;
     this.detail = null;
-    ++this.architectureRequest;
-    ++this.applications.applicationInfoRequest;
+    this.architectureRequest.cancel();
+    this.applications.applicationInfoRequest.cancel();
     this.open = false;
     this.file = null;
-    ++this.candidatesRequest;
+    this.candidatesRequest.cancel();
     this.candidates = null;
     this.candidatesLoading = false;
     this.candidatesError = "";
@@ -223,7 +218,7 @@ export class ApplicationInstallationController {
       this.open = false;
       this.file = null;
       this.candidate = null;
-      ++this.candidatesRequest;
+      this.candidatesRequest.cancel();
       await this.applications.verifyApplicationWrite(
         device,
         "Installed",

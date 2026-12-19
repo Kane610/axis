@@ -1,3 +1,4 @@
+import { LatestRequest } from "./latest-request";
 import type { ViewStatus } from "../components/axis-view-status";
 import {
   type CacheWarning,
@@ -43,7 +44,7 @@ type DeviceState = {
   };
   results: Map<string, ViewRefresh>;
   reads: Map<ReadKey, Read>;
-  cacheGeneration: number;
+  cacheRequest: LatestRequest;
   cacheLoaded: boolean;
   cacheLoad?: Promise<void>;
   warnings: Map<string, string>;
@@ -65,7 +66,7 @@ export class DeviceViews {
         views: {},
         results: new Map(),
         reads: new Map(),
-        cacheGeneration: 0,
+        cacheRequest: new LatestRequest(),
         cacheLoaded: false,
         warnings: new Map(),
         warningEpoch: 0,
@@ -317,7 +318,7 @@ export class DeviceViews {
 
   invalidateCache(serial: string): void {
     const state = this.state(serial);
-    ++state.cacheGeneration;
+    state.cacheRequest.cancel();
     state.cacheLoad = undefined;
     state.cacheLoaded = false;
     state.warnings.clear();
@@ -374,11 +375,9 @@ export class DeviceViews {
     const state = this.state(serial);
     if (state.cacheLoaded) return Promise.resolve();
     if (state.cacheLoad) return state.cacheLoad;
-    const generation = ++state.cacheGeneration;
+    const latest = state.cacheRequest.start();
     const current = () =>
-      this.devices.get(serial) === state &&
-      state.cacheGeneration === generation &&
-      exists();
+      this.devices.get(serial) === state && latest() && exists();
     let warned = false;
     const promise = load((warning) => {
       warned = true;

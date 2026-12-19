@@ -1,3 +1,4 @@
+import { LatestRequest } from "../controllers/latest-request";
 import { restoreFocus } from "../components/focus";
 import type { AxisConnection } from "../data/connection";
 import {
@@ -74,7 +75,7 @@ export function interfacePresentation(
 }
 
 export class InterfacesController {
-  private configurationResourceGeneration = 0;
+  private readonly configurationResourceRequest = new LatestRequest();
   readonly mdns: MdnsSdController;
   readonly pir: PirController;
   readonly ports: PortController;
@@ -163,7 +164,7 @@ export class InterfacesController {
       this.state.configurationRaw = false;
       this.state.configurationApiRaw = false;
       this.state.configurationResource = null;
-      this.configurationResourceGeneration++;
+      this.configurationResourceRequest.cancel();
       this.mdns.discard();
       this.pir.discard();
       this.ports.discard();
@@ -257,7 +258,7 @@ export class InterfacesController {
   };
 
   openConfigurationApi = (id: string): void => {
-    this.configurationResourceGeneration++;
+    this.configurationResourceRequest.cancel();
     this.update({
       configurationApi: id,
       configurationApiRaw: false,
@@ -273,7 +274,7 @@ export class InterfacesController {
   closeConfigurationApi = (): void => {
     const id = this.state.configurationApi;
     const fromPage = this.state.configurationApiPage;
-    this.configurationResourceGeneration++;
+    this.configurationResourceRequest.cancel();
     this.update({
       configurationApi: null,
       configurationApiPage: false,
@@ -300,7 +301,7 @@ export class InterfacesController {
     version: string,
     kind: ConfigurationResource,
   ): Promise<void> {
-    const generation = ++this.configurationResourceGeneration;
+    const generation = this.configurationResourceRequest.start();
     this.update({ configurationResource: { kind, pending: true } });
     try {
       const result = await readConfigurationResource(
@@ -310,12 +311,12 @@ export class InterfacesController {
         version,
         kind,
       );
-      if (generation === this.configurationResourceGeneration)
+      if (generation())
         this.update({
           configurationResource: { kind, pending: false, result },
         });
     } catch (error) {
-      if (generation === this.configurationResourceGeneration)
+      if (generation())
         this.update({
           configurationResource: {
             kind,
