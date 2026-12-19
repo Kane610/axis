@@ -2,6 +2,7 @@
  * Edits a device's mDNS-SD settings and runs mDNS-SD scans from the interface
  * details.
  */
+import { LatestRequest } from "../controllers/latest-request";
 import {
   discoverMdnsSd,
   setMdnsSdSetting,
@@ -25,7 +26,7 @@ export function mdnsSdSettings(value: unknown): MdnsSdSettings | null {
 }
 
 export class MdnsSdController {
-  private mdnsScanGeneration = 0;
+  private readonly mdnsScanRequest = new LatestRequest();
 
   constructor(private readonly context: InterfaceContext) {}
 
@@ -38,7 +39,7 @@ export class MdnsSdController {
     this.context.state.mdnsScanConfirming = false;
     this.context.state.mdnsScanError = "";
     this.context.state.mdnsScanResults = null;
-    this.mdnsScanGeneration++;
+    this.mdnsScanRequest.cancel();
   }
 
   change(
@@ -178,7 +179,7 @@ export class MdnsSdController {
       .split(",")
       .map((item) => item.trim())
       .filter(Boolean);
-    const generation = ++this.mdnsScanGeneration;
+    const generation = this.mdnsScanRequest.start();
     this.context.update({
       mdnsScanPending: true,
       mdnsScanSerial: serial,
@@ -193,10 +194,9 @@ export class MdnsSdController {
         services,
         seconds,
       );
-      if (generation === this.mdnsScanGeneration)
-        this.context.update({ mdnsScanResults: results });
+      if (generation()) this.context.update({ mdnsScanResults: results });
     } catch (error) {
-      if (generation === this.mdnsScanGeneration)
+      if (generation())
         this.context.update({ mdnsScanError: (error as Error).message });
     } finally {
       this.context.update({ mdnsScanPending: false, mdnsScanSerial: null });

@@ -2,6 +2,7 @@
  * Edits I/O port configuration and switches outputs from the interface
  * details, through the port CGI or the I/O port management API.
  */
+import { LatestRequest } from "../controllers/latest-request";
 import { restoreFocus } from "../components/focus";
 import {
   setManagedPort,
@@ -90,7 +91,7 @@ export function validPortChanges(edit: PortEdit): boolean {
 }
 
 export class PortController {
-  private portActionGeneration = 0;
+  private readonly portActionRequest = new LatestRequest();
 
   constructor(private readonly context: InterfaceContext) {}
 
@@ -98,7 +99,7 @@ export class PortController {
   discard(): void {
     this.context.state.portEdit = null;
     this.context.state.portMessage = "";
-    this.portActionGeneration++;
+    this.portActionRequest.cancel();
   }
 
   edit(
@@ -215,17 +216,17 @@ export class PortController {
       this.context.views.data(serial).portStates?.[id] !== previous
     )
       return;
-    const generation = ++this.portActionGeneration;
+    const generation = this.portActionRequest.start();
     this.context.update({ portPending: true, portMessage: "" });
     try {
       await setPortState(this.context.connection, serial, id, previous);
-      if (this.portActionGeneration === generation)
+      if (generation())
         this.context.update({
           portMessage: "Output change accepted.",
           portFailed: false,
         });
     } catch (error) {
-      if (this.portActionGeneration === generation)
+      if (generation())
         this.context.update({
           portMessage: (error as Error).message,
           portFailed: true,
@@ -253,19 +254,19 @@ export class PortController {
       !["open", "closed"].includes(previous.normal_state)
     )
       return;
-    const generation = ++this.portActionGeneration;
+    const generation = this.portActionRequest.start();
     this.context.update({ portPending: true, portMessage: "" });
     try {
       await setManagedPort(this.context.connection, serial, id, previous, {
         state: previous.state === "open" ? "closed" : "open",
       });
-      if (this.portActionGeneration === generation)
+      if (generation())
         this.context.update({
           portMessage: "Output change accepted.",
           portFailed: false,
         });
     } catch (error) {
-      if (this.portActionGeneration === generation)
+      if (generation())
         this.context.update({
           portMessage: (error as Error).message,
           portFailed: true,
