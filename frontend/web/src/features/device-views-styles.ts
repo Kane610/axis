@@ -127,21 +127,26 @@ export const deviceViewsStyles = css`
     cursor: not-allowed;
     opacity: 0.6;
   }
-  .pir-controls {
+  .pir-controls,
+  .siren-start {
     display: grid;
     align-content: start;
     gap: var(--axis-space-2);
   }
-  .pir-controls p {
+  .pir-controls p,
+  .siren-start p {
     margin: 0;
   }
-  .pir-controls label {
+  .pir-controls label,
+  .siren-start label {
     display: grid;
     gap: var(--axis-space-1);
     min-inline-size: 0;
   }
   .pir-controls input:not([type="range"]),
-  .pir-controls select {
+  .pir-controls select,
+  .siren-start input,
+  .siren-start select {
     box-sizing: border-box;
     max-inline-size: 100%;
     min-inline-size: 0;

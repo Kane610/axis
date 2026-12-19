@@ -73,6 +73,7 @@ class ApiId(enum.StrEnum):
     SHUTTERGAIN_CGI = "shuttergain-cgi"
     SIGNED_VIDEO = "signed-video"
     SIP = "sip"
+    SIREN_AND_LIGHT = "siren-and-light"
     SSH = "ssh"
     STRAIGHTEN_IMAGE = "straightenimage"
     STREAM_PROFILES = "stream-profiles"

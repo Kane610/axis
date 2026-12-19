@@ -159,6 +159,7 @@ def test_api_discovery_handlers_registration(vapix: Vapix) -> None:
         vapix.light_control,
         vapix.mqtt,
         vapix.pir_sensor_configuration,
+        vapix.siren_and_light,
         vapix.temperature_control,
         vapix.stream_profiles,
         vapix.view_areas,

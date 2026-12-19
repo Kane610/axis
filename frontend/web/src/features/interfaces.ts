@@ -26,6 +26,7 @@ import type {
 import { FirmwareController } from "./interface-firmware";
 import { MdnsSdController } from "./interface-mdnssd";
 import { PirController } from "./interface-pir";
+import { EMPTY_SIREN_DRAFT, SirenController } from "./interface-siren";
 import { PortController } from "./interface-ports";
 
 export function interfaceView(
@@ -146,6 +147,7 @@ export class InterfacesController implements InterfaceContext {
   readonly mdns: MdnsSdController;
   readonly pir: PirController;
   readonly ports: PortController;
+  readonly siren: SirenController;
   readonly firmware: FirmwareController;
 
   /** Replaced, never changed in place, so assigning it re-renders. */
@@ -185,6 +187,10 @@ export class InterfacesController implements InterfaceContext {
     portPending: false,
     portMessage: "",
     portFailed: false,
+    sirenDraft: EMPTY_SIREN_DRAFT,
+    sirenPending: false,
+    sirenMessage: "",
+    sirenFailed: false,
     firmwarePending: false,
     firmwareConfirm: null,
     firmwareMessage: "",
@@ -209,6 +215,7 @@ export class InterfacesController implements InterfaceContext {
     this.mdns = new MdnsSdController(this);
     this.pir = new PirController(this);
     this.ports = new PortController(this);
+    this.siren = new SirenController(this);
     this.firmware = new FirmwareController(this);
   }
 
@@ -231,6 +238,7 @@ export class InterfacesController implements InterfaceContext {
         ...this.mdns.discard(),
         ...this.pir.discard(),
         ...this.ports.discard(),
+        ...this.siren.discard(),
         ...this.firmware.discard(),
       };
     }

@@ -27,6 +27,9 @@ import type {
   ServerSettings,
   ConfigurationResource,
   MdnsSdDiscoveredDevice,
+  SirenStart,
+  SirenStarted,
+  SirenStop,
 } from "./devices";
 
 export class ApplicationWriteError extends Error {
@@ -207,6 +210,14 @@ type Commands = {
     result: null;
   };
   "device/restart": { args: { device: string; confirmed: true }; result: null };
+  "device/siren-start": {
+    args: { device: string; confirmed: true } & SirenStart;
+    result: SirenStarted;
+  };
+  "device/siren-stop": {
+    args: { device: string; confirmed: true } & SirenStop;
+    result: null;
+  };
   "device/firmware": { args: { device: string }; result: FirmwareInfo };
   "device/firmware-action": {
     args: {
@@ -731,7 +742,11 @@ export class AxisConnection {
                           ? POLICY_UNKNOWN
                           : type === "device/application-license-remove"
                             ? LICENSE_UNKNOWN
-                            : undefined;
+                            : type === "device/siren-start"
+                              ? "Start outcome is unknown. Refresh the siren status before trying again."
+                              : type === "device/siren-stop"
+                                ? "Stop outcome is unknown. Refresh the siren status before trying again."
+                                : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);

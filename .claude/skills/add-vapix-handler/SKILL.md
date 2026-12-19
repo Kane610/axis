@@ -41,7 +41,13 @@ test fixtures on those replies.
      "HTTP mocking layers" section in `CONTRIBUTING.md`.
    - Cover success, unknown enum values, malformed payloads, and
      initialization eligibility. New code needs 100% coverage.
-5. **Verify**
+5. **Frontend, when asked.** "Frontend" means both the CLI and the web
+   client. Add one operation in `frontend/app/application/operations/<name>.py`
+   (writes verify the device, send once and report an unknown outcome), a CLI
+   command group, web server commands, and a web view, in the same pull
+   request. Follow `CONTRIBUTING.md` (composed reads in `read_interface`) and
+   `frontend/web/FRONTEND_DESIGN.md`; the Siren and light API is an example.
+6. **Verify**
    - `uv run pytest tests/test_<name>.py --no-cov`
    - `uv run ruff check . && uv run ruff format --check . && uv run mypy axis frontend/app script`
    - `uv run pytest` before opening the pull request.

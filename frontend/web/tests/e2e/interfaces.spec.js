@@ -2086,3 +2086,156 @@ test("legacy output toggle uses the last read state and refreshes after actions"
     door.getByRole("button", { name: "Edit configuration" }),
   ).toBeEnabled();
 });
+
+const SIREN_RESULT = {
+  capabilities: {
+    health_check_support: false,
+    maintenance_mode_support: false,
+    poe_class: "4",
+    patterns: {
+      siren: [
+        {
+          name: "Siren: Evac",
+          colors: null,
+          intensity: {
+            3: { default: 1, possible: [1, 2] },
+            4: { default: 2, possible: [1, 2, 3, 4, 5] },
+          },
+          priority: { default: 3, possible: [1, 2, 3] },
+          speed: null,
+        },
+        {
+          name: "Notification: Accepted",
+          colors: null,
+          intensity: { 4: { default: 2, possible: [1, 2] } },
+          priority: null,
+          speed: null,
+        },
+      ],
+    },
+  },
+  profiles: {
+    LiveStream: {
+      id: "LiveStream",
+      description: "Indicates that the device is streaming",
+      signals: { light: {}, AudioLED: {} },
+    },
+  },
+  status: [],
+};
+
+test("sirens start and stop from the interface details and read the status again", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "siren_and_light", supported: true },
+  ]);
+  const row = dialog.getByRole("button", interfaceRow("siren_and_light"));
+  await expect(row).toHaveAccessibleName(/Opens siren and light controls$/);
+  await row.click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], SIREN_RESULT);
+  const details = interfaceDetails(page);
+  await expect(details.getByText("Nothing is running.")).toBeVisible();
+  const profiles = details.getByRole("list", { name: "Profiles" });
+  await expect(profiles.getByRole("heading")).toHaveText(["LiveStream"]);
+  await expect(
+    profiles.getByText("Uses", { exact: true }).locator("+ dd"),
+  ).toHaveText("Light, AudioLED");
+
+  const form = details.getByRole("group", { name: "Sound the siren" });
+  const start = form.getByRole("button", { name: "Start" });
+  await expect(start).toBeDisabled();
+  await expect(form.getByLabel("Intensity")).toBeDisabled();
+  await form.getByLabel("Pattern").selectOption("Siren: Evac");
+  const intensity = form.getByLabel("Intensity");
+  await expect(intensity.locator("option")).toHaveText([
+    "Device default (2)",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+  ]);
+  await intensity.selectOption("4");
+  await form.getByLabel(/Duration in seconds/).fill("10");
+  expect(
+    await details
+      .locator(".dialog-content")
+      .evaluate((element) => element.scrollWidth > element.clientWidth),
+  ).toBe(false);
+  await start.click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/siren-start",
+    device: "A",
+    pattern: "Siren: Evac",
+    intensity: 4,
+    duration: 10,
+    confirmed: true,
+  });
+  await expect(start).toBeDisabled();
+  await respond(page, requests[3], { light_id: null, siren_id: 1 });
+  await expect.poll(() => requests.length).toBe(5);
+  expect(requests[4]).toMatchObject({
+    type: "device/read",
+    name: "siren_and_light",
+  });
+  await respond(page, requests[4], {
+    ...SIREN_RESULT,
+    status: [
+      {
+        duration_left: 9,
+        function: "siren",
+        id: 1,
+        profile: null,
+        signal: { pattern: "Siren: Evac", intensity: 4, priority: 3 },
+      },
+    ],
+  });
+  await expect(details.getByRole("status")).toHaveText("Started.");
+  const running = details.getByRole("list", { name: "Running now" });
+  await expect(running.getByRole("heading")).toHaveText(["Siren: Evac"]);
+  await expect(
+    running.getByText("Seconds left", { exact: true }).locator("+ dd"),
+  ).toHaveText("9");
+
+  await running.getByRole("button", { name: "Stop Siren 1" }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  expect(requests[5]).toMatchObject({
+    type: "device/siren-stop",
+    siren_id: 1,
+    confirmed: true,
+  });
+  await respond(page, requests[5], undefined, {
+    code: "operation",
+    message: "The device refused to stop (code 2105).",
+  });
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], SIREN_RESULT);
+  await expect(details.getByRole("alert")).toHaveText(
+    "The device refused to stop (code 2105).",
+  );
+  await expect(details.getByText("Nothing is running.")).toBeVisible();
+
+  await profiles
+    .getByRole("button", { name: "Start profile LiveStream" })
+    .click();
+  await expect.poll(() => requests.length).toBe(8);
+  expect(requests[7]).toMatchObject({
+    type: "device/siren-start",
+    profile: "LiveStream",
+  });
+  await respond(page, requests[7], { light_id: 3, siren_id: null });
+  await expect.poll(() => requests.length).toBe(9);
+  await respond(page, requests[8], SIREN_RESULT);
+  await details.getByRole("button", { name: "Stop all" }).click();
+  await expect.poll(() => requests.length).toBe(10);
+  expect(requests[9]).toMatchObject({ type: "device/siren-stop", all: true });
+});

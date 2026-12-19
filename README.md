@@ -129,6 +129,42 @@ For older devices, `upgrade_legacy()` sends one binary stream to
 It returns the unstructured response bytes, not a confirmed firmware version.
 See the [VAPIX legacy upgrade API](https://developer.axis.com/vapix/network-video/system-settings/#axis-os-upgrade).
 
+### Sirens and lights
+
+On devices whose API discovery lists `siren-and-light`, such as strobe sirens,
+`device.vapix.siren_and_light` reads the stored profiles during initialization
+(its items, by name). It also reads what the sirens and lights can do
+(`get_capabilities()`) and what is running now (`get_status()`), and starts and
+stops them:
+
+```python
+from axis.models.siren_and_light import Signal, SirenAndLightFunction
+
+sirens = device.vapix.siren_and_light
+capabilities = await sirens.get_capabilities()
+pattern = capabilities.siren_patterns[1].name  # such as "Siren: Evac"
+
+started = await sirens.start(siren=Signal(pattern=pattern))
+await sirens.stop(siren_id=started.siren_id)
+await sirens.start_profile("Alarm")  # a name from sirens.keys()
+await sirens.stop_all([SirenAndLightFunction.SIREN])
+```
+
+Pattern names, intensity levels and profile names differ between devices, so
+read them from the device instead of writing them by hand: patterns from
+`get_capabilities()` and profiles from the handler's items. Once the profiles
+are loaded, `start_profile()` raises `ValueError` for a name that is not among
+them, without contacting the device. Colors are text; `LightColor` lists the
+known ones, and a color missing from it can still be sent. A device can have
+functions besides `siren` and `light`, such as `AudioLED` in profiles, which are
+kept by name in `Profile.signals`. Starts and stops are sent once, without
+retries, and raise `ApiError` with the device's code and message when it refuses
+them, for example for an unknown pattern. Reads outside initialization raise it
+too. The API requires an operator or administrator account. Reads are tested on
+a real device; starts, stops and running status follow the
+[VAPIX Siren and light API](https://developer.axis.com/vapix/network-video/siren-and-light/)
+documentation and have not been tested on a real device yet.
+
 ### Basic Device Info configuration
 
 The Device Configuration framework can manage anonymous access to the existing
@@ -586,6 +622,10 @@ information**, Application opens **Applications**, and other implemented APIs
 share the same results, errors, and refresh state as their interface buttons.
 The PIR sensor configuration modal also lets you edit a configurable sensor's
 sensitivity from 0 to 1; after saving, it refreshes the device's reported value.
+The Siren and light modal shows what is running, with a Stop button for each
+operation and Stop all; a form that sounds the siren with a pattern, intensity,
+priority and duration chosen from what the device reports; and the stored
+profiles with Start and Stop. Every start or stop reads the status again.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and
@@ -862,6 +902,7 @@ axis api list|interfaces|read|probe|documentation|browse
 axis params show
 axis events list|listen
 axis accounts list|create|update|delete
+axis siren status|patterns|profiles|start|start-profile|stop
 axis doctor
 axis web
 axis completion zsh
@@ -870,7 +911,7 @@ axis completion zsh
 Bare `axis` opens guided navigation on a terminal:
 
 - **Use a device** lists saved devices before showing Health, APIs, Parameters,
-  Events, and Accounts. Selection is offline; `s` changes the device inside
+  Events, Accounts, and Sirens. Selection is offline; `s` changes the device inside
   these menus.
 - **Manage saved devices** lists, discovers, registers, renames, updates
   credentials, or removes local registrations. Alias, remove, and credentials
@@ -1059,6 +1100,32 @@ diagnostics go to stderr. Failures do not emit empty success results.
 Exit statuses are 0 (success), 1 (operation failure), 2 (usage error), and 130
 (interrupted). Sensitive values are redacted from reads. `--debug` enables
 safe CLI lifecycle diagnostics, not raw credential-bearing HTTP logging.
+
+### Sirens and lights
+
+`axis siren` works with devices that have the Siren and light API, such as
+strobe sirens. Each read is live: `status` lists what is running now (an empty
+list means idle), `patterns` lists the patterns the device can play with the
+intensities its current power allows, and `profiles` lists the stored profiles.
+
+`start PATTERN` sounds the siren, with optional `--intensity`, `--priority` and
+`--duration` in seconds (left out, it sounds until stopped); `start-profile
+NAME` starts a stored profile. Both print the started operations' IDs, and both
+ask for confirmation, naming the device, or need `--yes` in scripts. `stop`
+takes exactly one of `--siren-id`, `--light-id`, `--profile` or `--all`, and
+needs no confirmation. Writes check that the connected device is the saved one,
+are sent once, and are never retried; an interrupted or unclear write says its
+outcome is unknown, so run `axis siren status` before trying again. Guided
+starts list the device's patterns and profiles by number.
+
+```bash
+axis siren patterns --device strobe
+axis siren start "Siren: Evac" --duration 10 --device strobe --yes
+axis siren status --device strobe
+axis siren stop --siren-id 1 --device strobe
+axis siren start-profile Alarm --device strobe --yes
+axis siren stop --all --device strobe
+```
 
 ### Zsh completion and offline diagnostics
 

@@ -283,6 +283,7 @@ adding a feature to either of them:
 | Receive live events | `app.application.operations` | `listen` |
 | Validate and review account changes | `app.application.accounts` | `validate_account_username`, `prepare_account_change`, `AccountChange`, `AccountChangeResult` |
 | Execute an approved account change | `app.application.operations` | `apply_account_change` |
+| Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
 | Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
 | Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError` |
 
@@ -318,6 +319,13 @@ rather than matching human-readable error messages.
 when the library has a handler for that API ID. It discovers this binding locally,
 without initializing or probing that handler. Consumers must allow optional
 fields; APIs without a corresponding handler omit the binding.
+
+`read_interface` returns a handler's items. When a handler's useful data is not
+its items, such as MQTT settings or the Siren and light API's capabilities and
+running operations, give it one composed read in `read_interface` that returns
+a dictionary of named parts from a single connection. The CLI's `api read`, the
+CLI commands built on it, and the web client's interface dialog then show the
+same data.
 
 Use `prepare_account_change` and `apply_account_change` for review, authorization,
 and device identity checks when changing accounts. Lower-level device-library

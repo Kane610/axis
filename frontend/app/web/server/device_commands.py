@@ -322,6 +322,33 @@ async def _set_pir_sensitivity(record: DeviceRecord, message: Message) -> None:
     )
 
 
+async def _start_siren_and_light(record: DeviceRecord, message: Message) -> object:
+    if message.get("confirmed") is not True:
+        msg = "Starting a siren or light requires confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    return await operations.start_siren_and_light(
+        record,
+        pattern=message.get("pattern"),
+        intensity=message.get("intensity"),
+        duration=message.get("duration"),
+        priority=message.get("priority"),
+        profile=message.get("profile"),
+    )
+
+
+async def _stop_siren_and_light(record: DeviceRecord, message: Message) -> None:
+    if message.get("confirmed") is not True:
+        msg = "Stopping a siren or light requires confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    await operations.stop_siren_and_light(
+        record,
+        siren_id=message.get("siren_id"),
+        light_id=message.get("light_id"),
+        profile=message.get("profile"),
+        stop_all=message.get("all", False),
+    )
+
+
 async def _set_managed_port(record: DeviceRecord, message: Message) -> None:
     port_id, previous, settings = (
         message.get("port_id"),
@@ -462,6 +489,14 @@ DEVICE_COMMANDS = {
     "device/port-state-set": _change(
         _set_port_state,
         "Output change outcome is unknown. Refresh before trying again.",
+    ),
+    "device/siren-start": _change(
+        _start_siren_and_light,
+        "Start outcome is unknown. Refresh the siren status before trying again.",
+    ),
+    "device/siren-stop": _change(
+        _stop_siren_and_light,
+        "Stop outcome is unknown. Refresh the siren status before trying again.",
     ),
     "device/restart": _change(
         _restart,

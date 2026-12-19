@@ -16,6 +16,7 @@ from axis.interfaces.device_configuration.device_configuration_handler import (
     DeviceConfigurationHandler,
 )
 from axis.interfaces.mqtt import MqttClientHandler
+from axis.interfaces.siren_and_light import SirenAndLightHandler
 from axis.interfaces.vapix import InterfaceInspectionError
 
 if TYPE_CHECKING:
@@ -31,6 +32,7 @@ from app.application.operations.connection import (
     _row,
     normalize_payload,
 )
+from app.application.operations.siren_and_light import read_siren_and_light
 
 
 def _api_rows(device: AxisDevice) -> list[dict[str, object]]:
@@ -223,12 +225,18 @@ async def read_interface(
             msg = "Unknown device interface."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         items: dict[str, object]
-        if isinstance(handler, (DeviceConfigurationHandler, MqttClientHandler)):
+        if isinstance(
+            handler,
+            (DeviceConfigurationHandler, MqttClientHandler, SirenAndLightHandler),
+        ):
             if not await _prepare_interface_read(device):
                 await device.vapix.initialize()
             if isinstance(handler, MqttClientHandler):
                 with _device_errors(device):
                     items = await _read_mqtt(handler)
+            elif isinstance(handler, SirenAndLightHandler):
+                with _device_errors(device):
+                    items = await read_siren_and_light(handler)
             else:
                 await handler.refresh()
                 items = dict(handler.items())

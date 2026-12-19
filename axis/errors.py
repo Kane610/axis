@@ -16,7 +16,9 @@ class ResponseError(AxisException):
 class ApiError(ResponseError):
     """The device accepted the HTTP request but its JSON reply reports an error.
 
-    Raised only when ``Vapix.raise_api_errors`` is turned on.
+    Raised for every request when ``Vapix.raise_api_errors`` is turned on, and
+    always by APIs whose callers need the device's reason, such as starts and
+    stops in the Siren and light API.
     """
 
     def __init__(self, code: int, message: str) -> None:

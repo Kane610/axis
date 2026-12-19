@@ -990,3 +990,76 @@ def test_launcher_cancellation(
     output = capsys.readouterr().out
     assert output.count("Axis / Manage saved devices") == 1
     assert output.count("Axis / home") == 2
+
+
+SIREN_DATA = {
+    "capabilities": {
+        "patterns": {
+            "siren": [
+                {
+                    "name": "Siren: Evac",
+                    "intensity": {"4": {"default": 2, "possible": [1, 2, 3]}},
+                },
+                {"name": "Off", "intensity": {}},
+            ]
+        },
+        "poe_class": "4",
+    },
+    "profiles": {
+        "Alarm": {"description": "", "signals": {"siren": {}}},
+        "Quiet": {"description": "Soft chime", "signals": {}},
+    },
+    "status": [],
+}
+
+
+def test_guided_siren_start_offers_device_patterns(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Guided starts list the device's patterns by number instead of asking for a name."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["siren"].commands["start"]
+    with (
+        patch.object(
+            operations, "read_interface", new=AsyncMock(return_value=SIREN_DATA)
+        ) as read,
+        patch.object(click, "prompt", side_effect=["9", "1", "3", "", ""]),
+    ):
+        args = interactive.guided_arguments(runtime, command)
+    assert args == ["Siren: Evac", "--intensity", "3"]
+    read.assert_awaited_once()
+    output = capsys.readouterr()
+    assert "live, read-only" in output.out
+    assert "1. Siren: Evac  |  siren; intensities 1, 2, 3" in output.out
+    assert "2. Off  |  siren; intensities not reported" in output.out
+    assert "Choose a listed pattern number" in output.err
+
+
+def test_guided_siren_profile_choices(runtime: Runtime) -> None:
+    """Guided profile starts list profiles, allow typing a name, and can be cancelled."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["siren"].commands["start-profile"]
+    with (
+        patch.object(
+            operations, "read_interface", new=AsyncMock(return_value=SIREN_DATA)
+        ),
+        patch.object(click, "prompt", side_effect=["2", "m", "Typed", "b"]),
+    ):
+        assert interactive.guided_arguments(runtime, command) == ["Quiet"]
+        assert interactive.guided_arguments(runtime, command) == ["Typed"]
+        with pytest.raises(click.Abort):
+            interactive.guided_arguments(runtime, command)
+
+
+def test_guided_siren_without_choices(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A device without profiles says so and still allows typing a name."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["siren"].commands["start-profile"]
+    with (
+        patch.object(operations, "read_interface", new=AsyncMock(return_value={})),
+        patch.object(click, "prompt", side_effect=["m", "Alarm"]),
+    ):
+        assert interactive.guided_arguments(runtime, command) == ["Alarm"]
+    assert "reports no profiles" in capsys.readouterr().out

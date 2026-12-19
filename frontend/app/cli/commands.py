@@ -32,7 +32,7 @@ from app.cli import interactive
 if TYPE_CHECKING:
     from collections.abc import Coroutine
 
-    from app.application.records import DeviceSummary
+    from app.application.records import DeviceRecord, DeviceSummary
 
 
 class _CliFormatter(logging.Formatter):
@@ -904,6 +904,258 @@ def register_account_write(action: str) -> None:
 
 for _action in ("create", "update", "delete"):
     register_account_write(_action)
+
+
+@cli.group()
+def siren() -> None:
+    """Read, start and stop a device's sirens and lights (Siren and light API)."""
+
+
+def siren_data(runtime: Runtime, record: DeviceRecord) -> dict[str, Any]:
+    """Read capabilities, profiles and running operations in one live read."""
+    data = runtime.run(operations.read_interface(record, "siren_and_light"))
+    return data if isinstance(data, dict) else {}
+
+
+def _choices(value: object) -> str:
+    """Show a list of allowed values compactly, such as 1, 2, 3."""
+    return ", ".join(str(item) for item in value) if isinstance(value, list) else ""
+
+
+def siren_pattern_rows(data: dict[str, Any]) -> list[dict[str, object]]:
+    """List every pattern with the intensities the device's power allows."""
+    capabilities = data.get("capabilities") or {}
+    poe_class = str(capabilities.get("poe_class", ""))
+    rows: list[dict[str, object]] = []
+    for function, patterns in (capabilities.get("patterns") or {}).items():
+        for pattern in patterns:
+            levels = (pattern.get("intensity") or {}).get(poe_class) or {}
+            priority = pattern.get("priority") or {}
+            rows.append(
+                {
+                    "function": function,
+                    "pattern": pattern.get("name", ""),
+                    "intensities": _choices(levels.get("possible")),
+                    "default_intensity": levels.get("default", ""),
+                    "priorities": _choices(priority.get("possible")),
+                }
+            )
+    return rows
+
+
+def siren_profile_rows(data: dict[str, Any]) -> list[dict[str, object]]:
+    """List the stored profiles with the functions each one uses."""
+    return [
+        {
+            "name": name,
+            "functions": ", ".join(profile.get("signals") or {}),
+            "description": profile.get("description", ""),
+        }
+        for name, profile in (data.get("profiles") or {}).items()
+    ]
+
+
+def siren_status_rows(data: dict[str, Any]) -> list[dict[str, object]]:
+    """List the running or waiting operations; empty when nothing runs."""
+    rows: list[dict[str, object]] = []
+    for operation in data.get("status") or []:
+        signal = operation.get("signal") or {}
+        left = operation.get("duration_left")
+        rows.append(
+            {
+                "function": operation.get("function", ""),
+                "id": operation.get("id", ""),
+                "pattern": signal.get("pattern", ""),
+                "intensity": ""
+                if signal.get("intensity") is None
+                else signal["intensity"],
+                "priority": ""
+                if signal.get("priority") is None
+                else signal["priority"],
+                "seconds_left": "" if left is None else left,
+                "profile": operation.get("profile") or "",
+            }
+        )
+    return rows
+
+
+@siren.command("status")
+@device_option
+@json_option
+@click.pass_obj
+def siren_status(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """List what the sirens and lights are doing now; an empty list means idle."""
+    rows = siren_status_rows(siren_data(runtime, runtime.device(device)))
+    if not rows and not as_json:
+        click.echo("Nothing is running.")
+        return
+    render(rows, as_json)
+
+
+@siren.command("patterns")
+@device_option
+@json_option
+@click.pass_obj
+def siren_patterns(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """List the patterns the device can play, with allowed intensities and priorities."""
+    render(siren_pattern_rows(siren_data(runtime, runtime.device(device))), as_json)
+
+
+@siren.command("profiles")
+@device_option
+@json_option
+@click.pass_obj
+def siren_profiles(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """List the profiles stored on the device."""
+    render(siren_profile_rows(siren_data(runtime, runtime.device(device))), as_json)
+
+
+def siren_write(
+    runtime: Runtime, record: DeviceRecord, action: str, work: Coroutine[Any, Any, Any]
+) -> object:
+    """Send one start or stop, reporting an interruption as an unknown outcome."""
+    try:
+        return runtime.run(work)
+    except (KeyboardInterrupt, click.Abort) as exc:
+        msg = (
+            f"The {action} on {record.serial} was interrupted; its outcome may be "
+            "unknown. Run 'axis siren status' before retrying."
+        )
+        raise interactive.CommandInterrupted(msg) from exc
+
+
+siren_yes_option = click.option(
+    "--yes", is_flag=True, help="Start without asking, for scripts."
+)
+
+
+@siren.command("start")
+@click.argument("pattern")
+@click.option(
+    "--intensity",
+    type=click.IntRange(min=0),
+    help="Loudness level; see 'siren patterns'.",
+)
+@click.option(
+    "--duration",
+    type=click.IntRange(min=0),
+    help="Seconds to sound; 0 or Enter sounds until stopped.",
+)
+@click.option(
+    "--priority",
+    type=click.IntRange(min=1),
+    help="Priority; a start replaces a running one with the same priority.",
+)
+@device_option
+@siren_yes_option
+@json_option
+@click.pass_obj
+def siren_start(
+    runtime: Runtime,
+    pattern: str,
+    intensity: int | None,
+    duration: int | None,
+    priority: int | None,
+    device: str | None,
+    yes: bool,
+    as_json: bool,
+) -> None:
+    """Sound the siren with PATTERN, such as 'Siren: Evac'; prints the operation ID."""
+    record = runtime.device(device)
+    length = f"for {duration} seconds" if duration else "until it is stopped"
+    confirm(
+        runtime,
+        yes,
+        f"Sound {pattern!r} on {record.serial} ({record.config.host}) {length}?",
+    )
+    render(
+        siren_write(
+            runtime,
+            record,
+            "start",
+            operations.start_siren_and_light(
+                record,
+                pattern=pattern,
+                intensity=intensity,
+                duration=duration,
+                priority=priority,
+            ),
+        ),
+        as_json,
+    )
+
+
+@siren.command("start-profile")
+@click.argument("profile")
+@device_option
+@siren_yes_option
+@json_option
+@click.pass_obj
+def siren_start_profile(
+    runtime: Runtime, profile: str, device: str | None, yes: bool, as_json: bool
+) -> None:
+    """Start the stored PROFILE; prints the started operations' IDs."""
+    record = runtime.device(device)
+    confirm(
+        runtime,
+        yes,
+        f"Start profile {profile!r} on {record.serial} ({record.config.host})?",
+    )
+    render(
+        siren_write(
+            runtime,
+            record,
+            "start",
+            operations.start_siren_and_light(record, profile=profile),
+        ),
+        as_json,
+    )
+
+
+def _operation_id(value: str | None) -> int | str | None:
+    """Send a numeric ID as a number, as the device reported it."""
+    return int(value) if value is not None and value.isdecimal() else value
+
+
+@siren.command("stop")
+@click.option("--siren-id", help="Stop one siren operation; see 'siren status'.")
+@click.option("--light-id", help="Stop one light operation; see 'siren status'.")
+@click.option("--profile", help="Stop what a stored profile started.")
+@click.option("--all", "stop_all", is_flag=True, help="Stop every siren and light.")
+@device_option
+@json_option
+@click.pass_obj
+def siren_stop(
+    runtime: Runtime,
+    siren_id: str | None,
+    light_id: str | None,
+    profile: str | None,
+    stop_all: bool,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Stop one operation, a profile, or everything (--all)."""
+    if (
+        sum(value is not None for value in (siren_id, light_id, profile))
+        + int(stop_all)
+        != 1
+    ):
+        msg = "Give exactly one of --siren-id, --light-id, --profile or --all."
+        raise click.UsageError(msg)
+    record = runtime.device(device)
+    siren_write(
+        runtime,
+        record,
+        "stop",
+        operations.stop_siren_and_light(
+            record,
+            siren_id=_operation_id(siren_id),
+            light_id=_operation_id(light_id),
+            profile=profile,
+            stop_all=stop_all,
+        ),
+    )
+    render({"status": "stopped", "serial": record.serial}, as_json)
 
 
 @cli.command()

@@ -106,6 +106,7 @@ for (const scheme of ["light", "dark"]) {
           listed: true,
           items: 2,
         },
+        { name: "siren_and_light", supported: true },
       ]);
       const light = dialog.getByRole("button", interfaceRow("light_control"));
       await expect(light).toBeVisible();
@@ -117,6 +118,44 @@ for (const scheme of ["light", "dark"]) {
         page.getByRole("dialog", { name: "Interface: light_control" }),
       ).toBeVisible();
       await expectAccessible(page, "interface details");
+      await page.keyboard.press("Escape");
+
+      await dialog.getByRole("button", interfaceRow("siren_and_light")).click();
+      await expect.poll(() => requests.length).toBe(7);
+      await respond(page, requests[6], {
+        capabilities: {
+          poe_class: "4",
+          patterns: {
+            siren: [
+              {
+                name: "Siren: Evac",
+                intensity: { 4: { default: 2, possible: [1, 2, 3] } },
+                priority: { default: 3, possible: [1, 2, 3] },
+              },
+            ],
+          },
+        },
+        profiles: {
+          Alarm: { id: "Alarm", description: "Loud", signals: { siren: {} } },
+        },
+        status: [
+          {
+            duration_left: 9,
+            function: "siren",
+            id: 1,
+            profile: null,
+            signal: { pattern: "Siren: Evac", intensity: 2, priority: 3 },
+          },
+        ],
+      });
+      const sirens = page.getByRole("dialog", {
+        name: "Interface: siren_and_light",
+      });
+      await expect(
+        sirens.getByRole("list", { name: "Running now" }),
+      ).toBeVisible();
+      await sirens.getByLabel("Pattern").selectOption("Siren: Evac");
+      await expectAccessible(page, "siren and light details");
       await page.keyboard.press("Escape");
 
       await dialog.getByRole("button", { name: "Applications" }).click();
