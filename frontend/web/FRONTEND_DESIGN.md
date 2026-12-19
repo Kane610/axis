@@ -473,6 +473,15 @@ Other views remain yellow until explicitly refreshed or first opened after a
 restart. Do not automatically retry interrupted writes; preserve their
 uncertain-outcome warnings.
 
+A page that is older than the server reloads itself. The server sends a
+SHA-256 hash of the `app.js` it serves as `build` in its `ready` message. The
+page keeps the `build` from its first `ready`, and when a later `ready` after
+a reconnect names a different one, it reloads instead of continuing. Only a
+server restart changes `build`, and a restart has already cancelled the page's
+commands and uploads, so the reload loses nothing the server still runs. Add
+no other reload trigger or version check; a change to the WebSocket contract
+ships in a new bundle and is covered by this one.
+
 Device changes and cache clearing notify every other connected tab, in this
 browser or on another computer, so they invalidate or mark affected data
 yellow as appropriate. The tab that saw the change sends `cache/notify`, and
