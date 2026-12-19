@@ -570,7 +570,15 @@ def test_pr_workflow(
     assert bump.NOTES_PLACEHOLDER not in body
     assert "[issue number]" not in body
     assert "- [ ] New tests added" in body
-    assert "- [x] `uv run mypy axis frontend/app script` passes" in body
+    for item in (
+        "`uv run mypy axis frontend/app script` passes",
+        "`uv run pytest` passes (100% coverage)",
+        "`pnpm lint` and `pnpm format:check` pass",
+        "`pnpm test` (Vitest) passes",
+        "`pnpm build` passes and the rebuilt bundle is committed",
+        "`pnpm test:e2e` (Playwright) passes",
+    ):
+        assert f"- [x] {item}" in body
     for line in (project / "script/_run_checks.sh").read_text().splitlines():
         if line.startswith(("uv ", "pnpm ")):
             assert f"`{line}` - passed." in body
