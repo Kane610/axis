@@ -651,3 +651,63 @@ async def test_device_cache_and_interface_read_validate_inputs(
         await server_commands._execute(
             offline_request(registry, {"type": "device/read", "device": "SERIAL"})
         )
+
+
+async def test_siren_start_command(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, object]
+) -> None:
+    """Route a confirmed start to the saved-device operation and return the IDs."""
+    start = AsyncMock(return_value=wire_results["device/siren-start"])
+    monkeypatch.setattr(operations, "start_siren_and_light", start)
+    socket = await connect(client)
+    result = await command(
+        socket, type="device/siren-start", device="SERIAL", pattern="Siren: Evac"
+    )
+    assert result["error"]["code"] == "validation"
+    start.assert_not_awaited()
+    result = await command(
+        socket,
+        type="device/siren-start",
+        device="SERIAL",
+        pattern="Siren: Evac",
+        intensity=3,
+        duration=10,
+        confirmed=True,
+    )
+    assert result == {"id": 1, "result": wire_results["device/siren-start"]}
+    assert start.await_args.kwargs == {
+        "pattern": "Siren: Evac",
+        "intensity": 3,
+        "duration": 10,
+        "priority": None,
+        "profile": None,
+    }
+    await socket.close()
+
+
+async def test_siren_stop_command(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Route a confirmed stop to the saved-device operation."""
+    stop = AsyncMock()
+    monkeypatch.setattr(operations, "stop_siren_and_light", stop)
+    socket = await connect(client)
+    result = await command(socket, type="device/siren-stop", device="SERIAL", all=True)
+    assert result["error"]["code"] == "validation"
+    stop.assert_not_awaited()
+    result = await command(
+        socket, type="device/siren-stop", device="SERIAL", all=True, confirmed=True
+    )
+    assert result == {"id": 1, "result": None}
+    assert stop.await_args.kwargs == {
+        "siren_id": None,
+        "light_id": None,
+        "profile": None,
+        "stop_all": True,
+    }
+    await command(
+        socket, type="device/siren-stop", device="SERIAL", siren_id=1, confirmed=True
+    )
+    assert stop.await_args.kwargs["siren_id"] == 1
+    assert stop.await_args.kwargs["stop_all"] is False
+    await socket.close()
