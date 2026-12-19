@@ -576,6 +576,9 @@ several views lives outside the components, such as
 [device-details.ts](src/device-details.ts), so that it can be tested in Vitest
 and imported without registering an element.
 
+A button's label names its action; show the result of that action as text
+beside it or in the view, not appended to the label.
+
 Use at most one `brand` action per form or confirmation step. A destructive
 action and its confirmation are both `danger`; Cancel and other secondary
 actions stay outlined. Put a workflow's actions in an `.actions` row after its
@@ -633,20 +636,20 @@ The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
 [browser tests](tests/e2e/) provide regression examples, one file per feature
 with shared setup in [helpers.js](tests/e2e/helpers.js).
 
-| Screen or workflow               | Purpose and important behavior                                                                                                                                             |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks. |
-| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                           |
-| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch.                                                                                         |
-| APIs                             | Show API data and safe documentation links.                                                                                                                                |
-| Interfaces                       | Browse interface results and confirm device restart; a restart request is not proof of completion. The applications interface opens Applications.                          |
-| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                          |
-| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                   |
-| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                        |
-| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                   |
-| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                     |
-| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.          |
-| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                |
+| Screen or workflow               | Purpose and important behavior                                                                                                                                                                                                                                                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. The Discover devices button only names its action (Discovering devices… while it runs, Retry discovery after a failure); the result or error is visible text beside it in a `role="status"` element. Saved rows are not live health checks. |
+| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                                                                                                                                                                                         |
+| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch.                                                                                                                                                                                                                                                       |
+| APIs                             | Show API data and safe documentation links.                                                                                                                                                                                                                                                                                              |
+| Interfaces                       | Browse interface results and confirm device restart; a restart request is not proof of completion. The applications interface opens Applications.                                                                                                                                                                                        |
+| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                                                                                                                                                                                        |
+| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                                                                                                                                                                                 |
+| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                                                                                                                                                                                      |
+| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                                                                                                                                                                                 |
+| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                                                                                                                                                                                   |
+| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.                                                                                                                                                                        |
+| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                                                                                                                                                                              |
 
 ## Package catalog checks
 

@@ -4720,21 +4720,22 @@ slot[name=end]::slotted(*),
       .scan-control {
         position: relative;
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         justify-content: flex-end;
+        gap: var(--axis-space-2);
         margin-block-start: var(--axis-space-2);
       }
       .scan-control .failed::part(base) {
         border-color: var(--axis-color-danger);
       }
       .scan-status {
-        position: absolute;
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
+        font-size: var(--axis-font-size-small);
       }
-    `]}render(){let t=this.discovery,i=t?.devices??[],s=i.filter(d=>!rr(d,this.devices)),n=t?.status==="scanning",r=t?.status==="error",c=n?"Discovering devices\u2026":r?"Retry discovery \xB7 Failed":t?.status==="complete"?`Discover devices \xB7 ${s.length?`${s.length} new`:"No new devices"}`:"Discover devices",l=r?t.message:t?.status==="complete"&&!s.length?i.length?"All discovered devices are already saved.":"No Axis devices found.":t?c:"";return o`
+      .scan-status.failed {
+        color: var(--axis-color-danger);
+      }
+    `]}render(){let t=this.discovery,i=t?.devices??[],s=i.filter(d=>!rr(d,this.devices)),n=t?.status==="scanning",r=t?.status==="error",c=n?"Discovering devices\u2026":r?"Retry discovery":"Discover devices",l=r?t.message:n?"Looking for Axis devices on the local network\u2026":t?.status==="interrupted"?"Discovery was interrupted.":t?.status==="complete"?s.length?`${s.length} new ${s.length===1?"device":"devices"} found.`:i.length?"All discovered devices are already saved.":"No Axis devices found.":"";return o`
       <axis-card>
         ${this.devices.length||s.length?o`
                 <axis-button-list
@@ -4766,16 +4767,17 @@ slot[name=end]::slotted(*),
                 ></axis-button-list>
               `:p}
         <div class="scan-control">
+          <span class="scan-status ${r?"failed":""}" role="status"
+            >${l}</span
+          >
           <axis-button
             class=${r?"failed":""}
             .busy=${n}
             ?disabled=${!this.connected}
             aria-disabled=${n?"true":"false"}
-            title=${r?t.message:""}
             @click=${()=>{this.connected&&!n&&this.dispatchEvent(new Event("axis-scan"))}}
             >${c}</axis-button
           >
-          <span class="scan-status" role="status">${l}</span>
         </div>
         ${this.warning?o`<p class="warning" role="status">${this.warning}</p>`:p}
         ${this.firmwareCatalogError?o`<p class="warning" role="alert">Firmware catalog: ${this.firmwareCatalogError}</p>`:p}

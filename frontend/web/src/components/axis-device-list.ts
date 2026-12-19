@@ -92,19 +92,20 @@ export class AxisDeviceList extends LitElement {
       .scan-control {
         position: relative;
         display: flex;
+        flex-wrap: wrap;
+        align-items: center;
         justify-content: flex-end;
+        gap: var(--axis-space-2);
         margin-block-start: var(--axis-space-2);
       }
       .scan-control .failed::part(base) {
         border-color: var(--axis-color-danger);
       }
       .scan-status {
-        position: absolute;
-        inline-size: 1px;
-        block-size: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
+        font-size: var(--axis-font-size-small);
+      }
+      .scan-status.failed {
+        color: var(--axis-color-danger);
       }
     `,
   ];
@@ -128,19 +129,21 @@ export class AxisDeviceList extends LitElement {
     const scanLabel = scanning
       ? "Discovering devices…"
       : failed
-        ? "Retry discovery · Failed"
-        : discovery?.status === "complete"
-          ? `Discover devices · ${discovered.length ? `${discovered.length} new` : "No new devices"}`
-          : "Discover devices";
+        ? "Retry discovery"
+        : "Discover devices";
     const scanStatus = failed
       ? discovery.message
-      : discovery?.status === "complete" && !discovered.length
-        ? announcements.length
-          ? "All discovered devices are already saved."
-          : "No Axis devices found."
-        : discovery
-          ? scanLabel
-          : "";
+      : scanning
+        ? "Looking for Axis devices on the local network…"
+        : discovery?.status === "interrupted"
+          ? "Discovery was interrupted."
+          : discovery?.status === "complete"
+            ? discovered.length
+              ? `${discovered.length} new ${discovered.length === 1 ? "device" : "devices"} found.`
+              : announcements.length
+                ? "All discovered devices are already saved."
+                : "No Axis devices found."
+            : "";
     return html`
       <axis-card>
         ${
@@ -197,19 +200,20 @@ export class AxisDeviceList extends LitElement {
             : nothing
         }
         <div class="scan-control">
+          <span class="scan-status ${failed ? "failed" : ""}" role="status"
+            >${scanStatus}</span
+          >
           <axis-button
             class=${failed ? "failed" : ""}
             .busy=${scanning}
             ?disabled=${!this.connected}
             aria-disabled=${scanning ? "true" : "false"}
-            title=${failed ? discovery.message : ""}
             @click=${() => {
               if (this.connected && !scanning)
                 this.dispatchEvent(new Event("axis-scan"));
             }}
             >${scanLabel}</axis-button
           >
-          <span class="scan-status" role="status">${scanStatus}</span>
         </div>
         ${this.warning ? html`<p class="warning" role="status">${this.warning}</p>` : nothing}
         ${this.firmwareCatalogError ? html`<p class="warning" role="alert">Firmware catalog: ${this.firmwareCatalogError}</p>` : nothing}
