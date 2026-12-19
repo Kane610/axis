@@ -244,7 +244,7 @@ test("retries an inconclusive application support check", async ({ page }) => {
   await expect.poll(() => supportRequests.length).toBe(1);
   const dialog = page.getByRole("dialog");
   const status = viewStatus(dialog.getByRole("navigation"), "Applications");
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "none");
   await dialog
     .getByRole("navigation")
     .getByRole("button", { name: "Applications", exact: true })
@@ -255,7 +255,7 @@ test("retries an inconclusive application support check", async ({ page }) => {
     message: "Support unavailable.",
   });
   await expect(dialog.getByRole("alert")).toContainText("Support unavailable.");
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "error");
   await dialog.getByRole("button", { name: "Retry support check" }).click();
   await expect.poll(() => supportRequests.length).toBe(2);
   await respond(page, supportRequests[1], { apis: null, supported: false });
@@ -706,9 +706,9 @@ test("firmware change rejects a pending Applications read", async ({
     ...health("Camera"),
     firmware_version: "2",
   });
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "none");
   await respond(page, requests[1], [{ name: "old", nice_name: "Old" }]);
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "none");
   await applications.click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], [{ name: "new", nice_name: "New" }]);
@@ -745,7 +745,7 @@ test("Applications invalidates cached data if firmware changes after reconnect",
     ...health("Camera"),
     firmware_version: "2",
   });
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "none");
   await applications.click();
   await expect.poll(() => requests.length).toBe(4);
   await expect(dialog.getByRole("button", { name: /^Old/ })).toHaveCount(0);
@@ -2442,7 +2442,7 @@ test("application refresh keeps cached policy and updates when partial reads fai
   await expect(policy).toBeChecked();
   await expect(policy).toBeDisabled();
   await expect(dialog.getByRole("alert")).toContainText("Catalog unavailable.");
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(status).toHaveAttribute("title", lastRefresh);
   await expect(row).toBeEnabled();
   await expect(row).toHaveAccessibleName(/Update available: 2\.0/);
@@ -2476,7 +2476,7 @@ test("application refresh keeps cached policy and updates when partial reads fai
   catalog.error = "";
   await dialog.getByRole("button", { name: "Retry update check" }).click();
   await expect.poll(() => updateRequests.length).toBe(2);
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(
     dialog.getByText("Update check failed:", { exact: false }),
   ).toHaveCount(0);
@@ -2507,7 +2507,7 @@ test("initial application list failure can be retried", async ({ page }) => {
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], undefined, { message: "List unavailable." });
   await expect(dialog.getByRole("alert")).toContainText("List unavailable.");
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(status).not.toHaveAttribute("title");
   await dialog.getByRole("button", { name: "Refresh applications" }).click();
   await expect.poll(() => requests.length).toBe(3);
@@ -2518,7 +2518,7 @@ test("initial application list failure can be retried", async ({ page }) => {
   await expect(status).toHaveAttribute("title", /Last refreshed:/);
 });
 
-test("application status is unavailable when all displayed reads fail", async ({
+test("application status shows a failure when all displayed reads fail", async ({
   page,
 }) => {
   const { requests } = await openApp(
@@ -2540,13 +2540,13 @@ test("application status is unavailable when all displayed reads fail", async ({
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[1], undefined, { message: "Policy failed." });
   await respond(page, requests[2], undefined, { message: "List failed." });
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(status).not.toHaveAttribute("title");
 
   await dialog.getByRole("button", { name: "Refresh applications" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], []);
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await dialog
     .getByRole("button", { name: "Refresh application information" })
     .click();

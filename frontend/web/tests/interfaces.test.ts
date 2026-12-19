@@ -53,7 +53,7 @@ test("closing a pending result keeps its read and reopening reuses the result", 
 
   request.mockRejectedValueOnce(new Error("Device unavailable"));
   await controller.show("A", "light_control", true);
-  expect(views.resultStatus("A", "light_control")).toBe("cached");
+  expect(views.resultStatus("A", "light_control")).toBe("error");
   expect(views.resultRefresh("A", "light_control")?.error).toBe(
     "Device unavailable",
   );
@@ -104,7 +104,7 @@ test.each(["success", "error"])(
         old: true,
       });
     } else {
-      expect(views.resultStatus("A", "Light")).toBe("unavailable");
+      expect(views.resultStatus("A", "Light")).toBe("error");
       expect(views.resultRefresh("A", "Light")?.error).toBe("Old error");
     }
 
@@ -171,7 +171,7 @@ test("firmware actions require fresh reviewed status and refresh after an uncert
     confirmed: true,
   });
   expect(controller.state.firmwareMessage).toBe("Outcome unknown");
-  expect(views.resultStatus("A", "firmware_management")).toBe("cached");
+  expect(views.resultStatus("A", "firmware_management")).toBe("error");
   controller.update({ firmwareConfirm: "rollback" });
   await controller.firmware.write("A");
   expect(request).toHaveBeenCalledTimes(3);
@@ -258,7 +258,7 @@ test("PIR changes validate, write the reviewed value, and refresh after failure 
     .mockRejectedValueOnce(new Error("Read failed"));
   await controller.pir.save();
   expect(controller.state.pirMessage).toBe("Outcome unknown");
-  expect(views.resultStatus("A", "pir_sensor_configuration")).toBe("cached");
+  expect(views.resultStatus("A", "pir_sensor_configuration")).toBe("error");
 });
 
 test("mDNS-SD changes use the reviewed settings and refresh after failure or success", async () => {
@@ -295,7 +295,7 @@ test("mDNS-SD changes use the reviewed settings and refresh after failure or suc
     .mockRejectedValueOnce(new Error("Offline"));
   await controller.mdns.save("enabled");
   expect(controller.state.mdnsMessage).toBe("Outcome unknown");
-  expect(views.resultStatus("A", name)).toBe("cached");
+  expect(views.resultStatus("A", name)).toBe("error");
   controller.mdns.change("A", updated, { field: "enabled", value: false });
   await controller.mdns.save("enabled");
   expect(controller.state.mdnsMessage).toContain("Refresh");
@@ -375,7 +375,7 @@ test("managed ports save reviewed settings and refresh after an uncertain toggle
     confirmed: true,
   });
   expect(controller.state.portMessage).toBe("Outcome unknown");
-  expect(views.resultStatus("A", "io_port_management")).toBe("cached");
+  expect(views.resultStatus("A", "io_port_management")).toBe("error");
   await controller.ports.toggleManaged("A", "relay", previous);
   expect(request).toHaveBeenCalledTimes(5);
 });

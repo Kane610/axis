@@ -10,8 +10,8 @@ test("shows live events only while the Events view is open and resumes on reconn
   await select(page, "A", requests, 1);
   const dialog = page.getByRole("dialog", { name: "Camera A" });
   const indicator = viewStatus(dialog, "Events");
-  await expect(indicator).toHaveAttribute("state", "cached");
-  await expect(indicator).toHaveCSS("background-color", "rgb(128, 80, 0)");
+  await expect(indicator).toHaveAttribute("state", "none");
+  await expect(indicator).toHaveCSS("background-color", "rgb(186, 197, 210)");
   await dialog.getByRole("button", { name: "Events", exact: true }).click();
   await expect.poll(() => requests.length).toBe(2);
   const stream = requests[1];
@@ -22,7 +22,7 @@ test("shows live events only while the Events view is open and resumes on reconn
   await log.getByRole("button", { name: "Close" }).click();
   stream.socket.send(JSON.stringify({ id: stream.id, type: "events/ready" }));
   await expect(dialog.getByText("Live events")).toBeVisible();
-  await expect(indicator).toHaveAttribute("state", "cached");
+  await expect(indicator).toHaveAttribute("state", "fetching");
   stream.socket.send(
     JSON.stringify({
       id: stream.id,
@@ -40,7 +40,7 @@ test("shows live events only while the Events view is open and resumes on reconn
   await expect(indicator).toHaveCSS("background-color", "rgb(0, 107, 60)");
   sockets[0].close({ code: 1001 });
   await expect(dialog.getByText("Connecting to event stream…")).toBeVisible();
-  await expect(indicator).toHaveAttribute("state", "cached");
+  await expect(indicator).toHaveAttribute("state", "fetching");
   await page.clock.fastForward(2100);
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({
@@ -54,7 +54,7 @@ test("shows live events only while the Events view is open and resumes on reconn
   await dialog.getByRole("button", { name: "View all events" }).click();
   await expect(log.locator(".live-events")).toContainText("custom/event");
   await log.getByRole("button", { name: "Close" }).click();
-  await expect(indicator).toHaveAttribute("state", "cached");
+  await expect(indicator).toHaveAttribute("state", "fetching");
   requests[2].socket.send(
     JSON.stringify({
       id: requests[2].id,
@@ -70,7 +70,7 @@ test("shows live events only while the Events view is open and resumes on reconn
     }),
   );
   await expect(dialog.getByRole("alert")).toHaveText("Stream failed.");
-  await expect(indicator).toHaveAttribute("state", "cached");
+  await expect(indicator).toHaveAttribute("state", "error");
   await dialog.getByRole("button", { name: "Retry" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await expect(dialog.getByRole("button", { name: "Retry" })).toHaveCount(0);
@@ -117,7 +117,7 @@ test("shows live events only while the Events view is open and resumes on reconn
   await dialog.getByRole("button", { name: "Events", exact: true }).click();
   await expect.poll(() => requests.length).toBe(5);
   await expect(dialog.locator(".events-dropped")).toHaveCount(0);
-  await expect(indicator).toHaveAttribute("state", "cached");
+  await expect(indicator).toHaveAttribute("state", "fetching");
   await dialog.getByRole("button", { name: "Device information" }).click();
   await expect
     .poll(() =>
@@ -125,7 +125,7 @@ test("shows live events only while the Events view is open and resumes on reconn
     )
     .toBe(true);
   await expect(dialog.locator(".live-events")).toHaveCount(0);
-  await expect(indicator).toHaveAttribute("state", "cached");
+  await expect(indicator).toHaveAttribute("state", "none");
 });
 
 test("groups live events by topic base and opens updating event histories", async ({

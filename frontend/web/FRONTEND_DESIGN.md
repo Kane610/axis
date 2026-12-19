@@ -53,9 +53,11 @@ fallback. When the server falls behind it drops the oldest pending events and
 keeps streaming; show the dropped total. A reconnect cannot recover events missed while
 disconnected. Unknown and normally filtered topics are included without
 changing the library's regular event subscriptions.
-The Events button uses the shared status bar: green after the active stream
-receives an event, yellow otherwise. Reset it on interruption or when leaving
-the view, even if earlier events remain visible after reconnecting.
+The Events button uses the shared status bar: neutral while the view is
+closed, pulsating yellow while the stream connects or waits for its first
+event, green after the active stream receives an event, and red when the
+stream fails. Reset it on interruption or when leaving the view, even if
+earlier events remain visible after reconnecting.
 Show a full-history button first, followed by naturally sorted topic-base
 buttons that appear as events arrive. Keep every observed topic button until
 the view is closed, independently of the 1,000-event history limit. Unknown
@@ -321,18 +323,20 @@ so they have no separate result lines. Both entry points reuse their destination
 view's data, refresh status, and errors without a separate interface read.
 Dialogs use their parent view's status rather than adding a line per dialog.
 
-| State                                     | Line             |
-| ----------------------------------------- | ---------------- |
-| No data available                         | Red              |
-| Cached data                               | Yellow           |
-| Fetching, with or without cached data     | Pulsating yellow |
-| Required view data refreshed successfully | Green            |
+| State                                        | Line             |
+| -------------------------------------------- | ---------------- |
+| Not read yet, or no data                     | Border color     |
+| The latest read failed, with or without data | Red              |
+| Saved data not confirmed by a read now       | Yellow           |
+| Fetching, with or without saved data         | Pulsating yellow |
+| Required view data refreshed successfully    | Green            |
 
-Before a view has been loaded, red means no data, not an error. A successful
-empty result is valid data and turns the line green; the view explains the
-empty result. If a fetch fails without data, show red and the error. If cached
-data exists, keep it and show yellow and the error. Hovering the line shows the
-last complete successful refresh time in local time, when available.
+Red always means that the latest read failed; a view that has not been read
+shows only a neutral line. A successful empty result is valid data and turns
+the line green; the view explains the empty result. If a fetch fails, keep any
+data already shown, show the error in the view, and turn the line red until a
+read succeeds. Hovering the line shows the last complete successful refresh
+time in local time, when available.
 
 Navigation alone does not make data stale. There is no age-based expiry. After
 a browser or server restart, persisted data starts yellow. During its refresh
@@ -342,7 +346,7 @@ For views made up of multiple reads, such as the Applications list, policy, and
 update indicators, keep the line pulsating while requested pieces are loading.
 Turn it green only when all data required for the displayed view has refreshed
 successfully. If a piece fails, retain available content, show its specific
-error, and leave the line yellow if data is available. An unsupported optional
+error, and turn the line red. An unsupported optional
 feature is presented as unsupported, not as a failed refresh.
 
 ## Persistent cache
@@ -560,7 +564,7 @@ rather than using Web Awesome elements directly:
 | [`axis-button-list`](src/components/axis-button-list.ts) | A list of full-width rows; see [Button lists](#button-lists). Sort names with `sortByName`.                                                                                                                                                                                                                                                                                                                                |
 | [`axis-card`](src/components/axis-card.ts)               | A bordered, unshadowed group of related information or controls.                                                                                                                                                                                                                                                                                                                                                           |
 | [`axis-dialog`](src/components/axis-dialog.ts)           | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                          |
-| [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, or unavailable; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                                |
+| [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, not read yet, or failed; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                       |
 
 Use at most one `brand` action per form or confirmation step. A destructive
 action and its confirmation are both `danger`; Cancel and other secondary

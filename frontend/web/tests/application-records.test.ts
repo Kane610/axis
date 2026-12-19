@@ -4,7 +4,7 @@ import { ApplicationRecords } from "../src/features/application-records";
 test("the overview turns fresh when every part is read", () => {
   const changed = vi.fn();
   const records = new ApplicationRecords(changed);
-  expect(records.status("A")).toBe("unavailable");
+  expect(records.status("A")).toBe("none");
   records.begin("A");
   expect(records.status("A")).toBe("fetching");
   for (const part of ["support", "list", "policy"] as const)
@@ -16,6 +16,19 @@ test("the overview turns fresh when every part is read", () => {
   records.stale("A");
   expect(records.status("A")).toBe("cached");
   expect(changed).toHaveBeenCalled();
+});
+
+test("a failed part shows the overview as failed, with or without data", () => {
+  const records = new ApplicationRecords(vi.fn());
+  records.begin("A");
+  for (const part of ["support", "list", "policy"] as const)
+    records.setPart("A", part, "fresh", true);
+  records.setPart("A", "updates", "failed");
+  expect(records.status("A")).toBe("error");
+  records.begin("B");
+  records.setPart("B", "support", "failed");
+  records.stop("B");
+  expect(records.status("B")).toBe("error");
 });
 
 test("an unsupported device is fresh once support is read", () => {

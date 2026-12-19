@@ -401,7 +401,7 @@ test("Device information status preserves failed refreshes across navigation and
     code: "connection",
     message: "Health unavailable",
   });
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(status).toHaveCSS("background-color", "rgb(160, 0, 0)");
   await expect(status).not.toHaveAttribute("title");
   await expect(dialog.getByRole("alert")).toHaveText("Health unavailable");
@@ -434,13 +434,13 @@ test("Device information status preserves failed refreshes across navigation and
     code: "connection",
     message: "Refresh failed",
   });
-  await expect(status).toHaveAttribute("state", "cached");
-  await expect(status).toHaveCSS("background-color", "rgb(128, 80, 0)");
+  await expect(status).toHaveAttribute("state", "error");
+  await expect(status).toHaveCSS("background-color", "rgb(160, 0, 0)");
   await expect(status).toHaveAttribute("title", title);
   await views.getByRole("button", { name: "APIs", exact: true }).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], []);
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await healthButton.click();
   expect(requests).toHaveLength(4);
   await expect(dialog.getByText("Camera", { exact: true })).toBeVisible();
@@ -567,7 +567,7 @@ test("APIs renders empty results and retries failed refreshes across navigation"
   });
   const apisButton = views.getByRole("button", { name: "APIs", exact: true });
   const status = viewStatus(views, "APIs");
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "none");
   await expect(status).not.toHaveAttribute("title");
 
   await apisButton.click();
@@ -597,7 +597,7 @@ test("APIs renders empty results and retries failed refreshes across navigation"
     code: "connection",
     message: "API refresh failed",
   });
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(status).toHaveAttribute("title", title);
   await expect(
     dialog.getByText("No APIs reported by the device."),
@@ -671,11 +671,11 @@ test("reused API snapshots retain their error and freshness until invalidated", 
     code: "connection",
     message: "API refresh failed",
   });
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
 
   await select(page, "A", requests, 4);
   await respond(page, requests[3], health("Camera"));
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(status).toHaveAttribute("title", title);
   await apis.click();
   expect(requests).toHaveLength(4);
@@ -695,7 +695,7 @@ test("reused API snapshots retain their error and freshness until invalidated", 
     ...health("Camera"),
     firmware_version: "2",
   });
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "none");
   await expect(status).not.toHaveAttribute("title");
   await apis.click();
   await expect.poll(() => requests.length).toBe(6);
@@ -721,7 +721,7 @@ test("Interfaces renders results and retries failed refreshes across navigation"
     exact: true,
   });
   const status = viewStatus(views, "Interfaces");
-  await expect(status).toHaveAttribute("state", "unavailable");
+  await expect(status).toHaveAttribute("state", "none");
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(2);
   await expect(status).toHaveAttribute("state", "fetching");
@@ -756,7 +756,7 @@ test("Interfaces renders results and retries failed refreshes across navigation"
     code: "connection",
     message: "Interfaces refresh failed",
   });
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(status).toHaveAttribute("title", title);
   await expect(
     dialog.getByRole("list", { name: "Interfaces", exact: true }),
@@ -918,7 +918,7 @@ test("api_discovery opens APIs and shares its data, pending refresh, and errors"
     code: "connection",
     message: "API discovery unavailable",
   });
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(outline).toHaveCount(0);
   await interfaces.click();
   await shortcut.click();
@@ -1000,7 +1000,7 @@ test("basic_device_info opens Device information and shares cached data, refresh
     code: "connection",
     message: "Device information unavailable",
   });
-  await expect(status).toHaveAttribute("state", "cached");
+  await expect(status).toHaveAttribute("state", "error");
   await expect(outline).toHaveCount(0);
   await interfaces.click();
   await shortcut.click();
