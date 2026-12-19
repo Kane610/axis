@@ -13,6 +13,9 @@ test("shows live events only while the Events view is open and resumes on reconn
   await expect(indicator).toHaveAttribute("state", "none");
   await expect(indicator).toHaveCSS("background-color", "rgb(186, 197, 210)");
   await dialog.getByRole("button", { name: "Events", exact: true }).click();
+  await expect(
+    dialog.getByRole("heading", { name: "Events", level: 3 }),
+  ).toBeVisible();
   await expect.poll(() => requests.length).toBe(2);
   const stream = requests[1];
   expect(stream).toMatchObject({ type: "device/events-start", device: "A" });

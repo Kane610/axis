@@ -631,8 +631,8 @@ blocks on a muted fill for technical output. Long names and values wrap rather
 than widen the layout.
 
 Headings follow the page structure: one `h1` for the page, `h2` for a dialog
-or view title (the dialog shell provides it), `h3` for sections inside it, and
-`h4` below that. Body text uses the theme's system font, size and line height;
+title, which the dialog shell provides and is the only `h2` in a dialog, `h3`
+for a view's heading and the sections inside a dialog, and `h4` below that. Body text uses the theme's system font, size and line height;
 supporting details such as device and application metadata use
 `font-size-small` at normal weight, and only the device list's inline warnings
 use `font-size-x-small`. Separate names from descriptions by size or weight,
