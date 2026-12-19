@@ -112,6 +112,7 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["api", "list"],
         ["api", "interfaces"],
         ["api", "read"],
+        ["api", "probe"],
         ["api", "documentation"],
         ["api", "browse"],
         ["params", "show"],
@@ -308,6 +309,62 @@ def test_read_configuration_interface(runtime: Runtime, name: str) -> None:
     assert result.exit_code == 0, result.output
     assert json.loads(result.stdout) == {"0": {"allow_anonymous": True}}
     assert read.await_args.args[1] == name
+
+
+def test_probe_json_api(runtime: Runtime) -> None:
+    """Pass the probe to the shared operation and print the device's reply."""
+    reply = {"apiVersion": "1.0", "data": {"apiVersions": ["1.0"]}}
+    with patch.object(
+        operations, "probe_json_api", new=AsyncMock(return_value=reply)
+    ) as probe:
+        result = invoke(
+            runtime,
+            [
+                "api",
+                "probe",
+                "/axis-cgi/siren_and_light.cgi",
+                "getStatus",
+                "--api-version",
+                "1.1",
+                "--params",
+                '{"id": 1}',
+                "--device",
+                "front door",
+            ],
+        )
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout) == reply
+        assert probe.await_args.args[1:] == (
+            "/axis-cgi/siren_and_light.cgi",
+            "getStatus",
+            "1.1",
+            {"id": 1},
+        )
+        result = invoke(
+            runtime,
+            [
+                "api",
+                "probe",
+                "/axis-cgi/x.cgi",
+                "getSupportedVersions",
+                "--device",
+                "front door",
+                "--json",
+            ],
+        )
+        assert result.stdout == json.dumps(reply) + "\n"
+        assert probe.await_args.args[3:] == ("1.0", None)
+
+
+def test_probe_json_api_rejects_invalid_parameters(runtime: Runtime) -> None:
+    """Parameters that are not JSON stop the probe before the device is asked."""
+    with patch.object(operations, "probe_json_api", new=AsyncMock()) as probe:
+        result = invoke(
+            runtime, ["api", "probe", "/axis-cgi/x.cgi", "getStatus", "--params", "{"]
+        )
+    assert result.exit_code == 2
+    assert "Parameters must be valid JSON" in result.output
+    probe.assert_not_awaited()
 
 
 def test_read_configuration_documentation(runtime: Runtime) -> None:

@@ -686,3 +686,120 @@ async def test_interface_path_guards(
     device.vapix.interfaces.return_value = {"mqtt": handler}
     with pytest.raises(operations.OperationError, match=message):
         await operations.read_interface(record, "mqtt", path)
+
+
+async def test_probe_json_api_returns_the_reply_as_it_is(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A probe sends one JSON read and keeps every field, hiding only the password."""
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
+    reply = {
+        "apiVersion": "1.0",
+        "context": "axis-probe",
+        "method": "getCapabilities",
+        "data": {"user": "admin", "note": "very-secret-value", "config": [1]},
+    }
+    route = http_route_mock.post("/axis-cgi/siren_and_light.cgi").respond(json=reply)
+    result = await operations.probe_json_api(
+        record,
+        "/axis-cgi/siren_and_light.cgi",
+        "getCapabilities",
+        "1.1",
+        {"light": True},
+    )
+    assert result == {
+        **reply,
+        "data": {"user": "admin", "note": "[redacted]", "config": [1]},
+    }
+    assert route.call_count == 1
+    request = route.calls.last.request
+    assert request.headers["Content-Type"] == "application/json"
+    assert json.loads(request.content) == {
+        "apiVersion": "1.1",
+        "context": "axis-probe",
+        "method": "getCapabilities",
+        "params": {"light": True},
+    }
+
+
+async def test_probe_json_api_returns_reported_errors(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An error the device reports is the answer to show, not a failure."""
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
+    reply = {"apiVersion": "1.0", "error": {"code": 2100, "message": "Unsupported"}}
+    route = http_route_mock.post("/axis-cgi/siren_and_light.cgi").respond(json=reply)
+    result = await operations.probe_json_api(
+        record, "/axis-cgi/siren_and_light.cgi", "getSupportedVersions"
+    )
+    assert result == reply
+    assert json.loads(route.calls.last.request.content) == {
+        "apiVersion": "1.0",
+        "context": "axis-probe",
+        "method": "getSupportedVersions",
+    }
+
+
+@pytest.mark.parametrize(
+    ("reply", "kind"),
+    [
+        ({"content": b"<html>"}, ErrorKind.RESPONSE),
+        ({"status_code": 404}, ErrorKind.UNSUPPORTED),
+    ],
+)
+async def test_probe_json_api_failures(
+    record: DeviceRecord,
+    axis_device: AxisDevice,
+    http_route_mock: HttpRouteMock,
+    monkeypatch: pytest.MonkeyPatch,
+    reply: dict[str, Any],
+    kind: ErrorKind,
+) -> None:
+    """A reply that is not JSON, or a missing CGI, is reported as a failure."""
+    monkeypatch.setattr(
+        operations.connection, "AxisDevice", lambda _config: axis_device
+    )
+    http_route_mock.post("/axis-cgi/missing.cgi").respond(**reply)
+    with pytest.raises(OperationError) as err:
+        await operations.probe_json_api(record, "/axis-cgi/missing.cgi", "getStatus")
+    assert err.value.kind == kind
+
+
+@pytest.mark.parametrize(
+    ("path", "method", "version", "params", "message"),
+    [
+        ("/axis-cgi/../x.cgi", "getStatus", "1.0", None, "device CGI"),
+        ("http://other/axis-cgi/x.cgi", "getStatus", "1.0", None, "device CGI"),
+        ("/axis-cgi/x.cgi?a=1", "getStatus", "1.0", None, "device CGI"),
+        ("/local/app/x.cgi", "getStatus", "1.0", None, "device CGI"),
+        ("/axis-cgi/x.cgi", "start", "1.0", None, "start with get"),
+        ("/axis-cgi/x.cgi", "setMaintenanceMode", "1.0", None, "start with get"),
+        ("/axis-cgi/x.cgi", "get", "1.0", None, "start with get"),
+        ("/axis-cgi/x.cgi", "getStatus", "one", None, "look like 1.0"),
+        ("/axis-cgi/x.cgi", "getStatus", "1.0", [1], "JSON object"),
+    ],
+)
+async def test_probe_json_api_refuses_before_sending(
+    record: DeviceRecord,
+    http_route_mock: HttpRouteMock,
+    path: str,
+    method: str,
+    version: str,
+    params: object,
+    message: str,
+) -> None:
+    """Only reads on the device's own CGI paths are sent; nothing else reaches it."""
+    with pytest.raises(OperationError, match=message) as err:
+        await operations.probe_json_api(record, path, method, version, params)
+    assert err.value.kind == ErrorKind.VALIDATION
+    assert not http_route_mock.calls

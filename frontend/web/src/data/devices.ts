@@ -373,6 +373,18 @@ export const readInterface = (
   name: string,
 ) => connection.callWS("device/read", { device, name });
 
+/** Send one read (a get… method) to a VAPIX JSON API; resolves to the reply. */
+export const probeJsonApi = (
+  connection: AxisConnection,
+  device: string,
+  probe: {
+    path: string;
+    method: string;
+    api_version: string;
+    params?: Record<string, unknown>;
+  },
+) => connection.callWS("device/probe", { device, ...probe });
+
 export type ConfigurationResource =
   "rest_api" | "doc" | "model" | "rest_openapi";
 

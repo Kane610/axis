@@ -1562,3 +1562,80 @@ test("API and interface entry points share result dialogs, errors, focus, and re
   await expect(light).toBeFocused();
   await expect(apis).toHaveAttribute("aria-pressed", "true");
 });
+
+test("Probe an API sends one read and shows the device's reply as it is", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "APIs", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], []);
+  const trigger = dialog.getByRole("button", { name: "Probe an API…" });
+  await trigger.click();
+  const probe = page.getByRole("dialog", { name: "Probe an API" });
+  await expect(probe.getByRole("button", { name: "Close" })).toBeFocused();
+  await expect(probe.getByLabel("Method")).toHaveValue("getSupportedVersions");
+  await expect(probe.getByLabel("API version")).toHaveValue("1.0");
+
+  await probe.getByLabel("Path").fill("/axis-cgi/siren_and_light.cgi");
+  await probe.getByLabel("Parameters (optional JSON object)").fill("[1]");
+  await probe.getByRole("button", { name: "Send read" }).click();
+  await expect(probe.getByRole("alert")).toHaveText(
+    "Parameters must be a JSON object, such as {}.",
+  );
+  expect(requests).toHaveLength(2);
+
+  await probe.getByLabel("Method").fill("getCapabilities");
+  await probe
+    .getByLabel("Parameters (optional JSON object)")
+    .fill('{"light": true}');
+  await probe.getByLabel("Path").press("Enter");
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({
+    type: "device/probe",
+    device: "A",
+    path: "/axis-cgi/siren_and_light.cgi",
+    method: "getCapabilities",
+    api_version: "1.0",
+    params: { light: true },
+  });
+  await expect(probe.getByRole("status")).toHaveText("Waiting for the device…");
+  await respond(page, requests[2], {
+    apiVersion: "1.0",
+    data: { capabilities: { healthCheckSupport: true } },
+  });
+  await expect(probe.getByRole("heading", { name: "Reply" })).toBeVisible();
+  await expect(probe.locator("pre")).toContainText(
+    '"healthCheckSupport": true',
+  );
+
+  await probe.getByLabel("Method").fill("start");
+  await probe.getByRole("button", { name: "Send read" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], undefined, {
+    code: "validation",
+    message: "Only read methods, whose names start with get, can be probed.",
+  });
+  await expect(probe.getByRole("alert")).toHaveText(
+    "Only read methods, whose names start with get, can be probed.",
+  );
+  await expect(probe.locator("pre")).toHaveCount(0);
+
+  await probe.getByLabel("Method").fill("getStatus");
+  await probe.getByRole("button", { name: "Send read" }).click();
+  await expect.poll(() => requests.length).toBe(5);
+  await page.keyboard.press("Escape");
+  await expect(probe).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await respond(page, requests[4], { data: "late" });
+  await trigger.click();
+  await expect(probe.getByLabel("Method")).toHaveValue("getStatus");
+  await expect(probe.locator("pre")).toHaveCount(0);
+  await expect(probe.getByRole("status")).toHaveCount(0);
+  await probe.getByRole("button", { name: "Close" }).click();
+  await expect(trigger).toBeFocused();
+  expect(requests).toHaveLength(5);
+});

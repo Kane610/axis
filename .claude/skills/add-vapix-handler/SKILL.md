@@ -14,7 +14,11 @@ Read these first:
 Collect from the user, or from VAPIX documentation they provide: the endpoint,
 the API ID and versions, example request and response payloads, and the
 initialization phase (`API_DISCOVERY`, `PARAM_CGI_FALLBACK`, or `APPLICATION`).
-Do not invent payload shapes; ask when they are missing.
+Do not invent payload shapes; ask when they are missing. For a JSON API, ask
+the user to run `axis api probe PATH METHOD --device <alias>` for the read
+methods (or run it yourself when they name the device: the command reads the
+saved login, so you never need `~/.axis/config.toml`), and base the models and
+test fixtures on those replies.
 
 ## Steps
 
