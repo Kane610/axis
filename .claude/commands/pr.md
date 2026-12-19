@@ -30,7 +30,8 @@ Arguments: `$ARGUMENTS`
      it where the work changed course, saying why.
    - Under Notes for Reviewers, include anything that changes the library's
      public API or per-event work, and what it costs, plus decisions, open
-     questions, and work not yet done, and any notes from the arguments.
+     questions, and work not yet done, the documents updated (or why none
+     needed it), and any notes from the arguments.
 4. Push the branch with `git push -u origin <branch>` (the pre-push hook runs
    the pre-commit checks first).
 5. If the branch has no open pull request, create one with the GitHub CLI. If

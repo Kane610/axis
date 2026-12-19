@@ -33,8 +33,8 @@ PR_FILES = (
     "frontend/web/pnpm-lock.yaml",
     "frontend/app/web/static/app.js",
 )
-SUMMARY_PLACEHOLDER = '[One-sentence summary, e.g., "Adds new PTZ handler with PARAM_CGI_FALLBACK support"]'
-NOTES_PLACEHOLDER = "[Context for reviewers: what to focus on, known limitations, decisions made, or why this approach was chosen]"
+SUMMARY_PLACEHOLDER = '[One-sentence summary that leads with the purpose, e.g., "Adds new PTZ handler with PARAM_CGI_FALLBACK support"]'
+NOTES_PLACEHOLDER = "[Context for reviewers: what to focus on, known limitations, decisions made, or why this approach was chosen. Note any change to the library's public API or per-event work and its cost, and list the documents updated]"
 
 
 def command_output(*args: str) -> str:
@@ -403,9 +403,13 @@ def publish_pr(
             "`uv run ruff check .` passes",
             "`uv run ruff format --check .` passes",
             "`uv run mypy axis frontend/app script` passes",
-            "`uv run pytest` passes (coverage ≥95%)",
+            "`uv run pytest` passes (100% coverage)",
             "Commit hooks modified files? If so, re-staged and re-ran checks",
             "No unrelated code/formatting changes",
+            "`pnpm lint` and `pnpm format:check` pass",
+            "`pnpm test` (Vitest) passes",
+            "`pnpm build` passes and the rebuilt bundle is committed",
+            "`pnpm test:e2e` (Playwright) passes",
         ):
             body = body.replace(f"- [ ] {item}", f"- [x] {item}")
         body = body.replace(
