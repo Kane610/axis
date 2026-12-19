@@ -220,6 +220,17 @@ normal state may change its circuit; changing direction or normal state cancels
 a sequence. Writes verify the
 reviewed port, are sent once, and refresh after success or failure; errors can
 indicate a partially applied or unknown outcome.
+Siren and light shows, from one interface read, what is running (with the
+time left at that read, not a live countdown), the stored profiles, and a start
+form. Each running operation has a Stop button, named after its function and
+ID, and Stop all stops every siren and light. The start form's pattern list
+comes from the device's capabilities; its intensity and priority lists offer
+only the values the chosen pattern allows at the device's power class, with
+the device default first, and an empty duration sounds until stopped. Choosing
+another pattern clears intensity and priority. Start is sent only from its
+button, never by Enter in a field. Each profile has Start and Stop. Every
+start or stop needs a fresh read, is sent once, and reads the status again
+after success or failure. Unexpected response shapes remain visible as JSON.
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.
