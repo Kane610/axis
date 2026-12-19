@@ -321,7 +321,7 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   const row = (name) => dialog.getByRole("region", { name });
   await expect(row("Camera A")).toBeVisible();
   await expect(
-    row("Camera A").getByText("camera-a - A - 12.0", { exact: true }),
+    row("Camera A").getByText("P · 12.0 · camera-a · A", { exact: true }),
   ).toBeVisible();
   await expect(
     row("Camera A").getByText(/Saved information|Refresh failed|hardware ABC/),
@@ -574,7 +574,7 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
     .getByRole("listitem")
     .filter({ hasText: "Camera A" });
   await expect(savedRow.locator(".device-meta")).toHaveText(
-    "camera-a - 00:40:8c:01:02:03 - 12.0",
+    "P · 12.0 · camera-a · 00:40:8c:01:02:03",
   );
   await expect(savedRow.locator(".device-meta")).toHaveCount(1);
   await expect(savedRow).not.toContainText(

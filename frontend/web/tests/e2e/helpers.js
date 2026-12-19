@@ -243,8 +243,11 @@ export async function openApp(
   ).toBeEnabled();
   if (!holdInitialDiscovery)
     await expect(
-      page.getByRole("button", { name: "Discover devices · No new devices" }),
-    ).toBeEnabled();
+      page.getByRole("status").filter({
+        hasText:
+          /^(No Axis devices found|All discovered devices are already saved)\.$/,
+      }),
+    ).toBeVisible();
   return {
     requests,
     cacheRequests,
