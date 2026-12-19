@@ -60,6 +60,34 @@ test("server settings select discovery interfaces and show warnings", async ({
   ).toBeVisible();
 });
 
+test("server settings close while loading and return focus to their button", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  const open = page.getByRole("button", {
+    name: "Server settings",
+    exact: true,
+  });
+  const dialog = page.getByRole("dialog", { name: "Server settings" });
+  for (const close of ["Close", "Escape"]) {
+    await open.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Loading server settings…",
+    );
+    const button = dialog.getByRole("button", { name: "Close" });
+    await expect(button).toBeFocused();
+    if (close === "Close") await button.press("Enter");
+    else await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+  }
+  expect(requests.map((request) => request.type)).toEqual([
+    "server/settings",
+    "server/settings",
+  ]);
+});
+
 test("server settings groups cancel drafts and save independently", async ({
   page,
 }) => {

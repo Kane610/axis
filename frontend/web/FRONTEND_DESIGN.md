@@ -535,6 +535,11 @@ nested dialogs. Each workflow retains its own Escape, close, focus, and
 pending-action rules. Confirmation remains within the current dialog rather
 than requiring a new modal.
 
+Only a running write keeps a dialog open: while it runs, Close is disabled and
+Escape does nothing. A read never blocks closing; closing cancels it, and its
+late response is ignored. Track reads and writes in separate fields, such as
+Server settings' `loading` and `pending`, so a read cannot disable Close.
+
 There is only one vertical scroll area for the active screen:
 
 - With no dialog open, the device list page scrolls normally.
@@ -631,8 +636,8 @@ blocks on a muted fill for technical output. Long names and values wrap rather
 than widen the layout.
 
 Headings follow the page structure: one `h1` for the page, `h2` for a dialog
-or view title (the dialog shell provides it), `h3` for sections inside it, and
-`h4` below that. Body text uses the theme's system font, size and line height;
+title, which the dialog shell provides and is the only `h2` in a dialog, `h3`
+for a view's heading and the sections inside a dialog, and `h4` below that. Body text uses the theme's system font, size and line height;
 supporting details such as device and application metadata use
 `font-size-small` at normal weight, and only the device list's inline warnings
 use `font-size-x-small`. Separate names from descriptions by size or weight,

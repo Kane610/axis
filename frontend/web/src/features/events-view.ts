@@ -28,8 +28,8 @@ export class EventsView {
 
   renderEvents() {
     return html`
-      <section aria-label="Live events">
-        <h2>Events</h2>
+      <section>
+        <h3>Events</h3>
         <p role=${this.events.state === "error" ? "alert" : "status"}>
           ${this.events.status()}
         </p>
