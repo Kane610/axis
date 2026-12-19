@@ -583,3 +583,26 @@ test("device actions open firmware operations only when a fresh status allows th
   await controller.firmware.start("A", "upgrade");
   expect(controller.state.firmwareUpgradeOpen).toBe(false);
 });
+
+test("device actions open nothing when another device or view was chosen meanwhile", async () => {
+  for (const change of [
+    (state: { selected: string | null; deviceView: string }) => {
+      state.selected = "B";
+    },
+    (state: { selected: string | null; deviceView: string }) => {
+      state.deviceView = "Events";
+    },
+  ]) {
+    const { controller, host, request } = setup("Interfaces");
+    host.state.selected = "A";
+    vi.mocked(host.showView).mockImplementationOnce(async () => {
+      change(host.state);
+    });
+    await controller.firmware.start("A", "upgrade");
+    expect(request).not.toHaveBeenCalledWith("device/firmware", {
+      device: "A",
+    });
+    expect(controller.state.detailsOpen).toBe(false);
+    expect(controller.state.firmwareUpgradeOpen).toBe(false);
+  }
+});
