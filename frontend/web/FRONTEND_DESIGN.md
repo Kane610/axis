@@ -499,6 +499,13 @@ data model or workflow. Depending on the screen, a row may open details,
 expand nested choices, or select an item. Preserve ordering, controls, and
 selection behavior specific to each list.
 
+Join the facts on a supporting line with " · ", put the fact that best tells
+rows apart first, and leave out facts that are unknown or repeat the label.
+Saved and discovered devices share one order, built by
+[device-details.ts](src/device-details.ts) and also used by the Updates rows:
+model, firmware, host, then MAC address. The model comes from the last known
+device data, then the saved device, then discovery.
+
 ### Dialogs and scrolling
 
 The Server settings button opens a modal containing buttons for Discovery
@@ -527,6 +534,9 @@ There is only one vertical scroll area for the active screen:
 - Folder lists, long forms, and technical output expand into that scroll area
   rather than creating nested vertical scrollbars. Wide data may still scroll
   horizontally.
+- The device view tabs stay on one row in the dialog header. When they do not
+  fit, the row scrolls sideways and a newly selected tab is scrolled into
+  view; the labels stay the same at every width, with no breakpoint.
 - Closing a dialog restores the underlying screen's previous scroll position.
 
 Keep the current behavior where clicking the device-dialog backdrop can
@@ -586,6 +596,16 @@ rather than using Web Awesome elements directly:
 | [`axis-card`](src/components/axis-card.ts)               | A bordered, unshadowed group of related information or controls.                                                                                                                                                                                                                                                                                                                                                           |
 | [`axis-dialog`](src/components/axis-dialog.ts)           | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                          |
 | [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, not read yet, or failed; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                       |
+
+A module that renders a component imports it, such as
+`import "./components/axis-device-list"`, so the element is registered; do not
+rely on another module having imported it. Formatting that is shared by
+several views lives outside the components, such as
+[device-details.ts](src/device-details.ts), so that it can be tested in Vitest
+and imported without registering an element.
+
+A button's label names its action; show the result of that action as text
+beside it or in the view, not appended to the label.
 
 Use at most one `brand` action per form or confirmation step. A destructive
 action and its confirmation are both `danger`; Cancel and other secondary
@@ -674,20 +694,20 @@ The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
 [browser tests](tests/e2e/) provide regression examples, one file per feature
 with shared setup in [helpers.js](tests/e2e/helpers.js).
 
-| Screen or workflow               | Purpose and important behavior                                                                                                                                                                          |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks.                              |
-| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                                                        |
-| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch. Device actions confirm a restart, which is not proof of completion, and start a firmware upgrade or factory default. |
-| APIs                             | Show API data and safe documentation links.                                                                                                                                                             |
-| Interfaces                       | Browse interface results. The applications interface opens Applications.                                                                                                                                |
-| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                                                       |
-| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                                                |
-| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                                                     |
-| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                                                |
-| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                                                  |
-| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.                                       |
-| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                                             |
+| Screen or workflow               | Purpose and important behavior                                                                                                                                                                                                                                                                                                           |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. The Discover devices button only names its action (Discovering devices… while it runs, Retry discovery after a failure); the result or error is visible text beside it in a `role="status"` element. Saved rows are not live health checks. |
+| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                                                                                                                                                                                         |
+| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch. Device actions confirm a restart, which is not proof of completion, and start a firmware upgrade or factory default.                                                                                                                                  |
+| APIs                             | Show API data and safe documentation links.                                                                                                                                                                                                                                                                                              |
+| Interfaces                       | Browse interface results. The applications interface opens Applications.                                                                                                                                                                                                                                                                 |
+| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                                                                                                                                                                                        |
+| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                                                                                                                                                                                 |
+| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                                                                                                                                                                                      |
+| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                                                                                                                                                                                 |
+| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                                                                                                                                                                                   |
+| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.                                                                                                                                                                        |
+| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                                                                                                                                                                              |
 
 ## Package catalog checks
 

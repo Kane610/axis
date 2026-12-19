@@ -187,6 +187,14 @@ export const appStyles = css`
     font-size: var(--axis-font-size-small);
     font-weight: var(--axis-font-weight-normal);
   }
+  .device-views {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .device-views axis-button {
+    flex: none;
+  }
   .device-views axis-button::part(base) {
     border-color: transparent;
     background: transparent;

@@ -59,7 +59,8 @@ test("discovers automatically and shows distinct discovered tiles in the saved d
   await expect(previewTest).toBeDisabled();
   await preview.getByRole("button", { name: "Close", exact: true }).click();
   await expect(tile).toHaveCount(0);
-  await expect(scan).toHaveAccessibleName("Discover devices · 1 new");
+  await expect(scan).toHaveAccessibleName("Discover devices");
+  await expect(page.locator(".scan-status")).toHaveText("1 new device found.");
   const list = page.getByRole("list", { name: "Devices", exact: true });
   await expect(
     page.getByRole("heading", { name: "Devices", exact: true }),
@@ -73,17 +74,17 @@ test("discovers automatically and shows distinct discovered tiles in the saved d
     "<b>Entrance camera</b>",
   );
   await expect(discovered.locator(".device-meta")).toHaveText(
-    "192.0.2.2 — 00:40:8c:01:02:03 — Test camera",
+    "Test camera · 192.0.2.2 · 00:40:8c:01:02:03",
   );
   await expect(discovered).toContainText("Discovered");
   const discoveredButton = discovered.getByRole("button");
   await expect(discoveredButton).toBeEnabled();
   await expect(saved).toBeEnabled();
   await expect(saved).toHaveAccessibleName(
-    "Camera A camera-a - 00:40:8c:01:02:04",
+    "Camera A Saved camera · camera-a · 00:40:8c:01:02:04",
   );
   const secondSaved = list.getByRole("button", {
-    name: "Camera B M3115 Lobby camera-b - B",
+    name: "Camera B M3115 Lobby AXIS M3115-LVE · camera-b · B",
     exact: true,
   });
   await expect(secondSaved).toBeVisible();
@@ -343,7 +344,8 @@ test("keeps saved tiles when discovery reports the same devices", async ({
   await expect(list.getByRole("button", { name: /^Camera [ABC]/ })).toHaveCount(
     3,
   );
-  await expect(scan).toHaveAccessibleName("Discover devices · 1 new");
+  await expect(scan).toHaveAccessibleName("Discover devices");
+  await expect(page.locator(".scan-status")).toHaveText("1 new device found.");
   await expect(list).toContainText("Different camera at a saved address");
 
   await scan.click();
@@ -355,7 +357,7 @@ test("keeps saved tiles when discovery reports the same devices", async ({
   await expect(previousResult).toBeEnabled();
   await expect(list.getByRole("button", { name: /Camera A/ })).toBeEnabled();
   await respond(page, requests[1], savedAnnouncements);
-  await expect(scan).toHaveAccessibleName("Discover devices · No new devices");
+  await expect(scan).toHaveAccessibleName("Discover devices");
   await expect(page.locator(".scan-status")).toHaveText(
     "All discovered devices are already saved.",
   );
@@ -373,14 +375,19 @@ test("reports a failed scan and can retry with no results", async ({
     code: "operation",
     message: "Device discovery failed.",
   });
-  const retry = page.getByRole("button", { name: "Retry discovery · Failed" });
-  await expect(retry).toHaveAccessibleDescription("Device discovery failed.");
-  await expect(page.getByText("Device discovery failed.")).not.toBeInViewport();
+  const retry = page.getByRole("button", { name: "Retry discovery" });
+  await expect(
+    page.getByRole("status").getByText("Device discovery failed."),
+  ).toBeVisible();
+  await expect(page.locator(".scan-status")).toHaveCSS(
+    "color",
+    "rgb(160, 0, 0)",
+  );
   await retry.click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], []);
   await expect(
-    page.getByRole("button", { name: "Discover devices · No new devices" }),
+    page.getByRole("button", { name: "Discover devices", exact: true }),
   ).toBeEnabled();
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -462,9 +469,7 @@ for (const state of ["complete", "scanning"]) {
     ).toBeVisible();
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(tile).toBeVisible();
-    await page
-      .getByRole("button", { name: "Retry discovery · Failed" })
-      .click();
+    await page.getByRole("button", { name: "Retry discovery" }).click();
     await expect.poll(() => requests.length).toBe(1);
     await expect(tile).toBeVisible();
     await respond(page, requests[0], []);

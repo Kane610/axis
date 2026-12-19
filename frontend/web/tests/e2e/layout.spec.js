@@ -175,3 +175,33 @@ test("system themes keep text readable and controls usable on a narrow screen", 
   expect(backgrounds[0]).not.toBe(backgrounds[1]);
   expect(errors).toEqual([]);
 });
+
+test("device view tabs stay on one scrollable row on a narrow screen", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const nav = dialog.getByRole("navigation", { name: "Device views" });
+  const tabs = nav.getByRole("button");
+  const tops = await tabs.evaluateAll((buttons) =>
+    buttons.map((button) => Math.round(button.getBoundingClientRect().top)),
+  );
+  expect(new Set(tops).size).toBe(1);
+  expect(
+    await nav.evaluate((element) => element.scrollWidth > element.clientWidth),
+  ).toBe(true);
+  const within = (name) =>
+    nav.evaluate((element, label) => {
+      const row = element.getBoundingClientRect();
+      const tab = [...element.querySelectorAll("axis-button")]
+        .find((button) => button.textContent.trim() === label)
+        .getBoundingClientRect();
+      return tab.left >= row.left - 1 && tab.right <= row.right + 1;
+    }, name);
+  expect(await within("Events")).toBe(false);
+  await nav.getByRole("button", { name: "Events" }).click();
+  await expect.poll(() => within("Events")).toBe(true);
+});

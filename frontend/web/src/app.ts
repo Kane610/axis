@@ -42,6 +42,7 @@ import "./components/axis-button";
 import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
+import "./components/axis-device-list";
 import "./components/axis-dialog";
 import "./components/axis-view-status";
 import type { ViewStatus } from "./components/axis-view-status";
@@ -106,6 +107,7 @@ class AxisApp extends LitElement {
   private readonly capabilities = new Map<string, DeviceCapabilities>();
   private readonly devicesRequest = new LatestRequest();
   private backdropPressed = false;
+  private revealedTab: Element | null = null;
   private identityUpdateTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly connection = new AxisConnection(
     (status) => this.connectionChanged(status),
@@ -417,6 +419,24 @@ class AxisApp extends LitElement {
         "axis-dialog.firmware-updates",
       )
       ?.syncOpen(this.firmwareUpdates.open);
+    this.revealActiveTab();
+  }
+
+  /**
+   * Scroll the device view tabs sideways so a newly selected tab is visible
+   * when they do not fit on one row. Only a change of tab scrolls, so the
+   * user's own scrolling of the row is kept.
+   */
+  private revealActiveTab(): void {
+    const nav = this.renderRoot.querySelector<HTMLElement>(".device-views");
+    const active = nav?.querySelector("axis-button.active") ?? null;
+    if (active === this.revealedTab) return;
+    this.revealedTab = active;
+    if (!nav || !active) return;
+    const row = nav.getBoundingClientRect();
+    const tab = active.getBoundingClientRect();
+    if (tab.left < row.left) nav.scrollLeft -= row.left - tab.left;
+    else if (tab.right > row.right) nav.scrollLeft += tab.right - row.right;
   }
 
   private dismissDevice(event?: Event): void {

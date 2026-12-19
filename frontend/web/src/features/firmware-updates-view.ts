@@ -1,5 +1,5 @@
 import { css, html, nothing } from "lit";
-import { deviceDetails } from "../components/axis-device-list";
+import { deviceDetails } from "../device-details";
 import type { FirmwareUpdateStage } from "../data/devices";
 import { terminal, type FirmwareUpdatesController } from "./firmware-updates";
 
@@ -146,7 +146,7 @@ function renderBatch(updates: FirmwareUpdatesController) {
       >
         <h3>${updates.name(job.device)}</h3>
         <p>
-          ${device ? deviceDetails(device, job.stage === "updated" || job.stage === "awaiting_commit" ? job.version : (job.previous_version ?? undefined)) : job.device}
+          ${device ? deviceDetails(device, job.stage === "updated" || job.stage === "awaiting_commit" ? job.version : (job.previous_version ?? undefined), updates.catalog?.devices[job.device]?.model) : job.device}
         </p>
         <p>
           ${job.previous_version ?? "Unknown version"} →
@@ -392,7 +392,7 @@ function renderSelection(updates: FirmwareUpdatesController) {
             >
               <h3>${updates.name(serial)}</h3>
               <p>
-                ${deviceDetails(device, updates.catalog?.devices[serial]?.firmware_version)}
+                ${deviceDetails(device, updates.catalog?.devices[serial]?.firmware_version, updates.catalog?.devices[serial]?.model)}
               </p>
               ${renderOnlineFirmware(updates.online, serial, updates.connected)}
               <div class="firmware-update-controls">
