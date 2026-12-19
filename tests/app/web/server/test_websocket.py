@@ -1,6 +1,7 @@
 """Test page access, WebSocket authentication, and command error handling."""
 
 import asyncio
+import hashlib
 import logging
 import re
 from typing import TYPE_CHECKING
@@ -19,7 +20,14 @@ from app.web.server import (
     websocket as server_websocket,
 )
 
-from tests.app.web.helpers import HEADERS, HOST, command, connect, offline_request
+from tests.app.web.helpers import (
+    HEADERS,
+    HOST,
+    TOKEN,
+    command,
+    connect,
+    offline_request,
+)
 
 if TYPE_CHECKING:
     from aiohttp.test_utils import TestClient
@@ -38,6 +46,16 @@ async def test_static_assets_and_host_guard(client: TestClient) -> None:
     assert "axis-app" in await response.text()
     assert (await client.get("/", headers={"Host": "attacker.example"})).status == 403
     assert (await client.get("/unknown", headers={"Host": HOST})).status == 404
+
+
+async def test_ready_names_the_served_web_client(client: TestClient) -> None:
+    """The ready message carries a hash of the served bundle, so pages can reload."""
+    response = await client.get("/app.js", headers={"Host": HOST})
+    served = hashlib.sha256(await response.read()).hexdigest()
+    socket = await client.ws_connect("/api/websocket", headers=HEADERS)
+    await socket.send_json({"token": TOKEN})
+    assert (await socket.receive_json())["build"] == served
+    await socket.close()
 
 
 @pytest.mark.parametrize("origin", [None, "null", "http://attacker.example"])

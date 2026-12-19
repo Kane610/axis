@@ -1,6 +1,8 @@
 """Connect to the web server under test and send WebSocket commands."""
 
 import asyncio
+import hashlib
+from importlib.resources import files
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
@@ -29,11 +31,20 @@ HEADERS = {"Host": HOST, "Origin": f"http://{HOST}"}
 TOKEN = "test-token"
 
 
+BUILD = hashlib.sha256(
+    files("app.web").joinpath("static", "app.js").read_bytes()
+).hexdigest()
+
+
 async def connect(client: TestClient) -> ClientWebSocketResponse:
     """Open and authenticate a WebSocket."""
     socket = await client.ws_connect("/api/websocket", headers=HEADERS)
     await socket.send_json({"token": TOKEN})
-    assert await socket.receive_json() == {"type": "ready", "version": 1}
+    assert await socket.receive_json() == {
+        "type": "ready",
+        "version": 1,
+        "build": BUILD,
+    }
     return socket
 
 

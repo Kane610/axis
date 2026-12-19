@@ -65,12 +65,18 @@ class _Connection:
         clients: _Clients,
         socket: web.WebSocketResponse,
         startup: Callable[[], _StartupDiscovery | None],
+        build: str,
     ) -> None:
-        """Prepare a connection; ``startup`` returns the server's first device search."""
+        """Prepare a connection to a page.
+
+        ``startup`` returns the server's first device search, and ``build``
+        identifies the web client bundle the server serves.
+        """
         self._state = state
         self._clients = clients
         self._socket = socket
         self._startup = startup
+        self._build = build
         self._pending: dict[int, asyncio.Task[None]] = {}
         self._event_request: int | None = None
         self._discovered: dict[str, DiscoverySnapshot] = {}
@@ -91,7 +97,9 @@ class _Connection:
         ):
             await self._socket.close(code=1008, message=b"Authentication required")
             return False
-        await self._socket.send_json({"type": "ready", "version": 1})
+        await self._socket.send_json(
+            {"type": "ready", "version": 1, "build": self._build}
+        )
         self._clients.authenticated.add(self._socket)
         return True
 
