@@ -530,8 +530,8 @@ There is only one vertical scroll area for the active screen:
 - Closing a dialog restores the underlying screen's previous scroll position.
 
 Keep the current behavior where clicking the device-dialog backdrop can
-discard unsaved settings. New accessibility work is deferred; preserve existing
-keyboard, focus, and accessibility behavior during the refactor.
+discard unsaved settings. Preserve existing keyboard and focus behavior; the
+rules for accessibility are in [Accessibility](#accessibility).
 
 ## Visual design
 
@@ -550,8 +550,9 @@ the browser's color scheme. Use these properties in feature styles instead of
 literal values:
 
 - Color: `background` for the page, `surface` for cards and dialogs,
-  `surface-muted` for quiet fills such as technical output, `text`, `border`,
-  `primary` and `on-primary`, the status colors `success`, `warning` and
+  `surface-muted` for quiet fills such as technical output, `text`, `border`
+  for cards, dividers and other edges that only group content,
+  `control-border` for the edges of buttons, inputs and selects, `primary` and `on-primary`, the status colors `success`, `warning` and
   `danger`, `pending` for indicators of work in progress such as connecting,
   and `backdrop` behind modal dialogs.
 - Type: `font-family`, `font-size` for body text, `font-size-small` for
@@ -569,7 +570,9 @@ The theme maps Web Awesome's `--wa-*` properties from these. Features do not
 set `--wa-*` properties; change the mapping in the theme or a shared component
 instead. Layout widths that belong to one screen, such as the dialog width, are
 written where they are used. A Vitest test fails when a color, text size or
-weight is written anywhere but the theme.
+weight is written anywhere but the theme, and another fails when a text color
+has less than 4.5:1 contrast, or `control-border` less than 3:1, against
+`background`, `surface` or `surface-muted` in either mode.
 
 ### Components
 
@@ -616,6 +619,22 @@ Success, warning and danger colors always come with text, a label or a
 description; never rely on color alone. Indicators that pulse while work is in
 progress stop pulsing when the user prefers reduced motion. Custom focus
 outlines use `--axis-focus-ring`.
+
+### Accessibility
+
+The web client meets WCAG 2.2 level AA:
+
+- Text and its background have at least 4.5:1 contrast, and the edges that
+  show where a control is have at least 3:1. Keep the theme colors within
+  these limits; the theme test checks them.
+- A button's accessible name is its visible text. A row with supporting lines,
+  such as a device, application or interface row, is named by its whole text,
+  and symbols that only repeat the words are `aria-hidden`. Use `title` only
+  for information that is not visible.
+- [accessibility.spec.js](tests/e2e/accessibility.spec.js) runs axe on every
+  main screen in light and dark mode and fails on any violation of the WCAG A
+  and AA rules axe can check. Add a new screen or dialog to it. Keyboard flow
+  and screen-reader wording still need a manual check.
 
 ## Actions and errors
 

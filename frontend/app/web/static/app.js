@@ -8,6 +8,7 @@ var je=globalThis,We=je.ShadowRoot&&(je.ShadyCSS===void 0||je.ShadyCSS.nativeSha
     --axis-color-surface-muted: light-dark(#eaf0f6, #293342);
     --axis-color-text: light-dark(#202630, #edf2f8);
     --axis-color-border: light-dark(#bac5d2, #58677b);
+    --axis-color-control-border: light-dark(#7d8a9b, #738399);
     --axis-color-primary: light-dark(#005e9e, #8bcbff);
     --axis-color-on-primary: light-dark(#ffffff, #072c48);
     --axis-color-danger: light-dark(#a00000, #ffb4ab);
@@ -45,9 +46,9 @@ var je=globalThis,We=je.ShadowRoot&&(je.ShadyCSS===void 0||je.ShadyCSS.nativeSha
     --wa-color-neutral-on-normal: var(--axis-color-text);
     --wa-color-neutral-fill-quiet: var(--axis-color-surface-muted);
     --wa-color-neutral-on-quiet: var(--axis-color-text);
-    --wa-color-neutral-border-normal: var(--axis-color-border);
+    --wa-color-neutral-border-normal: var(--axis-color-control-border);
     --wa-color-neutral-border-quiet: var(--axis-color-border);
-    --wa-color-neutral-border-loud: var(--axis-color-border);
+    --wa-color-neutral-border-loud: var(--axis-color-control-border);
     --wa-color-brand-fill-loud: var(--axis-color-primary);
     --wa-color-brand-on-loud: var(--axis-color-on-primary);
     --wa-color-brand-fill-normal: var(--axis-color-surface-muted);
@@ -4502,7 +4503,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
   button {
     min-block-size: var(--axis-control-height);
     padding-inline: var(--axis-space-3);
-    border: var(--axis-border-width) solid var(--axis-color-border);
+    border: var(--axis-border-width) solid var(--axis-color-control-border);
     border-radius: var(--axis-radius-control);
     background: var(--axis-color-surface);
   }

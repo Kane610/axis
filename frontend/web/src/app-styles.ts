@@ -261,7 +261,7 @@ export const appStyles = css`
   button {
     min-block-size: var(--axis-control-height);
     padding-inline: var(--axis-space-3);
-    border: var(--axis-border-width) solid var(--axis-color-border);
+    border: var(--axis-border-width) solid var(--axis-color-control-border);
     border-radius: var(--axis-radius-control);
     background: var(--axis-color-surface);
   }
