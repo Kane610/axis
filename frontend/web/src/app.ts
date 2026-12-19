@@ -36,7 +36,6 @@ import { deviceViewsStyles } from "./features/device-views-styles";
 import { deviceName } from "./device-name";
 import { appStyles } from "./app-styles";
 import { EventsView } from "./features/events-view";
-import "./features/events-elements";
 import { DeviceSettingsController } from "./features/device-settings";
 import { DeviceSettingsView } from "./features/device-settings-view";
 import { contentStyles } from "./resources/theme";
@@ -394,6 +393,15 @@ class AxisApp extends LitElement {
     );
     this.serverSettings.syncDialog();
     this.applicationsView.syncDialogs();
+    this.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.event-log",
+      )
+      ?.syncOpen(
+        this.events.open &&
+          !this.deviceSettings.settings &&
+          this.events.selection !== null,
+      );
     this.renderRoot
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
         "axis-dialog.firmware-updates",
@@ -1098,11 +1106,11 @@ class AxisApp extends LitElement {
           ${device && !this.deviceSettings.settings ? this.renderCacheWarnings(device.serial) : nothing}
           ${this.serverSettings.state.open ? renderServerSettings(this.serverSettings) : nothing}
           ${this.deviceSettings.registration ? this.deviceSettingsView.renderRegistration(this.deviceSettings.registration) : nothing}
-          ${this.deviceSettings.settings ? this.deviceSettingsView.renderSettings() : device && this.events.open ? html`<axis-events-panel .events=${this.events} .view=${this.eventsView} .connected=${connected}></axis-events-panel>` : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
+          ${this.deviceSettings.settings ? this.deviceSettingsView.renderSettings() : device && this.events.open ? this.eventsView.renderEvents() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
         `}
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
-      ${device && this.events.open ? html`<axis-event-log .events=${this.events} .view=${this.eventsView} .connected=${connected} .active=${!this.deviceSettings.settings}></axis-event-log>` : nothing}
+      ${device && this.events.open ? this.eventsView.renderEventLog() : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
       ${renderFirmwareUpdates(this.firmwareUpdates, this)}
       ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}

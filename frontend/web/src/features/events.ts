@@ -146,31 +146,12 @@ export class EventsController {
   private active = false;
   private sequence = 0;
   private frameRequested = false;
-  /** The next batched render must also redraw the shell. */
-  private shellChanged = false;
-  private readonly listeners = new Set<() => void>();
 
-  /**
-   * changed redraws the shell: it runs when the stream opens, closes, changes
-   * state, or receives its first event. New events after that only redraw
-   * the subscribed event views.
-   */
   constructor(
     private readonly connection: AxisConnection,
     private readonly changed: () => void,
     private readonly schedule: Schedule = nextFrame,
   ) {}
-
-  /** Call listener on every change, including each batch of new events. */
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-
-  private notify(shell = true): void {
-    if (shell) this.changed();
-    for (const listener of this.listeners) listener();
-  }
 
   /** The retained events, oldest first. */
   get events(): unknown[] {
@@ -254,17 +235,13 @@ export class EventsController {
       summary.latest = entry;
       summary.count++;
     } else sources.set(source, { latest: entry, count: 1 });
-    // The shell shows the view as fresh once the first event arrives.
-    if (!this.received) this.shellChanged = true;
     this.received = true;
     // Events can arrive faster than the screen refreshes; render once a frame.
     if (this.frameRequested) return;
     this.frameRequested = true;
     this.schedule(() => {
       this.frameRequested = false;
-      const shell = this.shellChanged;
-      this.shellChanged = false;
-      this.notify(shell);
+      this.changed();
     });
   }
 
@@ -288,32 +265,32 @@ export class EventsController {
     this.fellBack = false;
     this.dropped = 0;
     this.active = true;
-    this.notify();
+    this.changed();
     this.connection.startEvents(this.serial, {
       onEvent: (event) => this.add(event),
       onReady: () => {
         this.state = "live";
-        this.notify();
+        this.changed();
       },
       onError: (message) => {
         this.active = false;
         this.state = "error";
         this.error = message;
-        this.notify();
+        this.changed();
       },
       onReconnecting: () => {
         this.state = "connecting";
         this.received = false;
         this.fellBack = true;
-        this.notify();
+        this.changed();
       },
       onTransport: (transport) => {
         this.transport = transport;
-        this.notify();
+        this.changed();
       },
       onDropped: (count) => {
         this.dropped = count;
-        this.notify();
+        this.changed();
       },
     });
   }
@@ -344,18 +321,18 @@ export class EventsController {
 
   select(topic: string | null): void {
     this.selection = { topic, source: null };
-    this.notify();
+    this.changed();
   }
 
   selectSource(source: string): void {
     if (!this.selection) return;
     this.selection = { ...this.selection, source };
-    this.notify();
+    this.changed();
   }
 
   closeSelection(): void {
     this.selection = null;
-    this.notify();
+    this.changed();
   }
 
   suspend(): void {
@@ -364,7 +341,7 @@ export class EventsController {
     this.received = false;
     if (this.open) {
       this.state = "connecting";
-      this.notify();
+      this.changed();
     }
   }
 
@@ -380,6 +357,6 @@ export class EventsController {
     this.selection = null;
     this.error = "";
     this.received = false;
-    if (wasOpen) this.notify();
+    if (wasOpen) this.changed();
   }
 }

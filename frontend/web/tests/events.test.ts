@@ -121,43 +121,29 @@ test("reports the transport, the RTSP fallback, and dropped events", () => {
   controller.close();
 });
 
-test("renders a burst of events once per frame, redrawing the shell only for the first", () => {
+test("renders a burst of events once per frame", () => {
   const connection = new AxisConnection(vi.fn());
   const start = vi
     .spyOn(connection, "startEvents")
     .mockImplementation(() => {});
   const changed = vi.fn();
-  const view = vi.fn();
   const frames: (() => void)[] = [];
   const controller = new EventsController(connection, changed, (callback) =>
     frames.push(callback),
   );
-  const unsubscribe = controller.subscribe(view);
   controller.show("A");
-  expect(view).toHaveBeenCalledTimes(changed.mock.calls.length);
   const { onEvent: event } = start.mock.calls[0][1];
   changed.mockClear();
-  view.mockClear();
   for (let index = 0; index < 50; index++) event({ topic: `a/${index}` });
   expect(changed).not.toHaveBeenCalled();
-  expect(view).not.toHaveBeenCalled();
   expect(frames).toHaveLength(1);
   expect(controller.entries).toHaveLength(50);
   frames.shift()?.();
   expect(changed).toHaveBeenCalledTimes(1);
-  expect(view).toHaveBeenCalledTimes(1);
   event({ topic: "a/50" });
   expect(frames).toHaveLength(1);
   frames.shift()?.();
-  expect(changed).toHaveBeenCalledTimes(1);
-  expect(view).toHaveBeenCalledTimes(2);
-
-  controller.select(null);
   expect(changed).toHaveBeenCalledTimes(2);
-  expect(view).toHaveBeenCalledTimes(3);
-  unsubscribe();
-  controller.closeSelection();
-  expect(view).toHaveBeenCalledTimes(3);
   controller.close();
 });
 
