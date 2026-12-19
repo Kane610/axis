@@ -8,6 +8,7 @@
 import type { DiscoveryState } from "../components/axis-device-list";
 import { macKey } from "../mac-key";
 import type { AppState } from "../controllers/app-state";
+import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection } from "../data/connection";
 import {
   configureDevice,
@@ -73,88 +74,41 @@ export type DeviceSettingsHost = {
 };
 
 export class DeviceSettingsController {
-  private _registration: DiscoveredDevice | null = null;
-  private _saving = false;
-  private _saveError = "";
-  private _settings: { serial: string; value?: DeviceSettings } | null = null;
-  private _settingsPending = false;
-  private _settingsError = "";
-  private _connectionEdited = false;
-  private _connectionTest: ConnectionTest | null = null;
+  /** The discovered device being saved, or null. */
+  registration: DiscoveredDevice | null = null;
+  /** A discovered device is being saved. */
+  saving = false;
+  /** Why saving a discovered device failed. */
+  saveError = "";
+  /** The saved device whose settings are open, and its settings once read. */
+  settings: { serial: string; value?: DeviceSettings } | null = null;
+  /** Changed settings are being saved. */
+  settingsPending = false;
+  /** Why reading or saving settings failed. */
+  settingsError = "";
+  /** The connection details in the settings form differ from the saved ones. */
+  connectionEdited = false;
+  connectionTest: ConnectionTest | null = null;
   private readonly portDrafts = new WeakMap<
     HTMLSelectElement,
     { protocol: string; ports: Map<string, string> }
   >();
 
-  constructor(private readonly host: DeviceSettingsHost) {}
-
-  // Setting a value re-renders when it changed, like Lit's reactive state.
-  private changed<T>(previous: T, next: T): T {
-    if (previous !== next) this.host.requestUpdate();
-    return next;
-  }
-
-  /** The discovered device being saved, or null. */
-  get registration(): DiscoveredDevice | null {
-    return this._registration;
-  }
-  set registration(value: DiscoveredDevice | null) {
-    this._registration = this.changed(this._registration, value);
-  }
-
-  /** A discovered device is being saved. */
-  get saving(): boolean {
-    return this._saving;
-  }
-  set saving(value: boolean) {
-    this._saving = this.changed(this._saving, value);
-  }
-
-  /** Why saving a discovered device failed. */
-  get saveError(): string {
-    return this._saveError;
-  }
-  set saveError(value: string) {
-    this._saveError = this.changed(this._saveError, value);
-  }
-
-  /** The saved device whose settings are open, and its settings once read. */
-  get settings(): { serial: string; value?: DeviceSettings } | null {
-    return this._settings;
-  }
-  set settings(value: { serial: string; value?: DeviceSettings } | null) {
-    this._settings = this.changed(this._settings, value);
-  }
-
-  /** Changed settings are being saved. */
-  get settingsPending(): boolean {
-    return this._settingsPending;
-  }
-  set settingsPending(value: boolean) {
-    this._settingsPending = this.changed(this._settingsPending, value);
-  }
-
-  /** Why reading or saving settings failed. */
-  get settingsError(): string {
-    return this._settingsError;
-  }
-  set settingsError(value: string) {
-    this._settingsError = this.changed(this._settingsError, value);
-  }
-
-  /** The connection details in the settings form differ from the saved ones. */
-  get connectionEdited(): boolean {
-    return this._connectionEdited;
-  }
-  set connectionEdited(value: boolean) {
-    this._connectionEdited = this.changed(this._connectionEdited, value);
-  }
-
-  get connectionTest(): ConnectionTest | null {
-    return this._connectionTest;
-  }
-  set connectionTest(value: ConnectionTest | null) {
-    this._connectionTest = this.changed(this._connectionTest, value);
+  constructor(private readonly host: DeviceSettingsHost) {
+    observeFields(
+      this,
+      [
+        "registration",
+        "saving",
+        "saveError",
+        "settings",
+        "settingsPending",
+        "settingsError",
+        "connectionEdited",
+        "connectionTest",
+      ],
+      () => host.requestUpdate(),
+    );
   }
 
   openRegistration(device: DiscoveredDevice): void {
