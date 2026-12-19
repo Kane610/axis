@@ -20,7 +20,25 @@ function event(sequence) {
   };
 }
 
-async function startRecording(page) {
+// Main-thread time the browser spent, from the Chrome DevTools Protocol.
+const CPU_METRICS = {
+  TaskDuration: "taskMs",
+  ScriptDuration: "scriptMs",
+  LayoutDuration: "layoutMs",
+  RecalcStyleDuration: "styleMs",
+};
+
+async function cpuMetrics(cdp) {
+  const { metrics } = await cdp.send("Performance.getMetrics");
+  return Object.fromEntries(
+    metrics
+      .filter(({ name }) => name in CPU_METRICS)
+      .map(({ name, value }) => [CPU_METRICS[name], value * 1000]),
+  );
+}
+
+async function startRecording(page, cdp) {
+  page.__cpuStart = await cpuMetrics(cdp);
   await page.evaluate(() => {
     const record = { longTasks: [], frames: [] };
     window.__perf = record;
@@ -36,8 +54,16 @@ async function startRecording(page) {
   });
 }
 
-async function stopRecording(page) {
-  return page.evaluate(() => {
+async function stopRecording(page, cdp) {
+  const start = page.__cpuStart;
+  const end = await cpuMetrics(cdp);
+  const cpu = Object.fromEntries(
+    Object.entries(end).map(([key, value]) => [
+      key,
+      Math.round(value - start[key]),
+    ]),
+  );
+  const frames = await page.evaluate(() => {
     const { longTasks, frames } = window.__perf;
     window.__perf = null;
     const gaps = frames.slice(1).map((time, index) => time - frames[index]);
@@ -50,10 +76,13 @@ async function stopRecording(page) {
       frames: frames.length,
     };
   });
+  return { ...frames, ...cpu };
 }
 
 test("live events with the event log open", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Performance.enable");
   const { requests } = await openApp(page);
   await select(page, "A", requests, 1);
   const dialog = page.getByRole("dialog", { name: "Camera A" });
@@ -69,14 +98,16 @@ test("live events with the event log open", async ({ page }, testInfo) => {
       }),
     );
   stream.socket.send(JSON.stringify({ id: stream.id, type: "events/ready" }));
-  await expect(dialog.getByText("Live events (latest 1,000)")).toBeVisible();
+  await expect(
+    dialog.getByRole("status").filter({ hasText: "Live events" }),
+  ).toBeVisible();
   await dialog.getByRole("button", { name: "View all events" }).click();
   const entries = page
     .getByRole("dialog", { name: "All events" })
     .locator(".live-events > li");
 
   // A burst that fills the history while the log is open.
-  await startRecording(page);
+  await startRecording(page, cdp);
   let started = Date.now();
   for (let sequence = 0; sequence < HISTORY; sequence += 1) send(sequence);
   await expect(entries).toHaveCount(HISTORY, { timeout: 60_000 });
@@ -86,11 +117,11 @@ test("live events with the event log open", async ({ page }, testInfo) => {
   const burst = {
     events: HISTORY,
     renderedAfterMs: Date.now() - started,
-    ...(await stopRecording(page)),
+    ...(await stopRecording(page, cdp)),
   };
 
   // A steady stream with a full history.
-  await startRecording(page);
+  await startRecording(page, cdp);
   started = Date.now();
   const total = RATE * SECONDS;
   for (let index = 0; index < total; index += 1) {
@@ -105,7 +136,7 @@ test("live events with the event log open", async ({ page }, testInfo) => {
     eventsPerSecond: RATE,
     seconds: SECONDS,
     caughtUpAfterMs: Date.now() - started - SECONDS * 1000,
-    ...(await stopRecording(page)),
+    ...(await stopRecording(page, cdp)),
   };
 
   const result = { burst, steady };
