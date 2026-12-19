@@ -513,9 +513,12 @@ keyboard, focus, and accessibility behavior during the refactor.
 
 ## Visual design
 
-New screens should look like the existing ones. Build them from the theme and
-the shared components below, and follow the Applications screens where a
-pattern is not described here.
+Structure and simplicity guide the interface as it grows. New screens should
+look like the existing ones: build them from the theme and the shared
+components below, and follow the Applications screens where a pattern is not
+described here. Prefer extending a shared component or token over adding a
+local variant, and when something new is needed, add it to the theme or the
+shared components so the next screen can use it too.
 
 ### Theme
 
@@ -526,8 +529,12 @@ literal values:
 
 - Color: `background` for the page, `surface` for cards and dialogs,
   `surface-muted` for quiet fills such as technical output, `text`, `border`,
-  `primary` and `on-primary`, and the status colors `success`, `warning` and
-  `danger`.
+  `primary` and `on-primary`, the status colors `success`, `warning` and
+  `danger`, `pending` for indicators of work in progress such as connecting,
+  and `backdrop` behind modal dialogs.
+- Type: `font-family`, `font-size` for body text, `font-size-small` for
+  supporting details, `font-size-x-small` for the smallest inline warnings,
+  `font-weight-normal` and `font-weight-medium`, and `line-height`.
 - Space: `--axis-space-1` to `--axis-space-6` (0.25 to 1.5 rem). Use `space-2`
   between related controls and list rows and `space-4` between sections and
   inside cards.
@@ -539,9 +546,8 @@ literal values:
 The theme maps Web Awesome's `--wa-*` properties from these. Features do not
 set `--wa-*` properties; change the mapping in the theme or a shared component
 instead. Layout widths that belong to one screen, such as the dialog width, are
-written where they are used. Two colors are not yet tokens: the connection
-indicator's amber while connecting and the dialog backdrop, both in
-[app-styles.ts](src/app-styles.ts).
+written where they are used. A Vitest test fails when a color, text size or
+weight is written anywhere but the theme.
 
 ### Components
 
@@ -573,9 +579,10 @@ than widen the layout.
 Headings follow the page structure: one `h1` for the page, `h2` for a dialog
 or view title (the dialog shell provides it), `h3` for sections inside it, and
 `h4` below that. Body text uses the theme's system font, size and line height;
-supporting details such as device and application metadata use `0.875rem`,
-and only the device list's inline warnings go smaller. Separate names from
-descriptions by size or weight, not only by color.
+supporting details such as device and application metadata use
+`font-size-small` at normal weight, and only the device list's inline warnings
+use `font-size-x-small`. Separate names from descriptions by size or weight,
+not only by color.
 
 Feature styles live next to their views, in a `*-styles.ts` file or in the
 view file for a self-contained feature such as firmware updates; shell styles

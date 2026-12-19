@@ -85,12 +85,12 @@ export class AxisDeviceList extends LitElement {
         gap: var(--axis-space-2);
       }
       .device-meta {
-        font-size: 0.875rem;
-        font-weight: 400;
+        font-size: var(--axis-font-size-small);
+        font-weight: var(--axis-font-weight-normal);
         opacity: 0.9;
       }
       .device-heading .warning {
-        font-size: 0.75rem;
+        font-size: var(--axis-font-size-x-small);
       }
       .discovered {
         --wa-color-neutral-border-quiet: var(--axis-color-warning);

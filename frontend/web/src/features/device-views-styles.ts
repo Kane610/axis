@@ -23,7 +23,7 @@ export const deviceViewsStyles = css`
     border: var(--axis-border-width) solid var(--axis-color-border);
     border-radius: var(--axis-radius-control);
     background: var(--axis-color-surface-muted);
-    font-size: 0.875rem;
+    font-size: var(--axis-font-size-small);
   }
   .event-items {
     padding-inline-start: var(--axis-space-6);

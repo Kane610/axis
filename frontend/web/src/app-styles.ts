@@ -76,7 +76,7 @@ export const appStyles = css`
     [data-state="connecting"],
     [data-state="reconnecting"]
   ) {
-    background-color: light-dark(#a94c00, #ffd08a);
+    background-color: var(--axis-color-pending);
     animation: connection-pulse 1.6s ease-in-out infinite alternate;
   }
   @keyframes connection-pulse {
@@ -118,7 +118,7 @@ export const appStyles = css`
     grid-template-rows: auto minmax(0, 1fr);
   }
   dialog::backdrop {
-    background: rgb(0 0 0 / 55%);
+    background: var(--axis-color-backdrop);
   }
   dialog.installation-dialog,
   dialog.application-dialog,
@@ -184,8 +184,8 @@ export const appStyles = css`
     gap: var(--axis-space-2);
   }
   .server-interface-detail {
-    font-size: 0.875rem;
-    font-weight: 400;
+    font-size: var(--axis-font-size-small);
+    font-weight: var(--axis-font-weight-normal);
   }
   .device-views axis-button::part(base) {
     border-color: transparent;

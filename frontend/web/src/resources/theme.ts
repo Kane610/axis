@@ -13,8 +13,13 @@ const theme = css`
     --axis-color-danger: light-dark(#a00000, #ffb4ab);
     --axis-color-success: light-dark(#006b3c, #85d9a8);
     --axis-color-warning: light-dark(#805000, #ffd08a);
+    --axis-color-pending: light-dark(#a94c00, #ffd08a);
+    --axis-color-backdrop: rgb(0 0 0 / 55%);
     --axis-font-family: system-ui, sans-serif;
     --axis-font-size: 1rem;
+    --axis-font-size-small: 0.875rem;
+    --axis-font-size-x-small: 0.75rem;
+    --axis-font-weight-normal: 400;
     --axis-font-weight-medium: 600;
     --axis-line-height: 1.5;
     --axis-space-1: 0.25rem;
