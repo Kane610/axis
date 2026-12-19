@@ -1,6 +1,7 @@
 """Read the APIs, interfaces, configuration documents, and parameters a device offers."""
 
 from contextlib import contextmanager
+import re
 from typing import TYPE_CHECKING, Any
 
 import orjson
@@ -238,6 +239,78 @@ async def read_interface(
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         payload = normalize_payload(items, device.config.password)
         return _traverse(payload, path) if path else payload
+
+
+_PROBE_PATH = re.compile(r"/axis-cgi/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.cgi")
+_PROBE_METHOD = re.compile(r"get[A-Z][A-Za-z0-9]*")
+_PROBE_VERSION = re.compile(r"[0-9]{1,3}\.[0-9]{1,3}")
+
+
+def _probe_request(path: str, method: str, api_version: str, params: object) -> bytes:
+    """Check a probe and encode its body, refusing anything but a device read."""
+    if not _PROBE_PATH.fullmatch(path):
+        msg = "The path must be a device CGI, such as /axis-cgi/example.cgi."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    if not _PROBE_METHOD.fullmatch(method):
+        msg = "Only read methods, whose names start with get, can be probed."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    if not _PROBE_VERSION.fullmatch(api_version):
+        msg = "The API version must look like 1.0."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    if params is not None and not isinstance(params, dict):
+        msg = "Parameters must be a JSON object."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    body: dict[str, object] = {
+        "apiVersion": api_version,
+        "context": "axis-probe",
+        "method": method,
+    }
+    if params:
+        body["params"] = params
+    return orjson.dumps(body)
+
+
+def _redact_json(value: object, password: str) -> object:
+    """Hide the login password wherever it appears, keeping every field."""
+    if isinstance(value, str):
+        return _redact_text(value, password)
+    if isinstance(value, dict):
+        return {
+            _redact_text(str(key), password): _redact_json(item, password)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_json(item, password) for item in value]
+    return value
+
+
+async def probe_json_api(
+    record: DeviceRecord,
+    path: str,
+    method: str,
+    api_version: str = "1.0",
+    params: object = None,
+) -> object:
+    """Send one read to a VAPIX JSON API and return the device's reply as it is.
+
+    Only read methods (``get…``) on the device's own CGI paths are sent, so a
+    probe cannot change the device. An error the device reports is part of the
+    returned reply, not raised. The login password is redacted from the reply.
+    """
+    content = _probe_request(path, method, api_version, params)
+    async with _device(record.config) as device:
+        reply = await device.vapix.request(
+            "post",
+            path,
+            content=content,
+            headers={"Content-Type": "application/json"},
+        )
+    try:
+        decoded = orjson.loads(reply)
+    except orjson.JSONDecodeError:
+        msg = "The device did not answer with JSON."
+        raise OperationError(msg, kind=ErrorKind.RESPONSE) from None
+    return _redact_json(decoded, record.config.password)
 
 
 async def parameters(record: DeviceRecord) -> object:
