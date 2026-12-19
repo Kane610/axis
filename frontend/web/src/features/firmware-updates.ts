@@ -1,3 +1,4 @@
+import { LatestRequest } from "../controllers/latest-request";
 import type { AxisConnection } from "../data/connection";
 import type {
   Device,
@@ -61,7 +62,7 @@ export class FirmwareUpdatesController {
     string,
     { image: FirmwareImage | null; included: boolean }
   >();
-  private generation = 0;
+  private readonly latest = new LatestRequest();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private clockOffset = 0;
   private uncertain = false;
@@ -248,7 +249,7 @@ export class FirmwareUpdatesController {
     this.online.connectionChanged(connected);
     this.connected = connected;
     this.uncertain = true;
-    ++this.generation;
+    this.latest.cancel();
     clearTimeout(this.timer);
     this.review = null;
     this.revision = -1;
@@ -260,7 +261,7 @@ export class FirmwareUpdatesController {
     this.online.dispose();
     this.open = false;
     this.connected = false;
-    ++this.generation;
+    this.latest.cancel();
     clearTimeout(this.timer);
   }
 
@@ -321,14 +322,14 @@ export class FirmwareUpdatesController {
 
   private readProgress = async (): Promise<void> => {
     if (!this.connected) return;
-    const generation = this.generation;
+    const generation = this.latest.watch();
     const revision = this.revision;
     clearTimeout(this.timer);
     try {
       const progress = await this.connection.callWS("firmware/updates", {});
-      if (generation === this.generation) this.accept(progress);
+      if (generation()) this.accept(progress);
     } catch (error) {
-      if (generation === this.generation && revision === this.revision) {
+      if (generation() && revision === this.revision) {
         this.progressError = (error as Error).message;
         this.uncertain = true;
       }
@@ -373,7 +374,7 @@ export class FirmwareUpdatesController {
       this.change();
       return;
     }
-    const generation = this.generation;
+    const generation = this.latest.watch();
     this.pending = true;
     this.error = "";
     this.change();
@@ -386,7 +387,7 @@ export class FirmwareUpdatesController {
         const info = await this.connection.callWS("device/firmware", {
           device: serial,
         });
-        if (generation !== this.generation) return;
+        if (!generation()) return;
         if (info.status.is_committed === false)
           throw new Error(
             `Commit the active firmware on ${this.name(serial)} before upgrading.`,
@@ -409,7 +410,7 @@ export class FirmwareUpdatesController {
       this.review = review;
       this.reviewConcurrency = Math.min(concurrency, review.length);
     } catch (error) {
-      if (generation === this.generation) this.error = (error as Error).message;
+      if (generation()) this.error = (error as Error).message;
     } finally {
       this.pending = false;
       this.change();
@@ -418,7 +419,7 @@ export class FirmwareUpdatesController {
 
   confirm = async (): Promise<void> => {
     if (!this.review || this.locked) return;
-    const generation = ++this.generation;
+    const generation = this.latest.start();
     this.pending = true;
     this.error = "";
     this.change();
@@ -428,11 +429,11 @@ export class FirmwareUpdatesController {
         concurrency: this.reviewConcurrency,
         confirmed: true,
       });
-      if (generation !== this.generation) return;
+      if (!generation()) return;
       this.accept(progress);
       this.review = null;
     } catch (error) {
-      if (generation !== this.generation) return;
+      if (!generation()) return;
       this.error = `${(error as Error).message} Refresh progress before submitting again; the server may have received the batch.`;
       this.uncertain = true;
       this.review = null;
@@ -445,7 +446,7 @@ export class FirmwareUpdatesController {
 
   skip = async (job: string | null): Promise<void> => {
     if (!this.connected || this.pending) return;
-    const generation = ++this.generation;
+    const generation = this.latest.start();
     this.pending = true;
     this.error = "";
     this.change();
@@ -453,9 +454,9 @@ export class FirmwareUpdatesController {
       const progress = await this.connection.callWS("firmware/updates-skip", {
         job,
       });
-      if (generation === this.generation) this.accept(progress);
+      if (generation()) this.accept(progress);
     } catch (error) {
-      if (generation === this.generation) this.error = (error as Error).message;
+      if (generation()) this.error = (error as Error).message;
     } finally {
       this.pending = false;
       this.change();
@@ -467,15 +468,15 @@ export class FirmwareUpdatesController {
       return;
     this.pending = true;
     this.error = "";
-    const generation = ++this.generation;
+    const generation = this.latest.start();
     try {
       const progress = await this.connection.callWS(
         "firmware/updates-recheck",
         {},
       );
-      if (generation === this.generation) this.accept(progress);
+      if (generation()) this.accept(progress);
     } catch (error) {
-      if (generation === this.generation) {
+      if (generation()) {
         this.error = (error as Error).message;
         this.uncertain = true;
       }

@@ -1,3 +1,4 @@
+import { LatestRequest } from "../controllers/latest-request";
 import type { AxisConnection } from "../data/connection";
 import type { OnlineFirmwareSnapshot } from "../data/devices";
 
@@ -6,7 +7,7 @@ export class OnlineFirmwareController {
   error = "";
   pending = false;
   private connected = false;
-  private generation = 0;
+  private readonly latest = new LatestRequest();
   private timer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -17,7 +18,7 @@ export class OnlineFirmwareController {
 
   connectionChanged(connected: boolean): void {
     this.connected = connected;
-    ++this.generation;
+    this.latest.cancel();
     clearTimeout(this.timer);
     this.pending = false;
     if (connected) void this.load();
@@ -49,14 +50,14 @@ export class OnlineFirmwareController {
     operation: () => Promise<OnlineFirmwareSnapshot>,
   ): Promise<void> {
     if (!this.connected || this.pending) return;
-    const generation = this.generation;
+    const generation = this.latest.watch();
     clearTimeout(this.timer);
     this.pending = true;
     this.error = "";
     this.change();
     try {
       const result = await operation();
-      if (generation === this.generation) {
+      if (generation()) {
         const completed = Object.entries(result.devices).some(
           ([serial, device]) =>
             device.download?.stage === "downloaded" &&
@@ -69,9 +70,9 @@ export class OnlineFirmwareController {
         if (completed) await this.downloaded?.();
       }
     } catch (error) {
-      if (generation === this.generation) this.error = (error as Error).message;
+      if (generation()) this.error = (error as Error).message;
     } finally {
-      if (generation === this.generation) {
+      if (generation()) {
         this.pending = false;
         if (this.connected)
           this.timer = setTimeout(
