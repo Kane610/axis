@@ -256,6 +256,7 @@ type Commands = {
 type Response = {
   id?: number;
   type?: string;
+  build?: string;
   result?: unknown;
   device?: DiscoveredDevice;
   message?: string;
@@ -330,6 +331,8 @@ export class AxisConnection {
   private pending = new Map<number, Pending>();
   private eventStream: EventStream | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The web client the server served when this page first connected. */
+  private build: string | undefined;
 
   constructor(
     private readonly onStatus: (status: ConnectionStatus) => void,
@@ -358,6 +361,12 @@ export class AxisConnection {
       if (this.socket !== socket) return;
       const message = JSON.parse(event.data) as Response;
       if (message.type === "ready") {
+        // A restarted server with a new bundle: this page is outdated.
+        if (this.build && message.build && message.build !== this.build) {
+          location.reload();
+          return;
+        }
+        this.build ??= message.build;
         this.connected = true;
         this.onStatus("connected");
         return;

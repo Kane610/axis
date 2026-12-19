@@ -7,7 +7,7 @@ import pytest
 from app.web import server
 from app.web.server.access import AccessError, WebAccess
 
-from tests.app.web.helpers import TOKEN
+from tests.app.web.helpers import BUILD, TOKEN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -103,7 +103,11 @@ async def test_server_answers_only_the_allowed_names(
     headers = {"Host": "axis.local:8443", "Origin": "https://axis.local:8443"}
     socket = await client.ws_connect("/api/websocket", headers=headers)
     await socket.send_json({"token": TOKEN})
-    assert await socket.receive_json() == {"type": "ready", "version": 1}
+    assert await socket.receive_json() == {
+        "type": "ready",
+        "version": 1,
+        "build": BUILD,
+    }
     await socket.close()
     plain = {"Host": "axis.local:8443", "Origin": "http://axis.local:8443"}
     response = await client.get("/api/websocket", headers=plain)

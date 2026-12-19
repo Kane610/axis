@@ -74,6 +74,9 @@ export async function openApp(
   const updateRequests = [];
   const automaticScans = [];
   const sockets = [];
+  // The web client build the mocked server reports; tests change it to
+  // simulate a server restarted with a new bundle.
+  const server = { build: "first-build" };
   const tokens = [];
   const firmwareBatchRequests = [];
   const onlineRequests = [];
@@ -106,7 +109,10 @@ export async function openApp(
       const message = JSON.parse(raw);
       if ("token" in message) {
         tokens.push(message.token);
-        if (ready()) socket.send(JSON.stringify({ type: "ready", version: 1 }));
+        if (ready())
+          socket.send(
+            JSON.stringify({ type: "ready", version: 1, build: server.build }),
+          );
       } else if (message.type === "devices/list") {
         socket.send(JSON.stringify({ id: message.id, result: savedDevices }));
       } else if (message.type === "device/architecture") {
@@ -254,6 +260,7 @@ export async function openApp(
     automaticScans,
     sockets,
     tokens,
+    server,
     supportRequests,
     catalogRequests,
     updateRequests,

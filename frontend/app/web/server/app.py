@@ -1,6 +1,7 @@
 """Put the web application together: its parts, page routes, and access checks."""
 
 import asyncio
+import hashlib
 from importlib.resources import files
 from typing import TYPE_CHECKING
 
@@ -69,6 +70,8 @@ def create_app(
         discover=startup_discovery,
         refresh_devices=startup_device_refresh,
     )
+    # Pages compare this on reconnect and reload when the bundle has changed.
+    build = hashlib.sha256(_read_static("app.js")).hexdigest()
 
     async def websocket(request: web.Request) -> web.WebSocketResponse:
         if request.headers.get("Origin") not in origins:
@@ -76,7 +79,7 @@ def create_app(
         socket = web.WebSocketResponse(max_msg_size=MAX_MESSAGE_SIZE, heartbeat=30)
         await socket.prepare(request)
         clients.open.add(socket)
-        connection = _Connection(state, clients, socket, background.discovery)
+        connection = _Connection(state, clients, socket, background.discovery, build)
         try:
             if await connection.authenticate(token):
                 if client_connected is not None:
@@ -111,6 +114,11 @@ def create_app(
     return app
 
 
+def _read_static(name: str) -> bytes:
+    """Read one packaged file."""
+    return files("app.web").joinpath("static", name).read_bytes()
+
+
 def _static_file(
     name: str, content_type: str
 ) -> Callable[[web.Request], Awaitable[web.Response]]:
@@ -118,7 +126,7 @@ def _static_file(
 
     async def serve(_request: web.Request) -> web.Response:
         return web.Response(
-            body=files("app.web").joinpath("static", name).read_bytes(),
+            body=_read_static(name),
             content_type=content_type,
         )
 

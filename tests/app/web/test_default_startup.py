@@ -19,6 +19,8 @@ from app.web import server
 from app.web.server import launch as server_launch
 from app.web.server.access import WebAccess
 
+from tests.app.web.helpers import BUILD
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
@@ -147,5 +149,5 @@ async def test_default_app_accepts_only_the_loopback_origin(
     await socket.send_json({"token": runtime.registry.web_access_token()})
     message = await socket.receive()
     assert message.type == WSMsgType.TEXT
-    assert message.json() == {"type": "ready", "version": 1}
+    assert message.json() == {"type": "ready", "version": 1, "build": BUILD}
     await socket.close()
