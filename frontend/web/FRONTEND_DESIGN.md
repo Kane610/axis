@@ -120,11 +120,26 @@ Do not duplicate the list as raw JSON or separate documentation links.
 Show supported interfaces in an alphabetical, full-width button list. Keep
 unsupported interfaces disabled in a collapsed section at the bottom, also
 sorted alphabetically. Supported interfaces remain visible even if found only by
-probing or prior initialization rather than advertised. Include
-support, API ID/version from the inspection snapshot, initialization, reported item count,
-advertisement, and probe details from the interface inspection snapshot. These
-describe that inspection, not the freshness of a later interface-data read. Provide the same details as an
-accessible button description, while keeping the interface name as its label.
+probing or prior initialization rather than advertised.
+
+Every interface row uses the same two lines from the interface inspection
+snapshot, built by `interfaceSummary` in [interfaces.ts](src/features/interfaces.ts):
+
+- What the interface is: its description and source when it has them, the API
+  ID and version (or "No API reported"), and the item count, joined with " · ".
+- The library's view of it, in a fixed order: availability when it is unknown,
+  then initialized, advertised, and probed. Each fact is a word with a symbol
+  before it (✓ yes, – no, ✗ probe failed, ? unknown); the symbol is hidden from
+  screen readers, so the words carry the meaning.
+
+Support is not repeated on each row, because unsupported interfaces are already
+grouped separately. A third line names the destination only when selecting the
+row does something other than open read-only details, such as "Opens
+Applications" or "Opens mDNS-SD settings". These lines describe that
+inspection, not the freshness of a later interface-data read. Provide the same
+details, including the destination, as an accessible button description, while
+keeping the interface name as its label. Interface names are shown as the
+library reports them, except for the readable Device Configuration names below.
 Device Configuration interfaces use their own discovery catalog. If
 authentication or permission prevents discovery, show availability as unknown
 and allow a read or retry; do not label it unsupported. Show readable names for

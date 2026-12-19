@@ -16,6 +16,8 @@ import {
   configurationApiName,
   interfaceView,
   interfacePresentation,
+  interfaceSummary,
+  type InterfaceFact,
   type InterfacesController,
 } from "./interfaces";
 import { renderInterfaceItems } from "./interface-item-views";
@@ -59,6 +61,14 @@ type InterfaceDefinition = {
   covered?(): boolean;
   /** The result, once read; defaults to the reported fields or JSON. */
   render?(context: InterfaceContext): unknown;
+};
+
+/** Symbols before each interface fact; the words carry the meaning. */
+const FACT_SYMBOLS: Record<InterfaceFact["state"], string> = {
+  yes: "✓",
+  no: "–",
+  failed: "✗",
+  unknown: "?",
 };
 
 const DEFAULT_INTERFACE: InterfaceDefinition = {
@@ -501,37 +511,20 @@ export class DeviceViewsView {
       );
       const destination = interfaceView(item.name);
       const unknown = item.availability === "unknown";
-      const availability = unknown
-        ? item.discovery_error === "authentication"
-          ? "Availability unknown; authentication required"
-          : item.discovery_error === "permission"
-            ? "Availability unknown; discovery permission denied"
-            : "Availability unknown"
-        : item.supported
-          ? "Supported"
-          : "Unsupported";
-      const details = [
-        item.name === "firmware_management" && !item.supported
-          ? "Legacy upgrades available; modern firmware controls are not advertised."
-          : presentation.source
-            ? [
-                presentation.description,
-                presentation.source,
-                item.api_version ? `v${item.api_version}` : "",
-                availability,
-                `API: ${item.configuration_api_id || item.api_id || "Not reported"}`,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : `${availability} — API: ${item.api_id || "Not reported"} — Version ${item.api_version || "Unknown"}`,
-        `${item.initialized ? "Initialized" : "Not initialized"} — ${item.items ?? "Unknown"} items — ${unknown ? "Advertisement unknown" : item.listed ? "Advertised" : "Not advertised"}`,
-        `${destination ? `Opens ${deviceViewLabel(destination)}` : this.definition(item.name).opens} — ${item.probe_attempted ? (item.probe_succeeded ? "Probe succeeded" : "Probe failed") : "Not probed"}`,
-      ];
+      const { identity, facts } = interfaceSummary(item);
+      const opens = destination
+        ? `Opens ${deviceViewLabel(destination)}`
+        : this.definition(item.name).opens;
+      const description = [
+        identity,
+        facts.map((fact) => fact.text).join(", "),
+        opens,
+      ].join(". ");
       return html`<li>
         <axis-button
           data-interface=${item.name}
           aria-label=${presentation.title}
-          title=${details.join(". ")}
+          title=${description}
           class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
           .pressed=${this.interfaces.state.selected === item.name}
           .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}
@@ -551,7 +544,21 @@ export class DeviceViewsView {
                     ></axis-view-status>`
               }
             </span>
-            ${details.map((detail) => html`<span class="application-meta">${detail}</span>`)}
+            <span class="application-meta">${identity}</span>
+            <span class="application-meta"
+              >${facts.map(
+                (fact, index) =>
+                  html`${index ? " · " : ""}<span aria-hidden="true"
+                      >${FACT_SYMBOLS[fact.state]}</span
+                    >
+                    ${fact.text}`,
+              )}</span
+            >
+            ${
+              opens === DEFAULT_INTERFACE.opens
+                ? nothing
+                : html`<span class="application-meta">${opens}</span>`
+            }
           </span>
         </axis-button>
       </li>`;

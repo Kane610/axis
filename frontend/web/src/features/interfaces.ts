@@ -9,6 +9,7 @@ import {
   readPortStates,
   restartDevice,
   type Device,
+  type DeviceInterface,
   type FirmwareMatch,
   type ConfigurationResource,
 } from "../data/devices";
@@ -73,6 +74,70 @@ export function interfacePresentation(
     return { title: title || name, source: "Device Configuration" };
   }
   return { title: name };
+}
+
+/** One fact about how the library sees an interface, for its list row. */
+export type InterfaceFact = {
+  state: "yes" | "no" | "failed" | "unknown";
+  text: string;
+};
+
+/**
+ * An interface list row's two lines: what the interface is (source, API and
+ * version, item count), then the library's view of it in a fixed order
+ * (availability when unknown, initialized, advertised, probed).
+ */
+export function interfaceSummary(item: DeviceInterface): {
+  identity: string;
+  facts: InterfaceFact[];
+} {
+  const presentation = interfacePresentation(
+    item.name,
+    item.configuration_api_id,
+  );
+  const id = item.configuration_api_id || item.api_id;
+  const version = item.api_version ? `v${item.api_version}` : "";
+  const api = id
+    ? [id, version].filter(Boolean).join(" ")
+    : ["No API reported", version].filter(Boolean).join(" · ");
+  const items =
+    item.items === null || item.items === undefined
+      ? "items unknown"
+      : `${item.items} ${item.items === 1 ? "item" : "items"}`;
+  const identity =
+    item.name === "firmware_management" && !item.supported
+      ? "Legacy upgrades available; modern firmware controls are not advertised."
+      : [presentation.description, presentation.source, api, items]
+          .filter(Boolean)
+          .join(" · ");
+  const unknown = item.availability === "unknown";
+  const facts: InterfaceFact[] = [];
+  if (unknown)
+    facts.push({
+      state: "unknown",
+      text:
+        item.discovery_error === "authentication"
+          ? "Availability unknown; authentication required"
+          : item.discovery_error === "permission"
+            ? "Availability unknown; discovery permission denied"
+            : "Availability unknown",
+    });
+  facts.push(
+    item.initialized
+      ? { state: "yes", text: "Initialized" }
+      : { state: "no", text: "Not initialized" },
+    unknown
+      ? { state: "unknown", text: "Advertisement unknown" }
+      : item.listed
+        ? { state: "yes", text: "Advertised" }
+        : { state: "no", text: "Not advertised" },
+    !item.probe_attempted
+      ? { state: "no", text: "Not probed" }
+      : item.probe_succeeded
+        ? { state: "yes", text: "Probe succeeded" }
+        : { state: "failed", text: "Probe failed" },
+  );
+  return { identity, facts };
 }
 
 /** Owns interface state; its editors use it as their InterfaceContext. */

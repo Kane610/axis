@@ -2,7 +2,10 @@ import { expect, test, vi } from "vitest";
 import { AppState } from "../src/controllers/app-state";
 import { DeviceViews } from "../src/controllers/device-views";
 import { AxisConnection } from "../src/data/connection";
-import { InterfacesController } from "../src/features/interfaces";
+import {
+  InterfacesController,
+  interfaceSummary,
+} from "../src/features/interfaces";
 import wireResults from "./fixtures/websocket.json";
 
 function setup(view: "Interfaces" | "APIs" = "Interfaces") {
@@ -456,4 +459,83 @@ test("only the latest configuration resource read is shown", async () => {
   pending[2]({ stale: true });
   await rest;
   expect(controller.state.configurationResource).toBeNull();
+});
+
+const item = {
+  api_id: "",
+  api_version: "",
+  initialized: false,
+  items: 0,
+  listed: false,
+  name: "Light",
+  probe_attempted: false,
+  probe_succeeded: false,
+  supported: true,
+};
+
+test("an interface row names its API and items, then the library's view in a fixed order", () => {
+  expect(
+    interfaceSummary({
+      ...item,
+      api_id: "light-control",
+      api_version: "1.2",
+      initialized: true,
+      items: 2,
+      listed: true,
+      probe_attempted: true,
+      probe_succeeded: true,
+    }),
+  ).toEqual({
+    identity: "light-control v1.2 · 2 items",
+    facts: [
+      { state: "yes", text: "Initialized" },
+      { state: "yes", text: "Advertised" },
+      { state: "yes", text: "Probe succeeded" },
+    ],
+  });
+  expect(interfaceSummary({ ...item, items: 1 }).identity).toBe(
+    "No API reported · 1 item",
+  );
+  expect(
+    interfaceSummary({ ...item, items: undefined as unknown as number })
+      .identity,
+  ).toBe("No API reported · items unknown");
+  expect(
+    interfaceSummary({ ...item, probe_attempted: true }).facts.map(
+      (fact) => fact.text,
+    ),
+  ).toEqual(["Not initialized", "Not advertised", "Probe failed"]);
+});
+
+test("an interface row keeps its source and says when availability is unknown", () => {
+  expect(
+    interfaceSummary({
+      ...item,
+      name: "device_configuration.basic_device_info",
+      configuration_api_id: "basic-device-info",
+      api_version: "1",
+    }).identity,
+  ).toBe(
+    "Anonymous access (read-only) · Device Configuration · basic-device-info v1 · 0 items",
+  );
+  const unknown = interfaceSummary({
+    ...item,
+    availability: "unknown",
+    discovery_error: "authentication",
+  });
+  expect(unknown.facts.map((fact) => fact.text)).toEqual([
+    "Availability unknown; authentication required",
+    "Not initialized",
+    "Advertisement unknown",
+    "Not probed",
+  ]);
+  expect(
+    interfaceSummary({
+      ...item,
+      name: "firmware_management",
+      supported: false,
+    }).identity,
+  ).toBe(
+    "Legacy upgrades available; modern firmware controls are not advertised.",
+  );
 });
