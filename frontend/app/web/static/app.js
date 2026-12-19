@@ -2128,7 +2128,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         <dt>Priority</dt>
         <dd>${i.priority??"Not reported"}</dd>
         <dt>Seconds left</dt>
-        <dd>${i.durationLeft??"Until stopped"}</dd>
+        <dd>${i.durationLeft??"Not reported"}</dd>
         <dt>Profile</dt>
         <dd>${i.profile??"None"}</dd>
       </dl>

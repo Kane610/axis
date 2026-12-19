@@ -115,7 +115,7 @@ export class DeviceSirenView {
         <dt>Priority</dt>
         <dd>${operation.priority ?? "Not reported"}</dd>
         <dt>Seconds left</dt>
-        <dd>${operation.durationLeft ?? "Until stopped"}</dd>
+        <dd>${operation.durationLeft ?? "Not reported"}</dd>
         <dt>Profile</dt>
         <dd>${operation.profile ?? "None"}</dd>
       </dl>
