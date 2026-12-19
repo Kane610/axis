@@ -271,6 +271,18 @@ test("failed progress reads block updates until a successful refresh, without re
   controller.close();
 });
 
+test("repeated failed progress polls keep re-rendering elapsed times", async () => {
+  const { controller, request, host } = setup();
+  await controller.show();
+  request.mockRejectedValue(new Error("offline"));
+  await controller.refresh();
+  expect(controller.progressError).toBe("offline");
+  host.requestUpdate.mockClear();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(host.requestUpdate).toHaveBeenCalled();
+  controller.close();
+});
+
 test("disconnect invalidates an unfinished review and reconnect reloads server progress", async () => {
   const { controller, request } = setup();
   await controller.show();

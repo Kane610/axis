@@ -1,4 +1,5 @@
 import { LatestRequest } from "../controllers/latest-request";
+import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection } from "../data/connection";
 import type { OnlineFirmwareSnapshot } from "../data/devices";
 
@@ -12,9 +13,11 @@ export class OnlineFirmwareController {
 
   constructor(
     private readonly connection: AxisConnection,
-    private readonly change: () => void,
+    changed: () => void,
     private readonly downloaded?: () => Promise<void>,
-  ) {}
+  ) {
+    observeFields(this, ["result", "error", "pending"], changed);
+  }
 
   connectionChanged(connected: boolean): void {
     this.connected = connected;
@@ -32,7 +35,6 @@ export class OnlineFirmwareController {
     this.result = null;
     this.error = "";
     this.connectionChanged(this.connected);
-    this.change();
   }
 
   load = (): Promise<void> =>
@@ -54,7 +56,6 @@ export class OnlineFirmwareController {
     clearTimeout(this.timer);
     this.pending = true;
     this.error = "";
-    this.change();
     try {
       const result = await operation();
       if (generation()) {
@@ -87,7 +88,6 @@ export class OnlineFirmwareController {
               ? 1000
               : 60000,
           );
-        this.change();
       }
     }
   }

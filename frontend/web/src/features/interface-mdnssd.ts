@@ -8,7 +8,7 @@ import {
   setMdnsSdSetting,
   type MdnsSdSettings,
 } from "../data/devices";
-import type { InterfaceContext } from "./interface-state";
+import type { InterfaceContext, InterfacesState } from "./interface-state";
 
 export function mdnsSdSettings(value: unknown): MdnsSdSettings | null {
   if (!value || typeof value !== "object" || !("0" in value)) return null;
@@ -30,16 +30,18 @@ export class MdnsSdController {
 
   constructor(private readonly context: InterfaceContext) {}
 
-  /** Forgets unsaved edits and late results when the details close or change. */
-  discard(): void {
-    this.context.state.mdnsEdit = null;
-    this.context.state.mdnsMessage = "";
-    this.context.state.mdnsScanServices = "";
-    this.context.state.mdnsScanSeconds = "5";
-    this.context.state.mdnsScanConfirming = false;
-    this.context.state.mdnsScanError = "";
-    this.context.state.mdnsScanResults = null;
+  /** Drop the open edit and scan; returns the state that resets them. */
+  discard(): Partial<InterfacesState> {
     this.mdnsScanRequest.cancel();
+    return {
+      mdnsEdit: null,
+      mdnsMessage: "",
+      mdnsScanServices: "",
+      mdnsScanSeconds: "5",
+      mdnsScanConfirming: false,
+      mdnsScanError: "",
+      mdnsScanResults: null,
+    };
   }
 
   change(

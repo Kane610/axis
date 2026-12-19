@@ -115,7 +115,6 @@ export class ApplicationsController {
 
   set applicationSupported(value: boolean | null) {
     this.record().supported = value;
-    this.host.requestUpdate();
   }
 
   get applicationSupportError(): string {
@@ -124,7 +123,6 @@ export class ApplicationsController {
 
   set applicationSupportError(value: string) {
     this.record().supportError = value;
-    this.host.requestUpdate();
   }
 
   get applicationSupportPending(): ApplicationRecord["supportPending"] {
@@ -133,7 +131,6 @@ export class ApplicationsController {
 
   set applicationSupportPending(value: ApplicationRecord["supportPending"]) {
     this.record().supportPending = value;
-    this.host.requestUpdate();
   }
 
   get applications(): Application[] | null {
@@ -142,7 +139,6 @@ export class ApplicationsController {
 
   set applications(value: Application[] | null) {
     this.record().applications = value;
-    this.host.requestUpdate();
   }
 
   get applicationsStale(): boolean {
@@ -151,7 +147,6 @@ export class ApplicationsController {
 
   set applicationsStale(value: boolean) {
     this.record().applicationsStale = value;
-    this.host.requestUpdate();
   }
 
   get applicationListError(): string {
@@ -160,7 +155,6 @@ export class ApplicationsController {
 
   set applicationListError(value: string) {
     this.record().listError = value;
-    this.host.requestUpdate();
   }
 
   get applicationUpdates(): AcapUpdate[] {
@@ -169,7 +163,6 @@ export class ApplicationsController {
 
   set applicationUpdates(value: AcapUpdate[]) {
     this.record().updates = value;
-    this.host.requestUpdate();
   }
 
   get applicationUpdatesError(): string {
@@ -178,7 +171,6 @@ export class ApplicationsController {
 
   set applicationUpdatesError(value: string) {
     this.record().updatesError = value;
-    this.host.requestUpdate();
   }
 
   get applicationUpdatesLoading(): boolean {
@@ -187,7 +179,6 @@ export class ApplicationsController {
 
   set applicationUpdatesLoading(value: boolean) {
     this.record().updatesLoading = value;
-    this.host.requestUpdate();
   }
 
   get applicationUpdatesStale(): boolean {
@@ -196,7 +187,6 @@ export class ApplicationsController {
 
   set applicationUpdatesStale(value: boolean) {
     this.record().updatesStale = value;
-    this.host.requestUpdate();
   }
 
   get applicationPolicy(): boolean | null {
@@ -205,7 +195,6 @@ export class ApplicationsController {
 
   set applicationPolicy(value: boolean | null) {
     this.record().policy = value;
-    this.host.requestUpdate();
   }
 
   get applicationPolicyStale(): boolean {
@@ -214,7 +203,6 @@ export class ApplicationsController {
 
   set applicationPolicyStale(value: boolean) {
     this.record().policyStale = value;
-    this.host.requestUpdate();
   }
 
   get applicationPolicyError(): string {
@@ -223,7 +211,6 @@ export class ApplicationsController {
 
   set applicationPolicyError(value: string) {
     this.record().policyError = value;
-    this.host.requestUpdate();
   }
 
   summary(serial: string): CachedApplicationSummary[] | undefined {
@@ -264,7 +251,6 @@ export class ApplicationsController {
       this.applicationPolicyStale = this.applicationPolicy !== null;
       this.applicationUpdatesStale = true;
     }
-    this.host.requestUpdate();
   }
 
   refreshActive(serial: string): void {
@@ -288,13 +274,10 @@ export class ApplicationsController {
       this.applicationUpdatesLoading = false;
     }
     this.records.delete(serial);
-    this.host.requestUpdate();
   }
 
   prune(serials: Set<string>): void {
-    for (const serial of this.records.keys())
-      if (!serials.has(serial)) this.records.delete(serial);
-    this.host.requestUpdate();
+    this.records.retain(serials);
   }
 
   hydrate(
@@ -308,7 +291,6 @@ export class ApplicationsController {
       cached,
       this.applicationContextSerial === serial,
     );
-    this.host.requestUpdate();
   }
 
   dismiss(): void {
@@ -347,7 +329,6 @@ export class ApplicationsController {
     this.installation.error = "";
     this.installation.dragging = false;
     this.applicationMessage = "";
-    this.host.requestUpdate();
   }
 
   disconnect(status: ConnectionStatus): void {
@@ -390,7 +371,6 @@ export class ApplicationsController {
     if (this.installation.open)
       this.installation.candidatesError =
         "Connection lost. Reconnect to check catalog packages.";
-    this.host.requestUpdate();
   }
 
   reconnect(): void {
@@ -430,7 +410,6 @@ export class ApplicationsController {
     record.supportPending = null;
     record.supported = null;
     record.supportError = "";
-    this.host.requestUpdate();
   }
 
   async ensureApplicationSupport(serial: string): Promise<void> {
@@ -473,7 +452,6 @@ export class ApplicationsController {
       .finally(() => {
         if (request()) {
           record.supportPending = null;
-          this.host.requestUpdate();
         }
       });
     record.supportPending = { serial, promise };
@@ -484,11 +462,8 @@ export class ApplicationsController {
     const refresh = this.record(serial).refresh;
     if (!refresh || this.host.state.selected !== serial) return;
     const supported = this.record(serial).supported;
-    if (supported !== true) {
-      refresh.parts.list = "stale";
-      refresh.parts.policy = "stale";
-      refresh.parts.updates = "stale";
-    }
+    if (supported !== true)
+      this.records.staleParts(serial, ["list", "policy", "updates"]);
     this.records.setPart(
       serial,
       "support",
@@ -517,7 +492,7 @@ export class ApplicationsController {
     this.installation.error = "";
     const applicationStatus = this.record(serial).refresh;
     if (!refresh && applicationStatus && !applicationStatus.persisted) return;
-    if (applicationStatus?.persisted) applicationStatus.persisted = false;
+    this.records.clearPersisted(serial);
     const record = this.record(serial);
     cancelReads(record);
     const request = record.refreshRequest.start();

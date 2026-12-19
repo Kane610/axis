@@ -1,4 +1,5 @@
 import { LatestRequest, LatestRequests } from "./latest-request";
+import { observeFields } from "./observe-fields";
 import type { ViewStatus } from "../components/axis-view-status";
 import {
   type CacheWarning,
@@ -51,12 +52,57 @@ type DeviceState = {
   warningRequests: LatestRequests<string>;
 };
 
+/** The device state fields that are shown, observed so assigning re-renders. */
+const SHOWN_FIELDS = [
+  "data",
+  "views",
+  "withheld",
+  "results",
+  "pendingReads",
+  "warnings",
+] as const satisfies readonly (keyof DeviceState)[];
+
+function setView(
+  state: DeviceState,
+  view: StatusView,
+  refresh: ViewRefresh,
+): void {
+  state.views = { ...state.views, [view]: refresh };
+}
+
+function setResult(state: DeviceState, name: string, refresh: ViewRefresh) {
+  state.results = new Map(state.results).set(name, refresh);
+}
+
+function setPending(state: DeviceState, key: ReadKey, pending: boolean) {
+  if (state.pendingReads.has(key) === pending) return;
+  const next = new Set(state.pendingReads);
+  if (pending) next.add(key);
+  else next.delete(key);
+  state.pendingReads = next;
+}
+
+function setWarning(state: DeviceState, key: string, warning?: string) {
+  if (state.warnings.get(key) === warning) return;
+  const next = new Map(state.warnings);
+  if (warning === undefined) next.delete(key);
+  else next.set(key, warning);
+  state.warnings = next;
+}
+
 /** Owns per-device displayed data, read ordering and saved-cache hydration. */
 export class DeviceViews {
-  private readonly devices = new Map<string, DeviceState>();
+  /** Each device's state; replaced when a device is removed. */
+  devices = new Map<string, DeviceState>();
 
-  constructor(private readonly changed: () => void) {}
+  constructor(private readonly changed: () => void) {
+    observeFields(this, ["devices"], changed);
+  }
 
+  /**
+   * The device's state, created empty on first use. Creating it adds to the
+   * map in place: an empty state shows the same as none, so nothing re-renders.
+   */
   private state(serial: string): DeviceState {
     let state = this.devices.get(serial);
     if (!state) {
@@ -71,6 +117,7 @@ export class DeviceViews {
         warnings: new Map(),
         warningRequests: new LatestRequests(),
       };
+      observeFields(state, SHOWN_FIELDS, this.changed);
       this.devices.set(serial, state);
     }
     return state;
@@ -82,7 +129,6 @@ export class DeviceViews {
 
   setData(serial: string, data: DeviceViewData): void {
     this.state(serial).data = data;
-    this.changed();
   }
 
   refresh(serial: string, view: StatusView): ViewRefresh | undefined {
@@ -90,8 +136,14 @@ export class DeviceViews {
   }
 
   setRefresh(serial: string, view: StatusView, refresh: ViewRefresh): void {
-    this.state(serial).views[view] = refresh;
-    this.changed();
+    setView(this.state(serial), view, refresh);
+  }
+
+  /** Mark the view's saved data as superseded by what is shown now. */
+  clearPersisted(serial: string, view: StatusView): void {
+    const refresh = this.state(serial).views[view];
+    if (refresh?.persisted)
+      setView(this.state(serial), view, { ...refresh, persisted: false });
   }
 
   resultRefresh(serial: string, name: string): ViewRefresh | undefined {
@@ -102,20 +154,21 @@ export class DeviceViews {
     const state = this.state(serial);
     const key: ReadKey = `interface:${name}`;
     state.reads.cancel(key);
-    state.pendingReads.delete(key);
+    setPending(state, key, false);
     const refresh = state.results.get(name);
-    if (refresh) refresh.stale = true;
-    this.changed();
+    if (refresh) setResult(state, name, { ...refresh, stale: true });
   }
 
   retainResults(serial: string, supported: Set<string>): void {
     const state = this.state(serial);
-    for (const name of state.results.keys())
-      if (!supported.has(name)) state.results.delete(name);
+    if ([...state.results.keys()].some((name) => !supported.has(name)))
+      state.results = new Map(
+        [...state.results].filter(([name]) => supported.has(name)),
+      );
     for (const key of state.reads.keys())
       if (key.startsWith("interface:") && !supported.has(key.slice(10))) {
         state.reads.cancel(key);
-        state.pendingReads.delete(key);
+        setPending(state, key, false);
       }
   }
 
@@ -153,8 +206,7 @@ export class DeviceViews {
   ): Promise<void> {
     const state = this.state(serial);
     const latest = state.reads.start(key);
-    state.pendingReads.add(key);
-    this.changed();
+    setPending(state, key, true);
     const current = () =>
       this.devices.get(serial) === state && latest() && exists();
     const view = key.startsWith("view:")
@@ -170,8 +222,8 @@ export class DeviceViews {
           ? undefined
           : state.results.get(name);
     const update = (refresh: ViewRefresh) => {
-      if (view) state.views[view] = refresh;
-      else if (name !== undefined) state.results.set(name, refresh);
+      if (view) setView(state, view, refresh);
+      else if (name !== undefined) setResult(state, name, refresh);
     };
     try {
       const result = await load();
@@ -193,10 +245,8 @@ export class DeviceViews {
           persisted: false,
         });
     } finally {
-      if (this.devices.get(serial) === state && latest()) {
-        state.pendingReads.delete(key);
-        this.changed();
-      }
+      if (this.devices.get(serial) === state && latest())
+        setPending(state, key, false);
     }
   }
 
@@ -206,23 +256,31 @@ export class DeviceViews {
       for (const key of state.reads.keys())
         if (key !== exceptKey) {
           state.reads.cancel(key);
-          state.pendingReads.delete(key);
+          setPending(state, key, false);
           if (key.startsWith("view:"))
             state.warningRequests.cancel(key.slice("view:".length));
         }
     }
-    this.changed();
   }
 
   markStale(serial?: string): void {
     this.cancel(serial);
     for (const [id, state] of this.devices) {
       if (serial !== undefined && id !== serial) continue;
-      for (const refresh of Object.values(state.views)) refresh.stale = true;
-      for (const refresh of state.results.values()) refresh.stale = true;
+      state.views = Object.fromEntries(
+        Object.entries(state.views).map(([view, refresh]) => [
+          view,
+          { ...refresh, stale: true },
+        ]),
+      );
+      state.results = new Map(
+        [...state.results].map(([name, refresh]) => [
+          name,
+          { ...refresh, stale: true },
+        ]),
+      );
       state.withheld = undefined;
     }
-    this.changed();
   }
 
   clearData(
@@ -239,8 +297,7 @@ export class DeviceViews {
       keepHealthStatus && state.views.Health
         ? { Health: state.views.Health }
         : {};
-    state.results.clear();
-    this.changed();
+    state.results = new Map();
   }
 
   dismiss(serial: string, keepCapabilities: boolean): void {
@@ -263,42 +320,45 @@ export class DeviceViews {
       : undefined;
     state.data = {};
     state.views = {};
-    state.results.clear();
-    this.changed();
+    state.results = new Map();
   }
 
   restoreCapabilities(serial: string): void {
     const state = this.state(serial);
     const withheld = state.withheld;
     if (!withheld) return;
-    if (state.data.apis === undefined && withheld.apis !== undefined) {
-      state.data.apis = withheld.apis;
-      state.views.APIs = withheld.apiRefresh;
+    const data = { ...state.data };
+    const views = { ...state.views };
+    if (data.apis === undefined && withheld.apis !== undefined) {
+      data.apis = withheld.apis;
+      if (withheld.apiRefresh) views.APIs = withheld.apiRefresh;
     }
-    if (
-      state.data.interfaces === undefined &&
-      withheld.interfaces !== undefined
-    ) {
-      state.data.interfaces = withheld.interfaces;
-      state.views.Interfaces = withheld.interfaceRefresh;
+    if (data.interfaces === undefined && withheld.interfaces !== undefined) {
+      data.interfaces = withheld.interfaces;
+      if (withheld.interfaceRefresh)
+        views.Interfaces = withheld.interfaceRefresh;
     }
+    state.data = data;
+    state.views = views;
     state.withheld = undefined;
-    this.changed();
   }
 
   remove(serial: string): void {
-    this.devices.delete(serial);
-    this.changed();
+    if (!this.devices.has(serial)) return;
+    const devices = new Map(this.devices);
+    devices.delete(serial);
+    this.devices = devices;
   }
 
   clear(): void {
-    this.devices.clear();
-    this.changed();
+    this.devices = new Map();
   }
 
   retain(serials: Set<string>): void {
-    for (const serial of this.devices.keys())
-      if (!serials.has(serial)) this.devices.delete(serial);
+    if ([...this.devices.keys()].some((serial) => !serials.has(serial)))
+      this.devices = new Map(
+        [...this.devices].filter(([serial]) => serials.has(serial)),
+      );
   }
 
   invalidateCache(serial: string): void {
@@ -306,9 +366,8 @@ export class DeviceViews {
     state.cacheRequest.cancel();
     state.cacheLoad = undefined;
     state.cacheLoaded = false;
-    state.warnings.clear();
+    if (state.warnings.size) state.warnings = new Map();
     state.warningRequests.cancelAll();
-    this.changed();
   }
 
   warnings(serial: string, view: DeviceView): string[] {
@@ -333,15 +392,9 @@ export class DeviceViews {
     let warned = false;
     const result = await load((warning) => {
       warned = true;
-      if (current()) {
-        state.warnings.set(key, warning);
-        this.changed();
-      }
+      if (current()) setWarning(state, key, warning);
     });
-    if (!warned && current()) {
-      state.warnings.delete(key);
-      this.changed();
-    }
+    if (!warned && current()) setWarning(state, key, undefined);
     return result;
   }
 
@@ -360,26 +413,21 @@ export class DeviceViews {
     let warned = false;
     const promise = load((warning) => {
       warned = true;
-      if (current()) {
-        state.warnings.set("cache", warning);
-        this.changed();
-      }
+      if (current()) setWarning(state, "cache", warning);
     })
       .then(({ views }) => {
         if (!current()) return;
         state.cacheLoaded = true;
-        if (!warned) state.warnings.delete("cache");
+        if (!warned) setWarning(state, "cache", undefined);
         apply(views);
-        this.changed();
       })
       .catch((error: Error) => {
-        if (current()) {
-          state.warnings.set(
+        if (current())
+          setWarning(
+            state,
             "cache",
             `Saved view data is unavailable: ${error.message}`,
           );
-          this.changed();
-        }
       })
       .finally(() => {
         if (current()) state.cacheLoad = undefined;
@@ -390,7 +438,8 @@ export class DeviceViews {
 
   hydrate(device: Device, cached: CachedDeviceViews): boolean {
     const state = this.state(device.serial);
-    const data = state.data;
+    const data = { ...state.data };
+    const views = { ...state.views };
     const savedHealth = cached.health?.data;
     const firmwareMatches =
       !data.health ||
@@ -399,32 +448,33 @@ export class DeviceViews {
         savedHealth.firmware_version === data.health.firmware_version);
     if (cached.health && !data.health) {
       data.health = { ...cached.health.data, target: device };
-      state.views.Health = {
+      views.Health = {
         refreshedAt: cached.health.refreshed_at,
         stale: true,
-        error: state.views.Health?.error ?? "",
+        error: views.Health?.error ?? "",
         persisted: true,
       };
     }
     if (firmwareMatches && cached.apis && !data.apis) {
       data.apis = cached.apis.data;
-      state.views.APIs = {
+      views.APIs = {
         refreshedAt: cached.apis.refreshed_at,
         stale: true,
-        error: state.views.APIs?.error ?? "",
+        error: views.APIs?.error ?? "",
         persisted: true,
       };
     }
     if (firmwareMatches && cached.interfaces && !data.interfaces) {
       data.interfaces = cached.interfaces.data;
-      state.views.Interfaces = {
+      views.Interfaces = {
         refreshedAt: cached.interfaces.refreshed_at,
         stale: true,
-        error: state.views.Interfaces?.error ?? "",
+        error: views.Interfaces?.error ?? "",
         persisted: true,
       };
     }
-    this.changed();
+    state.data = data;
+    state.views = views;
     return firmwareMatches;
   }
 }

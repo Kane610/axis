@@ -33,8 +33,9 @@ and draws about four frames per second while events arrive.
 
 ## After Phase 2
 
-Events are formatted once when they arrive, the history is trimmed in place,
-renders are batched to one per animation frame, the log is keyed by event
+Events are formatted once when they arrive, the history is replaced with each
+event (copying 1,000 entries is cheap next to rendering them), renders are
+batched to one per animation frame, the log is keyed by event
 sequence, and off-screen rows skip layout with `content-visibility`. Same
 machine and scenarios:
 

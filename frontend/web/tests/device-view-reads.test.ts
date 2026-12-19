@@ -48,7 +48,6 @@ function controller() {
     serverSettings: { loadFirmwareCatalog: vi.fn() } as never,
     devices: () => [{ serial: "A" } as Device],
     root: () => ({ querySelector: () => null }),
-    requestUpdate: vi.fn(),
     broadcastCacheMessage: vi.fn(),
   });
   const readsOf = (type: string) => calls.filter((call) => call.type === type);

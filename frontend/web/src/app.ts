@@ -258,7 +258,6 @@ class AxisApp extends LitElement {
     serverSettings: this.serverSettings,
     devices: () => this.devices,
     root: () => this.renderRoot,
-    requestUpdate: () => this.requestUpdate(),
     broadcastCacheMessage: (message) => this.broadcastCacheMessage(message),
   });
   private readonly deviceViewsView = new DeviceViewsView(
@@ -343,7 +342,6 @@ class AxisApp extends LitElement {
   private markDeviceViewsStale(serial: string): void {
     this.deviceViews.markStale(serial);
     this.applications.markStale(serial);
-    this.requestUpdate();
   }
 
   private refreshActiveDeviceView(serial: string): void {
@@ -373,7 +371,6 @@ class AxisApp extends LitElement {
     if (this.state.selected === serial) this.dismissDevice();
     this.applications.forget(serial);
     this.deviceViews.remove(serial);
-    this.requestUpdate();
   }
 
   private alignDeviceDialog = (): void => {

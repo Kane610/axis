@@ -573,17 +573,18 @@ check without making anything stale, for a request that must give way to the
 next `start()` or `cancel()` but must not cancel the requests already in
 flight, such as a firmware write or a progress poll.
 
-A controller re-renders the page in one of three ways, chosen by how it holds
-its state:
-
-- Plain fields that views read directly: list them in
-  [`observeFields`](src/controllers/observe-fields.ts), so assigning a new value
-  re-renders. Do not hand-write getter and setter pairs.
-- One state object handed to the views: replace it with `update(patch)`, as the
-  interface editors and server settings do.
-- Maps, per-device records, or lists changed in place: call the owner's change
-  callback after the change, since an in-place change can't be observed by
-  assignment.
+The page re-renders when shown state changes, and there is one way to make
+that happen: shown state lives in fields listed in
+[`observeFields`](src/controllers/observe-fields.ts), so assigning a new value
+re-renders. Do not hand-write getter and setter pairs or call a render callback
+after a change. Objects, maps, sets and lists held in those fields are replaced,
+never changed in place, because an in-place change is not an assignment and
+would not re-render. A store whose entries are themselves records, such as the
+device views and the application records, observes each entry's shown fields
+too. The one in-place change allowed is creating an empty entry on first use:
+an empty entry shows the same as none, so adding it needs no render. Fields
+that change with every live event, such as the event log's history, render
+once a frame instead of on each assignment.
 
 | Owner                                                                           | Responsibility                                                                                                                                                                                                                                      |
 | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

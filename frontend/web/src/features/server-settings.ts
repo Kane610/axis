@@ -1,4 +1,5 @@
 import type { AxisConnection } from "../data/connection";
+import { observeFields } from "../controllers/observe-fields";
 import { LatestRequest } from "../controllers/latest-request";
 import type {
   AcapCatalog,
@@ -46,7 +47,8 @@ type SettingsState = {
 };
 
 export class ServerSettingsController {
-  readonly state: SettingsState = {
+  /** Replaced, never changed in place, so assigning it re-renders. */
+  state: SettingsState = {
     open: false,
     group: null,
     settings: null,
@@ -76,11 +78,12 @@ export class ServerSettingsController {
     private readonly host: SettingsHost,
     private readonly connection: AxisConnection,
     private readonly cacheCleared: () => void,
-  ) {}
+  ) {
+    observeFields(this, ["state"], () => host.requestUpdate());
+  }
 
   update(patch: Partial<SettingsState>): void {
-    Object.assign(this.state, patch);
-    this.host.requestUpdate();
+    this.state = { ...this.state, ...patch };
   }
 
   open = async (): Promise<void> => {

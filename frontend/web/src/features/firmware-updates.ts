@@ -1,3 +1,4 @@
+import { observeFields } from "../controllers/observe-fields";
 import { LatestRequest } from "../controllers/latest-request";
 import type { AxisConnection } from "../data/connection";
 import type {
@@ -45,6 +46,8 @@ function newest(matches: FirmwareMatch[]): FirmwareImage | null {
   );
 }
 
+type FirmwareChoice = { image: FirmwareImage | null; included: boolean };
+
 export class FirmwareUpdatesController {
   readonly online: OnlineFirmwareController;
   open = false;
@@ -58,18 +61,25 @@ export class FirmwareUpdatesController {
   review: FirmwareUpdateSelection[] | null = null;
   reviewConcurrency = 1;
   progress: FirmwareUpdateProgress | null = null;
-  readonly choices = new Map<
-    string,
-    { image: FirmwareImage | null; included: boolean }
-  >();
+  /** The image chosen for each device; replaced, never changed in place. */
+  choices = new Map<string, FirmwareChoice>();
   private readonly latest = new LatestRequest();
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private clockOffset = 0;
-  private uncertain = false;
+  /** Server clock minus local clock, for elapsed times. */
+  clockOffset = 0;
+  /** Progress may be out of date until the server answers again. */
+  uncertain = false;
+  /**
+   * When progress was last polled. It changes on every poll, even a failed
+   * one, so running jobs' elapsed times keep counting.
+   */
+  polledAt = 0;
   private progressRead: Promise<void> | null = null;
   private revision = -1;
-  private selection = false;
-  private acknowledged = "";
+  /** The device selection is shown instead of finished progress. */
+  selection = false;
+  /** The finished batch the user has dismissed. */
+  acknowledged = "";
 
   get batchKey(): string {
     return this.progress?.jobs.map((job) => job.id).join(",") ?? "";
@@ -137,7 +147,6 @@ export class FirmwareUpdatesController {
     this.selection = true;
     this.error = "";
     void this.refresh();
-    this.change();
   };
 
   constructor(
@@ -146,8 +155,31 @@ export class FirmwareUpdatesController {
   ) {
     this.online = new OnlineFirmwareController(
       connection,
-      () => this.change(),
+      () => host.requestUpdate(),
       () => this.host.refreshCatalog(),
+    );
+    observeFields(
+      this,
+      [
+        "open",
+        "connected",
+        "showAll",
+        "mode",
+        "limit",
+        "pending",
+        "error",
+        "progressError",
+        "review",
+        "reviewConcurrency",
+        "progress",
+        "choices",
+        "clockOffset",
+        "uncertain",
+        "polledAt",
+        "selection",
+        "acknowledged",
+      ],
+      () => host.requestUpdate(),
     );
   }
 
@@ -225,15 +257,10 @@ export class FirmwareUpdatesController {
       .toString()
       .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
   }
-  change(): void {
-    this.host.requestUpdate();
-  }
-
   show = async (): Promise<void> => {
     this.open = true;
     this.uncertain = true;
     this.error = "";
-    this.change();
     await this.refresh();
   };
 
@@ -241,7 +268,6 @@ export class FirmwareUpdatesController {
     if (this.pending) return;
     this.open = false;
     this.review = null;
-    this.change();
     this.host.focusTrigger();
   };
 
@@ -254,7 +280,6 @@ export class FirmwareUpdatesController {
     this.review = null;
     this.revision = -1;
     if (connected) void this.refresh();
-    this.change();
   }
 
   dispose(): void {
@@ -272,13 +297,17 @@ export class FirmwareUpdatesController {
       this.loadProgress(),
       this.online.load(),
     ]);
-    for (const device of this.host.devices()) {
-      if (!this.choices.has(device.serial)) {
+    const missing = this.host
+      .devices()
+      .filter((device) => !this.choices.has(device.serial));
+    if (missing.length) {
+      const choices = new Map(this.choices);
+      for (const device of missing) {
         const image = newest(this.matches(device.serial));
-        this.choices.set(device.serial, { image, included: image !== null });
+        choices.set(device.serial, { image, included: image !== null });
       }
+      this.choices = choices;
     }
-    this.change();
   };
 
   private accept(progress: FirmwareUpdateProgress): void {
@@ -295,7 +324,6 @@ export class FirmwareUpdatesController {
     this.progressError = "";
     this.uncertain = false;
     if (wasRunning && !this.running) void this.host.refreshCatalog();
-    this.change();
   }
 
   progressChanged = (progress: FirmwareUpdateProgress): void => {
@@ -334,8 +362,8 @@ export class FirmwareUpdatesController {
         this.uncertain = true;
       }
     } finally {
+      this.polledAt = Date.now();
       this.schedule();
-      this.change();
     }
   };
 
@@ -343,22 +371,27 @@ export class FirmwareUpdatesController {
     const image =
       this.matches(serial).find((match) => match.image.filename === filename)
         ?.image ?? null;
-    this.choices.set(serial, { image, included: image !== null });
-    this.change();
+    this.choices = new Map(this.choices).set(serial, {
+      image,
+      included: image !== null,
+    });
   }
   include(serial: string, included: boolean): void {
     const choice = this.choices.get(serial);
-    if (choice) choice.included = included;
-    this.change();
+    if (choice)
+      this.choices = new Map(this.choices).set(serial, { ...choice, included });
   }
   selectEligible(include: boolean): void {
+    const choices = new Map(this.choices);
     for (const device of this.host.devices()) {
       const image = newest(this.matches(device.serial));
+      const choice = choices.get(device.serial);
       if (include)
-        this.choices.set(device.serial, { image, included: image !== null });
-      else this.include(device.serial, false);
+        choices.set(device.serial, { image, included: image !== null });
+      else if (choice)
+        choices.set(device.serial, { ...choice, included: false });
     }
-    this.change();
+    this.choices = choices;
   }
 
   prepare = async (serials = this.selected): Promise<void> => {
@@ -371,13 +404,11 @@ export class FirmwareUpdatesController {
           : Number(this.limit);
     if (!Number.isInteger(concurrency) || concurrency < 1) {
       this.error = "Choose a positive whole number of parallel updates.";
-      this.change();
       return;
     }
     const generation = this.latest.watch();
     this.pending = true;
     this.error = "";
-    this.change();
     try {
       const review: FirmwareUpdateSelection[] = [];
       for (const serial of serials) {
@@ -413,7 +444,6 @@ export class FirmwareUpdatesController {
       if (generation()) this.error = (error as Error).message;
     } finally {
       this.pending = false;
-      this.change();
     }
   };
 
@@ -422,7 +452,6 @@ export class FirmwareUpdatesController {
     const generation = this.latest.start();
     this.pending = true;
     this.error = "";
-    this.change();
     try {
       const progress = await this.connection.callWS("firmware/updates-start", {
         devices: this.review,
@@ -440,7 +469,6 @@ export class FirmwareUpdatesController {
     } finally {
       this.pending = false;
       void this.loadProgress();
-      this.change();
     }
   };
 
@@ -449,7 +477,6 @@ export class FirmwareUpdatesController {
     const generation = this.latest.start();
     this.pending = true;
     this.error = "";
-    this.change();
     try {
       const progress = await this.connection.callWS("firmware/updates-skip", {
         job,
@@ -459,7 +486,6 @@ export class FirmwareUpdatesController {
       if (generation()) this.error = (error as Error).message;
     } finally {
       this.pending = false;
-      this.change();
     }
   };
 
@@ -483,7 +509,6 @@ export class FirmwareUpdatesController {
     } finally {
       this.pending = false;
       this.schedule();
-      this.change();
     }
   };
 }

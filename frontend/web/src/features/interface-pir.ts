@@ -3,7 +3,7 @@
  */
 import { restoreFocus } from "../components/focus";
 import { setPirSensitivity } from "../data/devices";
-import type { InterfaceContext } from "./interface-state";
+import type { InterfaceContext, InterfacesState } from "./interface-state";
 
 export function formatPirSensitivity(value: number): string {
   return String(Number(value.toFixed(2)));
@@ -12,10 +12,9 @@ export function formatPirSensitivity(value: number): string {
 export class PirController {
   constructor(private readonly context: InterfaceContext) {}
 
-  /** Forgets unsaved edits and late results when the details close or change. */
-  discard(): void {
-    this.context.state.pirEdit = null;
-    this.context.state.pirMessage = "";
+  /** Drop the open sensitivity edit; returns the state that resets it. */
+  discard(): Partial<InterfacesState> {
+    return { pirEdit: null, pirMessage: "" };
   }
 
   edit(serial: string, id: string, previous: number): void {
@@ -53,9 +52,10 @@ export class PirController {
   }
 
   change(value: string, rounded = false): void {
-    if (!this.context.state.pirEdit) return;
-    this.context.state.pirEdit.value = value;
+    const edit = this.context.state.pirEdit;
+    if (!edit) return;
     this.context.update({
+      pirEdit: { ...edit, value },
       pirMessage: rounded ? "Sensitivity rounded to two decimal places." : "",
       pirFailed: false,
     });

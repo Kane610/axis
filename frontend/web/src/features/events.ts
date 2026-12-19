@@ -1,3 +1,4 @@
+import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection, EventTransport } from "../data/connection";
 
 export function eventGroup(event: unknown): string {
@@ -126,7 +127,13 @@ const nextFrame: Schedule = (callback) =>
     ? requestAnimationFrame(() => callback())
     : setTimeout(callback, 16);
 
-/** Owns the active device's transient live event history. */
+/**
+ * Owns the active device's transient live event history.
+ *
+ * Every shown field is observed. The history fields change with each event,
+ * which can arrive faster than the screen refreshes, so they render once a
+ * frame; the connection and selection fields render at once.
+ */
 export class EventsController {
   open = false;
   serial = "";
@@ -151,7 +158,25 @@ export class EventsController {
     private readonly connection: AxisConnection,
     private readonly changed: () => void,
     private readonly schedule: Schedule = nextFrame,
-  ) {}
+  ) {
+    observeFields(
+      this,
+      [
+        "open",
+        "serial",
+        "state",
+        "error",
+        "selection",
+        "transport",
+        "fellBack",
+        "dropped",
+      ],
+      changed,
+    );
+    observeFields(this, ["entries", "groups", "sources", "received"], () =>
+      this.renderNextFrame(),
+    );
+  }
 
   /** The retained events, oldest first. */
   get events(): unknown[] {
@@ -221,22 +246,21 @@ export class EventsController {
       text: JSON.stringify(event, null, 2),
       event,
     };
-    this.entries.push(entry);
-    if (this.entries.length > EVENT_HISTORY_LIMIT)
-      this.entries.splice(0, this.entries.length - EVENT_HISTORY_LIMIT);
-    this.groups.add(group);
-    let sources = this.sources.get(group);
-    if (!sources) {
-      sources = new Map();
-      this.sources.set(group, sources);
-    }
-    const summary = sources.get(source);
-    if (summary) {
-      summary.latest = entry;
-      summary.count++;
-    } else sources.set(source, { latest: entry, count: 1 });
+    const excess = this.entries.length + 1 - EVENT_HISTORY_LIMIT;
+    this.entries = [
+      ...(excess > 0 ? this.entries.slice(excess) : this.entries),
+      entry,
+    ];
+    if (!this.groups.has(group)) this.groups = new Set(this.groups).add(group);
+    const sources = new Map(this.sources.get(group));
+    const count = sources.get(source)?.count ?? 0;
+    sources.set(source, { latest: entry, count: count + 1 });
+    this.sources = new Map(this.sources).set(group, sources);
     this.received = true;
-    // Events can arrive faster than the screen refreshes; render once a frame.
+  }
+
+  /** Render the history at the next frame, however many events arrive first. */
+  private renderNextFrame(): void {
     if (this.frameRequested) return;
     this.frameRequested = true;
     this.schedule(() => {
@@ -265,32 +289,26 @@ export class EventsController {
     this.fellBack = false;
     this.dropped = 0;
     this.active = true;
-    this.changed();
     this.connection.startEvents(this.serial, {
       onEvent: (event) => this.add(event),
       onReady: () => {
         this.state = "live";
-        this.changed();
       },
       onError: (message) => {
         this.active = false;
         this.state = "error";
         this.error = message;
-        this.changed();
       },
       onReconnecting: () => {
         this.state = "connecting";
         this.received = false;
         this.fellBack = true;
-        this.changed();
       },
       onTransport: (transport) => {
         this.transport = transport;
-        this.changed();
       },
       onDropped: (count) => {
         this.dropped = count;
-        this.changed();
       },
     });
   }
@@ -321,42 +339,34 @@ export class EventsController {
 
   select(topic: string | null): void {
     this.selection = { topic, source: null };
-    this.changed();
   }
 
   selectSource(source: string): void {
     if (!this.selection) return;
     this.selection = { ...this.selection, source };
-    this.changed();
   }
 
   closeSelection(): void {
     this.selection = null;
-    this.changed();
   }
 
   suspend(): void {
     this.connection.stopEvents();
     this.active = false;
     this.received = false;
-    if (this.open) {
-      this.state = "connecting";
-      this.changed();
-    }
+    if (this.open) this.state = "connecting";
   }
 
   close(): void {
-    const wasOpen = this.open;
     this.connection.stopEvents();
     this.open = false;
     this.active = false;
     this.serial = "";
-    this.entries = [];
-    this.groups.clear();
-    this.sources.clear();
+    if (this.entries.length) this.entries = [];
+    if (this.groups.size) this.groups = new Set();
+    if (this.sources.size) this.sources = new Map();
     this.selection = null;
     this.error = "";
     this.received = false;
-    if (wasOpen) this.changed();
   }
 }
