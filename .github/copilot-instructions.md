@@ -31,6 +31,10 @@
   `frontend/app/application/`; terminal parsing, prompts, completion, and rendering stay
   in `frontend/app/cli/`. Core code must not import applications/presentation, and
   application code must not import CLI/GUI dependencies.
+- "Frontend" means both the CLI and the web client. A feature added to the
+  frontend gets one shared operation in `frontend/app/application/`, a CLI
+  command, and a web view in the same pull request, unless the maintainer
+  asks for only one of them.
 - Do not restructure `axis/models/`, `axis/interfaces/`, or `axis/vapix/` as part
   of application separation. A future capability layer or model regrouping
   requires a separate proposal.
@@ -70,7 +74,7 @@ project, so an extension is not finished until they describe it.
 	- `frontend/web/FRONTEND_DESIGN.md`: web client behavior, ownership,
 	  re-rendering, and visual design (theme tokens, components, layout).
 	- `frontend/web/CLAUDE.md`: web client commands and working rules; read it
-	  before frontend work.
+	  before web client work.
 	- This file, `CLAUDE.md`, the skills in `.claude/skills/`, and the review
 	  agents in `.claude/agents/` and `.github/agents/`: rules for agents.
 	- `docs/notes/`: investigations and measurements, not rules.
