@@ -3,6 +3,7 @@
  * which reads are current, and how far a refresh of the overview has come.
  */
 import { LatestRequest } from "../controllers/latest-request";
+import { observeFields } from "../controllers/observe-fields";
 import type { ViewStatus } from "../components/axis-view-status";
 import type {
   AcapUpdate,
@@ -75,44 +76,95 @@ function emptyApplicationRecord(): ApplicationRecord {
   };
 }
 
+/** The record fields that are shown, observed so assigning one re-renders. */
+const SHOWN_FIELDS = [
+  "refresh",
+  "supported",
+  "supportError",
+  "supportPending",
+  "cachedSummary",
+  "cachedUpdates",
+  "applications",
+  "applicationsStale",
+  "listError",
+  "updates",
+  "updatesError",
+  "updatesLoading",
+  "updatesStale",
+  "policy",
+  "policyStale",
+  "policyError",
+] as const satisfies readonly (keyof ApplicationRecord)[];
+
+/** The overview's freshness from its parts and the device's support. */
+function statusOf(
+  refresh: ApplicationRefresh | undefined,
+  supported: boolean | null,
+): ViewStatus {
+  if (!refresh) return "unavailable";
+  if (Object.values(refresh.parts).includes("pending")) return "fetching";
+  if (
+    refresh.parts.support === "fresh" &&
+    (supported === false ||
+      Object.values(refresh.parts).every((part) => part === "fresh"))
+  )
+    return "fresh";
+  return refresh.hasData ? "cached" : "unavailable";
+}
+
 /** Per-device application data, read state and refresh progress. */
 export class ApplicationRecords {
-  private readonly records = new Map<string, ApplicationRecord>();
+  /** The records by serial; replaced when a record is removed. */
+  byDevice = new Map<string, ApplicationRecord>();
 
-  constructor(private readonly changed: () => void) {}
+  constructor(private readonly changed: () => void) {
+    observeFields(this, ["byDevice"], changed);
+  }
 
-  /** The device's record, created empty on first use. */
+  /**
+   * The device's record, created empty on first use. Creating it adds to the
+   * map in place: an empty record shows the same as none, so nothing re-renders.
+   */
   record(serial: string): ApplicationRecord {
-    let record = this.records.get(serial);
+    let record = this.byDevice.get(serial);
     if (!record) {
       record = emptyApplicationRecord();
-      this.records.set(serial, record);
+      observeFields(record, SHOWN_FIELDS, this.changed);
+      this.byDevice.set(serial, record);
     }
     return record;
   }
 
   get(serial: string): ApplicationRecord | undefined {
-    return this.records.get(serial);
+    return this.byDevice.get(serial);
   }
 
   has(serial: string): boolean {
-    return this.records.has(serial);
+    return this.byDevice.has(serial);
   }
 
   delete(serial: string): void {
-    this.records.delete(serial);
+    if (!this.byDevice.has(serial)) return;
+    const next = new Map(this.byDevice);
+    next.delete(serial);
+    this.byDevice = next;
   }
 
-  keys(): IterableIterator<string> {
-    return this.records.keys();
+  /** Keep only the records of the given devices. */
+  retain(serials: Set<string>): void {
+    if ([...this.byDevice.keys()].every((serial) => serials.has(serial)))
+      return;
+    this.byDevice = new Map(
+      [...this.byDevice].filter(([serial]) => serials.has(serial)),
+    );
   }
 
   values(): IterableIterator<ApplicationRecord> {
-    return this.records.values();
+    return this.byDevice.values();
   }
 
   [Symbol.iterator](): IterableIterator<[string, ApplicationRecord]> {
-    return this.records.entries();
+    return this.byDevice.entries();
   }
 
   /**
@@ -172,16 +224,8 @@ export class ApplicationRecords {
 
   /** How fresh the device's application overview is. */
   status(serial: string): ViewStatus {
-    const refresh = this.record(serial).refresh;
-    if (!refresh) return "unavailable";
-    if (Object.values(refresh.parts).includes("pending")) return "fetching";
-    if (
-      refresh.parts.support === "fresh" &&
-      (this.record(serial).supported === false ||
-        Object.values(refresh.parts).every((part) => part === "fresh"))
-    )
-      return "fresh";
-    return refresh.hasData ? "cached" : "unavailable";
+    const record = this.record(serial);
+    return statusOf(record.refresh, record.supported);
   }
 
   /** Record one part's read state; the overview turns fresh when all are. */
@@ -191,15 +235,21 @@ export class ApplicationRecords {
     value: PartStatus,
     hasData = false,
   ): void {
-    const refresh = this.record(serial).refresh;
+    const record = this.record(serial);
+    const refresh = record.refresh;
     if (!refresh) return;
-    const previous = this.status(serial);
-    refresh.parts[part] = value;
-    if (value === "pending" || value === "fresh") refresh.persisted = false;
-    refresh.hasData ||= hasData;
-    if (previous !== "fresh" && this.status(serial) === "fresh")
-      refresh.refreshedAt = Date.now();
-    this.changed();
+    const next: ApplicationRefresh = {
+      ...refresh,
+      parts: { ...refresh.parts, [part]: value },
+      hasData: refresh.hasData || hasData,
+    };
+    if (value === "pending" || value === "fresh") next.persisted = false;
+    if (
+      statusOf(refresh, record.supported) !== "fresh" &&
+      statusOf(next, record.supported) === "fresh"
+    )
+      next.refreshedAt = Date.now();
+    record.refresh = next;
   }
 
   /** Mark every part pending, keeping what is already shown. */
@@ -222,25 +272,46 @@ export class ApplicationRecords {
       refreshedAt: previous?.refreshedAt ?? null,
       persisted: false,
     };
-    this.changed();
   }
 
   /** Mark fresh and pending parts stale, as after a disconnect. */
   stale(serial: string): void {
-    const refresh = this.record(serial).refresh;
-    if (!refresh) return;
-    for (const part of Object.keys(refresh.parts) as ApplicationPart[])
-      if (refresh.parts[part] === "fresh" || refresh.parts[part] === "pending")
-        refresh.parts[part] = "stale";
-    this.changed();
+    this.replaceParts(serial, (status) =>
+      status === "fresh" || status === "pending" ? "stale" : status,
+    );
   }
 
   /** Mark pending parts stale when a refresh stops early. */
   stop(serial: string): void {
-    const refresh = this.record(serial).refresh;
+    this.replaceParts(serial, (status) =>
+      status === "pending" ? "stale" : status,
+    );
+  }
+
+  /** Mark the listed parts stale, as when the device does not support them. */
+  staleParts(serial: string, parts: readonly ApplicationPart[]): void {
+    this.replaceParts(serial, (status, part) =>
+      parts.includes(part) ? "stale" : status,
+    );
+  }
+
+  /** Mark the saved progress as superseded by a live refresh. */
+  clearPersisted(serial: string): void {
+    const record = this.record(serial);
+    if (record.refresh?.persisted)
+      record.refresh = { ...record.refresh, persisted: false };
+  }
+
+  private replaceParts(
+    serial: string,
+    map: (status: PartStatus, part: ApplicationPart) => PartStatus,
+  ): void {
+    const record = this.record(serial);
+    const refresh = record.refresh;
     if (!refresh) return;
-    for (const part of Object.keys(refresh.parts) as ApplicationPart[])
-      if (refresh.parts[part] === "pending") refresh.parts[part] = "stale";
-    this.changed();
+    const parts = { ...refresh.parts };
+    for (const part of Object.keys(parts) as ApplicationPart[])
+      parts[part] = map(parts[part], part);
+    record.refresh = { ...refresh, parts };
   }
 }
