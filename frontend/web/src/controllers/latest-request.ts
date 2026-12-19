@@ -30,3 +30,36 @@ export class LatestRequest {
     this.generation++;
   }
 }
+
+/**
+ * One LatestRequest per key, for reads ordered separately per view or result:
+ * a new read of one key leaves the reads of other keys current.
+ */
+export class LatestRequests<K> {
+  private readonly requests = new Map<K, LatestRequest>();
+
+  /** Start a request for the key; the check is true while it is the latest. */
+  start(key: K): () => boolean {
+    let request = this.requests.get(key);
+    if (!request) {
+      request = new LatestRequest();
+      this.requests.set(key, request);
+    }
+    return request.start();
+  }
+
+  /** Make the key's started requests stale. */
+  cancel(key: K): void {
+    this.requests.get(key)?.cancel();
+  }
+
+  /** Make the started requests of every key stale. */
+  cancelAll(): void {
+    for (const request of this.requests.values()) request.cancel();
+  }
+
+  /** The keys that have started a request. */
+  keys(): IterableIterator<K> {
+    return this.requests.keys();
+  }
+}

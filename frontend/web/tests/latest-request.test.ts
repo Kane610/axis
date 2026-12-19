@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { LatestRequest } from "../src/controllers/latest-request";
+import {
+  LatestRequest,
+  LatestRequests,
+} from "../src/controllers/latest-request";
 
 test("only the latest started request stays current", () => {
   const requests = new LatestRequest();
@@ -45,4 +48,29 @@ test("a later start makes a watched check stale", () => {
   const next = requests.start();
   expect(poll()).toBe(false);
   expect(next()).toBe(true);
+});
+
+test("keyed requests are ordered separately per key", () => {
+  const requests = new LatestRequests<string>();
+  const health = requests.start("Health");
+  const apis = requests.start("APIs");
+  const newerHealth = requests.start("Health");
+  expect(health()).toBe(false);
+  expect(newerHealth()).toBe(true);
+  expect(apis()).toBe(true);
+  requests.cancel("APIs");
+  requests.cancel("Interfaces");
+  expect(apis()).toBe(false);
+  expect(newerHealth()).toBe(true);
+  expect([...requests.keys()]).toEqual(["Health", "APIs"]);
+});
+
+test("cancelAll makes every key's requests stale", () => {
+  const requests = new LatestRequests<string>();
+  const health = requests.start("Health");
+  const apis = requests.start("APIs");
+  requests.cancelAll();
+  expect(health()).toBe(false);
+  expect(apis()).toBe(false);
+  expect(requests.start("Health")()).toBe(true);
 });

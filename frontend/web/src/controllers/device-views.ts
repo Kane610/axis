@@ -1,4 +1,4 @@
-import { LatestRequest } from "./latest-request";
+import { LatestRequest, LatestRequests } from "./latest-request";
 import type { ViewStatus } from "../components/axis-view-status";
 import {
   type CacheWarning,
@@ -32,7 +32,6 @@ export type ViewRefresh = {
   persisted?: boolean;
 };
 
-type Read = { generation: number; pending: boolean };
 type DeviceState = {
   data: DeviceViewData;
   views: Partial<Record<StatusView, ViewRefresh>>;
@@ -43,13 +42,13 @@ type DeviceState = {
     interfaceRefresh?: ViewRefresh;
   };
   results: Map<string, ViewRefresh>;
-  reads: Map<ReadKey, Read>;
+  reads: LatestRequests<ReadKey>;
+  pendingReads: Set<ReadKey>;
   cacheRequest: LatestRequest;
   cacheLoaded: boolean;
   cacheLoad?: Promise<void>;
   warnings: Map<string, string>;
-  warningEpoch: number;
-  warningGenerations: Map<string, number>;
+  warningRequests: LatestRequests<string>;
 };
 
 /** Owns per-device displayed data, read ordering and saved-cache hydration. */
@@ -65,12 +64,12 @@ export class DeviceViews {
         data: {},
         views: {},
         results: new Map(),
-        reads: new Map(),
+        reads: new LatestRequests(),
+        pendingReads: new Set(),
         cacheRequest: new LatestRequest(),
         cacheLoaded: false,
         warnings: new Map(),
-        warningEpoch: 0,
-        warningGenerations: new Map(),
+        warningRequests: new LatestRequests(),
       };
       this.devices.set(serial, state);
     }
@@ -102,9 +101,8 @@ export class DeviceViews {
   invalidateResult(serial: string, name: string): void {
     const state = this.state(serial);
     const key: ReadKey = `interface:${name}`;
-    const read = state.reads.get(key);
-    if (read)
-      state.reads.set(key, { generation: read.generation + 1, pending: false });
+    state.reads.cancel(key);
+    state.pendingReads.delete(key);
     const refresh = state.results.get(name);
     if (refresh) refresh.stale = true;
     this.changed();
@@ -114,16 +112,15 @@ export class DeviceViews {
     const state = this.state(serial);
     for (const name of state.results.keys())
       if (!supported.has(name)) state.results.delete(name);
-    for (const [key, read] of state.reads)
-      if (key.startsWith("interface:") && !supported.has(key.slice(10)))
-        state.reads.set(key, {
-          generation: read.generation + 1,
-          pending: false,
-        });
+    for (const key of state.reads.keys())
+      if (key.startsWith("interface:") && !supported.has(key.slice(10))) {
+        state.reads.cancel(key);
+        state.pendingReads.delete(key);
+      }
   }
 
   pending(serial: string, key: ReadKey): boolean {
-    return this.state(serial).reads.get(key)?.pending ?? false;
+    return this.state(serial).pendingReads.has(key);
   }
 
   status(serial: string, view: StatusView): ViewStatus {
@@ -155,13 +152,11 @@ export class DeviceViews {
     exists: () => boolean,
   ): Promise<void> {
     const state = this.state(serial);
-    const generation = (state.reads.get(key)?.generation ?? 0) + 1;
-    state.reads.set(key, { generation, pending: true });
+    const latest = state.reads.start(key);
+    state.pendingReads.add(key);
     this.changed();
     const current = () =>
-      this.devices.get(serial) === state &&
-      state.reads.get(key)?.generation === generation &&
-      exists();
+      this.devices.get(serial) === state && latest() && exists();
     const view = key.startsWith("view:")
       ? (key.slice("view:".length) as StatusView)
       : undefined;
@@ -198,11 +193,8 @@ export class DeviceViews {
           persisted: false,
         });
     } finally {
-      if (
-        this.devices.get(serial) === state &&
-        state.reads.get(key)?.generation === generation
-      ) {
-        state.reads.set(key, { generation, pending: false });
+      if (this.devices.get(serial) === state && latest()) {
+        state.pendingReads.delete(key);
         this.changed();
       }
     }
@@ -211,19 +203,12 @@ export class DeviceViews {
   cancel(serial?: string, exceptKey?: ReadKey): void {
     for (const [id, state] of this.devices) {
       if (serial !== undefined && id !== serial) continue;
-      for (const [key, read] of state.reads)
+      for (const key of state.reads.keys())
         if (key !== exceptKey) {
-          state.reads.set(key, {
-            generation: read.generation + 1,
-            pending: false,
-          });
-          if (key.startsWith("view:")) {
-            const view = key.slice("view:".length);
-            state.warningGenerations.set(
-              view,
-              (state.warningGenerations.get(view) ?? 0) + 1,
-            );
-          }
+          state.reads.cancel(key);
+          state.pendingReads.delete(key);
+          if (key.startsWith("view:"))
+            state.warningRequests.cancel(key.slice("view:".length));
         }
     }
     this.changed();
@@ -322,8 +307,7 @@ export class DeviceViews {
     state.cacheLoad = undefined;
     state.cacheLoaded = false;
     state.warnings.clear();
-    ++state.warningEpoch;
-    state.warningGenerations.clear();
+    state.warningRequests.cancelAll();
     this.changed();
   }
 
@@ -344,13 +328,8 @@ export class DeviceViews {
   ): Promise<T> {
     const state = this.state(serial);
     const key = part ? `${view}:${part}` : view;
-    const generation = (state.warningGenerations.get(key) ?? 0) + 1;
-    const warningEpoch = state.warningEpoch;
-    state.warningGenerations.set(key, generation);
-    const current = () =>
-      this.devices.get(serial) === state &&
-      state.warningEpoch === warningEpoch &&
-      state.warningGenerations.get(key) === generation;
+    const latest = state.warningRequests.start(key);
+    const current = () => this.devices.get(serial) === state && latest();
     let warned = false;
     const result = await load((warning) => {
       warned = true;
