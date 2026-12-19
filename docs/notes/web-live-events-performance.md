@@ -63,3 +63,37 @@ event also updates a per-source summary. Same scenarios, two runs each against
 
 The burst settles about 30 ms later with a longer single frame; steady
 streaming is unchanged.
+
+## Pilot: the events view as its own element
+
+December 2026. A pilot for separate feature elements (option B in the
+frontend design discussion), tried where the application redraws most
+often. `axis-events-panel` and `axis-event-log` subscribe to the events
+controller, so a batch of new events redraws only them; the application
+redraws only when the stream opens, closes, changes state, or receives its
+first event.
+
+`pnpm perf` now also records main-thread time from the Chrome DevTools
+Protocol. Three runs each on the same machine, `master` against the
+pilot:
+
+| Steady, 50/s for 10 s | `master` | Pilot |
+| --- | --- | --- |
+| Main-thread tasks | 8,548–8,787 ms | 8,353–8,629 ms |
+| Layout | 1,011–1,039 ms | 857–874 ms |
+| Style | 1,570–1,628 ms | 1,577–1,631 ms |
+| Script | 44–50 ms | 45–53 ms |
+| Max frame gap | 17–33 ms | 17–33 ms |
+
+| Burst of 1,000 | `master` | Pilot |
+| --- | --- | --- |
+| Rendered after | 888–906 ms | 876–912 ms |
+| Max frame gap | 133–150 ms | 83–133 ms |
+| Script | 28–38 ms | 19–23 ms |
+
+Redrawing the rest of the application costs little: Lit compares its
+templates in well under a millisecond per frame and changes nothing in the
+page. Layout drops by about 15 percent; total main-thread time by about
+2 percent, within the spread between runs. Most of the time goes to style,
+layout and painting of the event log itself, which an element does not
+change.
