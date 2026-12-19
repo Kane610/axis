@@ -34,10 +34,7 @@ import type {
   StatusView,
 } from "../controllers/device-views";
 import type { ViewStatus } from "../components/axis-view-status";
-
-type DeviceCapabilities = {
-  firmware: string;
-};
+import type { DeviceCapabilities } from "./device-view-reads";
 
 export type ApplicationsHost = {
   readonly connection: AxisConnection;

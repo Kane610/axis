@@ -99,7 +99,8 @@ class AxisApp extends LitElement {
   private readonly state = new AppState(() => this.requestUpdate());
   private devices: Device[] = [];
   private readonly deviceViews = new DeviceViews(() => {
-    this.deviceViewReads.syncLoading();
+    // Optional: controllers built before deviceViewReads may change views.
+    this.deviceViewReads?.syncLoading();
     this.requestUpdate();
   });
   private readonly capabilities = new Map<string, DeviceCapabilities>();
