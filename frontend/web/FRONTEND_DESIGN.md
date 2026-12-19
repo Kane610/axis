@@ -512,6 +512,9 @@ There is only one vertical scroll area for the active screen:
 - Folder lists, long forms, and technical output expand into that scroll area
   rather than creating nested vertical scrollbars. Wide data may still scroll
   horizontally.
+- The device view tabs stay on one row in the dialog header. When they do not
+  fit, the row scrolls sideways and a newly selected tab is scrolled into
+  view; the labels stay the same at every width, with no breakpoint.
 - Closing a dialog restores the underlying screen's previous scroll position.
 
 Keep the current behavior where clicking the device-dialog backdrop can
