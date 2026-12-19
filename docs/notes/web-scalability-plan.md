@@ -48,6 +48,9 @@ items. Sizes: S is under a day, M is a few days, L is a week or more.
 2. Only if needed after measuring: the event log as its own element (M). Not
    needed: after item 1 the log keeps up at 50 events per second without long
    tasks (see [web-live-events-performance.md](web-live-events-performance.md)).
+   A later pilot tried it anyway and found no measurable gain: redrawing the
+   rest of the application costs well under a millisecond per frame (same
+   note, "Pilot: the events view as its own element").
 
 ### Phase 3: Server structure
 
@@ -110,6 +113,7 @@ the rules stay where they are enforced.
 A bundle size budget, static file compression, generated TypeScript command
 types, write locks across clients, server-enforced read-before-write rules,
 version ordering in Python, shared live events on the server, separate
-elements for applications and interfaces, building the bundle at packaging
+elements per feature (piloted on the live events in December 2026 without a
+measurable gain), building the bundle at packaging
 time, and full login sessions. Removing Web Awesome is deferred until the
 dependency causes trouble.

@@ -97,3 +97,9 @@ page. Layout drops by about 15 percent; total main-thread time by about
 2 percent, within the spread between runs. Most of the time goes to style,
 layout and painting of the event log itself, which an element does not
 change.
+
+Decision: the pilot was reverted. The elements added a second way to
+redraw the page, a dialog that has to open itself, and a subscription for
+everything each element reads, without a measurable gain. Features keep
+rendering into the one application element. If the event log needs to get
+faster, work on the log's own style and layout cost.
