@@ -54,6 +54,32 @@ cost on the event path is paid by all of them.
 - Keep library changes backward compatible. When a change touches the library's
   public API or per-event work, say so explicitly and explain the cost.
 
+## Documentation Kept In Step
+
+The written rules are how the next person or agent learns how to extend the
+project, so an extension is not finished until they describe it.
+
+- When a change adds or changes a pattern, component, token, mechanism, public
+  API, workflow, or convention, update every document that states rules for
+  it, in the same pull request. State the result as a clear rule for the next
+  extension, not as an exception or a history of the change.
+- Where rules live:
+	- `CONTRIBUTING.md`: architecture, ownership, public APIs, conventions,
+	  tests, and how to write descriptions.
+	- `README.md`: library usage and handler initialization phases.
+	- `frontend/web/FRONTEND_DESIGN.md`: web client behavior, ownership,
+	  re-rendering, and visual design (theme tokens, components, layout).
+	- `frontend/web/CLAUDE.md`: web client commands and working rules; read it
+	  before frontend work.
+	- This file, `CLAUDE.md`, the skills in `.claude/skills/`, and the review
+	  agents in `.claude/agents/` and `.github/agents/`: rules for agents.
+	- `docs/notes/`: investigations and measurements, not rules.
+- If a rule turns out to be wrong or the code has moved on, fix the document
+  rather than working around it, and say so in the pull request.
+- If a check can enforce a new rule cheaply, such as a test, add it.
+- List the documents you updated, or why none needed it, under Notes for
+  Reviewers.
+
 ## Conventions
 - Write purpose-first, human-readable descriptions throughout the repository.
   Follow `CONTRIBUTING.md`'s "Writing descriptions readers can use" section:

@@ -76,6 +76,8 @@ user-invocable: true
 3. Verification quality:
 - Missing targeted tests in nearest `tests/` module.
 - Test gaps for changed branches, failure modes, and edge conditions.
+4. Documentation:
+- A new or changed pattern, component, token, mechanism, API, or convention without matching updates to the documents that state its rules (see "Documentation Kept In Step" in `.github/copilot-instructions.md`), or documents that now contradict the code.
 
 ## Method
 1. Identify changed files and inspect nearby related code paths.

@@ -35,6 +35,11 @@ Read `CLAUDE.md`, `.github/copilot-instructions.md`, and the relevant sections o
 4. Tests
    - Missing tests in the nearest `tests/` module for changed branches, error
      paths, and edge cases. The suite enforces 100% statement coverage.
+5. Documentation
+   - A new or changed pattern, component, token, mechanism, API, or convention
+     without matching updates to the documents that state its rules (see
+     "Documentation Kept In Step" in `.github/copilot-instructions.md`), or
+     documents that now contradict the code.
 
 ## Method
 

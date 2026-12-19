@@ -29,6 +29,7 @@ Closes #[issue number] (if applicable)
 - [ ] New tests added for new code (100% coverage for new code)
 - [ ] Commit hooks modified files? If so, re-staged and re-ran checks
 - [ ] No unrelated code/formatting changes
+- [ ] Documentation updated where the change adds or changes a rule, pattern, or API (see "Documentation Kept In Step" in `.github/copilot-instructions.md`)
 - [ ] Follows conventions: enum `_missing_` fallback, input normalization, XML parsing guards
 
 ## Notes for Reviewers
