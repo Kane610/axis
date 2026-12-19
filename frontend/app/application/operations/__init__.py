@@ -75,6 +75,10 @@ from app.application.operations.ports import (
     set_port_state,
 )
 from app.application.operations.restart import restart_device
+from app.application.operations.siren_and_light import (
+    start_siren_and_light,
+    stop_siren_and_light,
+)
 
 __all__ = [
     "AccountChangeResult",
@@ -122,6 +126,8 @@ __all__ = [
     "set_pir_sensitivity",
     "set_port_configuration",
     "set_port_state",
+    "start_siren_and_light",
+    "stop_siren_and_light",
     "update_application",
     "upgrade_firmware",
     "validate_account_username",
