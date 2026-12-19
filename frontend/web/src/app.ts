@@ -42,6 +42,7 @@ import "./components/axis-button";
 import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
+import "./components/axis-device-list";
 import "./components/axis-dialog";
 import "./components/axis-view-status";
 import type { ViewStatus } from "./components/axis-view-status";

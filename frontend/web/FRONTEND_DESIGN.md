@@ -477,6 +477,13 @@ data model or workflow. Depending on the screen, a row may open details,
 expand nested choices, or select an item. Preserve ordering, controls, and
 selection behavior specific to each list.
 
+Join the facts on a supporting line with " · ", put the fact that best tells
+rows apart first, and leave out facts that are unknown or repeat the label.
+Saved and discovered devices share one order, built by
+[device-details.ts](src/device-details.ts) and also used by the Updates rows:
+model, firmware, host, then MAC address. The model comes from the last known
+device data, then the saved device, then discovery.
+
 ### Dialogs and scrolling
 
 The Server settings button opens a modal containing buttons for Discovery
@@ -561,6 +568,13 @@ rather than using Web Awesome elements directly:
 | [`axis-card`](src/components/axis-card.ts)               | A bordered, unshadowed group of related information or controls.                                                                                                                                                                                                                                                                                                                                                           |
 | [`axis-dialog`](src/components/axis-dialog.ts)           | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                          |
 | [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, or unavailable; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                                |
+
+A module that renders a component imports it, such as
+`import "./components/axis-device-list"`, so the element is registered; do not
+rely on another module having imported it. Formatting that is shared by
+several views lives outside the components, such as
+[device-details.ts](src/device-details.ts), so that it can be tested in Vitest
+and imported without registering an element.
 
 Use at most one `brand` action per form or confirmation step. A destructive
 action and its confirmation are both `danger`; Cancel and other secondary

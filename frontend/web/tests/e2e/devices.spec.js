@@ -73,17 +73,17 @@ test("discovers automatically and shows distinct discovered tiles in the saved d
     "<b>Entrance camera</b>",
   );
   await expect(discovered.locator(".device-meta")).toHaveText(
-    "192.0.2.2 — 00:40:8c:01:02:03 — Test camera",
+    "Test camera · 192.0.2.2 · 00:40:8c:01:02:03",
   );
   await expect(discovered).toContainText("Discovered");
   const discoveredButton = discovered.getByRole("button");
   await expect(discoveredButton).toBeEnabled();
   await expect(saved).toBeEnabled();
   await expect(saved).toHaveAccessibleName(
-    "Camera A camera-a - 00:40:8c:01:02:04",
+    "Camera A Saved camera · camera-a · 00:40:8c:01:02:04",
   );
   const secondSaved = list.getByRole("button", {
-    name: "Camera B M3115 Lobby camera-b - B",
+    name: "Camera B M3115 Lobby AXIS M3115-LVE · camera-b · B",
     exact: true,
   });
   await expect(secondSaved).toBeVisible();

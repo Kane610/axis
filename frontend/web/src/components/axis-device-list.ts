@@ -5,6 +5,7 @@ import type {
   DiscoveredDevice,
   FirmwareCatalog,
 } from "../data/devices";
+import { deviceDetails, discoveredDetails } from "../device-details";
 import { deviceName } from "../device-name";
 import { contentStyles } from "../resources/theme";
 import "./axis-button";
@@ -32,16 +33,6 @@ function deviceLabel(
       ${details ? html`<span class="device-meta">${details}</span>` : nothing}
     </span>
   `;
-}
-
-export function deviceDetails(device: Device, firmware?: string): string {
-  const mac =
-    device.discovery?.macaddress ||
-    macKey(device.serial)?.match(/../g)?.join(":") ||
-    device.serial;
-  return [device.host, mac, firmware || device.discovery?.firmware]
-    .filter(Boolean)
-    .join(" - ");
 }
 
 function isSavedDevice(
@@ -174,7 +165,11 @@ export class AxisDeviceList extends LitElement {
                             ${deviceLabel(
                               deviceName(device),
                               device.host,
-                              deviceDetails(device, saved?.firmware_version),
+                              deviceDetails(
+                                device,
+                                saved?.firmware_version,
+                                saved?.model,
+                              ),
                             )}
                           </axis-button>
                         </li>
@@ -191,7 +186,7 @@ export class AxisDeviceList extends LitElement {
                             ?disabled=${!this.connected}
                             @click=${() => this.dispatchEvent(new CustomEvent("axis-register", { detail: device }))}
                           >
-                            ${deviceLabel(device.name, device.host, [device.name ? device.host : "", device.macaddress, device.model].filter(Boolean).join(" — "), true)}
+                            ${deviceLabel(device.name, device.host, discoveredDetails(device), true)}
                           </axis-button>
                         </li>
                       `,
