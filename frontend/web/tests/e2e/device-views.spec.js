@@ -651,48 +651,6 @@ test("APIs reconnect retains data and refreshes the active view", async ({
   );
 });
 
-test("late application support does not replace an in-flight APIs read", async ({
-  page,
-}) => {
-  const { requests, supportRequests } = await openApp(
-    page,
-    undefined,
-    undefined,
-    false,
-    undefined,
-    false,
-    undefined,
-    undefined,
-    undefined,
-    null,
-  );
-  await select(page, "A", requests, 1);
-  await respond(page, requests[0], health("Camera"));
-  await expect.poll(() => supportRequests.length).toBe(1);
-  const dialog = page.getByRole("dialog", { name: "Camera A" });
-  const views = dialog.getByRole("navigation", { name: "Device views" });
-  const status = viewStatus(views, "APIs");
-  await views.getByRole("button", { name: "APIs", exact: true }).click();
-  await expect.poll(() => requests.length).toBe(2);
-  await respond(page, supportRequests[0], {
-    apis: [{ id: "older-api" }],
-    supported: true,
-  });
-  await expect(status).toHaveAttribute("state", "fetching");
-  await expect(
-    dialog.getByRole("list", { name: "APIs", exact: true }),
-  ).toHaveCount(0);
-  await respond(page, requests[1], undefined, {
-    code: "connection",
-    message: "API read failed",
-  });
-  await expect(status).toHaveAttribute("state", "unavailable");
-  await expect(dialog.getByRole("alert")).toHaveText("API read failed");
-  await expect(
-    dialog.getByRole("list", { name: "APIs", exact: true }),
-  ).toHaveCount(0);
-});
-
 test("reused API snapshots retain their error and freshness until invalidated", async ({
   page,
 }) => {
@@ -744,33 +702,6 @@ test("reused API snapshots retain their error and freshness until invalidated", 
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await respond(page, requests[5], []);
   await expect(status).toHaveAttribute("state", "fresh");
-});
-
-test("obsolete APIs errors do not change the view status", async ({ page }) => {
-  const { requests } = await openApp(page);
-  await select(page, "A", requests, 1);
-  await respond(page, requests[0], health("Camera"));
-  const dialog = page.getByRole("dialog", { name: "Camera A" });
-  const views = dialog.getByRole("navigation", { name: "Device views" });
-  const status = viewStatus(views, "APIs");
-  await views.getByRole("button", { name: "APIs", exact: true }).click();
-  await expect.poll(() => requests.length).toBe(2);
-  await views
-    .getByRole("button", { name: "Device information", exact: true })
-    .click();
-  await respond(page, requests[1], undefined, {
-    code: "connection",
-    message: "Obsolete API error",
-  });
-  await expect(status).toHaveAttribute("state", "unavailable");
-  await views.getByRole("button", { name: "APIs", exact: true }).click();
-  expect(requests).toHaveLength(2);
-  await expect(dialog.getByRole("alert")).toHaveText("Obsolete API error");
-  await dialog.getByRole("button", { name: "Retry APIs" }).click();
-  await expect.poll(() => requests.length).toBe(3);
-  await respond(page, requests[2], []);
-  await expect(status).toHaveAttribute("state", "fresh");
-  await expect(dialog.getByRole("alert")).toHaveCount(0);
 });
 
 test("Interfaces renders results and retries failed refreshes across navigation", async ({

@@ -185,3 +185,71 @@ test("late support discovery does not replace a refreshed API list", async () =>
   expect(applications.applicationSupported).toBe(true);
   expect(deviceViews.data("A").apis).toEqual([{ id: "fresh-api" }]);
 });
+
+test("late support discovery does not fill in an APIs read still in flight", async () => {
+  const { applications, take } = liveController();
+  const deviceViews = applications.host.deviceViews;
+  let failRead!: (error: Error) => void;
+  const read = deviceViews.read(
+    "A",
+    "view:APIs",
+    () => new Promise((_, reject) => (failRead = reject)),
+    vi.fn(),
+    () => true,
+  );
+  // The shell marks the shown APIs view as loading while its read runs.
+  applications.host.state.deviceView = "APIs";
+  applications.host.state.loading = "view";
+  const support = applications.ensureApplicationSupport("A");
+  (await take("device/application-support")).resolve({
+    apis: [{ id: "older-api" }],
+    supported: true,
+  });
+  await support;
+  expect(deviceViews.data("A").apis).toBeUndefined();
+
+  failRead(new Error("API read failed"));
+  await read;
+  expect(deviceViews.data("A").apis).toBeUndefined();
+  expect(deviceViews.refresh("A", "APIs")?.error).toBe("API read failed");
+});
+
+test("the overview stays fetching until the latest update check answers", async () => {
+  const { applications, take } = liveController();
+  const catalog = {
+    folder: "/catalog",
+    packages: [{ name: "example", version: "2.0", filename: "example.eap" }],
+    errors: [],
+    error: "",
+  };
+  const opening = applications.openApplications("A");
+  (await take("device/application-support")).resolve({
+    apis: null,
+    supported: true,
+  });
+  (await take("device/application-policy")).resolve(false);
+  (await take("device/applications")).resolve([]);
+  await opening;
+  (await take("acap/catalog")).resolve(catalog);
+  const olderUpdates = await take("device/acap-updates");
+  expect(applications.applicationStatus("A")).toBe("fetching");
+
+  const refreshing = applications.refreshApplications("A");
+  (await take("device/application-support")).resolve({
+    apis: null,
+    supported: true,
+  });
+  (await take("device/application-policy")).resolve(false);
+  const list = await take("device/applications");
+  olderUpdates.resolve([{ name: "example", candidates: [] }]);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(applications.applicationStatus("A")).toBe("fetching");
+  expect(applications.applicationUpdates).toEqual([]);
+
+  list.resolve([]);
+  await refreshing;
+  (await take("acap/catalog")).resolve(catalog);
+  (await take("device/acap-updates")).resolve([]);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(applications.applicationStatus("A")).toBe("fresh");
+});

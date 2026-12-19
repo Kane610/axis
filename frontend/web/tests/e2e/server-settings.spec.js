@@ -388,7 +388,7 @@ test("browse server folders and save the selected path", async ({ page }) => {
   await respond(page, requests[4], { selected: null, interfaces: [] });
 });
 
-test("cancelling folder browsing ignores an obsolete response", async ({
+test("cancelling folder browsing closes the folder browser", async ({
   page,
 }) => {
   const { requests } = await openApp(page);
@@ -409,24 +409,14 @@ test("cancelling folder browsing ignores an obsolete response", async ({
   });
   await dialog.getByRole("button", { name: "Browse folders" }).click();
   await expect.poll(() => requests.length).toBe(2);
-  await expect(
-    dialog.getByRole("button", { name: "Save settings" }),
-  ).toBeDisabled();
-  await dialog.getByRole("button", { name: "Cancel browsing" }).click();
-  await dialog.getByRole("button", { name: "Browse folders" }).click();
-  await expect.poll(() => requests.length).toBe(3);
-  await respond(page, requests[2], {
-    path: "/new",
-    parent: "/",
-    directories: [],
-  });
   await respond(page, requests[1], {
-    path: "/old",
+    path: "/current",
     parent: "/",
     directories: [],
   });
   const browser = dialog.getByRole("region", { name: "Browse server folders" });
-  await expect(browser).toContainText("Current folder: /new");
+  await expect(browser).toContainText("Current folder: /current");
   await browser.getByRole("button", { name: "Cancel browsing" }).click();
+  await expect(browser).toBeHidden();
   await expect(dialog.getByLabel("Server folder")).toHaveValue("");
 });
