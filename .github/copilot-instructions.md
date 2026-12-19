@@ -77,6 +77,9 @@ project, so an extension is not finished until they describe it.
 - If a rule turns out to be wrong or the code has moved on, fix the document
   rather than working around it, and say so in the pull request.
 - If a check can enforce a new rule cheaply, such as a test, add it.
+- Some documents are also read by code: `script/_maintenance.py` fills in
+  `.github/pull_request_template.md`. Before changing a shared document,
+  search `script/` and `tests/` for code that reads it, and update both.
 - List the documents you updated, or why none needed it, under Notes for
   Reviewers.
 
