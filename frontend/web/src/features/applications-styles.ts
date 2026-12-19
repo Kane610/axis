@@ -52,8 +52,8 @@ export const applicationsStyles = css`
     border-inline-start: 2px solid var(--axis-color-primary);
   }
   .application-meta {
-    font-size: 0.875rem;
-    font-weight: 400;
+    font-size: var(--axis-font-size-small);
+    font-weight: var(--axis-font-weight-normal);
     opacity: 0.9;
   }
   .application-update {

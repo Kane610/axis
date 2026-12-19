@@ -763,5 +763,6 @@ If extraction is justified later, extract locally first while keeping `tests/con
   ```
 
 - Keep each PR focused. Don't mix unrelated fixes or refactors.
+- When a change adds or changes a pattern, component, API, or convention, update the documents that state its rules in the same PR, so the next extension follows a clear rule. "Documentation Kept In Step" in `.github/copilot-instructions.md` lists where each kind of rule lives.
 - If pre-existing tests, typing, or linting fail for reasons unrelated to your change, note that clearly in the PR description rather than fixing unrelated code.
 - Ensure all required checks pass (Ruff, mypy, pytest with 100% coverage) before requesting review.

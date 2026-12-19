@@ -511,6 +511,90 @@ Keep the current behavior where clicking the device-dialog backdrop can
 discard unsaved settings. New accessibility work is deferred; preserve existing
 keyboard, focus, and accessibility behavior during the refactor.
 
+## Visual design
+
+Structure and simplicity guide the interface as it grows. New screens should
+look like the existing ones: build them from the theme and the shared
+components below, and follow the Applications screens where a pattern is not
+described here. Prefer extending a shared component or token over adding a
+local variant, and when something new is needed, add it to the theme or the
+shared components so the next screen can use it too.
+
+### Theme
+
+[theme.ts](src/resources/theme.ts) defines the colors, spacing and shared sizes
+as `--axis-*` custom properties, and switches between light and dark mode with
+the browser's color scheme. Use these properties in feature styles instead of
+literal values:
+
+- Color: `background` for the page, `surface` for cards and dialogs,
+  `surface-muted` for quiet fills such as technical output, `text`, `border`,
+  `primary` and `on-primary`, the status colors `success`, `warning` and
+  `danger`, `pending` for indicators of work in progress such as connecting,
+  and `backdrop` behind modal dialogs.
+- Type: `font-family`, `font-size` for body text, `font-size-small` for
+  supporting details, `font-size-x-small` for the smallest inline warnings,
+  `font-weight-normal` and `font-weight-medium`, and `line-height`.
+- Space: `--axis-space-1` to `--axis-space-6` (0.25 to 1.5 rem). Use `space-2`
+  between related controls and list rows and `space-4` between sections and
+  inside cards.
+- Shape and size: `radius-control` for controls and code blocks,
+  `radius-card` for cards, `border-width`, `control-height` for the minimum
+  height of buttons, `content-width` for the page's maximum width, and
+  `focus-ring` for custom focus outlines.
+
+The theme maps Web Awesome's `--wa-*` properties from these. Features do not
+set `--wa-*` properties; change the mapping in the theme or a shared component
+instead. Layout widths that belong to one screen, such as the dialog width, are
+written where they are used. A Vitest test fails when a color, text size or
+weight is written anywhere but the theme.
+
+### Components
+
+Features build on the shared components in [components](src/components/)
+rather than using Web Awesome elements directly:
+
+| Component                                                | Use it for                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`axis-button`](src/components/axis-button.ts)           | Every button. Outlined by default. Use `variant="brand"` for the action that carries out a workflow, such as Save settings, Install application or Confirm restart; `variant="danger"` for actions that remove something, such as Uninstall, Remove license or Clear cached data; `variant="neutral"` for the device view toggles. Set `pressed` for toggles, `expanded` for disclosure, and `busy` while its action runs. |
+| [`axis-button-list`](src/components/axis-button-list.ts) | A list of full-width rows; see [Button lists](#button-lists). Sort names with `sortByName`.                                                                                                                                                                                                                                                                                                                                |
+| [`axis-card`](src/components/axis-card.ts)               | A bordered, unshadowed group of related information or controls.                                                                                                                                                                                                                                                                                                                                                           |
+| [`axis-dialog`](src/components/axis-dialog.ts)           | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                          |
+| [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, or unavailable; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                                |
+
+Use at most one `brand` action per form or confirmation step. A destructive
+action and its confirmation are both `danger`; Cancel and other secondary
+actions stay outlined. Put a workflow's actions in an `.actions` row after its
+content.
+
+### Layout and type
+
+The page is one column, at most `content-width` wide, with the device list in
+a card of button rows. Content inside cards and dialogs uses
+[contentStyles](src/resources/theme.ts): `.actions` rows, `.warning` text,
+two-column definition lists for name and value pairs, and wrapping `pre`
+blocks on a muted fill for technical output. Long names and values wrap rather
+than widen the layout.
+
+Headings follow the page structure: one `h1` for the page, `h2` for a dialog
+or view title (the dialog shell provides it), `h3` for sections inside it, and
+`h4` below that. Body text uses the theme's system font, size and line height;
+supporting details such as device and application metadata use
+`font-size-small` at normal weight, and only the device list's inline warnings
+use `font-size-x-small`. Separate names from descriptions by size or weight,
+not only by color.
+
+Feature styles live next to their views, in a `*-styles.ts` file or in the
+view file for a self-contained feature such as firmware updates; shell styles
+are in [app-styles.ts](src/app-styles.ts).
+
+### Status and color
+
+Success, warning and danger colors always come with text, a label or a
+description; never rely on color alone. Indicators that pulse while work is in
+progress stop pulsing when the user prefers reduced motion. Custom focus
+outlines use `--axis-focus-ring`.
+
 ## Actions and errors
 
 Require a successful current-session refresh of relevant application data
