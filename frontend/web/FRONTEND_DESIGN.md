@@ -573,6 +573,18 @@ check without making anything stale, for a request that must give way to the
 next `start()` or `cancel()` but must not cancel the requests already in
 flight, such as a firmware write or a progress poll.
 
+A controller re-renders the page in one of three ways, chosen by how it holds
+its state:
+
+- Plain fields that views read directly: list them in
+  [`observeFields`](src/controllers/observe-fields.ts), so assigning a new value
+  re-renders. Do not hand-write getter and setter pairs.
+- One state object handed to the views: replace it with `update(patch)`, as the
+  interface editors and server settings do.
+- Maps, per-device records, or lists changed in place: call the owner's change
+  callback after the change, since an in-place change can't be observed by
+  assignment.
+
 | Owner                                                                           | Responsibility                                                                                                                                                                                                                                         |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [Application shell](src/app.ts)                                                 | Connection lifecycle, discovery, selected device, top-level navigation, and feature composition                                                                                                                                                        |
