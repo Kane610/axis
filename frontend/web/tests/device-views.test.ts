@@ -56,7 +56,7 @@ test.each(views)(
       store.read("A", `view:${view}`, load, apply, () => true);
 
     await read(() => Promise.reject(new Error("Unavailable")));
-    expect(store.status("A", view)).toBe("unavailable");
+    expect(store.status("A", view)).toBe("error");
     expect(store.refresh("A", view)).toMatchObject({
       error: "Unavailable",
       refreshedAt: null,
@@ -79,7 +79,7 @@ test.each(views)(
     expect(store.data("A")).toEqual(data);
     refresh.reject(new Error("Refresh failed"));
     await refreshing;
-    expect(store.status("A", view)).toBe("cached");
+    expect(store.status("A", view)).toBe("error");
     expect(store.data("A")).toEqual(data);
     expect(store.refresh("A", view)).toMatchObject({
       error: "Refresh failed",
@@ -151,7 +151,7 @@ for (const outcome of ["success", "error"]) {
       else result.reject(new Error("Obsolete error"));
       await reading;
       expect(apply).not.toHaveBeenCalled();
-      expect(store.status("A", view)).toBe("unavailable");
+      expect(store.status("A", view)).toBe("none");
       expect(store.refresh("A", view)).toBeUndefined();
       expect(store.data("A")).toEqual({});
     },
@@ -215,7 +215,7 @@ test("newer reads win and a failed refresh retains the last result", async () =>
     () => true,
   );
   expect(store.data("A").interfaceResults?.get("Light")).toBe("new");
-  expect(store.resultStatus("A", "Light")).toBe("cached");
+  expect(store.resultStatus("A", "Light")).toBe("error");
   expect(store.resultRefresh("A", "Light")).toMatchObject({
     error: "offline",
     refreshedAt,
@@ -265,7 +265,7 @@ test("a removed interface cannot be restored by its outstanding read", async () 
   store.retainResults("A", new Set());
   result.resolve("obsolete");
   await reading;
-  expect(store.resultStatus("A", "Light")).toBe("unavailable");
+  expect(store.resultStatus("A", "Light")).toBe("none");
   expect(store.data("A").interfaceResults?.has("Light")).not.toBe(true);
 });
 
@@ -287,10 +287,10 @@ test.each(views.filter(({ view }) => view !== "Health"))(
 
     store.dismiss("A", true);
     expect(store.data("A")).toEqual({});
-    expect(store.status("A", view)).toBe("unavailable");
+    expect(store.status("A", view)).toBe("none");
     store.restoreCapabilities("A");
     expect(store.data("A")).toEqual(data);
-    expect(store.status("A", view)).toBe("cached");
+    expect(store.status("A", view)).toBe("error");
     expect(store.refresh("A", view)).toEqual(snapshot);
   },
 );
@@ -302,7 +302,7 @@ test("invalidation discards withheld snapshots before identity is rechecked", ()
   store.markStale("A");
   store.restoreCapabilities("A");
   expect(store.data("A").apis).toBeUndefined();
-  expect(store.status("A", "APIs")).toBe("unavailable");
+  expect(store.status("A", "APIs")).toBe("none");
 });
 
 test("cache load warnings from an invalidated request cannot replace newer warnings", async () => {

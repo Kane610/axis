@@ -660,12 +660,13 @@ class AxisApp extends LitElement {
 
   /** The freshness shown on a navigation button's status line. */
   private navigationStatus(view: DeviceNavigation, serial: string): ViewStatus {
-    if (view === "Events")
-      return this.events.open &&
-        this.events.state === "live" &&
-        this.events.received
+    if (view === "Events") {
+      if (!this.events.open) return "none";
+      if (this.events.state === "error") return "error";
+      return this.events.state === "live" && this.events.received
         ? "fresh"
-        : "cached";
+        : "fetching";
+    }
     if (view === "Applications")
       return this.applications.applicationStatus(serial);
     return this.viewStatus(view, serial);

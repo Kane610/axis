@@ -966,3 +966,45 @@ test("firmware rollback requires confirmation and refreshes the device status", 
     details.getByRole("button", { name: "Rollback firmware" }),
   ).toHaveCount(0);
 });
+
+test("device actions open firmware upgrade and factory default in Interfaces", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const device = page.getByRole("dialog", { name: "Camera A" });
+  const actions = device.locator("axis-card.device-actions");
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  await actions.getByRole("button", { name: "Upgrade firmware…" }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({ type: "device/interfaces", device: "A" });
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({ type: "device/firmware" });
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  await expect(upgrade).toBeVisible();
+  await upgrade.getByRole("button", { name: "Cancel" }).click();
+  await expect(upgrade).toBeHidden();
+  await interfaceDetails(page).getByRole("button", { name: "Close" }).click();
+
+  await device.getByRole("button", { name: "Device information" }).click();
+  await actions.getByRole("button", { name: "Factory default…" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/firmware" });
+  await respond(page, requests[3], { status, versions: ["1.4"] });
+  await expect(
+    interfaceDetails(page).getByText(/Confirm factory default for/),
+  ).toBeVisible();
+});

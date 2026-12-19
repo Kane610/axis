@@ -2,7 +2,10 @@ import { expect, test, vi } from "vitest";
 import { AppState } from "../src/controllers/app-state";
 import { DeviceViews } from "../src/controllers/device-views";
 import { AxisConnection } from "../src/data/connection";
-import { InterfacesController } from "../src/features/interfaces";
+import {
+  InterfacesController,
+  interfaceSummary,
+} from "../src/features/interfaces";
 import wireResults from "./fixtures/websocket.json";
 
 function setup(view: "Interfaces" | "APIs" = "Interfaces") {
@@ -53,7 +56,7 @@ test("closing a pending result keeps its read and reopening reuses the result", 
 
   request.mockRejectedValueOnce(new Error("Device unavailable"));
   await controller.show("A", "light_control", true);
-  expect(views.resultStatus("A", "light_control")).toBe("cached");
+  expect(views.resultStatus("A", "light_control")).toBe("error");
   expect(views.resultRefresh("A", "light_control")?.error).toBe(
     "Device unavailable",
   );
@@ -104,7 +107,7 @@ test.each(["success", "error"])(
         old: true,
       });
     } else {
-      expect(views.resultStatus("A", "Light")).toBe("unavailable");
+      expect(views.resultStatus("A", "Light")).toBe("error");
       expect(views.resultRefresh("A", "Light")?.error).toBe("Old error");
     }
 
@@ -171,7 +174,7 @@ test("firmware actions require fresh reviewed status and refresh after an uncert
     confirmed: true,
   });
   expect(controller.state.firmwareMessage).toBe("Outcome unknown");
-  expect(views.resultStatus("A", "firmware_management")).toBe("cached");
+  expect(views.resultStatus("A", "firmware_management")).toBe("error");
   controller.update({ firmwareConfirm: "rollback" });
   await controller.firmware.write("A");
   expect(request).toHaveBeenCalledTimes(3);
@@ -258,7 +261,7 @@ test("PIR changes validate, write the reviewed value, and refresh after failure 
     .mockRejectedValueOnce(new Error("Read failed"));
   await controller.pir.save();
   expect(controller.state.pirMessage).toBe("Outcome unknown");
-  expect(views.resultStatus("A", "pir_sensor_configuration")).toBe("cached");
+  expect(views.resultStatus("A", "pir_sensor_configuration")).toBe("error");
 });
 
 test("mDNS-SD changes use the reviewed settings and refresh after failure or success", async () => {
@@ -295,7 +298,7 @@ test("mDNS-SD changes use the reviewed settings and refresh after failure or suc
     .mockRejectedValueOnce(new Error("Offline"));
   await controller.mdns.save("enabled");
   expect(controller.state.mdnsMessage).toBe("Outcome unknown");
-  expect(views.resultStatus("A", name)).toBe("cached");
+  expect(views.resultStatus("A", name)).toBe("error");
   controller.mdns.change("A", updated, { field: "enabled", value: false });
   await controller.mdns.save("enabled");
   expect(controller.state.mdnsMessage).toContain("Refresh");
@@ -375,7 +378,7 @@ test("managed ports save reviewed settings and refresh after an uncertain toggle
     confirmed: true,
   });
   expect(controller.state.portMessage).toBe("Outcome unknown");
-  expect(views.resultStatus("A", "io_port_management")).toBe("cached");
+  expect(views.resultStatus("A", "io_port_management")).toBe("error");
   await controller.ports.toggleManaged("A", "relay", previous);
   expect(request).toHaveBeenCalledTimes(5);
 });
@@ -456,4 +459,150 @@ test("only the latest configuration resource read is shown", async () => {
   pending[2]({ stale: true });
   await rest;
   expect(controller.state.configurationResource).toBeNull();
+});
+
+const item = {
+  api_id: "",
+  api_version: "",
+  initialized: false,
+  items: 0,
+  listed: false,
+  name: "Light",
+  probe_attempted: false,
+  probe_succeeded: false,
+  supported: true,
+};
+
+test("an interface row names its API and items, then the library's view in a fixed order", () => {
+  expect(
+    interfaceSummary({
+      ...item,
+      api_id: "light-control",
+      api_version: "1.2",
+      initialized: true,
+      items: 2,
+      listed: true,
+      probe_attempted: true,
+      probe_succeeded: true,
+    }),
+  ).toEqual({
+    identity: "light-control v1.2 · 2 items",
+    facts: [
+      { state: "yes", text: "Initialized" },
+      { state: "yes", text: "Advertised" },
+      { state: "yes", text: "Probe succeeded" },
+    ],
+  });
+  expect(interfaceSummary({ ...item, items: 1 }).identity).toBe(
+    "No API reported · 1 item",
+  );
+  expect(
+    interfaceSummary({ ...item, items: undefined as unknown as number })
+      .identity,
+  ).toBe("No API reported · items unknown");
+  expect(
+    interfaceSummary({ ...item, probe_attempted: true }).facts.map(
+      (fact) => fact.text,
+    ),
+  ).toEqual(["Not initialized", "Not advertised", "Probe failed"]);
+});
+
+test("an interface row keeps its source and says when availability is unknown", () => {
+  expect(
+    interfaceSummary({
+      ...item,
+      name: "device_configuration.basic_device_info",
+      configuration_api_id: "basic-device-info",
+      api_version: "1",
+    }).identity,
+  ).toBe(
+    "Anonymous access (read-only) · Device Configuration · basic-device-info v1 · 0 items",
+  );
+  const unknown = interfaceSummary({
+    ...item,
+    availability: "unknown",
+    discovery_error: "authentication",
+  });
+  expect(unknown.facts.map((fact) => fact.text)).toEqual([
+    "Availability unknown; authentication required",
+    "Not initialized",
+    "Advertisement unknown",
+    "Not probed",
+  ]);
+  expect(
+    interfaceSummary({
+      ...item,
+      name: "firmware_management",
+      supported: false,
+    }).identity,
+  ).toBe(
+    "Legacy upgrades available; modern firmware controls are not advertised.",
+  );
+});
+
+test("device actions open firmware operations only when a fresh status allows them", async () => {
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part" as string | null,
+    inactive_firmware_version: null,
+    is_committed: true as boolean | null,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  const start = async (
+    action: "upgrade" | "factory_default",
+    overrides: Partial<typeof status> = {},
+  ) => {
+    const { controller, host, request } = setup("Interfaces");
+    host.state.selected = "A";
+    request.mockResolvedValueOnce({
+      status: { ...status, ...overrides },
+      versions: ["1.4"],
+    });
+    await controller.firmware.start("A", action);
+    expect(host.showView).toHaveBeenCalledWith("A", "Interfaces");
+    expect(request).toHaveBeenCalledWith("device/firmware", { device: "A" });
+    expect(controller.state.selected).toBe("firmware_management");
+    return controller.state;
+  };
+  expect((await start("upgrade")).firmwareUpgradeOpen).toBe(true);
+  expect(
+    (await start("upgrade", { is_committed: false })).firmwareUpgradeOpen,
+  ).toBe(false);
+  expect((await start("factory_default")).firmwareConfirm).toBe(
+    "factory_default",
+  );
+  const legacy = await start("factory_default", { active_firmware_part: null });
+  expect(legacy.firmwareConfirm).toBeNull();
+  expect(legacy.firmwareMessage).toContain("Factory default needs");
+
+  const { controller, host, request } = setup("Interfaces");
+  host.state.selected = "A";
+  request.mockRejectedValueOnce(new Error("offline"));
+  await controller.firmware.start("A", "upgrade");
+  expect(controller.state.firmwareUpgradeOpen).toBe(false);
+});
+
+test("device actions open nothing when another device or view was chosen meanwhile", async () => {
+  for (const change of [
+    (state: { selected: string | null; deviceView: string }) => {
+      state.selected = "B";
+    },
+    (state: { selected: string | null; deviceView: string }) => {
+      state.deviceView = "Events";
+    },
+  ]) {
+    const { controller, host, request } = setup("Interfaces");
+    host.state.selected = "A";
+    vi.mocked(host.showView).mockImplementationOnce(async () => {
+      change(host.state);
+    });
+    await controller.firmware.start("A", "upgrade");
+    expect(request).not.toHaveBeenCalledWith("device/firmware", {
+      device: "A",
+    });
+    expect(controller.state.detailsOpen).toBe(false);
+    expect(controller.state.firmwareUpgradeOpen).toBe(false);
+  }
 });

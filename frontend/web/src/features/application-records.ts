@@ -101,15 +101,16 @@ function statusOf(
   refresh: ApplicationRefresh | undefined,
   supported: boolean | null,
 ): ViewStatus {
-  if (!refresh) return "unavailable";
+  if (!refresh) return "none";
   if (Object.values(refresh.parts).includes("pending")) return "fetching";
+  if (Object.values(refresh.parts).includes("failed")) return "error";
   if (
     refresh.parts.support === "fresh" &&
     (supported === false ||
       Object.values(refresh.parts).every((part) => part === "fresh"))
   )
     return "fresh";
-  return refresh.hasData ? "cached" : "unavailable";
+  return refresh.hasData ? "cached" : "none";
 }
 
 /** Per-device application data, read state and refresh progress. */
