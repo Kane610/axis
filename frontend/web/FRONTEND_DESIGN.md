@@ -53,9 +53,11 @@ fallback. When the server falls behind it drops the oldest pending events and
 keeps streaming; show the dropped total. A reconnect cannot recover events missed while
 disconnected. Unknown and normally filtered topics are included without
 changing the library's regular event subscriptions.
-The Events button uses the shared status bar: green after the active stream
-receives an event, yellow otherwise. Reset it on interruption or when leaving
-the view, even if earlier events remain visible after reconnecting.
+The Events button uses the shared status bar: neutral while the view is
+closed, pulsating yellow while the stream connects or waits for its first
+event, green after the active stream receives an event, and red when the
+stream fails. Reset it on interruption or when leaving the view, even if
+earlier events remain visible after reconnecting.
 Show a full-history button first, followed by naturally sorted topic-base
 buttons that appear as events arrive. Keep every observed topic button until
 the view is closed, independently of the 1,000-event history limit. Unknown
@@ -118,11 +120,26 @@ Do not duplicate the list as raw JSON or separate documentation links.
 Show supported interfaces in an alphabetical, full-width button list. Keep
 unsupported interfaces disabled in a collapsed section at the bottom, also
 sorted alphabetically. Supported interfaces remain visible even if found only by
-probing or prior initialization rather than advertised. Include
-support, API ID/version from the inspection snapshot, initialization, reported item count,
-advertisement, and probe details from the interface inspection snapshot. These
-describe that inspection, not the freshness of a later interface-data read. Provide the same details as an
-accessible button description, while keeping the interface name as its label.
+probing or prior initialization rather than advertised.
+
+Every interface row uses the same two lines from the interface inspection
+snapshot, built by `interfaceSummary` in [interfaces.ts](src/features/interfaces.ts):
+
+- What the interface is: its description and source when it has them, the API
+  ID and version (or "No API reported"), and the item count, joined with " · ".
+- The library's view of it, in a fixed order: availability when it is unknown,
+  then initialized, advertised, and probed. Each fact is a word with a symbol
+  before it (✓ yes, – no, ✗ probe failed, ? unknown); the symbol is hidden from
+  screen readers, so the words carry the meaning.
+
+Support is not repeated on each row, because unsupported interfaces are already
+grouped separately. A third line names the destination only when selecting the
+row does something other than open read-only details, such as "Opens
+Applications" or "Opens mDNS-SD settings". These lines describe that
+inspection, not the freshness of a later interface-data read. Provide the same
+details, including the destination, as an accessible button description, while
+keeping the interface name as its label. Interface names are shown as the
+library reports them, except for the readable Device Configuration names below.
 Device Configuration interfaces use their own discovery catalog. If
 authentication or permission prevents discovery, show availability as unknown
 and allow a read or retry; do not label it unsupported. Show readable names for
@@ -204,6 +221,9 @@ modal with status badges, source and data items, the original topic, and
 serialized JSON. These are event definitions, not live event updates.
 Firmware management reads current status and API versions in its interface
 dialog. Firmware writes require fresh reviewed status and explicit confirmation.
+Upgrade firmware… and Factory default… in Device actions open this dialog with
+a forced status read, then open the upgrade dialog or the factory default
+confirmation only if that read succeeds and allows it.
 Upgrade opens a separate dialog like application installation, with file
 selection or drag-and-drop, visible selection, reset and automatic
 commit/rollback options, and an explicit confirmation. Validate one non-empty
@@ -321,18 +341,20 @@ so they have no separate result lines. Both entry points reuse their destination
 view's data, refresh status, and errors without a separate interface read.
 Dialogs use their parent view's status rather than adding a line per dialog.
 
-| State                                     | Line             |
-| ----------------------------------------- | ---------------- |
-| No data available                         | Red              |
-| Cached data                               | Yellow           |
-| Fetching, with or without cached data     | Pulsating yellow |
-| Required view data refreshed successfully | Green            |
+| State                                        | Line             |
+| -------------------------------------------- | ---------------- |
+| Not read yet, or no data                     | Border color     |
+| The latest read failed, with or without data | Red              |
+| Saved data not confirmed by a read now       | Yellow           |
+| Fetching, with or without saved data         | Pulsating yellow |
+| Required view data refreshed successfully    | Green            |
 
-Before a view has been loaded, red means no data, not an error. A successful
-empty result is valid data and turns the line green; the view explains the
-empty result. If a fetch fails without data, show red and the error. If cached
-data exists, keep it and show yellow and the error. Hovering the line shows the
-last complete successful refresh time in local time, when available.
+Red always means that the latest read failed; a view that has not been read
+shows only a neutral line. A successful empty result is valid data and turns
+the line green; the view explains the empty result. If a fetch fails, keep any
+data already shown, show the error in the view, and turn the line red until a
+read succeeds. Hovering the line shows the last complete successful refresh
+time in local time, when available.
 
 Navigation alone does not make data stale. There is no age-based expiry. After
 a browser or server restart, persisted data starts yellow. During its refresh
@@ -342,7 +364,7 @@ For views made up of multiple reads, such as the Applications list, policy, and
 update indicators, keep the line pulsating while requested pieces are loading.
 Turn it green only when all data required for the displayed view has refreshed
 successfully. If a piece fails, retain available content, show its specific
-error, and leave the line yellow if data is available. An unsupported optional
+error, and turn the line red. An unsupported optional
 feature is presented as unsupported, not as a failed refresh.
 
 ## Persistent cache
@@ -560,7 +582,7 @@ rather than using Web Awesome elements directly:
 | [`axis-button-list`](src/components/axis-button-list.ts) | A list of full-width rows; see [Button lists](#button-lists). Sort names with `sortByName`.                                                                                                                                                                                                                                                                                                                                |
 | [`axis-card`](src/components/axis-card.ts)               | A bordered, unshadowed group of related information or controls.                                                                                                                                                                                                                                                                                                                                                           |
 | [`axis-dialog`](src/components/axis-dialog.ts)           | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                          |
-| [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, or unavailable; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                                |
+| [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, not read yet, or failed; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                       |
 
 Use at most one `brand` action per form or confirmation step. A destructive
 action and its confirmation are both `danger`; Cancel and other secondary
@@ -611,6 +633,20 @@ no data, show the error and a Retry action. Write errors remain in the
 originating view or dialog; explicitly warn if the outcome is uncertain.
 Preserve current confirmation, pending-operation, and verification safeguards.
 
+Put each action with what it changes:
+
+- Changes to the app's saved device (connection settings) go in the device
+  dialog header, under Settings.
+- Operations on the whole device go in the Device actions card at the end of
+  Device information: Restart device, Upgrade firmware… and Factory default….
+  An action that needs a fresh status opens the place that owns it and reads
+  that status first; the firmware actions open the firmware details in
+  Interfaces and continue there only when the new status allows them.
+- Actions on one application or interface go in its details.
+- A view's Refresh or Retry stays in that view.
+- Every action that changes the device is confirmed inline in the card or
+  dialog that started it. Do not open another dialog only to confirm.
+
 ## Screens and workflows to preserve
 
 The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
@@ -619,20 +655,20 @@ The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
 [browser tests](tests/e2e/) provide regression examples, one file per feature
 with shared setup in [helpers.js](tests/e2e/helpers.js).
 
-| Screen or workflow               | Purpose and important behavior                                                                                                                                             |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks. |
-| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                           |
-| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch.                                                                                         |
-| APIs                             | Show API data and safe documentation links.                                                                                                                                |
-| Interfaces                       | Browse interface results and confirm device restart; a restart request is not proof of completion. The applications interface opens Applications.                          |
-| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                          |
-| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                   |
-| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                        |
-| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                   |
-| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                     |
-| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.          |
-| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                |
+| Screen or workflow               | Purpose and important behavior                                                                                                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks.                              |
+| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                                                        |
+| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch. Device actions confirm a restart, which is not proof of completion, and start a firmware upgrade or factory default. |
+| APIs                             | Show API data and safe documentation links.                                                                                                                                                             |
+| Interfaces                       | Browse interface results. The applications interface opens Applications.                                                                                                                                |
+| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                                                       |
+| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                                                |
+| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                                                     |
+| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                                                |
+| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                                                  |
+| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.                                       |
+| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                                             |
 
 ## Package catalog checks
 
@@ -689,7 +725,7 @@ once a frame instead of on each assignment.
 | [Server settings view](src/features/server-settings-view.ts)                    | Settings group list, forms, and child-dialog presentation                                                                                                                                                                                           |
 | [Interfaces controller](src/features/interfaces.ts)                             | Interface selection, result reads, modal focus/visibility, configuration API details, and confirmed device restart; owns the editors below                                                                                                          |
 | [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                                                |
-| [Device-view presentation](src/features/device-views-view.ts)                   | Device information, API documentation buttons, interface summaries, and interface results and controls                                                                                                                                              |
+| [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |
 | [Device-view renderers](src/features/device-views-renderers.ts)                 | Event, configuration API, and temperature presentation that needs no view state, and write outcome messages                                                                                                                                         |
 | [mDNS-SD view](src/features/device-mdnssd-view.ts)                              | mDNS-SD settings with scan, save, and cancel controls inside the interface details dialog                                                                                                                                                           |
 | [Firmware view](src/features/device-firmware-view.ts)                           | Firmware status, firmware actions, and the firmware upgrade dialog                                                                                                                                                                                  |

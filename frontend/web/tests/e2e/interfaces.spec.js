@@ -58,32 +58,32 @@ test("interface results keep separate status, errors, and cached values", async 
   const lightStatus = viewStatus(dialog, "Light");
   const sensorStatus = viewStatus(dialog, "Sensor");
   await expect(sensor).toHaveAccessibleDescription(
-    /Not initialized.*0 items.*Not advertised.*Not probed/,
+    /0 items.*Not initialized.*Not advertised.*Not probed/,
   );
   await expect(light).toHaveAccessibleDescription(
-    /Supported.*API: light-control.*Version 1\.2.*Initialized.*2 items.*Advertised.*Probe succeeded/,
+    /light-control v1\.2 · 2 items.*Initialized.*Advertised.*Probe succeeded/,
   );
   const lightRow = list.locator('axis-button[data-interface="Light"]');
-  await expect(lightRow).toContainText("API: light-control");
-  await expect(lightRow).toContainText("Version 1.2");
-  await expect(lightRow).toContainText("Initialized");
-  await expect(lightRow).toContainText("2 items");
-  await expect(lightRow).toContainText("Probe succeeded");
+  await expect(lightRow).toContainText("light-control v1.2 · 2 items");
+  await expect(lightRow).toContainText(
+    "✓ Initialized · ✓ Advertised · ✓ Probe succeeded",
+  );
+  await expect(lightRow).not.toContainText("Opens read-only details");
   await expect(
     dialog.getByRole("button", { name: "Unsupported", exact: true }),
   ).toBeDisabled();
   await expect(
     dialog.getByRole("button", { name: "Unsupported", exact: true }),
-  ).toHaveAccessibleDescription(/Unsupported.*Probe failed/);
+  ).toHaveAccessibleDescription(/Not initialized.*Probe failed/);
   const rowBounds = await light.boundingBox();
   expect(rowBounds.x).toBeGreaterThanOrEqual(0);
   expect(rowBounds.x + rowBounds.width).toBeLessThanOrEqual(390);
   await expect(dialog.locator("pre")).toHaveCount(0);
-  await expect(lightStatus).toHaveAttribute("state", "unavailable");
-  await expect(sensorStatus).toHaveAttribute("state", "unavailable");
+  await expect(lightStatus).toHaveAttribute("state", "none");
+  await expect(sensorStatus).toHaveAttribute("state", "none");
   await expect(viewStatus(dialog, "Unsupported")).toHaveAttribute(
     "state",
-    "unavailable",
+    "none",
   );
   await expect(
     dialog.locator("axis-button.application-trigger axis-view-status"),
@@ -111,7 +111,7 @@ test("interface results keep separate status, errors, and cached values", async 
     code: "connection",
     message: "Light unavailable",
   });
-  await expect(lightStatus).toHaveAttribute("state", "unavailable");
+  await expect(lightStatus).toHaveAttribute("state", "error");
   await expect(details.getByRole("alert")).toHaveText("Light unavailable");
   await closeInterfaceDetails(page);
   await expect(light).toBeFocused();
@@ -147,7 +147,7 @@ test("interface results keep separate status, errors, and cached values", async 
     code: "connection",
     message: "Light refresh failed",
   });
-  await expect(lightStatus).toHaveAttribute("state", "cached");
+  await expect(lightStatus).toHaveAttribute("state", "error");
   await expect(lightStatus).toHaveAttribute("title", title);
   await expect(details.locator("pre")).toHaveText("null");
   await closeInterfaceDetails(page);
@@ -249,7 +249,7 @@ test("reconnect refreshes only the selected interface result", async ({
     code: "connection",
     message: "Sensor refresh failed",
   });
-  await expect(sensorStatus).toHaveAttribute("state", "cached");
+  await expect(sensorStatus).toHaveAttribute("state", "error");
   await expect(interfaceDetails(page).locator("pre")).toContainText(
     '"level": 2',
   );
@@ -592,12 +592,15 @@ test("configuration interface with unknown availability can be retried", async (
   await expect(
     dialog.locator(`axis-button[data-interface="${name}"]`),
   ).toContainText(
-    "Anonymous access (read-only) · Device Configuration · Availability unknown; discovery permission denied",
+    "Anonymous access (read-only) · Device Configuration · basic-device-info · 0 items",
   );
+  await expect(
+    dialog.locator(`axis-button[data-interface="${name}"]`),
+  ).toContainText("? Availability unknown; discovery permission denied");
   await expect(entry).not.toHaveAttribute("title", /v\d/);
   await expect(entry).toHaveAttribute(
     "title",
-    /Availability unknown; discovery permission denied.*API: basic-device-info.*Advertisement unknown/,
+    /basic-device-info.*Availability unknown; discovery permission denied.*Advertisement unknown/,
   );
   await entry.click();
   await expect.poll(() => requests.length).toBe(3);
@@ -671,20 +674,22 @@ test("basic device info interfaces are flat and retain separate actions and supp
     list.locator(
       ':scope > li > axis-button[data-interface="basic_device_info"]',
     ),
-  ).toContainText("Device information · CGI · v1.1 · Supported");
+  ).toContainText(
+    "Device information · CGI · basic-device-info v1.1 · items unknown",
+  );
   await expect(
     list.locator(
       ':scope > li > axis-button[data-interface="device_configuration.basic_device_info"]',
     ),
   ).toContainText(
-    "Anonymous access (read-only) · Device Configuration · v2.0.0 · Supported",
+    "Anonymous access (read-only) · Device Configuration · basic-device-info v2.0.0 · items unknown",
   );
   await expect(list.locator("ul")).toHaveCount(0);
   await expect(
     dialog.locator(
       'axis-button[data-interface="device_configuration.future_feature"]',
     ),
-  ).toContainText("Device Configuration · Supported");
+  ).toContainText("Device Configuration · future-feature · items unknown");
   await anonymous.click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({
@@ -748,7 +753,7 @@ test("mDNS-SD settings can be edited one property at a time", async ({
   const entry = dialog.getByRole("button", { name: "mDNS-SD", exact: true });
   await expect(
     dialog.locator(`axis-button[data-interface="${name}"]`),
-  ).toContainText("Device Configuration · v2.0.0 · Supported");
+  ).toContainText("Device Configuration · mdnssd v2.0.0 · 1 item");
   await entry.click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({ type: "device/read", name });
@@ -1009,17 +1014,11 @@ test("interface list refresh drops results for unavailable interfaces", async ({
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], [{ name: "Light", supported: false }]);
-  await expect(viewStatus(dialog, "Light")).toHaveAttribute(
-    "state",
-    "unavailable",
-  );
+  await expect(viewStatus(dialog, "Light")).toHaveAttribute("state", "none");
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], [{ name: "Light", supported: true }]);
-  await expect(viewStatus(dialog, "Light")).toHaveAttribute(
-    "state",
-    "unavailable",
-  );
+  await expect(viewStatus(dialog, "Light")).toHaveAttribute("state", "none");
   await dialog.getByRole("button", { name: "Light", exact: true }).click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], { enabled: false });
@@ -1065,14 +1064,11 @@ test("firmware changes discard cached API and interface errors before reopening"
     ...health("Camera"),
     firmware_version: "2",
   });
-  await expect(viewStatus(views, "APIs")).toHaveAttribute(
-    "state",
-    "unavailable",
-  );
+  await expect(viewStatus(views, "APIs")).toHaveAttribute("state", "none");
   await expect(viewStatus(views, "APIs")).not.toHaveAttribute("title");
   await expect(viewStatus(views, "Interfaces")).toHaveAttribute(
     "state",
-    "unavailable",
+    "none",
   );
   await expect(viewStatus(views, "Interfaces")).not.toHaveAttribute("title");
   await apis.click();
