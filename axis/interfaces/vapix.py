@@ -47,6 +47,7 @@ from .port_management import IoPortManagement
 from .ptz import PtzControl
 from .pwdgrp_cgi import Users
 from .restart_cgi import RestartHandler
+from .siren_and_light import SirenAndLightHandler
 from .stream_profiles import StreamProfilesHandler
 from .temperature_control import TemperatureControlHandler
 from .user_groups import UserGroups
@@ -248,6 +249,7 @@ class Vapix:
         self.light_control = LightHandler(self)
         self.mqtt = MqttClientHandler(self)
         self.pir_sensor_configuration = PirSensorConfigurationHandler(self)
+        self.siren_and_light = SirenAndLightHandler(self)
         self.temperature_control = TemperatureControlHandler(self)
         self.stream_profiles = StreamProfilesHandler(self)
         self.view_areas = ViewAreaHandler(self)

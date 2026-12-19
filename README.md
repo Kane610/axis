@@ -129,6 +129,34 @@ For older devices, `upgrade_legacy()` sends one binary stream to
 It returns the unstructured response bytes, not a confirmed firmware version.
 See the [VAPIX legacy upgrade API](https://developer.axis.com/vapix/network-video/system-settings/#axis-os-upgrade).
 
+### Sirens and lights
+
+On devices whose API discovery lists `siren-and-light`, such as strobe sirens,
+`device.vapix.siren_and_light` reads the stored profiles during initialization
+(its items, by name). It also reads what the sirens and lights can do
+(`get_capabilities()`) and what is running now (`get_status()`), and starts and
+stops them:
+
+```python
+from axis.models.siren_and_light import Signal
+
+ids = await device.vapix.siren_and_light.start(siren=Signal(pattern="Siren: Evac"))
+await device.vapix.siren_and_light.stop(siren_id=ids["siren"])
+await device.vapix.siren_and_light.start_profile("Alarm")
+await device.vapix.siren_and_light.stop_all()
+```
+
+Pattern names, colors and intensity levels differ between devices, so read them
+from `get_capabilities()`; they are kept as text. A device can have functions
+besides `siren` and `light`, such as `AudioLED` in profiles, which are kept by
+name in `Profile.signals`. Starts and stops are sent once, without retries, and
+raise `ApiError` with the device's code and message when it refuses them. Reads
+outside initialization raise it too. The API requires an operator or
+administrator account. Reads are tested on a real device; starts, stops and
+running status follow the
+[VAPIX Siren and light API](https://developer.axis.com/vapix/network-video/siren-and-light/)
+documentation and have not been tested on a real device yet.
+
 ### Basic Device Info configuration
 
 The Device Configuration framework can manage anonymous access to the existing
