@@ -37,6 +37,9 @@ Run from `frontend/web/` with Node.js 24 and the pnpm version pinned in `package
   navigation, focus, dialogs, and user actions. Add them to the matching
   `tests/e2e/<feature>.spec.js`, using the mocked server in
   `tests/e2e/helpers.js`.
+- Add each new screen or dialog to `tests/e2e/accessibility.spec.js`, which
+  runs axe in light and dark mode, and keep new theme colors within the
+  contrast limits that `tests/theme-tokens.test.ts` checks.
 - When a WebSocket command or response changes, update
   `frontend/web/tests/fixtures/websocket.json`; both Python and TypeScript tests check it.
 - Web-only needs (extra event fields, formatting, timestamps) belong in

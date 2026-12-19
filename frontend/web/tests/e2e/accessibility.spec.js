@@ -1,0 +1,143 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import {
+  devices,
+  health,
+  interfaceRow,
+  openApp,
+  respond,
+  select,
+} from "./helpers.js";
+
+// WCAG 2.2 level A and AA rules that axe can check automatically. Contrast of
+// control edges is not among them; tests/theme-tokens.test.ts checks it.
+const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+
+/** Fail with each violation's rule and elements, so the report says what to fix. */
+async function expectAccessible(page, screen) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(WCAG)
+    .analyze();
+  expect(
+    violations.map(
+      (violation) =>
+        `${screen}: ${violation.id} (${violation.help}) at ${violation.nodes
+          .map((node) => node.target.join(" "))
+          .join(", ")}`,
+    ),
+  ).toEqual([]);
+}
+
+for (const scheme of ["light", "dark"]) {
+  test.describe(`${scheme} theme`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+    });
+
+    test("device list and Server settings pass axe", async ({ page }) => {
+      await openApp(page);
+      await expectAccessible(page, "device list");
+      await page.getByRole("button", { name: "Server settings" }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Server settings" }),
+      ).toBeVisible();
+      await expectAccessible(page, "Server settings");
+    });
+
+    test("Updates passes axe", async ({ page }) => {
+      await openApp(page);
+      await page.getByRole("button", { name: "Updates", exact: true }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Updates", exact: true }),
+      ).toBeVisible();
+      await expectAccessible(page, "Updates");
+    });
+
+    test("device views pass axe", async ({ page }) => {
+      const { requests } = await openApp(page);
+      await select(page, "A", requests, 1);
+      await respond(page, requests[0], health("Camera"));
+      const dialog = page.getByRole("dialog", { name: "Camera A" });
+      await expect(
+        dialog.getByRole("heading", { name: "Device actions" }),
+      ).toBeVisible();
+      await expectAccessible(page, "Device information");
+
+      await dialog
+        .getByRole("button", { name: "Settings", exact: true })
+        .click();
+      await expect.poll(() => requests.length).toBe(2);
+      await respond(page, requests[1], {
+        device: devices[0],
+        username: "operator",
+      });
+      await expect(
+        dialog.getByRole("textbox", { name: "Alias" }),
+      ).toBeVisible();
+      await expectAccessible(page, "Device settings");
+      await dialog.getByRole("button", { name: "Device information" }).click();
+
+      await dialog.getByRole("button", { name: "APIs" }).click();
+      await expect.poll(() => requests.length).toBe(3);
+      await respond(page, requests[2], [
+        { id: "light-control", name: "Light Control", version: "1.1" },
+      ]);
+      await expect(dialog.getByRole("list", { name: "APIs" })).toBeVisible();
+      await expectAccessible(page, "APIs");
+
+      await dialog.getByRole("button", { name: "Interfaces" }).click();
+      await expect.poll(() => requests.length).toBe(4);
+      await respond(page, requests[3], [
+        {
+          name: "light_control",
+          supported: true,
+          api_id: "light-control",
+          api_version: "1.1",
+          initialized: true,
+          listed: true,
+          items: 2,
+        },
+      ]);
+      const light = dialog.getByRole("button", interfaceRow("light_control"));
+      await expect(light).toBeVisible();
+      await expectAccessible(page, "Interfaces");
+      await light.click();
+      await expect.poll(() => requests.length).toBe(5);
+      await respond(page, requests[4], { lights: [] });
+      await expect(
+        page.getByRole("dialog", { name: "Interface: light_control" }),
+      ).toBeVisible();
+      await expectAccessible(page, "interface details");
+      await page.keyboard.press("Escape");
+
+      await dialog.getByRole("button", { name: "Applications" }).click();
+      await expect
+        .poll(() =>
+          requests.find((request) => request.type === "device/applications"),
+        )
+        .toBeTruthy();
+      await respond(
+        page,
+        requests.find((request) => request.type === "device/applications"),
+        [
+          {
+            name: "objectanalytics",
+            nice_name: "Object Analytics",
+            status: "Running",
+            version: "2.0",
+            vendor: "Axis",
+            license_status: "Valid",
+            configuration_page: "",
+          },
+        ],
+      );
+      await expect(
+        dialog.getByRole("button", { name: /^Object Analytics/ }),
+      ).toBeVisible();
+      await expectAccessible(page, "Applications");
+
+      await dialog.getByRole("button", { name: "Events" }).click();
+      await expectAccessible(page, "Events");
+    });
+  });
+}

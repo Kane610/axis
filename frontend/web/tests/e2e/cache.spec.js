@@ -8,6 +8,7 @@ import {
   respond,
   select,
   viewStatus,
+  interfaceRow,
 } from "./helpers.js";
 
 test("shows persisted health while refreshing the view after startup", async ({
@@ -71,7 +72,7 @@ test("shows persisted health while refreshing the view after startup", async ({
   await expect(viewStatus(dialog, "APIs")).toHaveAttribute("state", "fetching");
   await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
   await expect(
-    dialog.getByRole("button", { name: "persisted-interface", exact: true }),
+    dialog.getByRole("button", interfaceRow("persisted-interface")),
   ).toBeVisible();
   await expect(viewStatus(dialog, "Interfaces")).toHaveAttribute(
     "state",
@@ -328,14 +329,8 @@ test("reuses loaded views and interface results until explicitly refreshed", asy
     { name: "port_management", supported: true },
     { name: "light_control", supported: true },
   ]);
-  const info = dialog.getByRole("button", {
-    name: "port_management",
-    exact: true,
-  });
-  const light = dialog.getByRole("button", {
-    name: "light_control",
-    exact: true,
-  });
+  const info = dialog.getByRole("button", interfaceRow("port_management"));
+  const light = dialog.getByRole("button", interfaceRow("light_control"));
   const result = interfaceDetails(page).locator("pre");
   await info.click();
   await expect.poll(() => requests.length).toBe(4);
@@ -421,7 +416,7 @@ test("reuses capabilities only after rechecking the device and firmware", async 
   await respond(page, requests[2], [
     { name: "port_management", supported: true },
   ]);
-  await dialog.getByRole("button", { name: "port_management" }).click();
+  await dialog.getByRole("button", interfaceRow("port_management")).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], { model: "old data" });
 
@@ -429,9 +424,9 @@ test("reuses capabilities only after rechecking the device and firmware", async 
   await respond(page, requests[4], health("Camera"));
   await interfaces.click();
   await expect(
-    dialog.getByRole("button", { name: "port_management" }),
+    dialog.getByRole("button", interfaceRow("port_management")),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: "port_management" }).click();
+  await dialog.getByRole("button", interfaceRow("port_management")).click();
   await expect.poll(() => requests.length).toBe(6);
   expect(requests[5]).toMatchObject({ type: "device/read" });
   await respond(page, requests[5], { model: "fresh data" });

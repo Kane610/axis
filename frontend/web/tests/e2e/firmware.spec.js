@@ -6,6 +6,7 @@ import {
   openApp,
   respond,
   select,
+  interfaceRow,
 } from "./helpers.js";
 
 test("online check failures remain visible when no devices have known newer releases", async ({
@@ -106,9 +107,7 @@ test("online firmware discovery survives closing Updates and never enables an on
   await respond(page, requests[1], [
     { name: "firmware_management", supported: true },
   ]);
-  await device
-    .getByRole("button", { name: "firmware_management", exact: true })
-    .click();
+  await device.getByRole("button", interfaceRow("firmware_management")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], {
     versions: [],
@@ -588,9 +587,7 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
   await respond(page, requests[1], [
     { name: "firmware_management", supported: true },
   ]);
-  await device
-    .getByRole("button", { name: "firmware_management", exact: true })
-    .click();
+  await device.getByRole("button", interfaceRow("firmware_management")).click();
   await expect.poll(() => requests.length).toBe(3);
   const status = {
     active_firmware_version: "12",
@@ -642,9 +639,7 @@ test("legacy firmware hides unsupported controls and uploads with default legacy
   await respond(page, requests[1], [
     { name: "firmware_management", supported: false },
   ]);
-  await device
-    .getByRole("button", { name: "firmware_management", exact: true })
-    .click();
+  await device.getByRole("button", interfaceRow("firmware_management")).click();
   await expect.poll(() => requests.length).toBe(3);
   const info = {
     status: {
@@ -726,9 +721,7 @@ test("firmware upgrade uses a separate confirmed upload dialog", async ({
   await respond(page, requests[1], [
     { name: "firmware_management", supported: true },
   ]);
-  await device
-    .getByRole("button", { name: "firmware_management", exact: true })
-    .click();
+  await device.getByRole("button", interfaceRow("firmware_management")).click();
   await expect.poll(() => requests.length).toBe(3);
   const status = {
     active_firmware_version: "12",
@@ -846,9 +839,7 @@ test("failed firmware upload keeps its outcome visible and requires a fresh read
   await respond(page, requests[1], [
     { name: "firmware_management", supported: true },
   ]);
-  await device
-    .getByRole("button", { name: "firmware_management", exact: true })
-    .click();
+  await device.getByRole("button", interfaceRow("firmware_management")).click();
   await expect.poll(() => requests.length).toBe(3);
   const status = {
     active_firmware_version: "12",
@@ -908,9 +899,7 @@ test("firmware rollback requires confirmation and refreshes the device status", 
   await respond(page, requests[1], [
     { name: "firmware_management", supported: true },
   ]);
-  await dialog
-    .getByRole("button", { name: "firmware_management", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("firmware_management")).click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({ type: "device/firmware", device: "A" });
   const status = {
