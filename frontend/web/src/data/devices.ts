@@ -415,6 +415,47 @@ export const discoverMdnsSd = (
     confirmed: true,
   });
 
+/** Sound the siren with a pattern, or start a stored profile. */
+export type SirenStart =
+  | {
+      pattern: string;
+      intensity?: number;
+      duration?: number;
+      priority?: number;
+    }
+  | { profile: string };
+
+/** The IDs of what a start began; null for a function it did not use. */
+export type SirenStarted = {
+  light_id: number | string | null;
+  siren_id: number | string | null;
+};
+
+/** Stop one operation, what a profile started, or everything. */
+export type SirenStop =
+  | { siren_id: number | string }
+  | { light_id: number | string }
+  | { profile: string }
+  | { all: true };
+
+export const startSirenAndLight = (
+  connection: AxisConnection,
+  device: string,
+  start: SirenStart,
+) =>
+  connection.callWS("device/siren-start", {
+    device,
+    ...start,
+    confirmed: true,
+  });
+
+export const stopSirenAndLight = (
+  connection: AxisConnection,
+  device: string,
+  stop: SirenStop,
+) =>
+  connection.callWS("device/siren-stop", { device, ...stop, confirmed: true });
+
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
 

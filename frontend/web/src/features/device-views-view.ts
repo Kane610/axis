@@ -24,6 +24,7 @@ import { renderInterfaceItems } from "./interface-item-views";
 import type { OnlineFirmwareController } from "./firmware-online";
 import { DeviceFirmwareView } from "./device-firmware-view";
 import { DeviceMdnsSdView } from "./device-mdnssd-view";
+import { DeviceSirenView } from "./device-siren-view";
 import {
   eventTopicLabel,
   renderEventInstances,
@@ -98,6 +99,7 @@ export class DeviceViewsView {
     this.interfaces,
     this.host,
   );
+  private readonly siren = new DeviceSirenView(this.interfaces);
   private readonly firmware = new DeviceFirmwareView(
     this.views,
     this.interfaces,
@@ -280,6 +282,22 @@ export class DeviceViewsView {
         }${this.portDefinition.notices?.(device)}`;
       },
     },
+    siren_and_light: {
+      description:
+        "See what the sirens and lights are doing, and start or stop them.",
+      opens: "Opens siren and light controls",
+      notices: () =>
+        outcome(
+          this.interfaces.state.sirenMessage,
+          this.interfaces.state.sirenFailed,
+        ),
+      render: (context) =>
+        this.siren.renderSirenAndLight(
+          context.device,
+          this.editable(context, this.interfaces.state.sirenPending),
+          context.result,
+        ),
+    },
     temperature_control: {
       ...DEFAULT_INTERFACE,
       render: ({ result }) => renderTemperatureControl(result),
@@ -340,7 +358,7 @@ export class DeviceViewsView {
         .extraControls=${html`
           <axis-button
             .busy=${pending}
-            ?disabled=${!connected || pending || !name || this.interfaces.state.mdnsPending || this.interfaces.state.mdnsScanPending || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.firmwarePending}
+            ?disabled=${!connected || pending || !name || this.interfaces.state.mdnsPending || this.interfaces.state.mdnsScanPending || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.sirenPending || this.interfaces.state.firmwarePending}
             @click=${() => name && this.interfaces.show(device.serial, name, true)}
             >Refresh interface</axis-button
           >

@@ -1,6 +1,6 @@
 /**
  * State and context shared by the interfaces controller and the editors in its
- * details dialog (mDNS-SD, PIR sensors, I/O ports and firmware). Each editor
+ * details dialog (mDNS-SD, PIR sensors, I/O ports, sirens and firmware). Each editor
  * keeps its fields in the one interfaces state, so the dialog renders from one
  * object, and reads results through the controller's cache.
  */
@@ -15,6 +15,7 @@ import type {
   ConfigurationResource,
 } from "../data/devices";
 import type { PortEdit } from "./interface-ports";
+import type { SirenDraft } from "./interface-siren";
 
 export type InterfacesState = {
   selected: string | null;
@@ -67,6 +68,10 @@ export type InterfacesState = {
   portPending: boolean;
   portMessage: string;
   portFailed: boolean;
+  sirenDraft: SirenDraft;
+  sirenPending: boolean;
+  sirenMessage: string;
+  sirenFailed: boolean;
   firmwarePending: boolean;
   firmwareConfirm: FirmwareAction | "upgrade" | null;
   firmwareMessage: string;

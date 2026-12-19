@@ -395,6 +395,7 @@ test("selecting another interface discards every editor's unsaved state", async 
     { field: "friendly_name", value: "Door" },
   );
   controller.firmware.openUpgrade();
+  controller.siren.change("duration", "10");
   controller.update({
     mdnsScanServices: "_http._tcp",
     mdnsScanResults: [],
@@ -412,6 +413,7 @@ test("selecting another interface discards every editor's unsaved state", async 
     mdnsScanResults: null,
     firmwareConfirm: null,
     firmwareUpgradeOpen: false,
+    sirenDraft: { pattern: "", intensity: "", duration: "", priority: "" },
   });
 });
 
@@ -605,4 +607,100 @@ test("device actions open nothing when another device or view was chosen meanwhi
     expect(controller.state.detailsOpen).toBe(false);
     expect(controller.state.firmwareUpgradeOpen).toBe(false);
   }
+});
+
+const SIREN_RESULT = {
+  capabilities: {
+    poe_class: "4",
+    patterns: {
+      siren: [
+        {
+          name: "Siren: Evac",
+          intensity: { "4": { default: 2, possible: [1, 2, 3] } },
+          priority: { default: 3, possible: [1, 2, 3] },
+        },
+      ],
+    },
+  },
+  profiles: { Alarm: { description: "", signals: { siren: {} } } },
+  status: [],
+};
+
+test("siren starts and stops send once and read the status again after failure or success", async () => {
+  const { controller, views, request } = setup();
+  request.mockResolvedValueOnce(SIREN_RESULT);
+  await controller.show("A", "siren_and_light");
+
+  await controller.siren.start("A");
+  expect(controller.state.sirenMessage).toBe("Choose a pattern.");
+  controller.siren.change("pattern", "Siren: Evac");
+  controller.siren.change("duration", "1.5");
+  await controller.siren.start("A");
+  expect(controller.state.sirenMessage).toContain("whole seconds");
+  expect(request).toHaveBeenCalledTimes(1);
+
+  controller.siren.change("intensity", "3");
+  controller.siren.change("duration", " 10 ");
+  request
+    .mockResolvedValueOnce(wireResults["device/siren-start"])
+    .mockResolvedValueOnce(SIREN_RESULT);
+  await controller.siren.start("A");
+  expect(request).toHaveBeenNthCalledWith(2, "device/siren-start", {
+    device: "A",
+    pattern: "Siren: Evac",
+    intensity: 3,
+    duration: 10,
+    confirmed: true,
+  });
+  expect(request).toHaveBeenNthCalledWith(3, "device/read", {
+    device: "A",
+    name: "siren_and_light",
+  });
+  expect(controller.state).toMatchObject({
+    sirenMessage: "Started.",
+    sirenFailed: false,
+    sirenPending: false,
+  });
+
+  request.mockResolvedValueOnce(null).mockResolvedValueOnce(SIREN_RESULT);
+  await controller.siren.startProfile("A", "Alarm");
+  expect(request).toHaveBeenNthCalledWith(4, "device/siren-start", {
+    device: "A",
+    profile: "Alarm",
+    confirmed: true,
+  });
+  expect(controller.state.sirenMessage).toBe("Started profile Alarm.");
+
+  request
+    .mockRejectedValueOnce(new Error("Stop outcome is unknown."))
+    .mockRejectedValueOnce(new Error("Read failed"));
+  await controller.siren.stop("A", { all: true }, "Stopped everything");
+  expect(request).toHaveBeenNthCalledWith(6, "device/siren-stop", {
+    device: "A",
+    all: true,
+    confirmed: true,
+  });
+  expect(controller.state).toMatchObject({
+    sirenMessage: "Stop outcome is unknown.",
+    sirenFailed: true,
+  });
+  expect(views.resultStatus("A", "siren_and_light")).toBe("error");
+
+  await controller.siren.stop("A", { siren_id: 1 }, "Stopped");
+  expect(controller.state.sirenMessage).toContain("Refresh the status");
+  expect(request).toHaveBeenCalledTimes(7);
+});
+
+test("changing the siren pattern resets the settings that depend on it", () => {
+  const { controller } = setup();
+  controller.siren.change("intensity", "3");
+  controller.siren.change("priority", "2");
+  controller.siren.change("duration", "5");
+  controller.siren.change("pattern", "Siren: Evac");
+  expect(controller.state.sirenDraft).toEqual({
+    pattern: "Siren: Evac",
+    intensity: "",
+    duration: "5",
+    priority: "",
+  });
 });
