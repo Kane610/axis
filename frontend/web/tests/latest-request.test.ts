@@ -36,3 +36,13 @@ test("watch follows the latest request without replacing it", () => {
   requests.cancel();
   expect(write()).toBe(false);
 });
+
+test("a later start makes a watched check stale", () => {
+  const requests = new LatestRequest();
+  const read = requests.start();
+  const poll = requests.watch();
+  expect(read()).toBe(true);
+  const next = requests.start();
+  expect(poll()).toBe(false);
+  expect(next()).toBe(true);
+});

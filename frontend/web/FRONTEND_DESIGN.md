@@ -564,12 +564,14 @@ Use composition rather than a shared workflow base class or a generic screen
 registry. Each feature owns its state and actions; shared controls know only
 about presentation and interaction.
 
-When a read can be started again, or its view closed, before it answers, guard
-it with [`LatestRequest`](src/controllers/latest-request.ts) instead of a
-hand-written counter: `start()` before the read, check the returned function
-before applying the answer, and `cancel()` when the view closes or the data is
-invalidated. Use `watch()` for a write that must drop its result after a later
-read or close, without cancelling the reads already in flight.
+When a request can be started again, or its view closed, before it answers,
+guard it with [`LatestRequest`](src/controllers/latest-request.ts) instead of a
+hand-written counter. `start()` makes every earlier request stale and returns a
+check to call before applying the answer; `cancel()` makes them all stale, as
+when the view closes or the data is invalidated. `watch()` returns the same
+check without making anything stale, for a request that must give way to the
+next `start()` or `cancel()` but must not cancel the requests already in
+flight, such as a firmware write or a progress poll.
 
 | Owner                                                                           | Responsibility                                                                                                                                                                                                                                         |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
