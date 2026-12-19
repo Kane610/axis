@@ -74,17 +74,17 @@ export class ApplicationInstallationController {
   }
 
   async loadSdks(serial: string): Promise<void> {
-    const request = ++this.applications.applicationInfoRequest;
+    const request = this.applications.applicationInfoRequest.start();
     this.sdks = "Loading…";
     try {
       const sdks = await fetchApplicationSdks(
         this.applications.host.connection,
         serial,
       );
-      if (request === this.applications.applicationInfoRequest && this.open)
+      if (request() && this.open)
         this.sdks = sdks.length ? sdks.join(", ") : "None reported";
     } catch (error) {
-      if (request === this.applications.applicationInfoRequest && this.open)
+      if (request() && this.open)
         this.sdks = `Unavailable: ${(error as Error).message}`;
     }
   }
@@ -147,7 +147,7 @@ export class ApplicationInstallationController {
     if (this.applications.applicationPending) return;
     this.detail = null;
     this.architectureRequest.cancel();
-    ++this.applications.applicationInfoRequest;
+    this.applications.applicationInfoRequest.cancel();
     this.open = false;
     this.file = null;
     this.candidatesRequest.cancel();

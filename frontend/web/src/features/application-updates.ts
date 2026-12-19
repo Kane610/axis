@@ -3,6 +3,7 @@
  * installed when the outcome of an update is unknown.
  */
 import { restoreFocus } from "../components/focus";
+import { LatestRequest } from "../controllers/latest-request";
 import { ApplicationWriteError } from "../data/connection";
 import {
   fetchApplications,
@@ -30,7 +31,7 @@ export class ApplicationUpdatesController {
     confirming: boolean;
     refreshError: string;
   } | null = null;
-  recoveryRequest = 0;
+  readonly recoveryRequest = new LatestRequest();
 
   constructor(private readonly applications: ApplicationsController) {
     observeFields(this, ["app", "expanded", "confirmation", "recovery"], () =>
@@ -107,15 +108,14 @@ export class ApplicationUpdatesController {
       confirming: false,
       refreshError: "",
     });
-    const operation = ++this.recoveryRequest;
+    const operation = this.recoveryRequest.start();
     this.applications.applicationLoading = true;
     try {
       const applications = await fetchApplications(
         this.applications.host.connection,
         serial,
       );
-      if (operation !== this.recoveryRequest || this.recovery !== recovery)
-        return;
+      if (!operation() || this.recovery !== recovery) return;
       const app = applications.find((item) => item.name === recovery.app.name);
       this.applications.applications = applications;
       this.applications.applicationsStale = false;
@@ -130,15 +130,14 @@ export class ApplicationUpdatesController {
             : "changed",
       };
     } catch (error) {
-      if (operation === this.recoveryRequest && this.recovery === recovery)
+      if (operation() && this.recovery === recovery)
         this.recovery = {
           ...recovery,
           status: "unavailable",
           refreshError: (error as Error).message,
         };
     } finally {
-      if (operation === this.recoveryRequest)
-        this.applications.applicationLoading = false;
+      if (operation()) this.applications.applicationLoading = false;
     }
   }
 

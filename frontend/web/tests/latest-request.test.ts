@@ -26,3 +26,13 @@ test("separate helpers do not affect each other", () => {
   catalog.cancel();
   expect(read()).toBe(true);
 });
+
+test("watch follows the latest request without replacing it", () => {
+  const requests = new LatestRequest();
+  const read = requests.start();
+  const write = requests.watch();
+  expect(read()).toBe(true);
+  expect(write()).toBe(true);
+  requests.cancel();
+  expect(write()).toBe(false);
+});

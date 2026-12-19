@@ -2,6 +2,7 @@ import { ApplicationInstallationController } from "./application-installation";
 import { ApplicationLicenseController } from "./application-license";
 import { ApplicationUpdatesController } from "./application-updates";
 import type { AppState } from "../controllers/app-state";
+import { LatestRequest } from "../controllers/latest-request";
 import { observeFields } from "../controllers/observe-fields";
 import { type AxisConnection, type ConnectionStatus } from "../data/connection";
 import {
@@ -42,13 +43,13 @@ type ApplicationRefresh = {
 };
 type ApplicationRecord = {
   refresh?: ApplicationRefresh;
-  refreshRequest: number;
-  listRequest: number;
-  policyRequest: number;
-  updatesRequest: number;
+  refreshRequest: LatestRequest;
+  listRequest: LatestRequest;
+  policyRequest: LatestRequest;
+  updatesRequest: LatestRequest;
   supported: boolean | null;
   supportError: string;
-  supportRequest: number;
+  supportRequest: LatestRequest;
   supportPending: { serial: string; promise: Promise<void> } | null;
   cachedSummary?: CachedApplicationSummary[];
   cachedUpdates?: CachedApplicationUpdate[];
@@ -66,13 +67,13 @@ type ApplicationRecord = {
 
 function emptyApplicationRecord(): ApplicationRecord {
   return {
-    refreshRequest: 0,
-    listRequest: 0,
-    policyRequest: 0,
-    updatesRequest: 0,
+    refreshRequest: new LatestRequest(),
+    listRequest: new LatestRequest(),
+    policyRequest: new LatestRequest(),
+    updatesRequest: new LatestRequest(),
     supported: null,
     supportError: "",
-    supportRequest: 0,
+    supportRequest: new LatestRequest(),
     supportPending: null,
     applications: null,
     applicationsStale: false,
@@ -126,7 +127,7 @@ export class ApplicationsController {
   applicationResult: Application | null = null;
   applicationFailed = false;
   policyConfirmation: boolean | null = null;
-  applicationInfoRequest = 0;
+  readonly applicationInfoRequest = new LatestRequest();
 
   readonly license = new ApplicationLicenseController(this);
   readonly updates = new ApplicationUpdatesController(this);
@@ -332,11 +333,11 @@ export class ApplicationsController {
     const record = this.record(serial);
     if (this.applicationContextSerial === serial) {
       this.applicationContextSerial = "";
-      ++record.refreshRequest;
-      ++record.listRequest;
-      ++record.policyRequest;
-      ++record.updatesRequest;
-      ++this.updates.recoveryRequest;
+      record.refreshRequest.cancel();
+      record.listRequest.cancel();
+      record.policyRequest.cancel();
+      record.updatesRequest.cancel();
+      this.updates.recoveryRequest.cancel();
       this.applicationLoading = false;
       this.applicationUpdatesLoading = false;
     }
@@ -411,14 +412,14 @@ export class ApplicationsController {
   dismiss(): void {
     if (this.applicationPending) return;
     const serial = this.host.state.selected;
-    ++this.updates.recoveryRequest;
+    this.updates.recoveryRequest.cancel();
     if (serial) this.clearCachedApplicationViews(serial);
     const hadRecord = this.records.has(serial);
     const record = this.record(serial);
-    ++record.refreshRequest;
-    ++record.listRequest;
-    ++record.policyRequest;
-    ++record.updatesRequest;
+    record.refreshRequest.cancel();
+    record.listRequest.cancel();
+    record.policyRequest.cancel();
+    record.updatesRequest.cancel();
     if (!hadRecord) record.refresh = undefined;
     else this.stopApplicationRefresh(serial);
     this.applicationLoading = false;
@@ -431,7 +432,7 @@ export class ApplicationsController {
     this.selectedApplication = null;
     this.clearApplicationUpdates();
     this.installation.architectureRequest.cancel();
-    ++this.applicationInfoRequest;
+    this.applicationInfoRequest.cancel();
     this.installation.architecture = "";
     this.installation.sdks = "";
     this.applicationPolicy = null;
@@ -451,12 +452,12 @@ export class ApplicationsController {
   }
 
   disconnect(status: ConnectionStatus): void {
-    ++this.updates.recoveryRequest;
+    this.updates.recoveryRequest.cancel();
     for (const [serial, record] of this.records) {
-      ++record.refreshRequest;
-      ++record.listRequest;
-      ++record.policyRequest;
-      ++record.updatesRequest;
+      record.refreshRequest.cancel();
+      record.listRequest.cancel();
+      record.policyRequest.cancel();
+      record.updatesRequest.cancel();
       if (record.refresh) this.staleApplicationRefresh(serial);
     }
     if (status === "reconnecting") {
@@ -476,7 +477,7 @@ export class ApplicationsController {
     this.applicationConfirmation = null;
     this.policyConfirmation = null;
     this.installation.architectureRequest.cancel();
-    ++this.applicationInfoRequest;
+    this.applicationInfoRequest.cancel();
     if (this.updates.recovery) {
       this.applicationsStale = true;
       this.updates.recovery = {
@@ -500,16 +501,12 @@ export class ApplicationsController {
     if (!this.applicationsOpen || !this.host.state.selected) return;
     const serial = this.host.state.selected;
     const record = this.record(serial);
-    const refresh = ++record.refreshRequest;
+    const refresh = record.refreshRequest.start();
     this.beginApplicationRefresh(serial);
     const support = this.ensureApplicationSupport(serial);
-    const request = this.record(serial).supportRequest;
+    const request = this.record(serial).supportRequest.watch();
     void support.then(() => {
-      if (
-        request !== this.record(serial).supportRequest ||
-        refresh !== record.refreshRequest
-      )
-        return;
+      if (!request() || !refresh()) return;
       this.finishApplicationSupport(serial);
       if (
         this.host.state.selected !== serial ||
@@ -533,7 +530,7 @@ export class ApplicationsController {
 
   resetApplicationSupport(serial = this.host.state.selected): void {
     const record = this.record(serial);
-    ++record.supportRequest;
+    record.supportRequest.cancel();
     record.supportPending = null;
     record.supported = null;
     record.supportError = "";
@@ -545,16 +542,12 @@ export class ApplicationsController {
     if (record.supported !== null) return;
     if (record.supportPending?.serial === serial)
       return record.supportPending.promise;
-    const request = ++record.supportRequest;
+    const request = record.supportRequest.start();
     record.supportError = "";
     const promise = fetchApplicationSupport(this.host.connection, serial)
       .then(
         ({ apis, supported }) => {
-          if (
-            request !== record.supportRequest ||
-            this.host.state.selected !== serial
-          )
-            return;
+          if (!request() || this.host.state.selected !== serial) return;
           record.supported = supported;
           const useApis =
             apis !== null &&
@@ -577,15 +570,12 @@ export class ApplicationsController {
           }
         },
         (error: Error) => {
-          if (
-            request === record.supportRequest &&
-            this.host.state.selected === serial
-          )
+          if (request() && this.host.state.selected === serial)
             record.supportError = error.message;
         },
       )
       .finally(() => {
-        if (request === record.supportRequest) {
+        if (request()) {
           record.supportPending = null;
           this.host.requestUpdate();
         }
@@ -683,7 +673,7 @@ export class ApplicationsController {
   async openApplications(serial: string, refresh = false): Promise<void> {
     if (this.applicationPending) return;
     void this.host.loadDeviceCache(serial);
-    ++this.updates.recoveryRequest;
+    this.updates.recoveryRequest.cancel();
     this.host.state.loading = null;
     this.applicationsOpen = true;
     this.host.clearRestartConfirmation();
@@ -702,21 +692,17 @@ export class ApplicationsController {
     if (!refresh && applicationStatus && !applicationStatus.persisted) return;
     if (applicationStatus?.persisted) applicationStatus.persisted = false;
     const record = this.record(serial);
-    const request = ++record.refreshRequest;
-    ++record.listRequest;
-    ++record.policyRequest;
-    ++record.updatesRequest;
+    const request = record.refreshRequest.start();
+    record.listRequest.cancel();
+    record.policyRequest.cancel();
+    record.updatesRequest.cancel();
     this.applicationLoading = false;
     this.applicationUpdatesLoading = false;
     this.beginApplicationRefresh(serial);
     if (refresh && this.applicationSupported !== true)
       this.resetApplicationSupport();
     await this.ensureApplicationSupport(serial);
-    if (
-      record.refreshRequest !== request ||
-      this.host.state.selected !== serial
-    )
-      return;
+    if (!request() || this.host.state.selected !== serial) return;
     this.finishApplicationSupport(serial);
     if (this.applicationSupported !== true) return;
     void this.loadApplicationInfo(serial);
@@ -731,10 +717,10 @@ export class ApplicationsController {
     )
       return;
     const record = this.record(serial);
-    const request = ++record.refreshRequest;
-    ++record.listRequest;
-    ++record.policyRequest;
-    ++record.updatesRequest;
+    const request = record.refreshRequest.start();
+    record.listRequest.cancel();
+    record.policyRequest.cancel();
+    record.updatesRequest.cancel();
     this.applicationConfirmation = null;
     this.policyConfirmation = null;
     this.updates.confirmation = null;
@@ -744,11 +730,7 @@ export class ApplicationsController {
     this.beginApplicationRefresh(serial);
     this.resetApplicationSupport();
     await this.ensureApplicationSupport(serial);
-    if (
-      record.refreshRequest !== request ||
-      this.host.state.selected !== serial
-    )
-      return;
+    if (!request() || this.host.state.selected !== serial) return;
     this.finishApplicationSupport(serial);
     if (this.applicationSupported !== true) {
       this.applicationLoading = false;
@@ -764,10 +746,10 @@ export class ApplicationsController {
     this.applicationResult = null;
     this.host.deviceViews.clearData(serial);
     this.clearCachedApplicationViews(serial);
-    ++record.refreshRequest;
-    ++record.listRequest;
-    ++record.policyRequest;
-    ++record.updatesRequest;
+    record.refreshRequest.cancel();
+    record.listRequest.cancel();
+    record.policyRequest.cancel();
+    record.updatesRequest.cancel();
     this.applicationLoading = false;
     this.applicationUpdatesLoading = false;
     this.staleApplicationRefresh(serial);
@@ -783,9 +765,9 @@ export class ApplicationsController {
 
   async loadApplications(serial: string): Promise<Application[] | null> {
     const record = this.record(serial);
-    const request = ++record.listRequest;
+    const request = record.listRequest.start();
     const afterWrite = this.applicationPending;
-    ++record.updatesRequest;
+    record.updatesRequest.cancel();
     this.applicationUpdatesLoading = false;
     this.setApplicationPart(serial, "list", "pending");
     this.setApplicationPart(serial, "updates", "pending");
@@ -799,7 +781,7 @@ export class ApplicationsController {
         "list",
       );
       if (
-        record.listRequest === request &&
+        request() &&
         this.host.state.selected === serial &&
         (!this.applicationPending || afterWrite)
       ) {
@@ -821,7 +803,7 @@ export class ApplicationsController {
       }
     } catch (error) {
       if (
-        record.listRequest === request &&
+        request() &&
         this.host.state.selected === serial &&
         (!this.applicationPending || afterWrite)
       ) {
@@ -834,7 +816,7 @@ export class ApplicationsController {
         this.setApplicationPart(serial, "updates", "stale");
       }
     } finally {
-      if (record.listRequest === request) this.applicationLoading = false;
+      if (request()) this.applicationLoading = false;
     }
     return null;
   }
@@ -877,7 +859,7 @@ export class ApplicationsController {
   }
 
   clearApplicationUpdates(keepData = false): void {
-    ++this.record().updatesRequest;
+    this.record().updatesRequest.cancel();
     if (!keepData) {
       this.applicationUpdates = [];
       this.applicationUpdatesError = "";
@@ -892,7 +874,7 @@ export class ApplicationsController {
 
   async loadAcapUpdates(serial: string): Promise<void> {
     const record = this.record(serial);
-    const request = ++record.updatesRequest;
+    const request = record.updatesRequest.start();
     this.setApplicationPart(serial, "updates", "pending");
     this.applicationUpdatesLoading = true;
     try {
@@ -908,10 +890,7 @@ export class ApplicationsController {
               "updates",
             )
           : [];
-      if (
-        request === record.updatesRequest &&
-        this.host.state.selected === serial
-      ) {
+      if (request() && this.host.state.selected === serial) {
         const ordered = updates.map((update) => ({
           ...update,
           candidates: [...update.candidates].sort((a, b) =>
@@ -925,23 +904,19 @@ export class ApplicationsController {
         this.setApplicationPart(serial, "updates", "fresh", true);
       }
     } catch (error) {
-      if (
-        request === record.updatesRequest &&
-        this.host.state.selected === serial
-      ) {
+      if (request() && this.host.state.selected === serial) {
         record.updatesError = (error as Error).message;
         record.updatesStale = true;
         this.setApplicationPart(serial, "updates", "failed");
       }
     } finally {
-      if (request === record.updatesRequest)
-        this.applicationUpdatesLoading = false;
+      if (request()) this.applicationUpdatesLoading = false;
     }
   }
 
   async loadApplicationInfo(serial: string): Promise<void> {
     const record = this.record(serial);
-    const policyRequest = ++record.policyRequest;
+    const current = record.policyRequest.start();
     this.setApplicationPart(serial, "policy", "pending");
     if (this.applicationPolicy === null)
       this.applicationPolicyError = "Loading…";
@@ -953,10 +928,7 @@ export class ApplicationsController {
           fetchApplicationPolicy(this.host.connection, serial, onWarning),
         "policy",
       );
-      if (
-        policyRequest === record.policyRequest &&
-        this.host.state.selected === serial
-      ) {
+      if (current() && this.host.state.selected === serial) {
         const record = this.record(serial);
         if (policy !== record.policy) this.policyConfirmation = null;
         record.policy = policy;
@@ -965,10 +937,7 @@ export class ApplicationsController {
         this.setApplicationPart(serial, "policy", "fresh", true);
       }
     } catch (error) {
-      if (
-        policyRequest === record.policyRequest &&
-        this.host.state.selected === serial
-      ) {
+      if (current() && this.host.state.selected === serial) {
         const record = this.record(serial);
         record.policyStale = true;
         this.policyConfirmation = null;
@@ -990,7 +959,7 @@ export class ApplicationsController {
       this.host.state.status !== "connected"
     )
       return;
-    ++this.record(device.serial).policyRequest;
+    this.record(device.serial).policyRequest.cancel();
     this.setApplicationPart(device.serial, "policy", "stale");
     this.applicationPending = true;
     this.policyConfirmation = null;
@@ -1021,14 +990,14 @@ export class ApplicationsController {
 
   closeApplications(restore = true): void {
     if (this.applicationPending) return;
-    ++this.updates.recoveryRequest;
+    this.updates.recoveryRequest.cancel();
     this.applicationsOpen = false;
     this.updates.app = null;
     this.updates.expanded = false;
     this.updates.confirmation = null;
     this.updates.recovery = null;
     this.installation.architectureRequest.cancel();
-    ++this.applicationInfoRequest;
+    this.applicationInfoRequest.cancel();
     this.installation.architecture = "";
     this.installation.sdks = "";
     this.license.selection = null;

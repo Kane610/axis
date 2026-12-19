@@ -15,6 +15,16 @@ export class LatestRequest {
     return () => generation === this.generation;
   }
 
+  /**
+   * Check the latest request without starting one, for a write that must
+   * not cancel the reads in flight; the check is true until the next
+   * start() or cancel().
+   */
+  watch(): () => boolean {
+    const generation = this.generation;
+    return () => generation === this.generation;
+  }
+
   /** Make every started request stale, as when its view closes. */
   cancel(): void {
     this.generation++;
