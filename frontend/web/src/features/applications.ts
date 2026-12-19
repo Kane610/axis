@@ -430,7 +430,7 @@ export class ApplicationsController {
     this.applicationListError = "";
     this.selectedApplication = null;
     this.clearApplicationUpdates();
-    ++this.installation.architectureRequest;
+    this.installation.architectureRequest.cancel();
     ++this.applicationInfoRequest;
     this.installation.architecture = "";
     this.installation.sdks = "";
@@ -475,7 +475,7 @@ export class ApplicationsController {
     this.applicationLoading = false;
     this.applicationConfirmation = null;
     this.policyConfirmation = null;
-    ++this.installation.architectureRequest;
+    this.installation.architectureRequest.cancel();
     ++this.applicationInfoRequest;
     if (this.updates.recovery) {
       this.applicationsStale = true;
@@ -486,7 +486,7 @@ export class ApplicationsController {
       };
     } else if (!this.applicationPending || !this.updates.confirmation)
       this.clearApplicationUpdates(true);
-    ++this.installation.candidatesRequest;
+    this.installation.candidatesRequest.cancel();
     this.installation.detail = null;
     this.installation.candidatesLoading = false;
     this.installation.candidate = null;
@@ -1027,7 +1027,7 @@ export class ApplicationsController {
     this.updates.expanded = false;
     this.updates.confirmation = null;
     this.updates.recovery = null;
-    ++this.installation.architectureRequest;
+    this.installation.architectureRequest.cancel();
     ++this.applicationInfoRequest;
     this.installation.architecture = "";
     this.installation.sdks = "";
