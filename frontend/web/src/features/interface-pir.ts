@@ -12,7 +12,6 @@ export function formatPirSensitivity(value: number): string {
 export class PirController {
   constructor(private readonly context: InterfaceContext) {}
 
-  /** Forgets unsaved edits and late results when the details close or change. */
   /** Drop the open sensitivity edit; returns the state that resets it. */
   discard(): Partial<InterfacesState> {
     return { pirEdit: null, pirMessage: "" };

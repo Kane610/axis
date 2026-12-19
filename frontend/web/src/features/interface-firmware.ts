@@ -42,7 +42,6 @@ export class FirmwareController {
 
   constructor(private readonly context: InterfaceContext) {}
 
-  /** Forgets unsaved edits and late results when the details close or change. */
   /** Drop the open firmware action; returns the state that resets it. */
   discard(): Partial<InterfacesState> {
     this.firmwareActionRequest.cancel();

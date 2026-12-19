@@ -65,7 +65,7 @@ const SHOWN_FIELDS = [
 function setView(
   state: DeviceState,
   view: StatusView,
-  refresh: ViewRefresh | undefined,
+  refresh: ViewRefresh,
 ): void {
   state.views = { ...state.views, [view]: refresh };
 }
@@ -331,11 +331,12 @@ export class DeviceViews {
     const views = { ...state.views };
     if (data.apis === undefined && withheld.apis !== undefined) {
       data.apis = withheld.apis;
-      views.APIs = withheld.apiRefresh;
+      if (withheld.apiRefresh) views.APIs = withheld.apiRefresh;
     }
     if (data.interfaces === undefined && withheld.interfaces !== undefined) {
       data.interfaces = withheld.interfaces;
-      views.Interfaces = withheld.interfaceRefresh;
+      if (withheld.interfaceRefresh)
+        views.Interfaces = withheld.interfaceRefresh;
     }
     state.data = data;
     state.views = views;

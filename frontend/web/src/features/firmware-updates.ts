@@ -69,6 +69,11 @@ export class FirmwareUpdatesController {
   clockOffset = 0;
   /** Progress may be out of date until the server answers again. */
   uncertain = false;
+  /**
+   * When progress was last polled. It changes on every poll, even a failed
+   * one, so running jobs' elapsed times keep counting.
+   */
+  polledAt = 0;
   private progressRead: Promise<void> | null = null;
   private revision = -1;
   /** The device selection is shown instead of finished progress. */
@@ -170,6 +175,7 @@ export class FirmwareUpdatesController {
         "choices",
         "clockOffset",
         "uncertain",
+        "polledAt",
         "selection",
         "acknowledged",
       ],
@@ -356,6 +362,7 @@ export class FirmwareUpdatesController {
         this.uncertain = true;
       }
     } finally {
+      this.polledAt = Date.now();
       this.schedule();
     }
   };

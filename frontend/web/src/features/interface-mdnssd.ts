@@ -30,7 +30,6 @@ export class MdnsSdController {
 
   constructor(private readonly context: InterfaceContext) {}
 
-  /** Forgets unsaved edits and late results when the details close or change. */
   /** Drop the open edit and scan; returns the state that resets them. */
   discard(): Partial<InterfacesState> {
     this.mdnsScanRequest.cancel();

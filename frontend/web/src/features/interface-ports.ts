@@ -95,7 +95,6 @@ export class PortController {
 
   constructor(private readonly context: InterfaceContext) {}
 
-  /** Forgets unsaved edits and late results when the details close or change. */
   /** Drop the open port edit; returns the state that resets it. */
   discard(): Partial<InterfacesState> {
     this.portActionRequest.cancel();
