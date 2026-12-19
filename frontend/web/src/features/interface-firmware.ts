@@ -56,6 +56,40 @@ export class FirmwareController {
     };
   }
 
+  /**
+   * Start an upgrade or a factory default from Device actions: open the
+   * Interfaces view and the firmware details with a fresh status read, then the upgrade dialog or the
+   * factory default confirmation when that status allows it. When it does not,
+   * the details explain why.
+   */
+  start = async (
+    serial: string,
+    action: "upgrade" | "factory_default",
+  ): Promise<void> => {
+    const name = "firmware_management";
+    await this.context.host.showView(serial, "Interfaces");
+    await this.context.show(serial, name, true);
+    const { state, views, host } = this.context;
+    const result = views.data(serial).interfaceResults?.get(name);
+    if (
+      host.state.selected !== serial ||
+      !state.detailsOpen ||
+      state.selected !== name ||
+      views.resultStatus(serial, name) !== "fresh" ||
+      !isFirmwareInfo(result)
+    )
+      return;
+    if (action === "upgrade") {
+      if (result.status.is_committed !== false) this.openUpgrade();
+    } else if (result.status.active_firmware_part === null)
+      this.context.update({
+        firmwareMessage:
+          "Factory default needs the firmware management API, which this device does not offer.",
+        firmwareFailed: true,
+      });
+    else this.context.update({ firmwareConfirm: action, firmwareMessage: "" });
+  };
+
   openUpgrade = (): void => {
     this.context.update({
       firmwareUpgradeOpen: true,

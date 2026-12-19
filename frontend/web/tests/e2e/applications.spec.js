@@ -3184,19 +3184,18 @@ test("restart requires confirmation and prevents duplicate or conflicting action
   await respond(page, requests[0], health("Camera"));
   const dialog = page.getByRole("dialog", { name: "Camera A" });
   const views = dialog.getByRole("navigation", { name: "Device views" });
-  await views.getByRole("button", { name: "Interfaces" }).click();
-  await expect.poll(() => requests.length).toBe(2);
-  await respond(page, requests[1], [
-    { name: "basic_device_info", supported: true },
-  ]);
-  await dialog.getByRole("button", { name: "Restart device" }).click();
+  const actions = dialog.locator("axis-card.device-actions");
+  await expect(
+    actions.getByRole("heading", { name: "Device actions" }),
+  ).toBeVisible();
+  await actions.getByRole("button", { name: "Restart device" }).click();
   await expect(dialog.getByText("Restart Camera A (A)?")).toBeVisible();
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  expect(requests).toHaveLength(2);
-  await dialog.getByRole("button", { name: "Restart device" }).click();
+  expect(requests).toHaveLength(1);
+  await actions.getByRole("button", { name: "Restart device" }).click();
   await dialog.getByRole("button", { name: "Confirm restart" }).click();
-  await expect.poll(() => requests.length).toBe(3);
-  expect(requests[2]).toMatchObject({
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
     type: "device/restart",
     device: "A",
     confirmed: true,
@@ -3206,15 +3205,19 @@ test("restart requires confirmation and prevents duplicate or conflicting action
   ).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Close" })).toBeDisabled();
   await expect(
-    views.getByRole("button", { name: "Device information" }),
+    views.getByRole("button", { name: "Interfaces" }),
   ).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
-  await respond(page, requests[2], null);
+  await respond(page, requests[1], null);
   await expect(dialog.getByRole("status")).toHaveText("Restart requested.");
+  await expect(
+    dialog.getByText("No live device information available."),
+  ).toBeVisible();
+  expect(requests).toHaveLength(2);
   await views.getByRole("button", { name: "Device information" }).click();
-  await expect.poll(() => requests.length).toBe(4);
-  expect(requests[3]).toMatchObject({ type: "device/health", device: "A" });
+  await expect.poll(() => requests.length).toBe(3);
+  expect(requests[2]).toMatchObject({ type: "device/health", device: "A" });
 });
 
 test("restart interruption warns against blind retry", async ({ page }) => {
@@ -3222,12 +3225,9 @@ test("restart interruption warns against blind retry", async ({ page }) => {
   await select(page, "A", requests, 1);
   await respond(page, requests[0], health("Camera"));
   const dialog = page.getByRole("dialog", { name: "Camera A" });
-  await dialog.getByRole("button", { name: "Interfaces" }).click();
-  await expect.poll(() => requests.length).toBe(2);
-  await respond(page, requests[1], []);
   await dialog.getByRole("button", { name: "Restart device" }).click();
   await dialog.getByRole("button", { name: "Confirm restart" }).click();
-  await expect.poll(() => requests.length).toBe(3);
+  await expect.poll(() => requests.length).toBe(2);
   sockets[0].close({ code: 1001 });
   await expect(dialog.getByRole("alert")).toHaveText(
     "Restart outcome is unknown. Check the device before trying again.",

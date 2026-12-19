@@ -539,3 +539,47 @@ test("an interface row keeps its source and says when availability is unknown", 
     "Legacy upgrades available; modern firmware controls are not advertised.",
   );
 });
+
+test("device actions open firmware operations only when a fresh status allows them", async () => {
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part" as string | null,
+    inactive_firmware_version: null,
+    is_committed: true as boolean | null,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  const start = async (
+    action: "upgrade" | "factory_default",
+    overrides: Partial<typeof status> = {},
+  ) => {
+    const { controller, host, request } = setup("Interfaces");
+    host.state.selected = "A";
+    request.mockResolvedValueOnce({
+      status: { ...status, ...overrides },
+      versions: ["1.4"],
+    });
+    await controller.firmware.start("A", action);
+    expect(host.showView).toHaveBeenCalledWith("A", "Interfaces");
+    expect(request).toHaveBeenCalledWith("device/firmware", { device: "A" });
+    expect(controller.state.selected).toBe("firmware_management");
+    return controller.state;
+  };
+  expect((await start("upgrade")).firmwareUpgradeOpen).toBe(true);
+  expect(
+    (await start("upgrade", { is_committed: false })).firmwareUpgradeOpen,
+  ).toBe(false);
+  expect((await start("factory_default")).firmwareConfirm).toBe(
+    "factory_default",
+  );
+  const legacy = await start("factory_default", { active_firmware_part: null });
+  expect(legacy.firmwareConfirm).toBeNull();
+  expect(legacy.firmwareMessage).toContain("Factory default needs");
+
+  const { controller, host, request } = setup("Interfaces");
+  host.state.selected = "A";
+  request.mockRejectedValueOnce(new Error("offline"));
+  await controller.firmware.start("A", "upgrade");
+  expect(controller.state.firmwareUpgradeOpen).toBe(false);
+});

@@ -425,6 +425,66 @@ export class DeviceViewsView {
     `;
   }
 
+  /**
+   * Operations on the whole device, after the device information. Restart is
+   * confirmed here; the firmware operations open the firmware details, which
+   * show the status they depend on.
+   */
+  private renderDeviceActions(device: Device, connected: boolean) {
+    const state = this.interfaces.state;
+    const disabled =
+      !connected || state.restartPending || state.firmwarePending;
+    return html`<axis-card class="device-actions">
+      <h3>Device actions</h3>
+      ${
+        state.restartConfirming
+          ? html`<p>Restart ${deviceName(device)} (${device.serial})?</p>
+              <div class="actions">
+                <axis-button
+                  variant="brand"
+                  .busy=${state.restartPending}
+                  ?disabled=${state.restartPending || !connected}
+                  @click=${() => this.interfaces.restart(device)}
+                  >Confirm restart</axis-button
+                >
+                <axis-button
+                  ?disabled=${state.restartPending}
+                  @click=${() => this.interfaces.update({ restartConfirming: false })}
+                  >Cancel</axis-button
+                >
+              </div>`
+          : html`<div class="actions">
+              <axis-button
+                ?disabled=${disabled}
+                @click=${() =>
+                  this.interfaces.update({
+                    restartMessage: "",
+                    restartConfirming: true,
+                  })}
+                >Restart device</axis-button
+              >
+              <axis-button
+                ?disabled=${disabled}
+                @click=${() => void this.interfaces.firmware.start(device.serial, "upgrade")}
+                >Upgrade firmware…</axis-button
+              >
+              <axis-button
+                ?disabled=${disabled}
+                @click=${() => void this.interfaces.firmware.start(device.serial, "factory_default")}
+                >Factory default…</axis-button
+              >
+            </div>`
+      }
+      ${
+        state.restartMessage
+          ? html`<p role=${state.restartFailed ? "alert" : "status"}>
+              ${state.restartMessage}
+            </p>`
+          : nothing
+      }
+    </axis-card>`;
+  }
+
   renderSavedView(device: Device, connected: boolean) {
     if (this.host.state.deviceView === "Health") {
       const error = this.views.refresh(device.serial, "Health")?.error;
@@ -444,6 +504,7 @@ export class DeviceViewsView {
           .health=${this.views.data(device.serial).health ?? null}
           .loading=${this.host.state.loading === "view"}
         ></axis-device-health>
+        ${this.renderDeviceActions(device, connected)}
       `;
     }
     const { apis, interfaces } = this.views.data(device.serial);
@@ -667,49 +728,6 @@ export class DeviceViewsView {
             : nothing
         }
         ${this.host.state.deviceView === "Interfaces" && interfaces?.length === 0 ? html`<p>No interfaces reported by the device.</p>` : nothing}
-        ${
-          this.host.state.deviceView === "Interfaces"
-            ? html`
-                ${
-                  this.interfaces.state.restartConfirming
-                    ? html`<p>
-                          Restart ${deviceName(device)} (${device.serial})?
-                        </p>
-                        <div class="actions">
-                          <axis-button
-                            variant="brand"
-                            .busy=${this.interfaces.state.restartPending}
-                            ?disabled=${this.interfaces.state.restartPending || !connected}
-                            @click=${() => this.interfaces.restart(device)}
-                            >Confirm restart</axis-button
-                          >
-                          <axis-button
-                            ?disabled=${this.interfaces.state.restartPending}
-                            @click=${() => this.interfaces.update({ restartConfirming: false })}
-                            >Cancel</axis-button
-                          >
-                        </div>`
-                    : html`<axis-button
-                        ?disabled=${!connected || this.interfaces.state.restartPending}
-                        @click=${() => {
-                          this.interfaces.update({ restartMessage: "" });
-                          this.interfaces.update({ restartConfirming: true });
-                        }}
-                        >Restart device</axis-button
-                      >`
-                }
-                ${
-                  this.interfaces.state.restartMessage
-                    ? html`<p
-                        role=${this.interfaces.state.restartFailed ? "alert" : "status"}
-                      >
-                        ${this.interfaces.state.restartMessage}
-                      </p>`
-                    : nothing
-                }
-              `
-            : nothing
-        }
         ${
           this.host.state.deviceView === "Interfaces" &&
           availableInterfaces.length

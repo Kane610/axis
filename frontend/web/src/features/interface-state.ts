@@ -102,4 +102,5 @@ export type InterfaceContext = {
   readonly host: InterfacesHost;
   update(patch: Partial<InterfacesState>): void;
   read(serial: string, name: string): Promise<void>;
+  show(serial: string, name: string, forceRefresh?: boolean): Promise<void>;
 };

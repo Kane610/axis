@@ -221,6 +221,9 @@ modal with status badges, source and data items, the original topic, and
 serialized JSON. These are event definitions, not live event updates.
 Firmware management reads current status and API versions in its interface
 dialog. Firmware writes require fresh reviewed status and explicit confirmation.
+Upgrade firmware… and Factory default… in Device actions open this dialog with
+a forced status read, then open the upgrade dialog or the factory default
+confirmation only if that read succeeds and allows it.
 Upgrade opens a separate dialog like application installation, with file
 selection or drag-and-drop, visible selection, reset and automatic
 commit/rollback options, and an explicit confirmation. Validate one non-empty
@@ -630,6 +633,20 @@ no data, show the error and a Retry action. Write errors remain in the
 originating view or dialog; explicitly warn if the outcome is uncertain.
 Preserve current confirmation, pending-operation, and verification safeguards.
 
+Put each action with what it changes:
+
+- Changes to the app's saved device (connection settings) go in the device
+  dialog header, under Settings.
+- Operations on the whole device go in the Device actions card at the end of
+  Device information: Restart device, Upgrade firmware… and Factory default….
+  An action that needs a fresh status opens the place that owns it and reads
+  that status first; the firmware actions open the firmware details in
+  Interfaces and continue there only when the new status allows them.
+- Actions on one application or interface go in its details.
+- A view's Refresh or Retry stays in that view.
+- Every action that changes the device is confirmed inline in the card or
+  dialog that started it. Do not open another dialog only to confirm.
+
 ## Screens and workflows to preserve
 
 The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
@@ -638,20 +655,20 @@ The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
 [browser tests](tests/e2e/) provide regression examples, one file per feature
 with shared setup in [helpers.js](tests/e2e/helpers.js).
 
-| Screen or workflow               | Purpose and important behavior                                                                                                                                             |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks. |
-| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                           |
-| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch.                                                                                         |
-| APIs                             | Show API data and safe documentation links.                                                                                                                                |
-| Interfaces                       | Browse interface results and confirm device restart; a restart request is not proof of completion. The applications interface opens Applications.                          |
-| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                          |
-| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                   |
-| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                        |
-| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                   |
-| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                     |
-| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.          |
-| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                |
+| Screen or workflow               | Purpose and important behavior                                                                                                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. Discovery exposes progress and errors. Saved rows are not live health checks.                              |
+| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                                                        |
+| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch. Device actions confirm a restart, which is not proof of completion, and start a firmware upgrade or factory default. |
+| APIs                             | Show API data and safe documentation links.                                                                                                                                                             |
+| Interfaces                       | Browse interface results. The applications interface opens Applications.                                                                                                                                |
+| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                                                       |
+| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                                                |
+| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                                                     |
+| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                                                |
+| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                                                  |
+| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.                                       |
+| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                                             |
 
 ## Package catalog checks
 
@@ -708,7 +725,7 @@ once a frame instead of on each assignment.
 | [Server settings view](src/features/server-settings-view.ts)                    | Settings group list, forms, and child-dialog presentation                                                                                                                                                                                           |
 | [Interfaces controller](src/features/interfaces.ts)                             | Interface selection, result reads, modal focus/visibility, configuration API details, and confirmed device restart; owns the editors below                                                                                                          |
 | [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                                                |
-| [Device-view presentation](src/features/device-views-view.ts)                   | Device information, API documentation buttons, interface summaries, and interface results and controls                                                                                                                                              |
+| [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |
 | [Device-view renderers](src/features/device-views-renderers.ts)                 | Event, configuration API, and temperature presentation that needs no view state, and write outcome messages                                                                                                                                         |
 | [mDNS-SD view](src/features/device-mdnssd-view.ts)                              | mDNS-SD settings with scan, save, and cancel controls inside the interface details dialog                                                                                                                                                           |
 | [Firmware view](src/features/device-firmware-view.ts)                           | Firmware status, firmware actions, and the firmware upgrade dialog                                                                                                                                                                                  |

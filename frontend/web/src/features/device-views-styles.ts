@@ -2,6 +2,10 @@
 import { css } from "lit";
 
 export const deviceViewsStyles = css`
+  .device-actions {
+    display: block;
+    margin-block-start: var(--axis-space-4);
+  }
   .event-search,
   .configuration-search {
     display: grid;

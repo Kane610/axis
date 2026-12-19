@@ -281,17 +281,14 @@ test("a device restart refreshes another tab without repeating the write", async
   await select(page, "A", first.requests, 1);
   await respond(page, first.requests[0], health("Initial"));
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Interfaces" }).click();
-  await expect.poll(() => first.requests.length).toBe(2);
-  await respond(page, first.requests[1], []);
   await dialog.getByRole("button", { name: "Restart device" }).click();
   await dialog.getByRole("button", { name: "Confirm restart" }).click();
-  await expect.poll(() => first.requests.length).toBe(3);
-  expect(first.requests[2]).toMatchObject({
+  await expect.poll(() => first.requests.length).toBe(2);
+  expect(first.requests[1]).toMatchObject({
     type: "device/restart",
     confirmed: true,
   });
-  await respond(page, first.requests[2], null);
+  await respond(page, first.requests[1], null);
 
   await expect.poll(() => second.requests.length).toBe(2);
   expect(second.requests[1].type).toBe("device/health");
