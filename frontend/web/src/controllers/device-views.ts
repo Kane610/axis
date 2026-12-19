@@ -185,15 +185,18 @@ export class DeviceViews {
         : view === "APIs"
           ? state.data.apis
           : state.data.interfaces;
-    if (value === undefined) return "unavailable";
-    return state.views[view] && !state.views[view].stale ? "fresh" : "cached";
+    const refresh = state.views[view];
+    if (refresh?.error) return "error";
+    if (value === undefined) return "none";
+    return refresh && !refresh.stale ? "fresh" : "cached";
   }
 
   resultStatus(serial: string, name: string): ViewStatus {
     if (this.pending(serial, `interface:${name}`)) return "fetching";
     const state = this.state(serial);
-    if (!state.data.interfaceResults?.has(name)) return "unavailable";
     const refresh = state.results.get(name);
+    if (refresh?.error) return "error";
+    if (!state.data.interfaceResults?.has(name)) return "none";
     return refresh && !refresh.stale ? "fresh" : "cached";
   }
 

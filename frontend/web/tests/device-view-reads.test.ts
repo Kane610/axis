@@ -120,7 +120,7 @@ test("an APIs error that arrives after navigating away stays with the APIs view"
   await reads.show("A", "Health");
   readsOf("device/apis")[0].reject(new Error("API read failed"));
   await settle();
-  expect(deviceViews.status("A", "APIs")).toBe("unavailable");
+  expect(deviceViews.status("A", "APIs")).toBe("error");
   expect(deviceViews.refresh("A", "APIs")?.error).toBe("API read failed");
 
   await reads.show("A", "APIs");

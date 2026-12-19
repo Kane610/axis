@@ -79,11 +79,11 @@ test("interface results keep separate status, errors, and cached values", async 
   expect(rowBounds.x).toBeGreaterThanOrEqual(0);
   expect(rowBounds.x + rowBounds.width).toBeLessThanOrEqual(390);
   await expect(dialog.locator("pre")).toHaveCount(0);
-  await expect(lightStatus).toHaveAttribute("state", "unavailable");
-  await expect(sensorStatus).toHaveAttribute("state", "unavailable");
+  await expect(lightStatus).toHaveAttribute("state", "none");
+  await expect(sensorStatus).toHaveAttribute("state", "none");
   await expect(viewStatus(dialog, "Unsupported")).toHaveAttribute(
     "state",
-    "unavailable",
+    "none",
   );
   await expect(
     dialog.locator("axis-button.application-trigger axis-view-status"),
@@ -111,7 +111,7 @@ test("interface results keep separate status, errors, and cached values", async 
     code: "connection",
     message: "Light unavailable",
   });
-  await expect(lightStatus).toHaveAttribute("state", "unavailable");
+  await expect(lightStatus).toHaveAttribute("state", "error");
   await expect(details.getByRole("alert")).toHaveText("Light unavailable");
   await closeInterfaceDetails(page);
   await expect(light).toBeFocused();
@@ -147,7 +147,7 @@ test("interface results keep separate status, errors, and cached values", async 
     code: "connection",
     message: "Light refresh failed",
   });
-  await expect(lightStatus).toHaveAttribute("state", "cached");
+  await expect(lightStatus).toHaveAttribute("state", "error");
   await expect(lightStatus).toHaveAttribute("title", title);
   await expect(details.locator("pre")).toHaveText("null");
   await closeInterfaceDetails(page);
@@ -249,7 +249,7 @@ test("reconnect refreshes only the selected interface result", async ({
     code: "connection",
     message: "Sensor refresh failed",
   });
-  await expect(sensorStatus).toHaveAttribute("state", "cached");
+  await expect(sensorStatus).toHaveAttribute("state", "error");
   await expect(interfaceDetails(page).locator("pre")).toContainText(
     '"level": 2',
   );
@@ -1009,17 +1009,11 @@ test("interface list refresh drops results for unavailable interfaces", async ({
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], [{ name: "Light", supported: false }]);
-  await expect(viewStatus(dialog, "Light")).toHaveAttribute(
-    "state",
-    "unavailable",
-  );
+  await expect(viewStatus(dialog, "Light")).toHaveAttribute("state", "none");
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], [{ name: "Light", supported: true }]);
-  await expect(viewStatus(dialog, "Light")).toHaveAttribute(
-    "state",
-    "unavailable",
-  );
+  await expect(viewStatus(dialog, "Light")).toHaveAttribute("state", "none");
   await dialog.getByRole("button", { name: "Light", exact: true }).click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], { enabled: false });
@@ -1065,14 +1059,11 @@ test("firmware changes discard cached API and interface errors before reopening"
     ...health("Camera"),
     firmware_version: "2",
   });
-  await expect(viewStatus(views, "APIs")).toHaveAttribute(
-    "state",
-    "unavailable",
-  );
+  await expect(viewStatus(views, "APIs")).toHaveAttribute("state", "none");
   await expect(viewStatus(views, "APIs")).not.toHaveAttribute("title");
   await expect(viewStatus(views, "Interfaces")).toHaveAttribute(
     "state",
-    "unavailable",
+    "none",
   );
   await expect(viewStatus(views, "Interfaces")).not.toHaveAttribute("title");
   await apis.click();

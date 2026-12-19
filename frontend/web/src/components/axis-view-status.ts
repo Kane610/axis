@@ -1,6 +1,10 @@
 import { LitElement, css } from "lit";
 
-export type ViewStatus = "unavailable" | "cached" | "fetching" | "fresh";
+/**
+ * How current a view's data is: not read yet, its latest read failed, saved
+ * but not confirmed now, being read, or read now. Only a failed read is red.
+ */
+export type ViewStatus = "none" | "error" | "cached" | "fetching" | "fresh";
 
 export class AxisViewStatus extends LitElement {
   static properties = {
@@ -13,6 +17,9 @@ export class AxisViewStatus extends LitElement {
       display: block;
       block-size: 3px;
       border-radius: var(--axis-radius-control);
+      background: var(--axis-color-border);
+    }
+    :host([state="error"]) {
       background: var(--axis-color-danger);
     }
     :host([state="cached"]),
@@ -37,7 +44,7 @@ export class AxisViewStatus extends LitElement {
     }
   `;
 
-  state: ViewStatus = "unavailable";
+  state: ViewStatus = "none";
   refreshedAt: number | null = null;
 
   protected updated(): void {
