@@ -109,6 +109,15 @@ refreshes the open result rather than the API list. Show the same result status
 line and busy outline as the interface entry. Shortcuts to dedicated views have
 no independent result status.
 
+Probe an API…, beside the source filters, opens a dialog that sends one read to
+a VAPIX JSON API the library does not support yet, with `device/probe`, and
+shows the device's reply as it is, including an error the device reports. It
+takes a path, a method, an API version and optional JSON parameters, and keeps
+them until the page reloads, so related methods can be tried in turn. The
+server sends only `get…` methods to the device's own `/axis-cgi/…cgi` paths and
+refuses the rest with a message the dialog shows. A probe is a read: closing
+the dialog drops a reply still on its way, and the reply is not cached.
+
 Only APIs without an implemented destination use documentation links. These open
 HTTP or HTTPS URLs without embedded credentials in a new tab, without granting
 access to the opener. If neither an implementation nor a usable URL is available,
@@ -576,7 +585,7 @@ literal values:
 - Color: `background` for the page, `surface` for cards and dialogs,
   `surface-muted` for quiet fills such as technical output, `text`, `border`
   for cards, dividers and other edges that only group content,
-  `control-border` for the edges of buttons, inputs and selects, `primary` and `on-primary`, the status colors `success`, `warning` and
+  `control-border` for the edges of buttons, inputs, text areas and selects, `primary` and `on-primary`, the status colors `success`, `warning` and
   `danger`, `pending` for indicators of work in progress such as connecting,
   and `backdrop` behind modal dialogs.
 - Type: `font-family`, `font-size` for body text, `font-size-small` for
@@ -776,6 +785,7 @@ once a frame instead of on each assignment.
 | [Device settings view](src/features/device-settings-view.ts)                    | Registration and device settings dialogs                                                                                                                                                                                                            |
 | [Server settings controller](src/features/server-settings.ts)                   | Group drafts, partial saves, folder browsing, catalogue request ordering, and cache clearing                                                                                                                                                        |
 | [Server settings view](src/features/server-settings-view.ts)                    | Settings group list, forms, and child-dialog presentation                                                                                                                                                                                           |
+| [API probe](src/features/api-probe.ts)                                          | Probe an API: the form's values, one read at a time, and the device's reply; its dialog is [api-probe-view.ts](src/features/api-probe-view.ts)                                                                                                      |
 | [Interfaces controller](src/features/interfaces.ts)                             | Interface selection, result reads, modal focus/visibility, configuration API details, and confirmed device restart; owns the editors below                                                                                                          |
 | [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                                                |
 | [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |

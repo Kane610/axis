@@ -84,10 +84,19 @@ for (const scheme of ["light", "dark"]) {
       ]);
       await expect(dialog.getByRole("list", { name: "APIs" })).toBeVisible();
       await expectAccessible(page, "APIs");
+      await dialog.getByRole("button", { name: "Probe an API…" }).click();
+      const probe = page.getByRole("dialog", { name: "Probe an API" });
+      await probe.getByLabel("Path").fill("/axis-cgi/siren_and_light.cgi");
+      await probe.getByRole("button", { name: "Send read" }).click();
+      await expect.poll(() => requests.length).toBe(4);
+      await respond(page, requests[3], { data: { apiVersions: ["1.0"] } });
+      await expect(probe.getByRole("heading", { name: "Reply" })).toBeVisible();
+      await expectAccessible(page, "Probe an API");
+      await page.keyboard.press("Escape");
 
       await dialog.getByRole("button", { name: "Interfaces" }).click();
-      await expect.poll(() => requests.length).toBe(4);
-      await respond(page, requests[3], [
+      await expect.poll(() => requests.length).toBe(5);
+      await respond(page, requests[4], [
         {
           name: "light_control",
           supported: true,
@@ -102,8 +111,8 @@ for (const scheme of ["light", "dark"]) {
       await expect(light).toBeVisible();
       await expectAccessible(page, "Interfaces");
       await light.click();
-      await expect.poll(() => requests.length).toBe(5);
-      await respond(page, requests[4], { lights: [] });
+      await expect.poll(() => requests.length).toBe(6);
+      await respond(page, requests[5], { lights: [] });
       await expect(
         page.getByRole("dialog", { name: "Interface: light_control" }),
       ).toBeVisible();
