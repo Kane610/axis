@@ -8,7 +8,7 @@ import {
   type FirmwareInfo,
   type FirmwareOptions,
 } from "../data/devices";
-import type { InterfaceContext } from "./interface-state";
+import type { InterfaceContext, InterfacesState } from "./interface-state";
 
 export function isFirmwareInfo(value: unknown): value is FirmwareInfo {
   if (
@@ -43,15 +43,18 @@ export class FirmwareController {
   constructor(private readonly context: InterfaceContext) {}
 
   /** Forgets unsaved edits and late results when the details close or change. */
-  discard(): void {
-    this.context.state.firmwareConfirm = null;
-    this.context.state.firmwareFile = null;
-    this.context.state.firmwareImage = null;
-    this.context.state.firmwareFileError = "";
-    this.context.state.firmwareUpgradeOpen = false;
-    this.context.state.firmwareDragging = false;
-    this.context.state.firmwareMessage = "";
+  /** Drop the open firmware action; returns the state that resets it. */
+  discard(): Partial<InterfacesState> {
     this.firmwareActionRequest.cancel();
+    return {
+      firmwareConfirm: null,
+      firmwareFile: null,
+      firmwareImage: null,
+      firmwareFileError: "",
+      firmwareUpgradeOpen: false,
+      firmwareDragging: false,
+      firmwareMessage: "",
+    };
   }
 
   openUpgrade = (): void => {

@@ -10,7 +10,7 @@ import {
   setPortState,
   type ManagedPortSnapshot,
 } from "../data/devices";
-import type { InterfaceContext } from "./interface-state";
+import type { InterfaceContext, InterfacesState } from "./interface-state";
 
 export const portSettingFields: {
   key: string;
@@ -96,10 +96,10 @@ export class PortController {
   constructor(private readonly context: InterfaceContext) {}
 
   /** Forgets unsaved edits and late results when the details close or change. */
-  discard(): void {
-    this.context.state.portEdit = null;
-    this.context.state.portMessage = "";
+  /** Drop the open port edit; returns the state that resets it. */
+  discard(): Partial<InterfacesState> {
     this.portActionRequest.cancel();
+    return { portEdit: null, portMessage: "" };
   }
 
   edit(
@@ -145,9 +145,13 @@ export class PortController {
   }
 
   change(key: string, value: string): void {
-    if (!this.context.state.portEdit) return;
-    this.context.state.portEdit.values[key] = value;
-    this.context.update({ portMessage: "", portFailed: false });
+    const edit = this.context.state.portEdit;
+    if (!edit) return;
+    this.context.update({
+      portEdit: { ...edit, values: { ...edit.values, [key]: value } },
+      portMessage: "",
+      portFailed: false,
+    });
   }
 
   async save(): Promise<void> {

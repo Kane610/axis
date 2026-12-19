@@ -1,3 +1,4 @@
+import { observeFields } from "../controllers/observe-fields";
 import { LatestRequest } from "../controllers/latest-request";
 import { restoreFocus } from "../components/focus";
 import type { AxisConnection } from "../data/connection";
@@ -74,14 +75,16 @@ export function interfacePresentation(
   return { title: name };
 }
 
-export class InterfacesController {
+/** Owns interface state; its editors use it as their InterfaceContext. */
+export class InterfacesController implements InterfaceContext {
   private readonly configurationResourceRequest = new LatestRequest();
   readonly mdns: MdnsSdController;
   readonly pir: PirController;
   readonly ports: PortController;
   readonly firmware: FirmwareController;
 
-  readonly state: InterfacesState = {
+  /** Replaced, never changed in place, so assigning it re-renders. */
+  state: InterfacesState = {
     selected: null,
     detailsOpen: false,
     eventTopic: null,
@@ -132,47 +135,42 @@ export class InterfacesController {
   };
 
   constructor(
-    private readonly connection: AxisConnection,
-    private readonly views: DeviceViews,
-    private readonly host: InterfacesHost,
+    readonly connection: AxisConnection,
+    readonly views: DeviceViews,
+    readonly host: InterfacesHost,
     readonly firmwareMatches: (serial: string) => FirmwareMatch[] = () => [],
   ) {
-    const context: InterfaceContext = {
-      state: this.state,
-      connection,
-      views,
-      host,
-      update: (patch) => this.update(patch),
-      read: (serial, name) => this.read(serial, name),
-    };
-    this.mdns = new MdnsSdController(context);
-    this.pir = new PirController(context);
-    this.ports = new PortController(context);
-    this.firmware = new FirmwareController(context);
+    observeFields(this, ["state"], () => host.requestUpdate());
+    this.mdns = new MdnsSdController(this);
+    this.pir = new PirController(this);
+    this.ports = new PortController(this);
+    this.firmware = new FirmwareController(this);
   }
 
   update(patch: Partial<InterfacesState>): void {
+    let reset: Partial<InterfacesState> = {};
     if (
       patch.detailsOpen === false ||
       ("selected" in patch && patch.selected !== this.state.selected)
     ) {
-      this.state.eventTopic = null;
-      this.state.eventSearch = "";
-      this.state.configurationApi = null;
-      this.state.configurationApiPage = false;
-      this.state.configurationSearch = "";
-      this.state.configurationRaw = false;
-      this.state.configurationApiRaw = false;
-      this.state.configurationResource = null;
       this.configurationResourceRequest.cancel();
-      this.mdns.discard();
-      this.pir.discard();
-      this.ports.discard();
-      this.firmware.discard();
+      reset = {
+        eventTopic: null,
+        eventSearch: "",
+        configurationApi: null,
+        configurationApiPage: false,
+        configurationSearch: "",
+        configurationRaw: false,
+        configurationApiRaw: false,
+        configurationResource: null,
+        ...this.mdns.discard(),
+        ...this.pir.discard(),
+        ...this.ports.discard(),
+        ...this.firmware.discard(),
+      };
     }
-    Object.assign(this.state, patch);
+    this.state = { ...this.state, ...reset, ...patch };
     this.host.syncLoading();
-    this.host.requestUpdate();
   }
 
   readKey(name: string): ReadKey {
@@ -368,7 +366,8 @@ export class InterfacesController {
     await this.read(serial, name);
   };
 
-  private async read(serial: string, name: string): Promise<void> {
+  /** Read an interface result for the editors and the details view. */
+  async read(serial: string, name: string): Promise<void> {
     let portStates: Record<string, boolean> | undefined;
     let portStateError = "";
     await this.views.read(
