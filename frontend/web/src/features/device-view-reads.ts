@@ -151,7 +151,7 @@ export class DeviceViewReadsController {
           ? Boolean(data.apis)
           : Boolean(data.interfaces);
     if (!refresh && status?.error) {
-      status.persisted = false;
+      this.host.deviceViews.clearPersisted(serial, view);
       this.useCached();
       return;
     }
@@ -171,7 +171,8 @@ export class DeviceViewReadsController {
       this.useCached();
       return;
     }
-    if (!refresh && hasViewData && status?.persisted) status.persisted = false;
+    if (!refresh && hasViewData && status?.persisted)
+      this.host.deviceViews.clearPersisted(serial, view);
     if (view === "Health") {
       return this.read(
         serial,
