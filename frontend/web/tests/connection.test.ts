@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   MockSocket.instances = [];
   vi.stubGlobal("WebSocket", MockSocket);
-  vi.stubGlobal("location", { host: "axis.test" });
+  vi.stubGlobal("location", { host: "axis.test", reload: vi.fn() });
 });
 
 test("delivers firmware progress notifications without an open pane or pending command", () => {
@@ -505,6 +505,27 @@ test("reconnects after an unexpected close and ignores obsolete socket callbacks
   replacement.message({ id: 2, result: [] });
   await expect(devices).resolves.toEqual([]);
   expect(vi.getTimerCount()).toBe(0);
+  connection.disconnect();
+});
+
+test("reloads the page when the server comes back with a new web client", async () => {
+  const { connection, socket, onStatus } = connect();
+  socket.message({ type: "ready", version: 1, build: "first" });
+  socket.serverClose();
+  await vi.advanceTimersByTimeAsync(2000);
+  const same = MockSocket.instances[1];
+  same.open();
+  same.message({ type: "ready", version: 1, build: "first" });
+  expect(location.reload).not.toHaveBeenCalled();
+  expect(onStatus).toHaveBeenLastCalledWith("connected");
+  same.serverClose();
+  await vi.advanceTimersByTimeAsync(2000);
+  const changed = MockSocket.instances[2];
+  changed.open();
+  onStatus.mockClear();
+  changed.message({ type: "ready", version: 1, build: "second" });
+  expect(location.reload).toHaveBeenCalledOnce();
+  expect(onStatus).not.toHaveBeenCalled();
   connection.disconnect();
 });
 
