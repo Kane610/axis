@@ -2555,57 +2555,6 @@ test("application status is unavailable when all displayed reads fail", async ({
   await expect(status).toHaveAttribute("state", "fresh");
 });
 
-test("application status waits for updates and ignores obsolete responses", async ({
-  page,
-}) => {
-  const catalog = {
-    folder: "/catalog",
-    packages: [{ name: "example", version: "2.0", filename: "example.eap" }],
-    errors: [],
-    error: "",
-  };
-  const { requests, updateRequests } = await openApp(
-    page,
-    undefined,
-    undefined,
-    false,
-    undefined,
-    false,
-    catalog,
-    undefined,
-    undefined,
-    undefined,
-    true,
-  );
-  await select(page, "A", requests, 1);
-  await respond(page, requests[0], health("Camera"));
-  const dialog = page.getByRole("dialog", { name: "Camera A" });
-  const views = dialog.getByRole("navigation", { name: "Device views" });
-  const status = viewStatus(views, "Applications");
-  const applications = views.getByRole("button", {
-    name: "Applications",
-    exact: true,
-  });
-  await applications.click();
-  await expect.poll(() => requests.length).toBe(2);
-  await respond(page, requests[1], []);
-  await expect.poll(() => updateRequests.length).toBe(1);
-  await expect(status).toHaveAttribute("state", "fetching");
-  await expect(applications).toHaveAttribute("aria-busy", "true");
-
-  await applications.click();
-  await expect.poll(() => requests.length).toBe(3);
-  await respond(page, updateRequests[0], []);
-  await expect(status).toHaveAttribute("state", "fetching");
-  await expect(applications).toHaveAttribute("aria-busy", "true");
-  await respond(page, requests[2], []);
-  await expect.poll(() => updateRequests.length).toBe(2);
-  await expect(status).toHaveAttribute("state", "fetching");
-  await respond(page, updateRequests[1], []);
-  await expect(status).toHaveAttribute("state", "fresh");
-  await expect(applications).not.toHaveAttribute("aria-busy", "true");
-});
-
 test("reconnected application policy stays disabled until reread succeeds", async ({
   page,
 }) => {

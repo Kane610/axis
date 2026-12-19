@@ -8,13 +8,17 @@ import {
   type DeviceCapabilities,
 } from "../src/features/device-view-reads";
 
-type Call = { type: string; resolve: (value: unknown) => void };
+type Call = {
+  type: string;
+  resolve: (value: unknown) => void;
+  reject: (error: Error) => void;
+};
 
 function controller() {
   const calls: Call[] = [];
   const connection = {
     callWS: (type: string) =>
-      new Promise((resolve) => calls.push({ type, resolve })),
+      new Promise((resolve, reject) => calls.push({ type, resolve, reject })),
   } as unknown as AxisConnection;
   const state = new AppState(vi.fn());
   state.status = "connected";
@@ -102,4 +106,30 @@ test("changed firmware drops what was read for the device", async () => {
   await settle();
   expect(applications.forget).toHaveBeenCalledWith("A");
   expect(capabilities.get("A")).toEqual({ firmware: "11.0" });
+});
+
+test("an APIs error that arrives after navigating away stays with the APIs view", async () => {
+  const { reads, readsOf, deviceViews } = controller();
+  deviceViews.setData("A", { health: health("11.0") });
+  deviceViews.setRefresh("A", "Health", {
+    refreshedAt: 1,
+    stale: false,
+    error: "",
+  });
+  void reads.show("A", "APIs");
+  await settle();
+  await reads.show("A", "Health");
+  readsOf("device/apis")[0].reject(new Error("API read failed"));
+  await settle();
+  expect(deviceViews.status("A", "APIs")).toBe("unavailable");
+  expect(deviceViews.refresh("A", "APIs")?.error).toBe("API read failed");
+
+  await reads.show("A", "APIs");
+  expect(readsOf("device/apis")).toHaveLength(1);
+  void reads.show("A", "APIs", true);
+  await settle();
+  readsOf("device/apis")[1].resolve([]);
+  await settle();
+  expect(deviceViews.status("A", "APIs")).toBe("fresh");
+  expect(deviceViews.refresh("A", "APIs")?.error).toBe("");
 });

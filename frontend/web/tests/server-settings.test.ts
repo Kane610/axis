@@ -102,3 +102,22 @@ test("firmware catalog ignores stale replies and clears on disconnect", async ()
   controller.clearFirmwareCatalog();
   expect(controller.state.firmwareCatalog).toBeNull();
 });
+
+test("a folder listing from a cancelled browse cannot replace a newer one", async () => {
+  const { controller, request } = setup();
+  const older = deferred<unknown>();
+  const newer = deferred<unknown>();
+  request
+    .mockReturnValueOnce(older.promise as never)
+    .mockReturnValueOnce(newer.promise as never);
+  controller.update({ open: true });
+  const first = controller.browseFolders(null);
+  controller.closeFolderBrowser();
+  const second = controller.browseFolders(null);
+  newer.resolve({ path: "/new", parent: "/", directories: [] });
+  await second;
+  older.resolve({ path: "/old", parent: "/", directories: [] });
+  await first;
+  expect(controller.state.folderBrowser).toMatchObject({ path: "/new" });
+  expect(controller.state.folderBrowserPending).toBe(false);
+});
