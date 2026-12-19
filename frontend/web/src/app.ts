@@ -5,7 +5,6 @@ import {
   type ConnectionStatus,
 } from "./data/connection";
 import {
-  discoverDevices,
   fetchApis,
   fetchDeviceCache,
   fetchDevices,
@@ -16,6 +15,7 @@ import {
   type DiscoveredDevice,
 } from "./data/devices";
 import { ServerSettingsController } from "./features/server-settings";
+import { DiscoveryController } from "./features/discovery";
 import { FirmwareUpdatesController } from "./features/firmware-updates";
 import {
   firmwareUpdatesStyles,
@@ -44,7 +44,6 @@ import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
 import "./components/axis-dialog";
-import { type DiscoveryState } from "./components/axis-device-list";
 import "./components/axis-view-status";
 import type { ViewStatus } from "./components/axis-view-status";
 import { AppState } from "./controllers/app-state";
@@ -93,8 +92,6 @@ type DeviceCapabilities = {
 class AxisApp extends LitElement {
   static properties = {
     devices: { state: true },
-    discovery: { state: true },
-    discoveryWarning: { state: true },
   };
 
   static styles = [
@@ -108,13 +105,11 @@ class AxisApp extends LitElement {
 
   private readonly state = new AppState(() => this.requestUpdate());
   private devices: Device[] = [];
-  private discovery: DiscoveryState | null = null;
   private readonly deviceViews = new DeviceViews(() => {
     this.syncDeviceReadLoading();
     this.requestUpdate();
   });
   private readonly capabilities = new Map<string, DeviceCapabilities>();
-  private discoveryWarning = "";
   private readonly devicesRequest = new LatestRequest();
   private backdropPressed = false;
   private identityUpdateTimer: ReturnType<typeof setTimeout> | undefined;
@@ -130,6 +125,15 @@ class AxisApp extends LitElement {
     (progress) => this.firmwareUpdates.progressChanged(progress),
     (change) => this.receiveCacheChange(change),
   );
+  private readonly discovery: DiscoveryController = new DiscoveryController({
+    connection: this.connection,
+    canScan: (): boolean =>
+      this.state.status === "connected" && !this.deviceSettings.saving,
+    clearRegistration: () => {
+      this.deviceSettings.registration = null;
+    },
+    requestUpdate: () => this.requestUpdate(),
+  });
   private readonly events = new EventsController(this.connection, () =>
     this.requestUpdate(),
   );
@@ -146,7 +150,7 @@ class AxisApp extends LitElement {
     requestUpdate: () => this.requestUpdate(),
     updateComplete: () => this.updateComplete,
     root: () => this.renderRoot,
-    discovery: () => this.discovery,
+    discovery: () => this.discovery.state,
     refreshDevices: () => this.refreshDevices(),
     replaceDevice: (serial, changed) => {
       this.devices = this.devices.map((device) =>
@@ -171,7 +175,7 @@ class AxisApp extends LitElement {
   private readonly deviceSettingsView = new DeviceSettingsView(
     this.deviceSettings,
     {
-      discovery: () => this.discovery,
+      discovery: () => this.discovery.state,
       dismissDevice: (event) => this.dismissDevice(event),
     },
   );
@@ -457,7 +461,7 @@ class AxisApp extends LitElement {
     if (status === "connected") {
       if (this.events.open) this.events.start();
       void this.refreshDevices(reconnected);
-      void this.scanLocalNetwork();
+      void this.discovery.scan();
       this.applications.reconnect();
       return;
     }
@@ -468,11 +472,7 @@ class AxisApp extends LitElement {
     this.devicesRequest.cancel();
     this.deviceViews.markStale();
     this.capabilities.clear();
-    if (this.discovery)
-      this.discovery = {
-        status: "interrupted",
-        devices: this.discovery.devices,
-      };
+    this.discovery.interrupt();
     this.deviceSettings.registration = null;
     this.serverSettings.close();
     this.deviceSettings.settings = null;
@@ -546,56 +546,6 @@ class AxisApp extends LitElement {
       }
     } catch (error) {
       if (current()) this.state.error = (error as Error).message;
-    }
-  }
-
-  private async scanLocalNetwork(): Promise<void> {
-    if (
-      this.state.status !== "connected" ||
-      this.deviceSettings.saving ||
-      this.discovery?.status === "scanning"
-    )
-      return;
-    this.deviceSettings.registration = null;
-    let scan = {
-      status: "scanning",
-      devices: this.discovery?.devices ?? [],
-    } as const;
-    this.discovery = scan;
-    this.discoveryWarning = "";
-    try {
-      const devices = await discoverDevices(
-        this.connection,
-        (device) => {
-          if (this.discovery !== scan) return;
-          const byHost = new Map(scan.devices.map((item) => [item.host, item]));
-          byHost.set(device.host, device);
-          scan = { status: "scanning", devices: [...byHost.values()] };
-          this.discovery = scan;
-        },
-        (warning) => {
-          if (this.discovery === scan) this.discoveryWarning = warning;
-        },
-      );
-      if (this.discovery === scan) {
-        const final = new Map(devices.map((device) => [device.host, device]));
-        const ordered = scan.devices.flatMap(({ host }) => {
-          const device = final.get(host);
-          final.delete(host);
-          return device ? [device] : [];
-        });
-        this.discovery = {
-          status: "complete",
-          devices: [...ordered, ...final.values()],
-        };
-      }
-    } catch (error) {
-      if (this.discovery === scan)
-        this.discovery = {
-          status: "error",
-          devices: scan.devices,
-          message: (error as Error).message,
-        };
     }
   }
 
@@ -999,13 +949,13 @@ class AxisApp extends LitElement {
         ${hasView ? nothing : error}
         <axis-device-list
           .devices=${this.devices}
-          .discovery=${this.discovery}
+          .discovery=${this.discovery.state}
           .selected=${this.state.selected}
           .connected=${connected && !this.deviceSettings.saving}
-          .warning=${this.discoveryWarning}
+          .warning=${this.discovery.warning}
           .firmwareCatalog=${this.serverSettings.state.firmwareCatalog}
           .firmwareCatalogError=${this.serverSettings.state.firmwareCatalogError}
-          @axis-scan=${this.scanLocalNetwork}
+          @axis-scan=${this.discovery.scan}
           @axis-select=${(event: CustomEvent<string>) => {
             this.deviceSettings.registration = null;
             void this.showDeviceView(event.detail, "Health");
