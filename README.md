@@ -138,22 +138,30 @@ On devices whose API discovery lists `siren-and-light`, such as strobe sirens,
 stops them:
 
 ```python
-from axis.models.siren_and_light import Signal
+from axis.models.siren_and_light import Signal, SirenAndLightFunction
 
-ids = await device.vapix.siren_and_light.start(siren=Signal(pattern="Siren: Evac"))
-await device.vapix.siren_and_light.stop(siren_id=ids["siren"])
-await device.vapix.siren_and_light.start_profile("Alarm")
-await device.vapix.siren_and_light.stop_all()
+sirens = device.vapix.siren_and_light
+capabilities = await sirens.get_capabilities()
+pattern = capabilities.siren_patterns[1].name  # such as "Siren: Evac"
+
+started = await sirens.start(siren=Signal(pattern=pattern))
+await sirens.stop(siren_id=started.siren_id)
+await sirens.start_profile("Alarm")  # a name from sirens.keys()
+await sirens.stop_all([SirenAndLightFunction.SIREN])
 ```
 
-Pattern names, colors and intensity levels differ between devices, so read them
-from `get_capabilities()`; they are kept as text. A device can have functions
-besides `siren` and `light`, such as `AudioLED` in profiles, which are kept by
-name in `Profile.signals`. Starts and stops are sent once, without retries, and
-raise `ApiError` with the device's code and message when it refuses them. Reads
-outside initialization raise it too. The API requires an operator or
-administrator account. Reads are tested on a real device; starts, stops and
-running status follow the
+Pattern names, intensity levels and profile names differ between devices, so
+read them from the device instead of writing them by hand: patterns from
+`get_capabilities()` and profiles from the handler's items. Once the profiles
+are loaded, `start_profile()` raises `ValueError` for a name that is not among
+them, without contacting the device. Colors are text; `LightColor` lists the
+known ones, and a color missing from it can still be sent. A device can have
+functions besides `siren` and `light`, such as `AudioLED` in profiles, which are
+kept by name in `Profile.signals`. Starts and stops are sent once, without
+retries, and raise `ApiError` with the device's code and message when it refuses
+them, for example for an unknown pattern. Reads outside initialization raise it
+too. The API requires an operator or administrator account. Reads are tested on
+a real device; starts, stops and running status follow the
 [VAPIX Siren and light API](https://developer.axis.com/vapix/network-video/siren-and-light/)
 documentation and have not been tested on a real device yet.
 

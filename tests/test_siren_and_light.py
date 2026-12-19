@@ -23,8 +23,11 @@ from axis.models.siren_and_light import (
     GetStatusRequest,
     GetStatusResponse,
     GetSupportedVersionsRequest,
+    LightColor,
     Signal,
+    SirenAndLightFunction,
     SirenAndLightRequest,
+    StartedOperations,
     StartRequest,
     StartResponse,
     StopRequest,
@@ -361,10 +364,10 @@ async def test_start(mock_api_request, siren_and_light) -> None:
             intensity=3,
             priority=4,
         ),
-        light=Signal(pattern="Rotate", colors=["red", "blue"], speed=2),
+        light=Signal(pattern="Rotate", colors=[LightColor.RED, "magenta"], speed=2),
     )
 
-    assert result == {"siren": 1, "light": "2"}
+    assert result == StartedOperations(light_id="2", siren_id=1)
     assert route.call_count == 1
     assert route.calls.last.request.method == "POST"
     assert json.loads(route.calls.last.request.content) == {
@@ -378,7 +381,7 @@ async def test_start(mock_api_request, siren_and_light) -> None:
                 "intensity": 3,
                 "priority": 4,
             },
-            "light": {"pattern": "Rotate", "colors": ["red", "blue"], "speed": 2},
+            "light": {"pattern": "Rotate", "colors": ["red", "magenta"], "speed": 2},
         },
     }
 
@@ -390,7 +393,9 @@ async def test_start_profile(mock_api_request, siren_and_light) -> None:
         response=MockApiResponseSpec(json=reply("start", {"sirenId": 7})),
     )
 
-    assert await siren_and_light.start_profile("Siren only") == {"siren": 7}
+    assert await siren_and_light.start_profile("Siren only") == StartedOperations(
+        light_id=None, siren_id=7
+    )
     assert json.loads(route.calls.last.request.content)["params"] == {
         "profile": "Siren only"
     }
@@ -441,7 +446,7 @@ async def test_stop_all(mock_api_request, siren_and_light) -> None:
     assert json.loads(route.calls.last.request.content)["params"] == {
         "all": ["siren", "light"]
     }
-    await siren_and_light.stop_all(["siren"])
+    await siren_and_light.stop_all([SirenAndLightFunction.SIREN])
     assert json.loads(route.calls.last.request.content)["params"] == {"all": ["siren"]}
 
 
@@ -502,4 +507,27 @@ def test_profiles_malformed() -> None:
     """Read a profiles reply without a profile list as no profiles."""
     assert GetProfilesResponse.decode(b'{"data": {"profiles": "x"}}').data == {}
     assert GetProfilesResponse.decode(b'{"data": {"profiles": [1]}}').data == {}
-    assert StartResponse.decode(b'{"data": {"sirenId": null}}').data == {}
+    assert StartResponse.decode(
+        b'{"data": {"sirenId": null}}'
+    ).data == StartedOperations(light_id=None, siren_id=None)
+
+
+async def test_start_unknown_profile(mock_api_request, siren_and_light) -> None:
+    """Refuse a profile name that is not among the loaded profiles."""
+    mock_api_request(
+        GetProfilesRequest,
+        response=MockApiResponseSpec(json=reply("getProfiles", PROFILES)),
+    )
+    await siren_and_light.update()
+    start = mock_api_request(
+        StartRequest,
+        response=MockApiResponseSpec(json=reply("start", {"lightId": 4})),
+    )
+    calls = start.call_count
+
+    with pytest.raises(ValueError, match="No siren and light profile named 'Alarm'"):
+        await siren_and_light.start_profile("Alarm")
+    assert start.call_count == calls
+
+    started = await siren_and_light.start_profile("LiveStream")
+    assert started == StartedOperations(light_id=4, siren_id=None)

@@ -25,6 +25,8 @@ from ..models.siren_and_light import (
     OperationId,
     Profile,
     Signal,
+    SirenAndLightFunction,
+    StartedOperations,
     StartRequest,
     StopRequest,
 )
@@ -83,8 +85,8 @@ class SirenAndLightHandler(ApiHandler[Profile]):
 
     async def start(
         self, *, siren: Signal | None = None, light: Signal | None = None
-    ) -> dict[str, OperationId]:
-        """Start a siren and/or a light; return their IDs by function.
+    ) -> StartedOperations:
+        """Start a siren and/or a light; return their IDs.
 
         A start with the same priority as a running operation replaces it.
         """
@@ -93,8 +95,15 @@ class SirenAndLightHandler(ApiHandler[Profile]):
         )
         return response.data
 
-    async def start_profile(self, name: str) -> dict[str, OperationId]:
-        """Start a stored profile; return the started operations' IDs by function."""
+    async def start_profile(self, name: str) -> StartedOperations:
+        """Start a stored profile; return the started operations' IDs.
+
+        Once the profiles are loaded, a name that is not among them raises
+        ValueError without contacting the device.
+        """
+        if self.initialized and name not in self:
+            msg = f"No siren and light profile named {name!r}."
+            raise ValueError(msg)
         response = await self.vapix.api_request_once(
             StartRequest(api_version=self.api_version, profile=name)
         )
@@ -117,7 +126,13 @@ class SirenAndLightHandler(ApiHandler[Profile]):
             )
         )
 
-    async def stop_all(self, functions: Sequence[str] = ("siren", "light")) -> None:
+    async def stop_all(
+        self,
+        functions: Sequence[SirenAndLightFunction] = (
+            SirenAndLightFunction.SIREN,
+            SirenAndLightFunction.LIGHT,
+        ),
+    ) -> None:
         """Stop everything the functions do, whoever started it and at any priority."""
         await self.vapix.api_request_once(
             StopRequest(api_version=self.api_version, functions=list(functions))

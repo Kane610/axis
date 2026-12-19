@@ -29,9 +29,6 @@ PATH = "/axis-cgi/siren_and_light.cgi"
 
 INVALID_RESPONSE = "Invalid siren and light response"
 
-SIREN = "siren"
-LIGHT = "light"
-
 type OperationId = int | str
 """The handle the device returns for a started operation, sent back unchanged."""
 
@@ -69,6 +66,36 @@ def _strings(value: object) -> list[str]:
     if not isinstance(value, list):
         return []
     return [item for item in value if isinstance(item, str)]
+
+
+class SirenAndLightFunction(enum.StrEnum):
+    """The functions a request can start or stop.
+
+    Profiles and capabilities can list other functions, such as ``AudioLED``,
+    which are kept by name.
+    """
+
+    LIGHT = "light"
+    SIREN = "siren"
+
+
+class LightColor(enum.StrEnum):
+    """Light colors seen on devices.
+
+    Which colors a pattern accepts is device-specific: read them from
+    ``Capabilities``. A color is a string, so a color missing here can still be
+    sent and is read back as text.
+    """
+
+    AMBER = "amber"
+    BLUE = "blue"
+    GREEN = "green"
+    PINK = "pink"
+    PURPLE = "purple"
+    RED = "red"
+    TURQUOISE = "turquoise"
+    WHITE = "white"
+    YELLOW = "yellow"
 
 
 class DurationUnit(enum.StrEnum):
@@ -169,12 +196,12 @@ class Profile(ApiItem):
     @property
     def light(self) -> Signal | None:
         """Return the profile's light settings, if it uses the light."""
-        return self.signals.get(LIGHT)
+        return self.signals.get(SirenAndLightFunction.LIGHT)
 
     @property
     def siren(self) -> Signal | None:
         """Return the profile's siren settings, if it uses the siren."""
-        return self.signals.get(SIREN)
+        return self.signals.get(SirenAndLightFunction.SIREN)
 
     @classmethod
     def decode(cls, data: dict[str, Any]) -> Self:
@@ -286,12 +313,12 @@ class Capabilities:
     @property
     def light_patterns(self) -> list[PatternCapability]:
         """Return the light's patterns; empty when the device has no light."""
-        return self.patterns.get(LIGHT, [])
+        return self.patterns.get(SirenAndLightFunction.LIGHT, [])
 
     @property
     def siren_patterns(self) -> list[PatternCapability]:
         """Return the siren's patterns; empty when the device has no siren."""
-        return self.patterns.get(SIREN, [])
+        return self.patterns.get(SirenAndLightFunction.SIREN, [])
 
     @classmethod
     def decode(cls, data: dict[str, Any]) -> Self:
@@ -408,19 +435,35 @@ class GetProfilesResponse(ApiResponse[dict[str, Profile]]):
         )
 
 
+@dataclass(frozen=True)
+class StartedOperations:
+    """The IDs of what a start began, used to stop each one on its own.
+
+    An ID is None when the start did not use that function.
+    """
+
+    light_id: OperationId | None
+    siren_id: OperationId | None
+
+
+def _operation_id(value: object) -> OperationId | None:
+    """Return an operation ID, or None when it is missing or malformed."""
+    return value if isinstance(value, (int, str)) else None
+
+
 @dataclass
-class StartResponse(ApiResponse[dict[str, OperationId]]):
-    """The started operations' IDs by function, used to stop them one by one."""
+class StartResponse(ApiResponse[StartedOperations]):
+    """The IDs of the operations a start began."""
 
     @classmethod
     def decode(cls, bytes_data: bytes) -> Self:
-        """Return the IDs, such as ``{"siren": 1, "light": 2}``."""
+        """Return the siren and light IDs."""
+        data = decode_data(bytes_data)
         return cls(
-            data={
-                key.removesuffix("Id"): value
-                for key, value in decode_data(bytes_data).items()
-                if key.endswith("Id") and isinstance(value, (int, str))
-            }
+            data=StartedOperations(
+                light_id=_operation_id(data.get("lightId")),
+                siren_id=_operation_id(data.get("sirenId")),
+            )
         )
 
 
@@ -550,9 +593,9 @@ class StartRequest(SirenAndLightRequest, ApiRequest[StartResponse]):
             return {"profile": self.profile}
         parameters: dict[str, object] = {}
         if self.siren is not None:
-            parameters[SIREN] = self.siren.to_dict()
+            parameters[SirenAndLightFunction.SIREN.value] = self.siren.to_dict()
         if self.light is not None:
-            parameters[LIGHT] = self.light.to_dict()
+            parameters[SirenAndLightFunction.LIGHT.value] = self.light.to_dict()
         return parameters
 
 
@@ -566,7 +609,7 @@ class StopRequest(SirenAndLightRequest, ApiRequest[StopResponse]):
 
     response_type = StopResponse
 
-    functions: list[str] | None = None
+    functions: list[SirenAndLightFunction] | None = None
     light_id: OperationId | None = None
     profile: str | None = None
     siren_id: OperationId | None = None
@@ -588,7 +631,7 @@ class StopRequest(SirenAndLightRequest, ApiRequest[StopResponse]):
     def parameters(self) -> dict[str, object]:
         """Name what to stop."""
         if self.functions is not None:
-            return {"all": list(self.functions)}
+            return {"all": [str(function) for function in self.functions]}
         if self.siren_id is not None:
             return {"sirenId": self.siren_id}
         if self.light_id is not None:
