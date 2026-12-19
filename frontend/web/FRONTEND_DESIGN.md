@@ -136,9 +136,9 @@ Support is not repeated on each row, because unsupported interfaces are already
 grouped separately. A third line names the destination only when selecting the
 row does something other than open read-only details, such as "Opens
 Applications" or "Opens mDNS-SD settings". These lines describe that
-inspection, not the freshness of a later interface-data read. Provide the same
-details, including the destination, as an accessible button description, while
-keeping the interface name as its label. Interface names are shown as the
+inspection, not the freshness of a later interface-data read. The row's
+accessible name is its visible text, starting with the interface name; only
+the default "Opens read-only details" is given as a `title`. Interface names are shown as the
 library reports them, except for the readable Device Configuration names below.
 Device Configuration interfaces use their own discovery catalog. If
 authentication or permission prevents discovery, show availability as unknown

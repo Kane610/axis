@@ -7,6 +7,7 @@ import {
   respond,
   select,
   viewStatus,
+  interfaceRow,
 } from "./helpers.js";
 
 test("interface results keep separate status, errors, and cached values", async ({
@@ -53,14 +54,14 @@ test("interface results keep separate status, errors, and cached values", async 
     list.locator("axis-button > .application-info > .view-label"),
   ).toHaveText(["applications", "Light", "Sensor"]);
   await dialog.locator(".unsupported-interfaces summary").click();
-  const light = dialog.getByRole("button", { name: "Light", exact: true });
-  const sensor = dialog.getByRole("button", { name: "Sensor", exact: true });
+  const light = dialog.getByRole("button", interfaceRow("Light"));
+  const sensor = dialog.getByRole("button", interfaceRow("Sensor"));
   const lightStatus = viewStatus(dialog, "Light");
   const sensorStatus = viewStatus(dialog, "Sensor");
-  await expect(sensor).toHaveAccessibleDescription(
+  await expect(sensor).toHaveAccessibleName(
     /0 items.*Not initialized.*Not advertised.*Not probed/,
   );
-  await expect(light).toHaveAccessibleDescription(
+  await expect(light).toHaveAccessibleName(
     /light-control v1\.2 · 2 items.*Initialized.*Advertised.*Probe succeeded/,
   );
   const lightRow = list.locator('axis-button[data-interface="Light"]');
@@ -70,11 +71,11 @@ test("interface results keep separate status, errors, and cached values", async 
   );
   await expect(lightRow).not.toContainText("Opens read-only details");
   await expect(
-    dialog.getByRole("button", { name: "Unsupported", exact: true }),
+    dialog.getByRole("button", interfaceRow("Unsupported")),
   ).toBeDisabled();
   await expect(
-    dialog.getByRole("button", { name: "Unsupported", exact: true }),
-  ).toHaveAccessibleDescription(/Not initialized.*Probe failed/);
+    dialog.getByRole("button", interfaceRow("Unsupported")),
+  ).toHaveAccessibleName(/Not initialized.*Probe failed/);
   const rowBounds = await light.boundingBox();
   expect(rowBounds.x).toBeGreaterThanOrEqual(0);
   expect(rowBounds.x + rowBounds.width).toBeLessThanOrEqual(390);
@@ -176,7 +177,7 @@ test("closing interface details keeps reads in flight and reconnect refreshes th
   await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "Light", supported: true }]);
-  const light = dialog.getByRole("button", { name: "Light", exact: true });
+  const light = dialog.getByRole("button", interfaceRow("Light"));
   await light.click();
   await expect.poll(() => requests.length).toBe(3);
   await page.keyboard.press("Escape");
@@ -219,8 +220,8 @@ test("reconnect refreshes only the selected interface result", async ({
     { name: "Light", supported: true },
     { name: "Sensor", supported: true },
   ]);
-  const light = dialog.getByRole("button", { name: "Light", exact: true });
-  const sensor = dialog.getByRole("button", { name: "Sensor", exact: true });
+  const light = dialog.getByRole("button", interfaceRow("Light"));
+  const sensor = dialog.getByRole("button", interfaceRow("Sensor"));
   const lightStatus = viewStatus(dialog, "Light");
   const sensorStatus = viewStatus(dialog, "Sensor");
   await light.click();
@@ -328,13 +329,15 @@ test("unsupported interfaces are collapsed below supported interfaces", async ({
     )
     .toEqual(["a_unsupported", "z_unsupported"]);
   await expect(
-    unsupported.getByRole("button", { name: "a_unsupported" }),
+    unsupported.getByRole("button", interfaceRow("a_unsupported")),
   ).toBeDisabled();
-  await dialog.getByRole("button", { name: "probed", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("probed")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], { ready: true });
   await closeInterfaceDetails(page);
-  await expect(dialog.getByRole("button", { name: "probed" })).toBeFocused();
+  await expect(
+    dialog.getByRole("button", interfaceRow("probed")),
+  ).toBeFocused();
 
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(4);
@@ -344,13 +347,15 @@ test("unsupported interfaces are collapsed below supported interfaces", async ({
     dialog.getByRole("list", { name: "Interfaces", exact: true }),
   ).toHaveCount(0);
   await expect(
-    unsupported.getByRole("button", { name: "probed" }),
+    unsupported.getByRole("button", interfaceRow("probed")),
   ).toBeDisabled();
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], [{ name: "probed", supported: true }]);
   await expect(section).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "probed" })).toBeVisible();
+  await expect(
+    dialog.getByRole("button", interfaceRow("probed")),
+  ).toBeVisible();
 });
 
 test("configuration catalog shows API details and raw results without extra reads", async ({
@@ -367,7 +372,7 @@ test("configuration catalog shows API details and raw results without extra read
     { name: "device_configuration", supported: true },
   ]);
   await dialog
-    .getByRole("button", { name: "Device Configuration APIs", exact: true })
+    .getByRole("button", interfaceRow("Device Configuration APIs"))
     .click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({
@@ -488,7 +493,7 @@ test("configuration catalog shows API details and raw results without extra read
   await expect(details.locator("pre")).toContainText('"unexpected"');
   await closeInterfaceDetails(page);
   await dialog
-    .getByRole("button", { name: "Device Configuration APIs", exact: true })
+    .getByRole("button", interfaceRow("Device Configuration APIs"))
     .click();
   await expect(details.locator("pre")).toHaveCount(0);
   expect(requests).toHaveLength(7);
@@ -587,7 +592,7 @@ test("configuration interface with unknown availability can be retried", async (
     },
   ]);
   const label = "Basic Device Info configuration";
-  const entry = dialog.getByRole("button", { name: label, exact: true });
+  const entry = dialog.getByRole("button", interfaceRow(label));
   await expect(entry).toBeEnabled();
   await expect(
     dialog.locator(`axis-button[data-interface="${name}"]`),
@@ -597,9 +602,8 @@ test("configuration interface with unknown availability can be retried", async (
   await expect(
     dialog.locator(`axis-button[data-interface="${name}"]`),
   ).toContainText("? Availability unknown; discovery permission denied");
-  await expect(entry).not.toHaveAttribute("title", /v\d/);
-  await expect(entry).toHaveAttribute(
-    "title",
+  await expect(entry).not.toHaveAccessibleName(/v\d/);
+  await expect(entry).toHaveAccessibleName(
     /basic-device-info.*Availability unknown; discovery permission denied.*Advertisement unknown/,
   );
   await entry.click();
@@ -663,13 +667,12 @@ test("basic device info interfaces are flat and retain separate actions and supp
   ]);
   const list = dialog.getByRole("list", { name: "Interfaces", exact: true });
   const information = list.getByRole("button", {
-    name: "Basic Device Info",
-    exact: true,
+    name: /^Basic Device Info Device information /,
   });
-  const anonymous = list.getByRole("button", {
-    name: "Basic Device Info configuration",
-    exact: true,
-  });
+  const anonymous = list.getByRole(
+    "button",
+    interfaceRow("Basic Device Info configuration"),
+  );
   await expect(
     list.locator(
       ':scope > li > axis-button[data-interface="basic_device_info"]',
@@ -750,7 +753,7 @@ test("mDNS-SD settings can be edited one property at a time", async ({
       probe_succeeded: true,
     },
   ]);
-  const entry = dialog.getByRole("button", { name: "mDNS-SD", exact: true });
+  const entry = dialog.getByRole("button", interfaceRow("mDNS-SD"));
   await expect(
     dialog.locator(`axis-button[data-interface="${name}"]`),
   ).toContainText("Device Configuration · mdnssd v2.0.0 · 1 item");
@@ -820,7 +823,7 @@ test("mDNS-SD retains drafts when the other setting changes during a save", asyn
   await respond(page, requests[1], [
     { name: "device_configuration.mdnssd", supported: true },
   ]);
-  await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("mDNS-SD")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], {
     0: { id: "0", enabled: true, friendly_name: "Camera" },
@@ -860,7 +863,7 @@ test("mDNS-SD preserves a draft but blocks saving after a reconnect changes sett
   await respond(page, requests[1], [
     { name: "device_configuration.mdnssd", supported: true },
   ]);
-  await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("mDNS-SD")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], {
     0: { id: "0", enabled: true, friendly_name: "Camera" },
@@ -904,7 +907,7 @@ test("mDNS-SD confirmed device discovery", async ({ page }) => {
   await respond(page, requests[1], [
     { name: "device_configuration.mdnssd", supported: true },
   ]);
-  await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("mDNS-SD")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], {
     0: { id: "0", enabled: true, friendly_name: "Camera" },
@@ -980,7 +983,7 @@ test("mDNS-SD confirmed device discovery", async ({ page }) => {
   await scan.getByRole("button", { name: "Confirm scan" }).click();
   await expect.poll(() => requests.length).toBe(7);
   await closeInterfaceDetails(page);
-  await dialog.getByRole("button", { name: "mDNS-SD", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("mDNS-SD")).click();
   const reopened = interfaceDetails(page);
   await expect(
     reopened.getByRole("button", { name: "Review scan" }),
@@ -1007,7 +1010,7 @@ test("interface list refresh drops results for unavailable interfaces", async ({
   await interfaces.click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "Light", supported: true }]);
-  await dialog.getByRole("button", { name: "Light", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("Light")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], { enabled: true });
   await closeInterfaceDetails(page);
@@ -1019,7 +1022,7 @@ test("interface list refresh drops results for unavailable interfaces", async ({
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], [{ name: "Light", supported: true }]);
   await expect(viewStatus(dialog, "Light")).toHaveAttribute("state", "none");
-  await dialog.getByRole("button", { name: "Light", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("Light")).click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], { enabled: false });
   await expect(interfaceDetails(page).locator("pre")).toContainText(
@@ -1096,7 +1099,7 @@ test("event topic buttons format namespaces, paths, and acronyms", async ({
   await respond(page, requests[1], [
     { name: "event_instances", supported: true },
   ]);
-  await dialog.getByRole("button", { name: "event_instances" }).click();
+  await dialog.getByRole("button", interfaceRow("event_instances")).click();
   await expect.poll(() => requests.length).toBe(3);
   const fullTopic =
     "tns1:Device/HardwareFailure/PowerSupplyFailure/tnsaxis:PTZPowerFailure";
@@ -1146,7 +1149,7 @@ test("event instance buttons open a separate definition modal", async ({
   await respond(page, requests[1], [
     { name: "event_instances", supported: true },
   ]);
-  await dialog.getByRole("button", { name: "event_instances" }).click();
+  await dialog.getByRole("button", interfaceRow("event_instances")).click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({
     type: "device/read",
@@ -1323,7 +1326,7 @@ test("temperature control shows grouped readings and retains them on refresh fai
   await respond(page, requests[1], [
     { name: "temperature_control", supported: true },
   ]);
-  await dialog.getByRole("button", { name: "temperature_control" }).click();
+  await dialog.getByRole("button", interfaceRow("temperature_control")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], {
     "Sensor.S0": { id: "Sensor.S0", name: "Main", celsius: 0, fahrenheit: 32 },
@@ -1541,9 +1544,7 @@ for (const example of [
       .click();
     await expect.poll(() => requests.length).toBe(2);
     await respond(page, requests[1], [{ name: example.name, supported: true }]);
-    await dialog
-      .getByRole("button", { name: example.name, exact: true })
-      .click();
+    await dialog.getByRole("button", interfaceRow(example.name)).click();
     await expect.poll(() => requests.length).toBe(3);
     expect(requests[2]).toMatchObject({
       type: "device/read",
@@ -1622,7 +1623,7 @@ test("PIR sensitivity is edited only for configurable sensors and refreshed afte
     { name: "pir_sensor_configuration", supported: true },
   ]);
   await dialog
-    .getByRole("button", { name: "pir_sensor_configuration", exact: true })
+    .getByRole("button", interfaceRow("pir_sensor_configuration"))
     .click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], {
@@ -1757,9 +1758,7 @@ test("managed ports support configuration and reviewed output control", async ({
   await respond(page, requests[1], [
     { name: "io_port_management", supported: true },
   ]);
-  await dialog
-    .getByRole("button", { name: "io_port_management", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("io_port_management")).click();
   await expect.poll(() => requests.length).toBe(3);
   const previous = {
     name: "Relay",
@@ -1850,7 +1849,7 @@ test("legacy port configuration edits reported settings and refreshes after savi
   await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "port_cgi", supported: true }]);
-  await dialog.getByRole("button", { name: "port_cgi", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("port_cgi")).click();
   await expect.poll(() => requests.length).toBe(3);
   const settings = {
     direction: "input",
@@ -1981,7 +1980,7 @@ test("legacy output toggle uses the last read state and refreshes after actions"
   await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "port_cgi", supported: true }]);
-  await dialog.getByRole("button", { name: "port_cgi", exact: true }).click();
+  await dialog.getByRole("button", interfaceRow("port_cgi")).click();
   await expect.poll(() => requests.length).toBe(3);
   const ports = {
     0: {

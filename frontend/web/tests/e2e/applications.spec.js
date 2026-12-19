@@ -7,6 +7,7 @@ import {
   respond,
   select,
   viewStatus,
+  interfaceRow,
 } from "./helpers.js";
 
 test("restores saved Applications summaries without enabling actions", async ({
@@ -912,9 +913,7 @@ test("catalog updates require confirmation and send the reviewed package", async
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], [
     {
@@ -1288,9 +1287,7 @@ test("sorts shuffled update versions and confirms warnings and downgrades", asyn
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], [
     {
@@ -1466,9 +1463,7 @@ test("installs a reviewed new application from the server catalog", async ({
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], []);
   await dialog.getByRole("button", { name: "Install application" }).click();
@@ -1809,9 +1804,7 @@ test("applications present details, configuration links, and confirmed controls"
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect(dialog).toHaveAccessibleName("Camera A");
   await expect(
     dialog
@@ -1939,9 +1932,7 @@ test("license management offers removal only for an installed license", async ({
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(
     page,
@@ -2012,9 +2003,7 @@ test("application policy, restart, and license changes require confirmation", as
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   const app = {
     name: "example",
@@ -2151,9 +2140,7 @@ test("license removal failure remains visible without retry", async ({
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], [
     {
@@ -2197,9 +2184,7 @@ test("license modal validates drops and blocks navigation during upload", async 
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   const apps = ["first", "second"].map((name) => ({
     name,
@@ -2305,9 +2290,7 @@ test("unavailable unsigned policy disables the switch until refreshed", async ({
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[2], undefined, {
     message: "Policy unsupported.",
@@ -2695,9 +2678,7 @@ test("license upload errors remain in the modal without retrying", async ({
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], [
     {
@@ -2750,9 +2731,7 @@ test("configuration is available only for running applications", async ({
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(
     page,
@@ -2794,9 +2773,7 @@ test("application installation is confirmed and blocks navigation while pending"
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], []);
   await dialog.getByRole("button", { name: "Install application" }).click();
@@ -2883,9 +2860,7 @@ test("architecture lookup failure is visible without blocking application instal
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], []);
   await dialog.getByRole("button", { name: "Install application" }).click();
@@ -2916,7 +2891,7 @@ test("drag and drop validates packages before confirmed installation", async ({
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "applications", exact: true })
+    .getByRole("button", interfaceRow("applications"))
     .click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], []);
@@ -3016,7 +2991,7 @@ test("installation dialog fits a narrow screen", async ({ page }) => {
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "applications", exact: true })
+    .getByRole("button", interfaceRow("applications"))
     .click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], []);
@@ -3049,7 +3024,7 @@ test("installation errors remain visible in the modal and do not retry", async (
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
   await page
     .getByRole("dialog")
-    .getByRole("button", { name: "applications", exact: true })
+    .getByRole("button", interfaceRow("applications"))
     .click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], []);
@@ -3142,9 +3117,7 @@ test("application action interruption warns before retry", async ({ page }) => {
   await dialog.getByRole("button", { name: "Interfaces" }).click();
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], [{ name: "applications", supported: true }]);
-  await dialog
-    .getByRole("button", { name: "applications", exact: true })
-    .click();
+  await dialog.getByRole("button", interfaceRow("applications")).click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests[2], [
     {

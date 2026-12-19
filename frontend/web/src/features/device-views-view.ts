@@ -576,16 +576,10 @@ export class DeviceViewsView {
       const opens = destination
         ? `Opens ${deviceViewLabel(destination)}`
         : this.definition(item.name).opens;
-      const description = [
-        identity,
-        facts.map((fact) => fact.text).join(", "),
-        opens,
-      ].join(". ");
       return html`<li>
         <axis-button
           data-interface=${item.name}
-          aria-label=${presentation.title}
-          title=${description}
+          title=${opens === DEFAULT_INTERFACE.opens ? opens : nothing}
           class=${item.name === "applications" ? "application-trigger" : item.name === "api_discovery" ? "api-trigger" : ""}
           .pressed=${this.interfaces.state.selected === item.name}
           .busy=${this.views.pending(device.serial, this.interfaces.readKey(item.name))}

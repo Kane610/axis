@@ -335,3 +335,13 @@ export async function closeInterfaceDetails(page) {
     .getByRole("button", { name: "Close", exact: true })
     .click();
 }
+
+/**
+ * Find an interface row by its title. The row's accessible name is its visible
+ * text: the title, then its details.
+ */
+export function interfaceRow(title) {
+  return {
+    name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?: |$)`),
+  };
+}
