@@ -564,6 +564,13 @@ Use composition rather than a shared workflow base class or a generic screen
 registry. Each feature owns its state and actions; shared controls know only
 about presentation and interaction.
 
+When a read can be started again, or its view closed, before it answers, guard
+it with [`LatestRequest`](src/controllers/latest-request.ts) instead of a
+hand-written counter: `start()` before the read, check the returned function
+before applying the answer, and `cancel()` when the view closes or the data is
+invalidated. Use `watch()` for a write that must drop its result after a later
+read or close, without cancelling the reads already in flight.
+
 | Owner                                                                           | Responsibility                                                                                                                                                                                                                                         |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [Application shell](src/app.ts)                                                 | Connection lifecycle, discovery, selected device, top-level navigation, and feature composition                                                                                                                                                        |
