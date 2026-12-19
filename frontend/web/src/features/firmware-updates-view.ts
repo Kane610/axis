@@ -269,7 +269,6 @@ function renderReview(updates: FirmwareUpdatesController) {
       ?disabled=${updates.pending}
       @click=${() => {
         updates.review = null;
-        updates.change();
       }}
       >Back to selection</axis-button
     >
@@ -296,7 +295,6 @@ function renderSelection(updates: FirmwareUpdatesController) {
           .checked=${updates.showAll}
           @change=${(event: Event) => {
             updates.showAll = (event.target as HTMLInputElement).checked;
-            updates.change();
           }}
         />Show all devices</label
       >
@@ -335,7 +333,6 @@ function renderSelection(updates: FirmwareUpdatesController) {
               (event.target as HTMLSelectElement).value === "parallel"
                 ? "parallel"
                 : "sequential";
-            updates.change();
           }}
         >
           <option value="sequential">Sequential</option>
@@ -354,7 +351,6 @@ function renderSelection(updates: FirmwareUpdatesController) {
                     updates.limit = (event.target as HTMLInputElement).checked
                       ? "all"
                       : "2";
-                    updates.change();
                   }}
                 />All selected devices at once</label
               >
@@ -372,7 +368,6 @@ function renderSelection(updates: FirmwareUpdatesController) {
                           updates.limit = (
                             event.target as HTMLInputElement
                           ).value;
-                          updates.change();
                         }}
                     /></label>`
                   : nothing
