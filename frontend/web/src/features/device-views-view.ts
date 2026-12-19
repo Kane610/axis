@@ -81,6 +81,8 @@ export type ViewHost = {
   /** Shell state: connection, selected device and view, loading, error. */
   readonly state: AppState;
   showView(serial: string, view: StatusView, refresh?: boolean): Promise<void>;
+  /** Open Probe an API, for an API the library does not support yet. */
+  openApiProbe(): void;
   readonly eventContext: HTMLElement;
 };
 
@@ -646,6 +648,12 @@ export class DeviceViewsView {
                     Device Configuration</label
                   >
                 </div>
+                <axis-button
+                  class="api-probe-trigger"
+                  ?disabled=${!connected}
+                  @click=${() => this.host.openApiProbe()}
+                  >Probe an API…</axis-button
+                >
               </div>`
             : html`<h3>${this.host.state.deviceView}</h3>`
         }

@@ -181,6 +181,14 @@
       }
     ]
   },
+  "device/probe": {
+    "apiVersion": "1.0",
+    "context": "axis-probe",
+    "method": "getSupportedVersions",
+    "data": {
+      "apiVersions": ["1.0"]
+    }
+  },
   "device/read": {
     "state": "on"
   },

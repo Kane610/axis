@@ -123,6 +123,16 @@ type Commands = {
   "device/apis": { args: { device: string }; result: DeviceApi[] };
   "device/interfaces": { args: { device: string }; result: DeviceInterface[] };
   "device/read": { args: { device: string; name: string }; result: unknown };
+  "device/probe": {
+    args: {
+      device: string;
+      path: string;
+      method: string;
+      api_version: string;
+      params?: Record<string, unknown>;
+    };
+    result: unknown;
+  };
   "device/configuration-resource": {
     args: {
       device: string;

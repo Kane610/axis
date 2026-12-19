@@ -258,14 +258,20 @@ export const appStyles = css`
   .certificate {
     display: block;
   }
+  textarea {
+    padding-block: var(--axis-space-2);
+    resize: vertical;
+  }
   input,
   select,
+  textarea,
   button {
     font: inherit;
     color: inherit;
   }
   input:not([type="checkbox"]),
   select,
+  textarea,
   button {
     min-block-size: var(--axis-control-height);
     padding-inline: var(--axis-space-3);

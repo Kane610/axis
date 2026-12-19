@@ -25,6 +25,8 @@ import {
   renderServerSettingsDialog,
 } from "./features/server-settings-view";
 import { InterfacesController } from "./features/interfaces";
+import { ApiProbeController } from "./features/api-probe";
+import { renderApiProbeDialog } from "./features/api-probe-view";
 import { EventsController } from "./features/events";
 import {
   DeviceViewReadsController,
@@ -229,6 +231,12 @@ class AxisApp extends LitElement {
     updateComplete: () => this.updateComplete,
   });
 
+  private readonly apiProbe = new ApiProbeController(this.connection, {
+    requestUpdate: () => this.requestUpdate(),
+    updateComplete: () => this.updateComplete,
+    root: () => this.renderRoot,
+  });
+
   private readonly interfaces: InterfacesController = new InterfacesController(
     this.connection,
     this.deviceViews,
@@ -270,6 +278,7 @@ class AxisApp extends LitElement {
       state: this.state,
       showView: (serial, view, refresh) =>
         this.deviceViewReads.show(serial, view, refresh),
+      openApiProbe: () => this.apiProbe.show(),
       eventContext: this,
     },
   );
@@ -419,6 +428,11 @@ class AxisApp extends LitElement {
         "axis-dialog.firmware-updates",
       )
       ?.syncOpen(this.firmwareUpdates.open);
+    this.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.api-probe",
+      )
+      ?.syncOpen(this.apiProbe.open);
     this.revealActiveTab();
   }
 
@@ -459,6 +473,7 @@ class AxisApp extends LitElement {
     this.applications.dismiss();
     this.deviceSettings.registration = null;
     this.serverSettings.close();
+    this.apiProbe.reset();
     this.deviceSettings.settings = null;
     this.deviceSettings.connectionTest = null;
     this.state.selected = "";
@@ -615,6 +630,7 @@ class AxisApp extends LitElement {
         !this.deviceSettings.settings &&
         this.events.selection) ||
       (this.interfaces.state.detailsOpen && this.interfaces.state.selected) ||
+      this.apiProbe.open ||
       this.serverSettings.state.group ||
       this.applications.installation.open ||
       this.applications.selectedApplication ||
@@ -844,6 +860,7 @@ class AxisApp extends LitElement {
         `}
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
+      ${device ? renderApiProbeDialog(this.apiProbe, device, connected, this) : nothing}
       ${device && this.events.open ? this.eventsView.renderEventLog() : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
       ${renderFirmwareUpdates(this.firmwareUpdates, this)}

@@ -858,7 +858,7 @@ shell startup. The library alone does not install the `axis` command, and
 axis
 axis devices list|add|discover|alias|remove|credentials
 axis device health
-axis api list|interfaces|read|documentation|browse
+axis api list|interfaces|read|probe|documentation|browse
 axis params show
 axis events list|listen
 axis accounts list|create|update|delete
@@ -937,6 +937,7 @@ axis api read basic_device_info --device front-door --json
 axis api read device_configuration.basic_device_info --device front-door --json
 axis api read device_configuration.mdnssd --device front-door --json
 axis api documentation mdnssd v2 --device front-door --json
+axis api probe /axis-cgi/siren_and_light.cgi getCapabilities --device front-door
 axis events listen --device front-door --stream-mode auto --json
 axis --config /private/devices.toml devices list
 ```
@@ -946,6 +947,15 @@ Markdown, model, and OpenAPI specification as text in a JSON object; it does not
 read settings, write files, or trigger actions. It fails rather than returning
 altered documents if they contain credentials detected by the CLI's redaction
 checks. Review the output before sharing it.
+
+`api probe PATH METHOD` sends one read to a VAPIX JSON API that the library does
+not support yet and prints the device's reply as it is, including an error the
+device reports. Use it to collect real responses before writing a handler. It
+posts `apiVersion` (`--api-version`, default `1.0`), `method` and optional
+`--params` (a JSON object) to the device's own `/axis-cgi/…cgi` path, using the
+saved login. Only `get…` methods are sent, the naming VAPIX uses for reads, so
+a probe never changes the device; anything else is refused before a request is
+made. The login password is redacted from the reply; review it before sharing.
 
 The configuration interface reads the Device Configuration API's
 `allow_anonymous` setting; `basic_device_info` reads the separate CGI identity

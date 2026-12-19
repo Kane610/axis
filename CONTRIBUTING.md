@@ -514,6 +514,11 @@ This explains the purpose and connection lifetime instead of relying on
 
 ## Adding a new API handler
 
+Start from real responses. For a VAPIX JSON API, read them from a registered
+device with `axis api probe PATH METHOD`, or with Probe an API… in the web
+client's APIs view, and base the models and test fixtures on them instead of
+only on the documentation's examples.
+
 1. Add a model in `axis/models/<name>.py` — dataclass(es), enums with `_missing_` fallbacks, and any parsing helpers.
 2. Add a handler in `axis/interfaces/<name>.py` — extend `ApiHandler`, declare `api_id`, `handler_groups`, and implement `_api_request()`.
 3. Register the handler on `Vapix` in [`axis/interfaces/vapix.py`](axis/interfaces/vapix.py).
