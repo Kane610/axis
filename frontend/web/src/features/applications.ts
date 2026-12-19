@@ -65,6 +65,14 @@ type ApplicationRecord = {
   policyError: string;
 };
 
+/** Make the record's refresh, list, policy and update reads stale. */
+function cancelReads(record: ApplicationRecord): void {
+  record.refreshRequest.cancel();
+  record.listRequest.cancel();
+  record.policyRequest.cancel();
+  record.updatesRequest.cancel();
+}
+
 function emptyApplicationRecord(): ApplicationRecord {
   return {
     refreshRequest: new LatestRequest(),
@@ -333,10 +341,7 @@ export class ApplicationsController {
     const record = this.record(serial);
     if (this.applicationContextSerial === serial) {
       this.applicationContextSerial = "";
-      record.refreshRequest.cancel();
-      record.listRequest.cancel();
-      record.policyRequest.cancel();
-      record.updatesRequest.cancel();
+      cancelReads(record);
       this.updates.recoveryRequest.cancel();
       this.applicationLoading = false;
       this.applicationUpdatesLoading = false;
@@ -416,10 +421,7 @@ export class ApplicationsController {
     if (serial) this.clearCachedApplicationViews(serial);
     const hadRecord = this.records.has(serial);
     const record = this.record(serial);
-    record.refreshRequest.cancel();
-    record.listRequest.cancel();
-    record.policyRequest.cancel();
-    record.updatesRequest.cancel();
+    cancelReads(record);
     if (!hadRecord) record.refresh = undefined;
     else this.stopApplicationRefresh(serial);
     this.applicationLoading = false;
@@ -454,10 +456,7 @@ export class ApplicationsController {
   disconnect(status: ConnectionStatus): void {
     this.updates.recoveryRequest.cancel();
     for (const [serial, record] of this.records) {
-      record.refreshRequest.cancel();
-      record.listRequest.cancel();
-      record.policyRequest.cancel();
-      record.updatesRequest.cancel();
+      cancelReads(record);
       if (record.refresh) this.staleApplicationRefresh(serial);
     }
     if (status === "reconnecting") {
@@ -692,10 +691,8 @@ export class ApplicationsController {
     if (!refresh && applicationStatus && !applicationStatus.persisted) return;
     if (applicationStatus?.persisted) applicationStatus.persisted = false;
     const record = this.record(serial);
+    cancelReads(record);
     const request = record.refreshRequest.start();
-    record.listRequest.cancel();
-    record.policyRequest.cancel();
-    record.updatesRequest.cancel();
     this.applicationLoading = false;
     this.applicationUpdatesLoading = false;
     this.beginApplicationRefresh(serial);
@@ -717,10 +714,8 @@ export class ApplicationsController {
     )
       return;
     const record = this.record(serial);
+    cancelReads(record);
     const request = record.refreshRequest.start();
-    record.listRequest.cancel();
-    record.policyRequest.cancel();
-    record.updatesRequest.cancel();
     this.applicationConfirmation = null;
     this.policyConfirmation = null;
     this.updates.confirmation = null;
@@ -746,10 +741,7 @@ export class ApplicationsController {
     this.applicationResult = null;
     this.host.deviceViews.clearData(serial);
     this.clearCachedApplicationViews(serial);
-    record.refreshRequest.cancel();
-    record.listRequest.cancel();
-    record.policyRequest.cancel();
-    record.updatesRequest.cancel();
+    cancelReads(record);
     this.applicationLoading = false;
     this.applicationUpdatesLoading = false;
     this.staleApplicationRefresh(serial);

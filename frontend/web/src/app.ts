@@ -48,6 +48,7 @@ import { type DiscoveryState } from "./components/axis-device-list";
 import "./components/axis-view-status";
 import type { ViewStatus } from "./components/axis-view-status";
 import { AppState } from "./controllers/app-state";
+import { LatestRequest } from "./controllers/latest-request";
 import {
   DeviceViews,
   deviceViewLabel,
@@ -114,7 +115,7 @@ class AxisApp extends LitElement {
   });
   private readonly capabilities = new Map<string, DeviceCapabilities>();
   private discoveryWarning = "";
-  private refreshId = 0;
+  private readonly devicesRequest = new LatestRequest();
   private backdropPressed = false;
   private identityUpdateTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly connection = new AxisConnection(
@@ -464,7 +465,7 @@ class AxisApp extends LitElement {
     this.applications.disconnect(status);
     clearTimeout(this.identityUpdateTimer);
     this.serverSettings.clearFirmwareCatalog();
-    ++this.refreshId;
+    this.devicesRequest.cancel();
     this.deviceViews.markStale();
     this.capabilities.clear();
     if (this.discovery)
@@ -487,10 +488,10 @@ class AxisApp extends LitElement {
   }
 
   private async refreshDevices(reconnected = false): Promise<void> {
-    const refreshId = ++this.refreshId;
+    const current = this.devicesRequest.start();
     try {
       const devices = await fetchDevices(this.connection);
-      if (this.refreshId !== refreshId) return;
+      if (!current()) return;
       for (const removed of this.devices.filter(
         (device) =>
           !devices.some((current) => current.serial === device.serial),
@@ -544,8 +545,7 @@ class AxisApp extends LitElement {
         this.state.loading = null;
       }
     } catch (error) {
-      if (this.refreshId === refreshId)
-        this.state.error = (error as Error).message;
+      if (current()) this.state.error = (error as Error).message;
     }
   }
 
