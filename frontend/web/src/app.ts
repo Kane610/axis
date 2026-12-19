@@ -5,17 +5,12 @@ import {
   type ConnectionStatus,
 } from "./data/connection";
 import {
-  discoverDevices,
-  fetchApis,
-  fetchDeviceCache,
   fetchDevices,
-  fetchHealth,
-  fetchInterfaces,
-  type CachedDeviceViews,
   type Device,
   type DiscoveredDevice,
 } from "./data/devices";
 import { ServerSettingsController } from "./features/server-settings";
+import { DiscoveryController } from "./features/discovery";
 import { FirmwareUpdatesController } from "./features/firmware-updates";
 import {
   firmwareUpdatesStyles,
@@ -31,6 +26,10 @@ import {
 } from "./features/server-settings-view";
 import { InterfacesController } from "./features/interfaces";
 import { EventsController } from "./features/events";
+import {
+  DeviceViewReadsController,
+  type DeviceCapabilities,
+} from "./features/device-view-reads";
 import { DeviceViewsView } from "./features/device-views-view";
 import { deviceViewsStyles } from "./features/device-views-styles";
 import { deviceName } from "./device-name";
@@ -44,15 +43,13 @@ import { buttonListStyles } from "./components/axis-button-list";
 import "./components/axis-card";
 import "./components/axis-device-health";
 import "./components/axis-dialog";
-import { type DiscoveryState } from "./components/axis-device-list";
 import "./components/axis-view-status";
 import type { ViewStatus } from "./components/axis-view-status";
 import { AppState } from "./controllers/app-state";
+import { LatestRequest } from "./controllers/latest-request";
 import {
   DeviceViews,
   deviceViewLabel,
-  type DeviceView,
-  type ReadKey,
   type StatusView,
 } from "./controllers/device-views";
 
@@ -85,15 +82,9 @@ const CONNECTION_LABELS = {
   "link-required": "Access link required",
 } as const;
 
-type DeviceCapabilities = {
-  firmware: string;
-};
-
 class AxisApp extends LitElement {
   static properties = {
     devices: { state: true },
-    discovery: { state: true },
-    discoveryWarning: { state: true },
   };
 
   static styles = [
@@ -107,14 +98,13 @@ class AxisApp extends LitElement {
 
   private readonly state = new AppState(() => this.requestUpdate());
   private devices: Device[] = [];
-  private discovery: DiscoveryState | null = null;
   private readonly deviceViews = new DeviceViews(() => {
-    this.syncDeviceReadLoading();
+    // Optional: controllers built before deviceViewReads may change views.
+    this.deviceViewReads?.syncLoading();
     this.requestUpdate();
   });
   private readonly capabilities = new Map<string, DeviceCapabilities>();
-  private discoveryWarning = "";
-  private refreshId = 0;
+  private readonly devicesRequest = new LatestRequest();
   private backdropPressed = false;
   private identityUpdateTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly connection = new AxisConnection(
@@ -129,6 +119,15 @@ class AxisApp extends LitElement {
     (progress) => this.firmwareUpdates.progressChanged(progress),
     (change) => this.receiveCacheChange(change),
   );
+  private readonly discovery: DiscoveryController = new DiscoveryController({
+    connection: this.connection,
+    canScan: (): boolean =>
+      this.state.status === "connected" && !this.deviceSettings.saving,
+    clearRegistration: () => {
+      this.deviceSettings.registration = null;
+    },
+    requestUpdate: () => this.requestUpdate(),
+  });
   private readonly events = new EventsController(this.connection, () =>
     this.requestUpdate(),
   );
@@ -145,7 +144,7 @@ class AxisApp extends LitElement {
     requestUpdate: () => this.requestUpdate(),
     updateComplete: () => this.updateComplete,
     root: () => this.renderRoot,
-    discovery: () => this.discovery,
+    discovery: () => this.discovery.state,
     refreshDevices: () => this.refreshDevices(),
     replaceDevice: (serial, changed) => {
       this.devices = this.devices.map((device) =>
@@ -158,7 +157,7 @@ class AxisApp extends LitElement {
       this.interfaces.update({ selected: null });
       if (this.events.open) this.events.start();
       else
-        void this.showDeviceView(
+        void this.deviceViewReads.show(
           serial,
           this.applications.applicationsOpen
             ? "Applications"
@@ -170,7 +169,7 @@ class AxisApp extends LitElement {
   private readonly deviceSettingsView = new DeviceSettingsView(
     this.deviceSettings,
     {
-      discovery: () => this.discovery,
+      discovery: () => this.discovery.state,
       dismissDevice: (event) => this.dismissDevice(event),
     },
   );
@@ -218,9 +217,9 @@ class AxisApp extends LitElement {
         this.interfaces.update({ restartConfirming: false });
       },
       broadcastCacheMessage: (message) => this.broadcastCacheMessage(message),
-      loadDeviceCache: (serial) => this.loadDeviceCache(serial),
+      loadDeviceCache: (serial) => this.deviceViewReads.loadCache(serial),
       showDeviceView: (serial, view, refresh) =>
-        this.showDeviceView(serial, view, refresh),
+        this.deviceViewReads.show(serial, view, refresh),
     });
   private readonly applicationsView = new ApplicationsView(this.applications, {
     root: () => this.renderRoot,
@@ -238,16 +237,30 @@ class AxisApp extends LitElement {
       requestUpdate: () => this.requestUpdate(),
       updateComplete: () => this.updateComplete,
       root: () => this.renderRoot,
-      syncLoading: () => this.syncDeviceReadLoading(),
+      syncLoading: () => this.deviceViewReads.syncLoading(),
       openApplications: (serial) => this.applications.openApplications(serial),
       showView: (serial, view, refresh) =>
-        this.showDeviceView(serial, view, refresh),
+        this.deviceViewReads.show(serial, view, refresh),
       invalidate: (serial, keepSelectedInterface) =>
         this.applications.invalidateDeviceViews(serial, keepSelectedInterface),
     },
     (serial) =>
       this.serverSettings.state.firmwareCatalog?.matches[serial] ?? [],
   );
+  private readonly deviceViewReads = new DeviceViewReadsController({
+    state: this.state,
+    connection: this.connection,
+    deviceViews: this.deviceViews,
+    capabilities: this.capabilities,
+    events: this.events,
+    applications: this.applications,
+    interfaces: this.interfaces,
+    serverSettings: this.serverSettings,
+    devices: () => this.devices,
+    root: () => this.renderRoot,
+    requestUpdate: () => this.requestUpdate(),
+    broadcastCacheMessage: (message) => this.broadcastCacheMessage(message),
+  });
   private readonly deviceViewsView = new DeviceViewsView(
     this.deviceViews,
     this.interfaces,
@@ -255,7 +268,7 @@ class AxisApp extends LitElement {
       online: this.firmwareUpdates.online,
       state: this.state,
       showView: (serial, view, refresh) =>
-        this.showDeviceView(serial, view, refresh),
+        this.deviceViewReads.show(serial, view, refresh),
       eventContext: this,
     },
   );
@@ -351,7 +364,7 @@ class AxisApp extends LitElement {
     ) {
       void this.interfaces.show(serial, this.interfaces.state.selected, true);
     } else {
-      void this.showDeviceView(serial, this.state.deviceView, true);
+      void this.deviceViewReads.show(serial, this.state.deviceView, true);
     }
   }
 
@@ -456,7 +469,7 @@ class AxisApp extends LitElement {
     if (status === "connected") {
       if (this.events.open) this.events.start();
       void this.refreshDevices(reconnected);
-      void this.scanLocalNetwork();
+      void this.discovery.scan();
       this.applications.reconnect();
       return;
     }
@@ -464,14 +477,10 @@ class AxisApp extends LitElement {
     this.applications.disconnect(status);
     clearTimeout(this.identityUpdateTimer);
     this.serverSettings.clearFirmwareCatalog();
-    ++this.refreshId;
+    this.devicesRequest.cancel();
     this.deviceViews.markStale();
     this.capabilities.clear();
-    if (this.discovery)
-      this.discovery = {
-        status: "interrupted",
-        devices: this.discovery.devices,
-      };
+    this.discovery.interrupt();
     this.deviceSettings.registration = null;
     this.serverSettings.close();
     this.deviceSettings.settings = null;
@@ -487,10 +496,10 @@ class AxisApp extends LitElement {
   }
 
   private async refreshDevices(reconnected = false): Promise<void> {
-    const refreshId = ++this.refreshId;
+    const current = this.devicesRequest.start();
     try {
       const devices = await fetchDevices(this.connection);
-      if (this.refreshId !== refreshId) return;
+      if (!current()) return;
       for (const removed of this.devices.filter(
         (device) =>
           !devices.some((current) => current.serial === device.serial),
@@ -527,7 +536,7 @@ class AxisApp extends LitElement {
               true,
             );
           else
-            await this.showDeviceView(
+            await this.deviceViewReads.show(
               this.state.selected,
               this.state.deviceView,
               reconnected &&
@@ -544,305 +553,8 @@ class AxisApp extends LitElement {
         this.state.loading = null;
       }
     } catch (error) {
-      if (this.refreshId === refreshId)
-        this.state.error = (error as Error).message;
+      if (current()) this.state.error = (error as Error).message;
     }
-  }
-
-  private async scanLocalNetwork(): Promise<void> {
-    if (
-      this.state.status !== "connected" ||
-      this.deviceSettings.saving ||
-      this.discovery?.status === "scanning"
-    )
-      return;
-    this.deviceSettings.registration = null;
-    let scan = {
-      status: "scanning",
-      devices: this.discovery?.devices ?? [],
-    } as const;
-    this.discovery = scan;
-    this.discoveryWarning = "";
-    try {
-      const devices = await discoverDevices(
-        this.connection,
-        (device) => {
-          if (this.discovery !== scan) return;
-          const byHost = new Map(scan.devices.map((item) => [item.host, item]));
-          byHost.set(device.host, device);
-          scan = { status: "scanning", devices: [...byHost.values()] };
-          this.discovery = scan;
-        },
-        (warning) => {
-          if (this.discovery === scan) this.discoveryWarning = warning;
-        },
-      );
-      if (this.discovery === scan) {
-        const final = new Map(devices.map((device) => [device.host, device]));
-        const ordered = scan.devices.flatMap(({ host }) => {
-          const device = final.get(host);
-          final.delete(host);
-          return device ? [device] : [];
-        });
-        this.discovery = {
-          status: "complete",
-          devices: [...ordered, ...final.values()],
-        };
-      }
-    } catch (error) {
-      if (this.discovery === scan)
-        this.discovery = {
-          status: "error",
-          devices: scan.devices,
-          message: (error as Error).message,
-        };
-    }
-  }
-
-  private deviceViewKey(view: StatusView): ReadKey {
-    return `view:${view}`;
-  }
-
-  private loadDeviceCache(serial: string): Promise<void> {
-    return this.deviceViews.loadCache(
-      serial,
-      (warning) => fetchDeviceCache(this.connection, serial, warning),
-      (views) => this.hydrateDeviceViews(serial, views),
-      () => this.devices.some((device) => device.serial === serial),
-    );
-  }
-
-  private hydrateDeviceViews(serial: string, cached: CachedDeviceViews): void {
-    const device = this.devices.find((item) => item.serial === serial);
-    if (!device) return;
-    const firmwareMatches = this.deviceViews.hydrate(device, cached);
-    this.applications.hydrate(serial, cached, firmwareMatches);
-  }
-
-  private syncDeviceReadLoading(): void {
-    if (this.events.open) {
-      this.state.loading = null;
-      return;
-    }
-    const viewKey = this.deviceViewKey(this.state.deviceView);
-    const interfaceKey =
-      !this.interfaces.state.detailsOpen ||
-      this.interfaces.state.selected === null
-        ? null
-        : this.interfaces.readKey(this.interfaces.state.selected);
-    const key = this.deviceViews.pending(this.state.selected, viewKey)
-      ? viewKey
-      : interfaceKey &&
-          this.deviceViews.pending(this.state.selected, interfaceKey)
-        ? interfaceKey
-        : null;
-    this.state.loading =
-      key === null ? null : key === viewKey ? "view" : "interface";
-  }
-
-  private async browseDeviceRead<T>(
-    serial: string,
-    key: ReadKey,
-    load: () => Promise<T>,
-    apply: (result: T) => void,
-  ): Promise<void> {
-    this.state.error = "";
-    return this.deviceViews.read(serial, key, load, apply, () =>
-      this.devices.some((device) => device.serial === serial),
-    );
-  }
-
-  private async showDeviceView(
-    serial: string,
-    view: DeviceView,
-    refresh = false,
-  ): Promise<void> {
-    if (this.applications.applicationPending) return;
-    this.interfaces.hide();
-    if (view === "Events") {
-      if (this.applications.applicationsOpen)
-        this.applications.closeApplications(false);
-      this.state.selected = serial;
-      this.state.error = "";
-      this.state.loading = null;
-      this.events.show(serial);
-      this.requestUpdate();
-      return;
-    }
-    this.events.close();
-    if (view === "Applications")
-      return this.applications.openApplications(serial, refresh);
-    if (this.applications.applicationsOpen)
-      this.applications.closeApplications(false);
-    if (this.state.selected !== serial) {
-      this.state.selected = serial;
-      this.interfaces.update({ selected: null });
-    }
-    if (this.state.deviceView !== view) {
-      const content = this.renderRoot.querySelector(".dialog-content");
-      if (content) content.scrollTop = 0;
-    }
-    this.state.selected = serial;
-    this.state.deviceView = view;
-    void this.loadDeviceCache(serial);
-    const requestKey = this.deviceViewKey(view);
-    this.syncDeviceReadLoading();
-    if (!refresh && this.deviceViews.pending(serial, requestKey)) {
-      this.syncDeviceReadLoading();
-      return;
-    }
-    const status = this.deviceViews.refresh(serial, view);
-    const data = this.deviceViews.data(serial);
-    const hasViewData =
-      view === "Health"
-        ? Boolean(data.health)
-        : view === "APIs"
-          ? Boolean(data.apis)
-          : Boolean(data.interfaces);
-    if (!refresh && status?.error) {
-      status.persisted = false;
-      this.useCachedView();
-      return;
-    }
-    if (!refresh && hasViewData && !status?.persisted) {
-      if (
-        view === "APIs" &&
-        data.apis?.some((api) => api.id === "device-config") &&
-        !data.interfaceResults?.has("device_configuration") &&
-        !this.deviceViews.pending(serial, "interface:device_configuration") &&
-        !this.deviceViews.resultRefresh(serial, "device_configuration")?.error
-      )
-        void this.interfaces.refreshConfigurationCatalog(serial);
-      this.useCachedView();
-      return;
-    }
-    if (!refresh && hasViewData && status?.persisted) status.persisted = false;
-    if (view === "Health") {
-      return this.browseDeviceRead(
-        serial,
-        requestKey,
-        () =>
-          this.deviceViews.readCached(serial, "Health", (onWarning) =>
-            fetchHealth(this.connection, serial, onWarning),
-          ),
-        (health) => {
-          const current = this.deviceViews.data(serial);
-          const previous = current.health;
-          const firmware = health.firmware_version.trim();
-          const valid =
-            health.serial === serial &&
-            !!firmware &&
-            !["unknown", "<unknown>", "none", "n/a"].includes(
-              firmware.toLowerCase(),
-            );
-          let cached = this.capabilities.get(serial);
-          const invalidated =
-            !valid ||
-            (cached && cached.firmware !== health.firmware_version) ||
-            (previous &&
-              (previous.serial !== health.serial ||
-                previous.product !== health.product ||
-                previous.model !== health.model ||
-                previous.firmware_version !== health.firmware_version));
-          if (invalidated) {
-            if (
-              valid &&
-              previous &&
-              (previous.serial !== health.serial ||
-                previous.product !== health.product ||
-                previous.model !== health.model ||
-                previous.firmware_version !== health.firmware_version)
-            )
-              this.broadcastCacheMessage({
-                type: "device-changed",
-                serial,
-              });
-            this.applications.invalidateDeviceReadData(serial, requestKey);
-            this.capabilities.delete(serial);
-            this.applications.forget(serial);
-            cached = undefined;
-            if (this.state.selected === serial)
-              this.interfaces.update({ selected: null });
-          }
-          if (valid && !cached) {
-            cached = { firmware: health.firmware_version };
-            this.capabilities.set(serial, cached);
-          }
-          if (
-            valid &&
-            !invalidated &&
-            cached?.firmware === health.firmware_version
-          )
-            this.deviceViews.restoreCapabilities(serial);
-          this.deviceViews.setData(serial, {
-            ...this.deviceViews.data(serial),
-            health,
-          });
-          void this.serverSettings.loadFirmwareCatalog();
-          if (
-            this.state.selected === serial &&
-            this.applications.applicationSupported === null
-          )
-            void this.applications.ensureApplicationSupport(serial);
-        },
-      );
-    }
-    if (view === "APIs")
-      return this.browseDeviceRead(
-        serial,
-        requestKey,
-        () =>
-          this.deviceViews.readCached(serial, "APIs", (onWarning) =>
-            fetchApis(this.connection, serial, onWarning),
-          ),
-        (apis) => {
-          this.deviceViews.setData(serial, {
-            ...this.deviceViews.data(serial),
-            apis,
-          });
-          if (apis.some((api) => api.id === "device-config"))
-            void this.interfaces.refreshConfigurationCatalog(serial);
-          else
-            this.deviceViews.invalidateResult(serial, "device_configuration");
-        },
-      );
-    return this.browseDeviceRead(
-      serial,
-      requestKey,
-      () =>
-        this.deviceViews.readCached(serial, "Interfaces", (onWarning) =>
-          fetchInterfaces(this.connection, serial, onWarning),
-        ),
-      (interfaces) => {
-        const supported = new Set(
-          interfaces
-            .filter((item) => item.supported && item.name !== "applications")
-            .map((item) => item.name),
-        );
-        const interfaceResults = new Map(
-          this.deviceViews.data(serial).interfaceResults,
-        );
-        for (const name of interfaceResults.keys())
-          if (!supported.has(name)) interfaceResults.delete(name);
-        this.deviceViews.retainResults(serial, supported);
-        this.deviceViews.setData(serial, {
-          ...this.deviceViews.data(serial),
-          interfaces,
-          interfaceResults,
-        });
-        if (
-          refresh &&
-          this.state.selected === serial &&
-          this.state.deviceView === "Interfaces"
-        )
-          this.interfaces.update({ selected: null });
-      },
-    );
-  }
-
-  private useCachedView(): void {
-    this.state.error = "";
-    this.syncDeviceReadLoading();
   }
 
   private renderConnectionStatus(label: string) {
@@ -926,7 +638,7 @@ class AxisApp extends LitElement {
       return this.events.open && this.events.state === "connecting";
     if (view === "Applications")
       return this.applications.applicationStatus(serial) === "fetching";
-    return this.deviceViews.pending(serial, this.deviceViewKey(view));
+    return this.deviceViews.pending(serial, this.deviceViewReads.key(view));
   }
 
   /** The freshness shown on a navigation button's status line. */
@@ -999,16 +711,16 @@ class AxisApp extends LitElement {
         ${hasView ? nothing : error}
         <axis-device-list
           .devices=${this.devices}
-          .discovery=${this.discovery}
+          .discovery=${this.discovery.state}
           .selected=${this.state.selected}
           .connected=${connected && !this.deviceSettings.saving}
-          .warning=${this.discoveryWarning}
+          .warning=${this.discovery.warning}
           .firmwareCatalog=${this.serverSettings.state.firmwareCatalog}
           .firmwareCatalogError=${this.serverSettings.state.firmwareCatalogError}
-          @axis-scan=${this.scanLocalNetwork}
+          @axis-scan=${this.discovery.scan}
           @axis-select=${(event: CustomEvent<string>) => {
             this.deviceSettings.registration = null;
-            void this.showDeviceView(event.detail, "Health");
+            void this.deviceViewReads.show(event.detail, "Health");
           }}
           @axis-register=${(event: CustomEvent<DiscoveredDevice>) => this.deviceSettings.openRegistration(event.detail)}
         >
@@ -1086,7 +798,11 @@ class AxisApp extends LitElement {
                         this.deviceSettings.settings = null;
                         this.deviceSettings.connectionTest = null;
                         this.interfaces.update({ restartConfirming: false });
-                        void this.showDeviceView(device.serial, view, refresh);
+                        void this.deviceViewReads.show(
+                          device.serial,
+                          view,
+                          refresh,
+                        );
                       }}
                       >${html`<span class="view-label"
                         >${deviceViewLabel(view)}<axis-view-status
