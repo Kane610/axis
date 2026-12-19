@@ -597,6 +597,53 @@ def read(
     )
 
 
+@api.command()
+@click.argument("path")
+@click.argument("method")
+@click.option(
+    "--api-version",
+    default="1.0",
+    show_default=True,
+    help="API version to ask for; the method getSupportedVersions lists them.",
+)
+@click.option(
+    "--params", "params_json", help="Parameters as a JSON object: '{\"id\": 1}'."
+)
+@device_option
+@json_option
+@click.pass_obj
+def probe(
+    runtime: Runtime,
+    path: str,
+    method: str,
+    api_version: str,
+    params_json: str | None,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Send one read to a JSON API the library does not support yet.
+
+    PATH is the device's CGI, such as /axis-cgi/siren_and_light.cgi, and METHOD
+    a read such as getCapabilities. Only get… methods are sent, so a probe never
+    changes the device. The reply is printed as the device sent it.
+    """
+    params = None
+    if params_json is not None:
+        try:
+            params = json.loads(params_json)
+        except ValueError:
+            msg = "Parameters must be valid JSON."
+            raise click.BadParameter(msg, param_hint="--params") from None
+    render(
+        runtime.run(
+            operations.probe_json_api(
+                runtime.device(device), path, method, api_version, params
+            )
+        ),
+        as_json,
+    )
+
+
 @api.command("documentation")
 @click.argument("api_id")
 @click.argument("major_version")
