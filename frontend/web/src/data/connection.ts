@@ -88,6 +88,10 @@ type Commands = {
     args: { device: string; version: string };
     result: OnlineFirmwareSnapshot;
   };
+  "firmware/park": {
+    args: { device: string; version: string };
+    result: FirmwareCatalog;
+  };
   "firmware/releases": {
     args: { device: string };
     result: FirmwareReleases;

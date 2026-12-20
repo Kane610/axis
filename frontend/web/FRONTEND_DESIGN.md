@@ -337,7 +337,13 @@ ones, the hardware IDs a folder image for the model was built for when they
 differ from the device's, otherwise No image in folder. Before a choice it shows a placeholder
 that is not one of the options. A _Needs attention | All devices_
 toggle, built from pressed buttons, chooses between devices with known newer
-online or local firmware and every registered device. Check online and Refresh
+online or local firmware and every registered device. A row with known newer
+firmware offers Park, which saves that newest known version on the server;
+the device leaves Needs attention until a newer version is known, and only then
+returns, without being unparked. Needs attention says how many parked devices
+it hides. In All devices a parked row says "Parked until newer than <version>"
+and offers Unpark. Parked devices are never preselected or selected by Select
+all eligible. Check online and Refresh
 sit in the toolbar and act on every device. Preselect the highest known newer
 version; unknown comparisons require explicit selection and are never
 bulk-selected by default. Checkboxes opt devices out of **Update selected

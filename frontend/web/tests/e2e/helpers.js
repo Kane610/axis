@@ -153,6 +153,21 @@ export async function openApp(
       ) {
         onlineRequests.push(message);
         socket.send(JSON.stringify({ id: message.id, result: onlineFirmware }));
+      } else if (message.type === "firmware/park") {
+        onlineRequests.push(message);
+        firmwareCatalog.devices[message.device] = {
+          model: "",
+          firmware_version: "",
+          hardware_id: "",
+          observed_at: "",
+          source: "registry",
+          refresh_error: "",
+          ...firmwareCatalog.devices[message.device],
+          parked: message.version,
+        };
+        socket.send(
+          JSON.stringify({ id: message.id, result: firmwareCatalog }),
+        );
       } else if (message.type === "firmware/releases") {
         onlineRequests.push(message);
         socket.send(

@@ -145,6 +145,73 @@ test("online firmware discovery survives closing Updates and never enables an on
   ).toContainText("No newer release");
 });
 
+test("a parked device leaves Needs attention until newer firmware is known", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const { onlineFirmware, onlineRequests } = await openApp(page);
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "1.84.4",
+    url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+    checked_at: 100,
+    attempted_at: 100,
+    error: "",
+    comparison: "newer",
+    downloads: [],
+  };
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const updates = page.getByRole("dialog", { name: "Updates", exact: true });
+  const check = updates.getByRole("button", {
+    name: "Check online",
+    exact: true,
+  });
+  await check.click();
+  const model = updates.getByRole("region", { name: "A9161" });
+  await model
+    .getByRole("button", {
+      name: "Park Camera A until newer firmware",
+      exact: true,
+    })
+    .click();
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/park",
+    device: "A",
+    version: "1.84.4",
+  });
+  await expect(model).toHaveCount(0);
+  await expect(updates).toContainText(
+    "1 parked device is hidden until newer firmware is known.",
+  );
+  await updates.getByRole("button", { name: "All devices" }).click();
+  const row = model.getByRole("listitem", { name: "Camera A" });
+  await expect(row).toContainText("Parked until newer than 1.84.4");
+  await updates.getByRole("button", { name: "Needs attention" }).click();
+  // A newer release brings the device back without unparking it.
+  onlineFirmware.devices.A.version = "1.85.0";
+  await check.click();
+  await expect(row).toBeVisible();
+  await expect(
+    row.getByRole("button", { name: "Park Camera A until newer firmware" }),
+  ).toBeVisible();
+  onlineFirmware.devices.A.version = "1.84.4";
+  await check.click();
+  await updates.getByRole("button", { name: "All devices" }).click();
+  await row
+    .getByRole("button", { name: "Unpark Camera A", exact: true })
+    .click();
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/park",
+    device: "A",
+    version: "",
+  });
+  await updates.getByRole("button", { name: "Needs attention" }).click();
+  await expect(row).toBeVisible();
+  const bounds = await row.boundingBox();
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+});
+
 test("online firmware downloads survive closing Updates and only enable reviewed local upgrades", async ({
   page,
 }) => {

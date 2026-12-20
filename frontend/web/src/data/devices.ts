@@ -43,6 +43,8 @@ export type LastKnownDevice = {
   observed_at: string;
   source: "device" | "discovery" | "registry";
   refresh_error: string;
+  /** The version the device's update notice is parked at, or "" when not parked. */
+  parked: string;
 };
 export type FirmwareCatalog = {
   folder: string | null;

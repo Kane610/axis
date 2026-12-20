@@ -55,6 +55,38 @@ for (const scheme of ["light", "dark"]) {
       await expectAccessible(page, "Updates");
     });
 
+    test("a parked device in Updates passes axe", async ({ page }) => {
+      const { onlineFirmware } = await openApp(page);
+      onlineFirmware.devices.A = {
+        model: "A9161",
+        installed: "1.84.3",
+        version: "1.84.4",
+        url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+        checked_at: 100,
+        attempted_at: 100,
+        error: "",
+        comparison: "newer",
+        downloads: [],
+      };
+      await page.getByRole("button", { name: "Updates", exact: true }).click();
+      const updates = page.getByRole("dialog", {
+        name: "Updates",
+        exact: true,
+      });
+      await updates
+        .getByRole("button", { name: "Check online", exact: true })
+        .click();
+      await updates
+        .getByRole("button", { name: "Park Camera A until newer firmware" })
+        .click();
+      await expect(updates).toContainText("1 parked device is hidden");
+      await updates.getByRole("button", { name: "All devices" }).click();
+      await expect(
+        updates.getByRole("button", { name: "Unpark Camera A", exact: true }),
+      ).toBeVisible();
+      await expectAccessible(page, "a parked device in Updates");
+    });
+
     test("published releases in Updates pass axe", async ({ page }) => {
       const { onlineFirmware, firmwareReleases } = await openApp(page);
       onlineFirmware.folder = "/firmware";

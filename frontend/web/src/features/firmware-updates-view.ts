@@ -157,6 +157,12 @@ export const firmwareUpdatesStyles = css`
     flex: 1 1 14rem;
     min-inline-size: 0;
   }
+  .firmware-device-parked {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
   .firmware-device-installed {
     white-space: nowrap;
   }
@@ -465,6 +471,28 @@ function renderDevice(updates: FirmwareUpdatesController, device: Device) {
       @click=${() => updates.prepare([serial])}
       >Update</axis-button
     >
+    ${
+      updates.isParked(serial)
+        ? html`<span class="firmware-device-parked">
+            <span class="firmware-model-meta"
+              >Parked until newer than ${updates.parked(serial)}</span
+            >
+            <axis-button
+              aria-label=${`Unpark ${name}`}
+              ?disabled=${disabled || !updates.connected}
+              @click=${() => updates.park(serial, false)}
+              >Unpark</axis-button
+            >
+          </span>`
+        : updates.needsAttention(serial)
+          ? html`<axis-button
+              aria-label=${`Park ${name} until newer firmware`}
+              ?disabled=${disabled || !updates.connected}
+              @click=${() => updates.park(serial, true)}
+              >Park</axis-button
+            >`
+          : nothing
+    }
   </li>`;
 }
 
@@ -510,6 +538,7 @@ function renderSelection(updates: FirmwareUpdatesController) {
     ${updates.online.error || updates.online.result?.error ? html`<p role="alert">${updates.online.error || updates.online.result?.error}</p>` : nothing}
     ${updates.catalog?.error ? html`<p class="error" role="alert">${updates.catalog.error}</p>` : nothing}
     ${!updates.catalog?.folder || (updates.online.result && !updates.online.result.folder) ? html`<p>Configure a firmware folder in Server settings to find and download images.</p>` : nothing}
+    ${!updates.showAll && updates.parkedCount ? html`<p class="firmware-model-meta">${updates.parkedCount} parked ${updates.parkedCount === 1 ? "device is" : "devices are"} hidden until newer firmware is known. Show All devices to unpark.</p>` : nothing}
     ${failed && !updates.showAll ? html`<p role="alert">Online checks failed for ${failed} device${failed === 1 ? "" : "s"}. Show All devices for details.</p>` : nothing}
     ${
       updates.groups.length

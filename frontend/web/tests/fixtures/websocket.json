@@ -162,7 +162,8 @@
         "hardware_id": "",
         "observed_at": "2026-01-01T00:00:00+00:00",
         "source": "discovery",
-        "refresh_error": ""
+        "refresh_error": "",
+        "parked": ""
       }
     }
   },

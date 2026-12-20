@@ -64,6 +64,7 @@ async def _match_firmware(
 ) -> dict[str, Any]:
     """Add the images that suit each saved device, using what is known locally."""
     cached = await asyncio.to_thread(server.cache.read)
+    parked = await asyncio.to_thread(server.registry.web_firmware_parked)
     matches: dict[str, list[dict[str, object]]] = {}
     devices: dict[str, dict[str, str]] = {}
     for record in server.registry.load().values():
@@ -94,6 +95,7 @@ async def _match_firmware(
             if record.discovery
             else "registry",
             "refresh_error": server.startup_errors.get(record.serial, ""),
+            "parked": parked.get(record.serial, ""),
         }
         matches[record.serial] = []
         for entry in catalog["images"]:
@@ -111,6 +113,24 @@ async def _match_firmware(
                     {"image": entry, "reason": reason, "comparison": comparison}
                 )
     return {**catalog, "matches": matches, "devices": devices}
+
+
+async def _park_firmware(request: _Request) -> object:
+    """Park a device's update notice at a version, or unpark it with ""."""
+    identifier = request.message.get("device")
+    version = request.message.get("version")
+    if (
+        not isinstance(identifier, str)
+        or not identifier
+        or not isinstance(version, str)
+    ):
+        raise ValueError
+    server = request.server
+    record = server.registry.resolve(identifier)
+    await asyncio.to_thread(
+        server.registry.park_firmware, record.serial, version or None
+    )
+    return await _match_firmware(server, await server.firmware_catalog.read())
 
 
 async def _read_firmware_updates(request: _Request) -> object:
@@ -241,6 +261,7 @@ CATALOG_COMMANDS = {
     "firmware/check-online": _Command(_check_online_firmware),
     "firmware/download": _Command(_download_firmware),
     "firmware/online": _Command(_read_online_firmware),
+    "firmware/park": _Command(_park_firmware),
     "firmware/releases": _Command(_read_firmware_releases),
     "firmware/scan": _Command(_scan_firmware_catalog),
     "firmware/updates": _Command(_read_firmware_updates),

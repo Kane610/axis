@@ -77,6 +77,34 @@ def test_daily_firmware_setting_is_explicit_and_preserves_other_settings(registr
         registry.web_firmware_daily()
 
 
+def test_parked_firmware_notices_persist_per_device(registry):
+    """Park and unpark devices without touching other web settings."""
+    registry.update_web_settings(["en0"], None)
+    assert registry.web_firmware_parked() == {}
+    registry.park_firmware("A", "13.0.123")
+    registry.park_firmware("B", "12.11.187")
+    registry.park_firmware("A", "13.1.0")
+    assert registry.web_firmware_parked() == {"A": "13.1.0", "B": "12.11.187"}
+    registry.park_firmware("A", None)
+    registry.park_firmware("C", None)
+    assert registry.web_firmware_parked() == {"B": "12.11.187"}
+    registry.park_firmware("B", None)
+    assert "firmware_parked" not in raw_config(registry)["web"]
+    assert registry.web_discovery_interfaces() == ["en0"]
+    for version in ["", " 13.0", "13.0\n", 13]:
+        with pytest.raises(StorageError):
+            registry.park_firmware("A", version)
+    for parked in [[], {"A": ""}, {"A": 13}]:
+        write_config(registry, {"web": {"firmware_parked": parked}})
+        with pytest.raises(StorageError):
+            registry.web_firmware_parked()
+    write_config(registry, {"web": []})
+    with pytest.raises(StorageError):
+        registry.web_firmware_parked()
+    with pytest.raises(StorageError):
+        registry.park_firmware("A", "13.0")
+
+
 def test_web_access_token_is_private_stable_and_concurrent(
     registry: DeviceRegistry,
 ) -> None:

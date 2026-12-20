@@ -197,15 +197,61 @@ export class FirmwareUpdatesController {
   get devices(): Device[] {
     return this.host
       .devices()
-      .filter(
-        (device) =>
-          this.showAll ||
-          this.online.result?.devices[device.serial]?.comparison === "newer" ||
-          this.matches(device.serial).some(
-            (match) => match.comparison === "newer",
-          ),
-      );
+      .filter((device) => this.showAll || this.needsAttention(device.serial));
   }
+
+  /** The newest version known to be newer than the installed one, or "". */
+  newestKnown(serial: string): string {
+    const online = this.online.result?.devices[serial];
+    return (
+      [
+        ...(online?.comparison === "newer" ? [online.version] : []),
+        ...this.matches(serial)
+          .filter((match) => match.comparison === "newer")
+          .map((match) => match.image.version),
+      ].sort(newerFirst)[0] ?? ""
+    );
+  }
+  /** The version a device's update notice is parked at, or "". */
+  parked(serial: string): string {
+    return this.catalog?.devices[serial]?.parked ?? "";
+  }
+  /**
+   * Whether newer firmware is known for a device: online or in the folder,
+   * and newer than the version its notice is parked at.
+   */
+  needsAttention(serial: string): boolean {
+    const newest = this.newestKnown(serial);
+    const parked = this.parked(serial);
+    return newest !== "" && (!parked || newerFirst(newest, parked) < 0);
+  }
+  /** Whether a device's notice is parked and nothing newer has appeared. */
+  isParked(serial: string): boolean {
+    return this.parked(serial) !== "" && !this.needsAttention(serial);
+  }
+  /** Devices hidden from Needs attention because their notice is parked. */
+  get parkedCount(): number {
+    return this.host.devices().filter((device) => this.isParked(device.serial))
+      .length;
+  }
+  /**
+   * Park a device's update notice at the newest known version, so it leaves
+   * Needs attention until newer firmware is known, or unpark it.
+   */
+  park = async (serial: string, park: boolean): Promise<void> => {
+    if (!this.connected) return;
+    this.error = "";
+    try {
+      await this.connection.callWS("firmware/park", {
+        device: serial,
+        version: park ? this.newestKnown(serial) : "",
+      });
+      if (park) this.include(serial, false);
+      await this.host.refreshCatalog();
+    } catch (error) {
+      this.error = (error as Error).message;
+    }
+  };
 
   /**
    * The shown devices grouped by model, in the order their first device is
@@ -378,7 +424,10 @@ export class FirmwareUpdatesController {
       const choices = new Map(this.choices);
       for (const device of missing) {
         const image = newest(this.matches(device.serial));
-        choices.set(device.serial, { image, included: image !== null });
+        choices.set(device.serial, {
+          image,
+          included: image !== null && !this.isParked(device.serial),
+        });
       }
       this.choices = choices;
     }
@@ -461,7 +510,10 @@ export class FirmwareUpdatesController {
       const image = newest(this.matches(device.serial));
       const choice = choices.get(device.serial);
       if (include)
-        choices.set(device.serial, { image, included: image !== null });
+        choices.set(device.serial, {
+          image,
+          included: image !== null && !this.isParked(device.serial),
+        });
       else if (choice)
         choices.set(device.serial, { ...choice, included: false });
     }

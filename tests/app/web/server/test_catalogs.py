@@ -373,6 +373,29 @@ async def test_firmware_catalog_wire_response(
     await socket.close()
 
 
+async def test_parking_a_device_is_reported_with_the_catalog(
+    client: TestClient, registry: DeviceRegistry
+) -> None:
+    """Park a device's notice at a version, report it, and unpark it."""
+    socket = await connect(client)
+    parked = await command(
+        socket, type="firmware/park", device="SERIAL", version="13.0.123"
+    )
+    assert parked["result"]["devices"]["SERIAL"]["parked"] == "13.0.123"
+    assert registry.web_firmware_parked() == {"SERIAL": "13.0.123"}
+    unparked = await command(socket, type="firmware/park", device="SERIAL", version="")
+    assert unparked["result"]["devices"]["SERIAL"]["parked"] == ""
+    assert registry.web_firmware_parked() == {}
+    for fields in [
+        {"version": "13.0"},
+        {"device": "", "version": "13.0"},
+        {"device": "SERIAL"},
+        {"device": "SERIAL", "version": 13},
+    ]:
+        assert "error" in await command(socket, type="firmware/park", **fields)
+    await socket.close()
+
+
 async def test_firmware_catalog_filters_known_hardware_mismatches(
     client: TestClient,
     registry: DeviceRegistry,

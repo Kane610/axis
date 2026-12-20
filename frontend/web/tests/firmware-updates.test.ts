@@ -135,6 +135,7 @@ test("groups devices by model the way the server compares models", async () => {
       observed_at: "",
       source: "device",
       refresh_error: "",
+      parked: "",
     },
   };
   expect(
@@ -177,6 +178,63 @@ test("never offers an older image, which needs a factory reset, to a batch", asy
   controller.close();
 });
 
+test("parks a device's notice until newer firmware is known", async () => {
+  const { controller, catalog, request, host } = setup();
+  await controller.show();
+  const known = (parked: string) => ({
+    firmware_version: "12.0",
+    model: "P",
+    hardware_id: "",
+    observed_at: "",
+    source: "device" as const,
+    refresh_error: "",
+    parked,
+  });
+  expect(controller.newestKnown("A")).toBe("12.10");
+  expect(controller.needsAttention("A")).toBe(true);
+  expect(controller.choices.get("A")?.included).toBe(true);
+  await controller.park("A", true);
+  expect(request).toHaveBeenLastCalledWith("firmware/park", {
+    device: "A",
+    version: "12.10",
+  });
+  expect(host.refreshCatalog).toHaveBeenCalled();
+  expect(controller.choices.get("A")?.included).toBe(false);
+  catalog.devices.A = known("12.10");
+  expect(controller.isParked("A")).toBe(true);
+  expect(controller.parkedCount).toBe(1);
+  expect(controller.devices.map((device) => device.serial)).toEqual(["B"]);
+  controller.selectEligible(true);
+  expect(controller.choices.get("A")?.included).toBe(false);
+  // A newer release online brings the device back.
+  controller.online.result = {
+    ...wireResults["firmware/online"],
+    devices: {
+      A: {
+        ...wireResults["firmware/online"].devices.SERIAL,
+        version: "12.11",
+        comparison: "newer",
+      },
+    },
+  };
+  expect(controller.newestKnown("A")).toBe("12.11");
+  expect(controller.needsAttention("A")).toBe(true);
+  expect(controller.isParked("A")).toBe(false);
+  await controller.park("A", false);
+  expect(request).toHaveBeenLastCalledWith("firmware/park", {
+    device: "A",
+    version: "",
+  });
+  request.mockRejectedValueOnce(new Error("Settings locked"));
+  await controller.park("A", true);
+  expect(controller.error).toBe("Settings locked");
+  controller.connectionChanged(false);
+  request.mockClear();
+  await controller.park("A", true);
+  expect(request).not.toHaveBeenCalled();
+  controller.close();
+});
+
 test("explains a folder image that suits other hardware", async () => {
   const { controller, catalog } = setup();
   await controller.show();
@@ -195,6 +253,7 @@ test("explains a folder image that suits other hardware", async () => {
     observed_at: "",
     source: "device",
     refresh_error: "",
+    parked: "",
   };
   expect(controller.unavailable("B")).toBe(
     "Folder image is for hardware 92A.1, not 7a7",

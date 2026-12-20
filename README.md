@@ -490,6 +490,12 @@ newer release is selected initially; unknown comparisons require explicit
 selection. Uncheck a device to exclude it from **Update selected (N)**, or use
 **Select all eligible** and **Clear selection**.
 
+**Park** hides a device from **Needs attention** until firmware newer than the
+newest version known for it at the time is published or added to the folder.
+The server saves parked devices in the `[web]` settings of `config.toml`.
+**All devices** shows a parked device with **Unpark**, and a parked device is
+never selected for **Update selected (N)** by default.
+
 Updates run one at a time by default. Choose **In parallel** and a maximum
 number of simultaneous updates, or **All at once**, to update in parallel. The confirmation lists every selected device and image and warns
 about simultaneous outages. Batch upgrades use no factory reset and the
