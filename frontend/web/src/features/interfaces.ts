@@ -27,6 +27,10 @@ import { FirmwareController } from "./interface-firmware";
 import { MdnsSdController } from "./interface-mdnssd";
 import { PirController } from "./interface-pir";
 import { EMPTY_SIREN_DRAFT, SirenController } from "./interface-siren";
+import {
+  EMPTY_SIREN_CONFIG_DRAFT,
+  SirenConfigController,
+} from "./interface-siren-config";
 import { PortController } from "./interface-ports";
 
 export function interfaceView(
@@ -67,6 +71,11 @@ export function interfacePresentation(
     };
   if (name === "device_configuration.mdnssd")
     return { title: "mDNS-SD", source: "Device Configuration" };
+  if (name === "device_configuration.siren_and_light")
+    return {
+      title: "Siren and light configuration",
+      source: "Device Configuration",
+    };
   if (name === "device_configuration")
     return { title: "Device Configuration APIs" };
   if (configurationApiId || name.startsWith("device_configuration.")) {
@@ -148,6 +157,7 @@ export class InterfacesController implements InterfaceContext {
   readonly pir: PirController;
   readonly ports: PortController;
   readonly siren: SirenController;
+  readonly sirenConfig: SirenConfigController;
   readonly firmware: FirmwareController;
 
   /** Replaced, never changed in place, so assigning it re-renders. */
@@ -191,6 +201,10 @@ export class InterfacesController implements InterfaceContext {
     sirenPending: false,
     sirenMessage: "",
     sirenFailed: false,
+    sirenConfigDraft: EMPTY_SIREN_CONFIG_DRAFT,
+    sirenConfigPending: false,
+    sirenConfigMessage: "",
+    sirenConfigFailed: false,
     firmwarePending: false,
     firmwareConfirm: null,
     firmwareMessage: "",
@@ -216,6 +230,7 @@ export class InterfacesController implements InterfaceContext {
     this.pir = new PirController(this);
     this.ports = new PortController(this);
     this.siren = new SirenController(this);
+    this.sirenConfig = new SirenConfigController(this);
     this.firmware = new FirmwareController(this);
   }
 
@@ -239,6 +254,7 @@ export class InterfacesController implements InterfaceContext {
         ...this.pir.discard(),
         ...this.ports.discard(),
         ...this.siren.discard(),
+        ...this.sirenConfig.discard(),
         ...this.firmware.discard(),
       };
     }

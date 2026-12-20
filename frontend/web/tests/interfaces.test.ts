@@ -704,3 +704,137 @@ test("changing the siren pattern resets the settings that depend on it", () => {
     priority: "",
   });
 });
+
+const SIREN_CONFIG_RESULT = {
+  0: {
+    id: "0",
+    functions: {
+      Siren: {
+        name: "Siren",
+        function_class: "SIREN",
+        health_check_supported: true,
+        patterns: {
+          Evac: { name: "Evac", intensities: [1, 2], priorities: [1, 2] },
+        },
+        tasks: {},
+      },
+    },
+    maintenance_mode: { running: false, supported: true },
+    profiles: {},
+  },
+};
+
+test("siren configuration changes send once and read the configuration again", async () => {
+  const { controller, views, request } = setup();
+  request.mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.show("A", "device_configuration.siren_and_light");
+
+  await controller.sirenConfig.start("A");
+  expect(controller.state.sirenConfigMessage).toBe(
+    "Choose a function and pattern.",
+  );
+  controller.sirenConfig.change("function", "Siren");
+  controller.sirenConfig.change("pattern", "Evac");
+  controller.sirenConfig.change("duration", "0");
+  await controller.sirenConfig.start("A");
+  expect(controller.state.sirenConfigMessage).toContain("whole seconds");
+  expect(request).toHaveBeenCalledTimes(1);
+
+  controller.sirenConfig.change("intensity", "2");
+  controller.sirenConfig.change("duration", " 30 ");
+  request
+    .mockResolvedValueOnce(wireResults["device/siren-config"])
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.start("A");
+  expect(request).toHaveBeenNthCalledWith(2, "device/siren-config", {
+    device: "A",
+    action: "start-pattern",
+    function: "Siren",
+    pattern: "Evac",
+    settings: { intensity: 2, duration: { unit: "SECONDS", value: 30 } },
+    confirmed: true,
+  });
+  expect(request).toHaveBeenNthCalledWith(3, "device/read", {
+    device: "A",
+    name: "device_configuration.siren_and_light",
+  });
+  expect(controller.state).toMatchObject({
+    sirenConfigMessage: "Started.",
+    sirenConfigFailed: false,
+    sirenConfigPending: false,
+  });
+
+  request
+    .mockResolvedValueOnce({ healthy: false })
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.send(
+    "A",
+    { action: "health-check", function: "Siren" },
+    "Siren health check",
+  );
+  expect(controller.state.sirenConfigMessage).toBe(
+    "Siren health check: the function reports a problem.",
+  );
+  request
+    .mockResolvedValueOnce({ healthy: true })
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.send(
+    "A",
+    { action: "health-check", function: "Siren" },
+    "Siren health check",
+  );
+  expect(controller.state.sirenConfigMessage).toBe(
+    "Siren health check: healthy.",
+  );
+
+  request
+    .mockRejectedValueOnce(
+      new Error("Siren and light change outcome is unknown."),
+    )
+    .mockRejectedValueOnce(new Error("Read failed"));
+  await controller.sirenConfig.send(
+    "A",
+    { action: "stop", stop_all: true },
+    "Stopped every task",
+  );
+  expect(request).toHaveBeenNthCalledWith(8, "device/siren-config", {
+    device: "A",
+    action: "stop",
+    stop_all: true,
+    confirmed: true,
+  });
+  expect(controller.state).toMatchObject({
+    sirenConfigMessage: "Siren and light change outcome is unknown.",
+    sirenConfigFailed: true,
+  });
+  expect(views.resultStatus("A", "device_configuration.siren_and_light")).toBe(
+    "error",
+  );
+
+  await controller.sirenConfig.send(
+    "A",
+    { action: "stop", profile: "Alarm" },
+    "Stopped",
+  );
+  expect(controller.state.sirenConfigMessage).toContain(
+    "Refresh the configuration",
+  );
+  expect(request).toHaveBeenCalledTimes(9);
+});
+
+test("changing the siren configuration function resets what depends on it", () => {
+  const { controller } = setup();
+  controller.sirenConfig.change("function", "Light");
+  controller.sirenConfig.change("pattern", "Pulse");
+  controller.sirenConfig.change("intensity", "3");
+  controller.sirenConfig.change("priority", "2");
+  controller.sirenConfig.change("duration", "5");
+  controller.sirenConfig.change("function", "Siren");
+  expect(controller.state.sirenConfigDraft).toEqual({
+    function: "Siren",
+    pattern: "",
+    intensity: "",
+    priority: "",
+    duration: "5",
+  });
+});

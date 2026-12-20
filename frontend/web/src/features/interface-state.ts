@@ -16,6 +16,7 @@ import type {
 } from "../data/devices";
 import type { PortEdit } from "./interface-ports";
 import type { SirenDraft } from "./interface-siren";
+import type { SirenConfigDraft } from "./interface-siren-config";
 
 export type InterfacesState = {
   selected: string | null;
@@ -72,6 +73,10 @@ export type InterfacesState = {
   sirenPending: boolean;
   sirenMessage: string;
   sirenFailed: boolean;
+  sirenConfigDraft: SirenConfigDraft;
+  sirenConfigPending: boolean;
+  sirenConfigMessage: string;
+  sirenConfigFailed: boolean;
   firmwarePending: boolean;
   firmwareConfirm: FirmwareAction | "upgrade" | null;
   firmwareMessage: string;
