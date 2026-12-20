@@ -26,6 +26,9 @@ from axis.models.device_configuration.mdnssd import (
     SetEnabledRequest,
     SetFriendlyNameRequest,
 )
+from axis.models.device_configuration.siren_and_light import (
+    GetSirenAndLightRequest,
+)
 
 from tests.conftest import (
     MOCK_API_REQUEST_DIRECT_CONTENT_TYPES,
@@ -399,6 +402,7 @@ class TestMockApiRequestFixture:
         """Every ApiRequest class in axis.models remains mockable by the fixture."""
         failures: list[str] = []
         root = "/config/rest/basic-device-info/v2"
+        siren_root = "/config/rest/siren-and-light/v2"
         dynamic_requests = {
             GetAllowAnonymousRequest: GetAllowAnonymousRequest(root),
             GetBasicDeviceInfoRequest: GetBasicDeviceInfoRequest(root),
@@ -415,6 +419,7 @@ class TestMockApiRequestFixture:
             SetFriendlyNameRequest: SetFriendlyNameRequest(
                 "/config/rest/mdnssd/v2", "Camera"
             ),
+            GetSirenAndLightRequest: GetSirenAndLightRequest(siren_root),
         }
 
         for request_class in _iter_api_request_classes():

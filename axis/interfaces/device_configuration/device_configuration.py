@@ -15,6 +15,7 @@ from ..api_handler import ApiHandler
 from .basic_device_info import BasicDeviceInfoHandler
 from .device_configuration_handler import DeviceConfigurationHandler
 from .mdnssd import MdnsSdHandler
+from .siren_and_light import SirenAndLightConfigurationHandler
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -46,6 +47,7 @@ class DeviceConfiguration(ApiHandler[DeviceConfigurationApi]):
         self.discovery_fresh = False
         self.basic_device_info_handler = BasicDeviceInfoHandler(self)
         self.mdnssd_handler = MdnsSdHandler(self)
+        self.siren_and_light_handler = SirenAndLightConfigurationHandler(self)
 
     async def _api_request(self) -> dict[str, DeviceConfigurationApi]:
         """Fetch the current discovery catalog."""
