@@ -28,6 +28,10 @@ from axis.models.device_configuration.mdnssd import (
 )
 from axis.models.device_configuration.siren_and_light import (
     GetSirenAndLightRequest,
+    StartPatternRequest,
+    StartProfileRequest,
+    StopRequest,
+    _ConfigurationAction,
 )
 
 from tests.conftest import (
@@ -420,6 +424,10 @@ class TestMockApiRequestFixture:
                 "/config/rest/mdnssd/v2", "Camera"
             ),
             GetSirenAndLightRequest: GetSirenAndLightRequest(siren_root),
+            StartPatternRequest: StartPatternRequest(siren_root, "Light", "Steady"),
+            StartProfileRequest: StartProfileRequest(siren_root, "Alarm"),
+            StopRequest: StopRequest(siren_root),
+            _ConfigurationAction: _ConfigurationAction(siren_root),
         }
 
         for request_class in _iter_api_request_classes():

@@ -13,15 +13,18 @@ are kept as the device reports them.
 https://developer.axis.com/vapix/device-configuration/siren-and-light-configuration/
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 import enum
 import logging
 import re
 from typing import Any, Self
 from urllib.parse import quote
 
+import orjson
+
 from ...errors import ResponseError
-from ..api import ApiItem, ApiRequest, ApiResponse
+from ..api import ApiItem, ApiRequest, ApiResponse, BytesResponse
 from .device_configuration import decode_response
 
 LOGGER = logging.getLogger(__name__)
@@ -107,6 +110,23 @@ def task_segment(value: object) -> str:
         msg = "The task ID must be text of 1 to 10 characters"
         raise ValueError(msg)
     return quote(value, safe="")
+
+
+def _ranged(value: object, name: str, low: int, high: int | None = None) -> int:
+    """Return a whole number within the documented range, or raise ValueError."""
+    if type(value) is not int or value < low or (high is not None and value > high):
+        limit = f"from {low} to {high}" if high is not None else f"of at least {low}"
+        msg = f"{name} must be a whole number {limit}"
+        raise ValueError(msg)
+    return value
+
+
+def _timestamp(value: object) -> str:
+    """Return a scheduled start as an ISO 8601 timestamp with a time zone."""
+    if not isinstance(value, datetime) or value.tzinfo is None:
+        msg = "The start time must be a datetime with a time zone"
+        raise ValueError(msg)
+    return value.isoformat()
 
 
 def _object(value: object) -> dict[str, Any]:
@@ -476,3 +496,172 @@ class GetSirenAndLightRequest(ApiRequest[GetSirenAndLightResponse]):
     def __post_init__(self) -> None:
         """Use the discovered endpoint."""
         self.path = self.root
+
+
+@dataclass(frozen=True)
+class PatternSettings:
+    """Optional settings for a pattern; a field left None uses the pattern's default.
+
+    The device decides which values a pattern accepts; read them from its
+    ``Pattern``. Intensity is 0 to 5, speed 1 to 5 and threshold 0 to 100.
+    """
+
+    beam_shape_override: str | None = None
+    colors: list[str] | None = None
+    duration: Duration | None = None
+    intensity: int | None = None
+    priority: int | None = None
+    speed: int | None = None
+    threshold: int | None = None
+
+    def to_dict(self, max_priority: int) -> dict[str, Any]:
+        """Encode the settings that are set, refusing values the API does not allow.
+
+        Starting a pattern allows priority 1 to 10, a profile function 1 to 13.
+        """
+        data: dict[str, Any] = {}
+        if self.beam_shape_override is not None:
+            name_segment(self.beam_shape_override, "The beam shape")
+            data["beamShapeOverride"] = self.beam_shape_override
+        if self.colors is not None:
+            if not isinstance(self.colors, list) or not all(
+                isinstance(color, str) and color for color in self.colors
+            ):
+                msg = "The colors must be a list of color names"
+                raise ValueError(msg)
+            data["colors"] = self.colors
+        if self.duration is not None:
+            data["duration"] = self.duration.to_dict()
+        if self.intensity is not None:
+            data["intensity"] = _ranged(self.intensity, "The intensity", 0, 5)
+        if self.priority is not None:
+            data["priority"] = _ranged(self.priority, "The priority", 1, max_priority)
+        if self.speed is not None:
+            data["speed"] = _ranged(self.speed, "The speed", 1, 5)
+        if self.threshold is not None:
+            data["threshold"] = _ranged(self.threshold, "The threshold", 0, 100)
+        return data
+
+
+@dataclass(frozen=True)
+class StartedTask:
+    """A task a start created, by function name and task ID."""
+
+    function: str
+    task_id: str
+
+
+def decode_task_id(data: object) -> str:
+    """Return the task ID from a pattern start reply."""
+    task_id = _object(data).get("taskId")
+    if not isinstance(task_id, str) or not task_id:
+        raise ResponseError(INVALID_RESPONSE)
+    return task_id
+
+
+def decode_started_tasks(data: object) -> list[StartedTask]:
+    """Return the tasks from a profile start reply."""
+    tasks = _object(data).get("tasks")
+    if not isinstance(tasks, list):
+        raise ResponseError(INVALID_RESPONSE)
+    return [
+        StartedTask(function=_name(task, "function"), task_id=_name(task, "taskId"))
+        for task in (_object(item) for item in tasks)
+    ]
+
+
+@dataclass
+class _ConfigurationAction(ApiRequest[BytesResponse]):
+    """Post an action at the root; subclasses set the path and the data sent."""
+
+    method = "post"
+    content_type = "application/json"
+    response_type = BytesResponse
+    supports_companion_param = False
+    root: str
+
+    def __post_init__(self) -> None:
+        """Address the root entity."""
+        self.path = self.root
+
+    def body(self) -> object:
+        """Return the value sent as ``data``."""
+        return {}
+
+    @property
+    def content(self) -> bytes:
+        """Encode the request body in the framework's data envelope."""
+        return orjson.dumps({"data": self.body()})
+
+
+@dataclass
+class StartPatternRequest(_ConfigurationAction):
+    """Start a pattern on a function, now or at a scheduled time."""
+
+    function: str
+    pattern: str
+    settings: PatternSettings = field(default_factory=PatternSettings)
+    start_at: datetime | None = None
+    _data: dict[str, Any] = field(init=False, default_factory=dict, repr=False)
+
+    def __post_init__(self) -> None:
+        """Check the settings and address the pattern's start action."""
+        self._data = self.settings.to_dict(max_priority=10)
+        if self.start_at is not None:
+            self._data["startAt"] = _timestamp(self.start_at)
+        function = name_segment(self.function, "The function")
+        pattern = name_segment(self.pattern, "The pattern")
+        self.path = f"{self.root}/functions/{function}/patterns/{pattern}/start"
+
+    def body(self) -> object:
+        """Send the settings that are set."""
+        return self._data
+
+
+@dataclass
+class StartProfileRequest(_ConfigurationAction):
+    """Start a profile, now or at a scheduled time."""
+
+    profile: str
+    start_at: datetime | None = None
+    _data: dict[str, Any] = field(init=False, default_factory=dict, repr=False)
+
+    def __post_init__(self) -> None:
+        """Check the start time and address the profile's start action."""
+        self._data = (
+            {} if self.start_at is None else {"startAt": _timestamp(self.start_at)}
+        )
+        self.path = (
+            f"{self.root}/profiles/{name_segment(self.profile, 'The profile')}/start"
+        )
+
+    def body(self) -> object:
+        """Send the scheduled start, if any."""
+        return self._data
+
+
+@dataclass
+class StopRequest(_ConfigurationAction):
+    """Stop everything, a function, one task of a function, or a profile."""
+
+    function: str | None = None
+    task_id: str | None = None
+    profile: str | None = None
+
+    def __post_init__(self) -> None:
+        """Address the stop action of the chosen target."""
+        if self.profile is not None:
+            if self.function is not None or self.task_id is not None:
+                msg = "Stop a profile, or a function and its tasks, not both"
+                raise ValueError(msg)
+            target = f"/profiles/{name_segment(self.profile, 'The profile')}"
+        elif self.function is not None:
+            target = f"/functions/{name_segment(self.function, 'The function')}"
+            if self.task_id is not None:
+                target += f"/tasks/{task_segment(self.task_id)}"
+        elif self.task_id is not None:
+            msg = "A task is stopped through its function"
+            raise ValueError(msg)
+        else:
+            target = ""
+        self.path = f"{self.root}{target}/stop"

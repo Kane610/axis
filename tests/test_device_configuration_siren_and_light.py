@@ -1,10 +1,13 @@
 """Test the Siren and light configuration API (Device Configuration framework)."""
 
+from datetime import UTC, datetime
 import logging
+from urllib.parse import quote
 
+import orjson
 import pytest
 
-from axis.errors import PathNotFound, ResponseError
+from axis.errors import Forbidden, PathNotFound, ResponseError
 from axis.models.device_configuration.siren_and_light import (
     BeamShape,
     CalibrationStatus,
@@ -12,8 +15,11 @@ from axis.models.device_configuration.siren_and_light import (
     DurationUnit,
     FunctionClass,
     MaintenanceMode,
+    PatternSettings,
     PowerMode,
     SirenAndLightConfiguration,
+    StartedTask,
+    StopRequest,
     name_segment,
     task_segment,
 )
@@ -363,3 +369,197 @@ def test_duration_encodes():
         "unit": "CONTINUOUS",
         "value": 0,
     }
+
+
+async def _fresh(axis_device, http_route_mock):
+    """Return the handler with fresh cached data."""
+    handler = await _ready(axis_device, http_route_mock)
+    await handler.refresh()
+    assert handler.data_fresh
+    return handler
+
+
+START_TIME = datetime(2026, 12, 20, 12, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize(
+    ("call", "path", "reply", "payload", "result"),
+    [
+        (
+            lambda h: h.start_pattern("SignalingLED", "Steady"),
+            "/functions/SignalingLED/patterns/Steady/start",
+            {"taskId": "7"},
+            {"data": {}},
+            "7",
+        ),
+        (
+            lambda h: h.start_pattern(
+                "Signaling LED",
+                "Fast flash",
+                PatternSettings(
+                    beam_shape_override="Wide",
+                    colors=["red", "white"],
+                    duration=Duration(DurationUnit.REPETITIONS, 3),
+                    intensity=0,
+                    priority=10,
+                    speed=5,
+                    threshold=100,
+                ),
+                start_at=START_TIME,
+            ),
+            "/functions/Signaling LED/patterns/Fast flash/start",
+            {"taskId": "8"},
+            {
+                "data": {
+                    "beamShapeOverride": "Wide",
+                    "colors": ["red", "white"],
+                    "duration": {"unit": "REPETITIONS", "value": 3},
+                    "intensity": 0,
+                    "priority": 10,
+                    "speed": 5,
+                    "startAt": "2026-12-20T12:00:00+00:00",
+                    "threshold": 100,
+                }
+            },
+            "8",
+        ),
+        (
+            lambda h: h.start_profile("Intruder"),
+            "/profiles/Intruder/start",
+            {"tasks": [{"function": "SignalingLED", "taskId": "1"}]},
+            {"data": {}},
+            [StartedTask(function="SignalingLED", task_id="1")],
+        ),
+        (
+            lambda h: h.start_profile("Intruder", start_at=START_TIME),
+            "/profiles/Intruder/start",
+            {"tasks": []},
+            {"data": {"startAt": "2026-12-20T12:00:00+00:00"}},
+            [],
+        ),
+        (lambda h: h.stop(), "/stop", {}, {"data": {}}, None),
+        (
+            lambda h: h.stop_function("AudioSpeaker"),
+            "/functions/AudioSpeaker/stop",
+            {},
+            {"data": {}},
+            None,
+        ),
+        (
+            lambda h: h.stop_task("SignalingLED", "0"),
+            "/functions/SignalingLED/tasks/0/stop",
+            {},
+            {"data": {}},
+            None,
+        ),
+        (
+            lambda h: h.stop_profile("Intruder"),
+            "/profiles/Intruder/stop",
+            {},
+            {"data": {}},
+            None,
+        ),
+    ],
+)
+async def test_actions_are_sent_once(
+    call, path, reply, payload, result, axis_device, http_route_mock
+):
+    """Each action posts its documented payload once and marks the cache stale."""
+    handler = await _fresh(axis_device, http_route_mock)
+    route = http_route_mock.post(f"{ROOT}{path}").respond(
+        json={"status": "success", "data": reply}
+    )
+    assert await call(handler) == result
+    assert route.call_count == 1
+    assert route.calls.last.request.url.raw_path == quote(f"{ROOT}{path}")
+    assert orjson.loads(route.calls.last.request.content) == payload
+    assert not handler.data_fresh
+
+
+@pytest.mark.parametrize(
+    ("call", "match"),
+    [
+        (lambda h: h.start_pattern("A", " B"), "The pattern"),
+        (lambda h: h.start_pattern("", "B"), "The function"),
+        (lambda h: h.start_pattern("A", "B", PatternSettings(priority=11)), "1 to 10"),
+        (
+            lambda h: h.start_pattern("A", "B", PatternSettings(intensity=6)),
+            "intensity",
+        ),
+        (lambda h: h.start_pattern("A", "B", PatternSettings(speed=0)), "speed"),
+        (
+            lambda h: h.start_pattern("A", "B", PatternSettings(threshold=-1)),
+            "threshold",
+        ),
+        (lambda h: h.start_pattern("A", "B", PatternSettings(colors="red")), "colors"),
+        (lambda h: h.start_pattern("A", "B", PatternSettings(colors=[""])), "colors"),
+        (
+            lambda h: h.start_pattern(
+                "A", "B", PatternSettings(beam_shape_override="")
+            ),
+            "beam shape",
+        ),
+        (
+            lambda h: h.start_pattern("A", "B", start_at=datetime(2026, 1, 1)),
+            "time zone",
+        ),
+        (lambda h: h.start_profile("P", start_at="now"), "time zone"),
+        (lambda h: h.stop_task("A", ""), "task ID"),
+    ],
+)
+async def test_invalid_actions_send_nothing(call, match, axis_device, http_route_mock):
+    """Values the API does not allow are refused before the cache goes stale."""
+    handler = await _fresh(axis_device, http_route_mock)
+    with pytest.raises(ValueError, match=match):
+        await call(handler)
+    assert handler.data_fresh
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "match"),
+    [
+        ({"profile": "P", "function": "A"}, "not both"),
+        ({"profile": "P", "task_id": "1"}, "not both"),
+        ({"task_id": "1"}, "through its function"),
+    ],
+)
+def test_stop_request_targets(kwargs, match):
+    """A stop names one target."""
+    with pytest.raises(ValueError, match=match):
+        StopRequest(root=ROOT, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("call", "reply"),
+    [
+        (lambda h: h.start_pattern("A", "B"), {}),
+        (lambda h: h.start_pattern("A", "B"), {"taskId": 1}),
+        (lambda h: h.start_profile("P"), {"tasks": {}}),
+        (lambda h: h.start_profile("P"), {"tasks": [{"function": "A"}]}),
+        (lambda h: h.start_profile("P"), {"tasks": ["x"]}),
+    ],
+)
+async def test_malformed_start_reply(call, reply, axis_device, http_route_mock):
+    """A start reply without task IDs raises ResponseError."""
+    handler = await _fresh(axis_device, http_route_mock)
+    for path in ("/functions/A/patterns/B/start", "/profiles/P/start"):
+        http_route_mock.post(f"{ROOT}{path}").respond(
+            json={"status": "success", "data": reply}
+        )
+    with pytest.raises(ResponseError):
+        await call(handler)
+
+
+async def test_failed_action_is_not_retried(axis_device, http_route_mock):
+    """A refused or failed action is raised, sent once, and leaves the cache stale."""
+    handler = await _fresh(axis_device, http_route_mock)
+    route = http_route_mock.post(f"{ROOT}/stop").respond(status_code=403)
+    with pytest.raises(Forbidden):
+        await handler.stop()
+    assert route.call_count == 1
+    assert not handler.data_fresh
+    route = http_route_mock.post(f"{ROOT}/functions/A/stop").respond(
+        json={"status": "error", "error": {"code": 101, "message": "Invalid function"}}
+    )
+    with pytest.raises(ResponseError, match="101"):
+        await handler.stop_function("A")
