@@ -18,6 +18,8 @@ import type { PortEdit } from "./interface-ports";
 import type { SirenDraft } from "./interface-siren";
 import type {
   SirenConfigDraft,
+  SirenConfigFunctionDraft,
+  SirenConfigProfileDraft,
   SirenConfigSetting,
 } from "./interface-siren-config";
 
@@ -78,6 +80,10 @@ export type InterfacesState = {
   sirenFailed: boolean;
   sirenConfigDraft: SirenConfigDraft;
   sirenConfigSetting: SirenConfigSetting | null;
+  sirenConfigProfileDraft: SirenConfigProfileDraft;
+  sirenConfigFunctionDraft: SirenConfigFunctionDraft;
+  /** What waits for a confirmed removal, such as profile:Alarm. */
+  sirenConfigRemoving: string | null;
   sirenConfigPending: boolean;
   sirenConfigMessage: string;
   sirenConfigFailed: boolean;

@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
 import {
+  sirenConfigProfile,
+  sirenConfigProfileFunction,
   sirenConfigStart,
   sirenConfiguration,
 } from "../src/features/interface-siren-config";
@@ -63,7 +65,15 @@ test("the configuration lists functions at their power, tasks, profiles and main
           Alarm: {
             name: "Alarm",
             description: "Night",
-            functions: { Light: { pattern: "Pulse" }, Siren: "x" },
+            functions: {
+              Light: {
+                pattern: "Pulse",
+                intensity: 2,
+                priority: 12,
+                beam_shape_override: "Narrow",
+              },
+              Siren: "x",
+            },
             resume_on_startup: true,
           },
           Bare: { name: "Bare" },
@@ -123,8 +133,20 @@ test("the configuration lists functions at their power, tasks, profiles and main
         name: "Alarm",
         description: "Night",
         functions: [
-          { function: "Light", pattern: "Pulse" },
-          { function: "Siren", pattern: "" },
+          {
+            function: "Light",
+            pattern: "Pulse",
+            intensity: 2,
+            priority: 12,
+            beamShape: "Narrow",
+          },
+          {
+            function: "Siren",
+            pattern: "",
+            intensity: null,
+            priority: null,
+            beamShape: null,
+          },
         ],
         resumeOnStartup: true,
       },
@@ -209,6 +231,63 @@ test("the start leaves empty settings to the pattern", () => {
     "whole seconds",
   );
   expect(sirenConfigStart({ ...draft, function: "" })).toContain(
+    "Choose a function",
+  );
+});
+
+test("a new profile needs a name and leaves out an empty description", () => {
+  expect(
+    sirenConfigProfile({ name: " ", description: "", resumeOnStartup: false }),
+  ).toBe("Enter a profile name.");
+  expect(
+    sirenConfigProfile({
+      name: " Night ",
+      description: "  ",
+      resumeOnStartup: false,
+    }),
+  ).toEqual({
+    action: "add-profile",
+    profile: "Night",
+    resume_on_startup: false,
+  });
+  expect(
+    sirenConfigProfile({
+      name: "Night",
+      description: " Quiet hours ",
+      resumeOnStartup: true,
+    }),
+  ).toEqual({
+    action: "add-profile",
+    profile: "Night",
+    description: "Quiet hours",
+    resume_on_startup: true,
+  });
+});
+
+test("a profile function leaves empty settings to the pattern", () => {
+  const draft = {
+    profile: "Night",
+    function: "Light",
+    pattern: "Pulse",
+    intensity: "",
+    priority: "",
+  };
+  expect(sirenConfigProfileFunction(draft)).toEqual({
+    action: "add-profile-function",
+    profile: "Night",
+    function: "Light",
+    pattern: "Pulse",
+  });
+  expect(
+    sirenConfigProfileFunction({ ...draft, intensity: "2", priority: "12" }),
+  ).toEqual({
+    action: "add-profile-function",
+    profile: "Night",
+    function: "Light",
+    pattern: "Pulse",
+    settings: { intensity: 2, priority: 12 },
+  });
+  expect(sirenConfigProfileFunction({ ...draft, pattern: "" })).toContain(
     "Choose a function",
   );
 });

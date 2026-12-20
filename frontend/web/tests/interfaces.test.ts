@@ -880,3 +880,102 @@ test("a setting chosen in the siren configuration is sent by Change and then for
   await controller.show("A", "light_control");
   expect(controller.state.sirenConfigSetting).toBeNull();
 });
+
+test("siren configuration profiles are added, extended and removed through confirmed forms", async () => {
+  const { controller, request } = setup();
+  request.mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.show("A", "device_configuration.siren_and_light");
+
+  await controller.sirenConfig.addProfile("A");
+  expect(controller.state.sirenConfigMessage).toBe("Enter a profile name.");
+  controller.sirenConfig.changeProfile("name", "Night");
+  controller.sirenConfig.changeProfile("resumeOnStartup", true);
+  request
+    .mockRejectedValueOnce(new Error("The device refused to add the profile."))
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.addProfile("A");
+  expect(controller.state.sirenConfigProfileDraft.name).toBe("Night");
+  request
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.addProfile("A");
+  expect(request).toHaveBeenNthCalledWith(4, "device/siren-config", {
+    device: "A",
+    action: "add-profile",
+    profile: "Night",
+    resume_on_startup: true,
+    confirmed: true,
+  });
+  expect(controller.state).toMatchObject({
+    sirenConfigMessage: "Added profile Night.",
+    sirenConfigProfileDraft: {
+      name: "",
+      description: "",
+      resumeOnStartup: false,
+    },
+  });
+
+  controller.sirenConfig.openFunctionForm("Night");
+  await controller.sirenConfig.addProfileFunction("A");
+  expect(controller.state.sirenConfigMessage).toBe(
+    "Choose a function and pattern.",
+  );
+  controller.sirenConfig.changeFunction("function", "Siren");
+  controller.sirenConfig.changeFunction("pattern", "Evac");
+  controller.sirenConfig.changeFunction("priority", "1");
+  controller.sirenConfig.changeFunction("function", "Siren");
+  expect(controller.state.sirenConfigFunctionDraft).toEqual({
+    profile: "Night",
+    function: "Siren",
+    pattern: "",
+    intensity: "",
+    priority: "",
+  });
+  controller.sirenConfig.changeFunction("pattern", "Evac");
+  controller.sirenConfig.changeFunction("intensity", "2");
+  request
+    .mockRejectedValueOnce(new Error("Refused"))
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.addProfileFunction("A");
+  expect(controller.state.sirenConfigFunctionDraft.profile).toBe("Night");
+  request
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.addProfileFunction("A");
+  expect(request).toHaveBeenNthCalledWith(8, "device/siren-config", {
+    device: "A",
+    action: "add-profile-function",
+    profile: "Night",
+    function: "Siren",
+    pattern: "Evac",
+    settings: { intensity: 2 },
+    confirmed: true,
+  });
+  expect(controller.state.sirenConfigMessage).toBe(
+    "Added Siren to profile Night.",
+  );
+  expect(controller.state.sirenConfigFunctionDraft.profile).toBe("");
+
+  controller.sirenConfig.confirmRemove("profile:Night");
+  expect(controller.state.sirenConfigRemoving).toBe("profile:Night");
+  controller.sirenConfig.confirmRemove(null);
+  expect(controller.state.sirenConfigRemoving).toBeNull();
+  controller.sirenConfig.confirmRemove("profile:Night");
+  request
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.send(
+    "A",
+    { action: "remove-profile", profile: "Night" },
+    "Removed profile Night",
+  );
+  expect(controller.state.sirenConfigRemoving).toBeNull();
+
+  controller.sirenConfig.openFunctionForm("Night");
+  controller.sirenConfig.changeProfile("name", "Draft");
+  await controller.show("A", "light_control");
+  expect(controller.state).toMatchObject({
+    sirenConfigFunctionDraft: { profile: "" },
+    sirenConfigProfileDraft: { name: "" },
+  });
+});

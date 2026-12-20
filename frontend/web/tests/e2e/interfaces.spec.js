@@ -2315,8 +2315,10 @@ test("the siren and light configuration starts, stops and checks functions", asy
   await expect(details.getByText("Maintenance mode is off.")).toBeVisible();
   const profiles = details.getByRole("list", { name: "Profiles" });
   await expect(
-    profiles.getByText("Uses", { exact: true }).locator("+ dd"),
-  ).toHaveText("Light: Pulse");
+    profiles
+      .getByRole("list", { name: "Functions in Alarm" })
+      .getByRole("heading"),
+  ).toHaveText(["Light: Pulse"]);
 
   const form = details.getByRole("group", { name: "Start a pattern" });
   const start = form.getByRole("button", { name: "Start" });
@@ -2500,5 +2502,130 @@ test("the siren and light configuration changes a running task and the default b
     action: "set-default-beam-shape",
     function: "Light",
     beam_shape: "Narrow",
+  });
+});
+
+test("the siren and light configuration adds, edits and removes profiles", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "device_configuration.siren_and_light", supported: true },
+  ]);
+  await dialog
+    .getByRole("button", interfaceRow("Siren and light configuration"))
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], SIREN_CONFIG_RESULT);
+  const details = interfaceDetails(page);
+
+  const form = details.getByRole("group", { name: "Add a profile" });
+  const add = form.getByRole("button", { name: "Add profile" });
+  await expect(add).toBeDisabled();
+  await form.getByLabel("Name").fill("Night");
+  await form.getByLabel("Description (optional)").fill("Quiet hours");
+  await form.getByLabel(/Start the profile again/).check();
+  await add.click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/siren-config",
+    action: "add-profile",
+    profile: "Night",
+    description: "Quiet hours",
+    resume_on_startup: true,
+    confirmed: true,
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  const withNight = structuredClone(SIREN_CONFIG_RESULT);
+  withNight[0].profiles.Night = {
+    name: "Night",
+    description: "Quiet hours",
+    functions: {},
+    resume_on_startup: true,
+  };
+  await respond(page, requests[4], withNight);
+  await expect(details.getByRole("status")).toHaveText("Added profile Night.");
+  await expect(form.getByLabel("Name")).toHaveValue("");
+
+  const profiles = details.getByRole("list", { name: "Profiles" });
+  await profiles
+    .getByRole("button", { name: "Add a function to Night" })
+    .click();
+  const adding = profiles.getByRole("group", {
+    name: "Add a function to Night",
+  });
+  await adding.getByLabel("Function").selectOption("Siren");
+  await adding.getByLabel("Pattern").selectOption("Evac");
+  await adding.getByRole("button", { name: "Add", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(6);
+  expect(requests[5]).toMatchObject({
+    action: "add-profile-function",
+    profile: "Night",
+    function: "Siren",
+    pattern: "Evac",
+  });
+  await respond(page, requests[5], null);
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], SIREN_CONFIG_RESULT);
+  await expect(details.getByRole("status")).toHaveText(
+    "Added Siren to profile Night.",
+  );
+  await expect(adding).toHaveCount(0);
+
+  const alarm = profiles.getByRole("list", { name: "Functions in Alarm" });
+  const beam = alarm.getByRole("combobox", { name: /^Beam shape/ });
+  await expect(beam).toHaveValue("");
+  await beam.selectOption("Narrow");
+  await alarm
+    .getByRole("button", { name: "Change beam shape of Light in Alarm" })
+    .click();
+  await expect.poll(() => requests.length).toBe(8);
+  expect(requests[7]).toMatchObject({
+    action: "change-profile-function",
+    profile: "Alarm",
+    function: "Light",
+    setting: "beam_shape_override",
+    value: "Narrow",
+  });
+  await respond(page, requests[7], null);
+  await expect.poll(() => requests.length).toBe(9);
+  await respond(page, requests[8], SIREN_CONFIG_RESULT);
+
+  await alarm
+    .getByRole("button", { name: "Remove Light from profile Alarm" })
+    .click();
+  await expect(
+    alarm.getByText("Remove Light from profile Alarm from the device?"),
+  ).toBeVisible();
+  await alarm
+    .getByRole("button", { name: "Remove Light from profile Alarm" })
+    .click();
+  await expect.poll(() => requests.length).toBe(10);
+  expect(requests[9]).toMatchObject({
+    action: "remove-profile-function",
+    profile: "Alarm",
+    function: "Light",
+  });
+  await respond(page, requests[9], null);
+  await expect.poll(() => requests.length).toBe(11);
+  await respond(page, requests[10], SIREN_CONFIG_RESULT);
+
+  await profiles.getByRole("button", { name: "Remove profile Alarm" }).click();
+  await profiles.getByRole("button", { name: "Cancel" }).click();
+  await expect(
+    profiles.getByText("Remove profile Alarm from the device?"),
+  ).toHaveCount(0);
+  await profiles.getByRole("button", { name: "Remove profile Alarm" }).click();
+  await profiles.getByRole("button", { name: "Remove profile Alarm" }).click();
+  await expect.poll(() => requests.length).toBe(12);
+  expect(requests[11]).toMatchObject({
+    action: "remove-profile",
+    profile: "Alarm",
   });
 });

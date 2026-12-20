@@ -207,6 +207,10 @@ for (const scheme of ["light", "dark"]) {
       await form.getByLabel("Function").selectOption("Siren");
       await form.getByLabel("Pattern").selectOption("Evac");
       await expectAccessible(page, "siren and light configuration details");
+      await configured
+        .getByRole("button", { name: "Remove profile Alarm" })
+        .click();
+      await expectAccessible(page, "siren and light profile removal");
       await page.keyboard.press("Escape");
 
       await dialog.getByRole("button", { name: "Applications" }).click();

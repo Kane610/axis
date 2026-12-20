@@ -143,6 +143,11 @@ export const deviceViewsStyles = css`
     gap: var(--axis-space-1);
     min-inline-size: 0;
   }
+  .siren-start label.siren-check {
+    display: flex;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
   .pir-controls input:not([type="range"]),
   .pir-controls select,
   .siren-start input,

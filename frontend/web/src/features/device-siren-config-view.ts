@@ -8,6 +8,7 @@ import type { Device, SirenConfigAction } from "../data/devices";
 import {
   type SirenConfigFunction,
   type SirenConfigProfile,
+  type SirenConfigProfileFunction,
   type SirenConfigTask,
   sirenConfiguration,
 } from "./interface-siren-config";
@@ -86,10 +87,11 @@ export class DeviceSirenConfigView {
               role="list"
               aria-label="Profiles"
             >
-              ${data.profiles.map((profile) => this.profile(device, enabled, profile))}
+              ${data.profiles.map((profile) => this.profile(device, enabled, profile, data.functions))}
             </ul>`
           : html`<p>No profiles are stored on the device.</p>`
       }
+      ${this.profileForm(device, enabled)}
     `;
   }
 
@@ -107,6 +109,8 @@ export class DeviceSirenConfigView {
       current: string;
       options: [string, string][];
       change: (value: string) => SirenConfigAction;
+      /** Offer "" as a choice with this label, such as the light's default. */
+      empty?: string;
     },
   ) {
     const siren = this.interfaces.sirenConfig;
@@ -127,13 +131,23 @@ export class DeviceSirenConfigView {
               (event.currentTarget as HTMLSelectElement).value,
             )}
         >
-          ${setting.current === "" ? html`<option value="" ?selected=${value === ""}>Not reported</option>` : nothing}
+          ${
+            setting.empty !== undefined || setting.current === ""
+              ? html`<option value="" ?selected=${value === ""}>
+                  ${setting.empty ?? "Not reported"}
+                </option>`
+              : nothing
+          }
           ${options.map(([option, label]) => html`<option value=${option} ?selected=${option === value}>${label}</option>`)}
         </select>
       </label>
       <div class="actions">
         <axis-button
-          ?disabled=${!enabled || value === setting.current || value === ""}
+          ?disabled=${
+            !enabled ||
+            value === setting.current ||
+            (value === "" && setting.empty === undefined)
+          }
           aria-label=${`Change ${setting.label.toLowerCase()} of ${setting.target}`}
           @click=${() =>
             void siren.send(
@@ -284,28 +298,78 @@ export class DeviceSirenConfigView {
     </li>`;
   }
 
+  /** Ask inside the card before removing; otherwise show the Remove button. */
+  private remove(
+    device: Device,
+    enabled: boolean,
+    key: string,
+    name: string,
+    change: SirenConfigAction,
+  ) {
+    const siren = this.interfaces.sirenConfig;
+    if (this.interfaces.state.sirenConfigRemoving !== key)
+      return html`<axis-button
+        variant="danger"
+        ?disabled=${!enabled}
+        aria-label=${`Remove ${name}`}
+        @click=${() => siren.confirmRemove(key)}
+        >Remove</axis-button
+      >`;
+    return html`<p>Remove ${name} from the device?</p>
+      <axis-button
+        variant="danger"
+        ?disabled=${!enabled}
+        aria-label=${`Remove ${name}`}
+        @click=${() => void siren.send(device.serial, change, `Removed ${name}`)}
+        >Remove</axis-button
+      >
+      <axis-button @click=${() => siren.confirmRemove(null)}
+        >Cancel</axis-button
+      >`;
+  }
+
   private profile(
     device: Device,
     enabled: boolean,
     profile: SirenConfigProfile,
+    functions: SirenConfigFunction[],
   ) {
     const siren = this.interfaces.sirenConfig;
+    const adding =
+      this.interfaces.state.sirenConfigFunctionDraft.profile === profile.name;
+    const unused = functions.filter(
+      (item) =>
+        item.patterns.length &&
+        !profile.functions.some((used) => used.function === item.name),
+    );
     return html`<li>
       <h4>${profile.name}</h4>
       <dl>
         <dt>Description</dt>
         <dd>${profile.description || "Not reported"}</dd>
-        <dt>Uses</dt>
-        <dd>
-          ${
-            profile.functions
-              .map((used) => `${used.function}: ${used.pattern}`)
-              .join(", ") || "No functions"
-          }
-        </dd>
         <dt>Starts with the device</dt>
         <dd>${profile.resumeOnStartup ? "Yes" : "No"}</dd>
       </dl>
+      ${
+        profile.functions.length
+          ? html`<ul
+              class="interface-item-list"
+              role="list"
+              aria-label=${`Functions in ${profile.name}`}
+            >
+              ${profile.functions.map((used) =>
+                this.profileFunction(
+                  device,
+                  enabled,
+                  profile.name,
+                  used,
+                  functions,
+                ),
+              )}
+            </ul>`
+          : html`<p>The profile uses no functions yet.</p>`
+      }
+      ${adding ? this.functionForm(device, enabled, profile.name, unused) : nothing}
       <div class="actions">
         <axis-button
           ?disabled=${!enabled}
@@ -319,8 +383,231 @@ export class DeviceSirenConfigView {
           @click=${() => void siren.send(device.serial, { action: "stop", profile: profile.name }, `Stopped profile ${profile.name}`)}
           >Stop</axis-button
         >
+        ${
+          unused.length
+            ? html`<axis-button
+                ?disabled=${!enabled}
+                ?expanded=${adding}
+                aria-label=${`Add a function to ${profile.name}`}
+                @click=${() => siren.openFunctionForm(adding ? "" : profile.name)}
+                >Add function</axis-button
+              >`
+            : nothing
+        }
+        ${this.remove(
+          device,
+          enabled,
+          `profile:${profile.name}`,
+          `profile ${profile.name}`,
+          { action: "remove-profile", profile: profile.name },
+        )}
       </div>
     </li>`;
+  }
+
+  private profileFunction(
+    device: Device,
+    enabled: boolean,
+    profile: string,
+    used: SirenConfigProfileFunction,
+    functions: SirenConfigFunction[],
+  ) {
+    const item = functions.find((entry) => entry.name === used.function);
+    const levels =
+      item?.patterns.find((entry) => entry.name === used.pattern)
+        ?.intensities ?? [];
+    const target = `${used.function} in ${profile}`;
+    return html`<li>
+      <h5>${used.function}: ${used.pattern || "Not reported"}</h5>
+      <dl>
+        <dt>Priority</dt>
+        <dd>${used.priority ?? "Pattern default"}</dd>
+      </dl>
+      ${
+        levels.length
+          ? this.setting(device, enabled, {
+              key: `profile:${profile}:${used.function}:intensity`,
+              label: "Intensity",
+              target,
+              current: used.intensity === null ? "" : String(used.intensity),
+              options: levels.map((level) => [String(level), String(level)]),
+              change: (value) => ({
+                action: "change-profile-function",
+                profile,
+                function: used.function,
+                setting: "intensity",
+                value: Number(value),
+              }),
+            })
+          : nothing
+      }
+      ${
+        item?.beamShape?.shapes.length
+          ? this.setting(device, enabled, {
+              key: `profile:${profile}:${used.function}:beam`,
+              label: "Beam shape",
+              target,
+              current: used.beamShape ?? "",
+              empty: "The light's default",
+              options: item.beamShape.shapes.map((shape) => [shape, shape]),
+              change: (value) => ({
+                action: "change-profile-function",
+                profile,
+                function: used.function,
+                setting: "beam_shape_override",
+                value: value || null,
+              }),
+            })
+          : nothing
+      }
+      <div class="actions">
+        ${this.remove(
+          device,
+          enabled,
+          `function:${profile}:${used.function}`,
+          `${used.function} from profile ${profile}`,
+          {
+            action: "remove-profile-function",
+            profile,
+            function: used.function,
+          },
+        )}
+      </div>
+    </li>`;
+  }
+
+  private functionForm(
+    device: Device,
+    enabled: boolean,
+    profile: string,
+    functions: SirenConfigFunction[],
+  ) {
+    const draft = this.interfaces.state.sirenConfigFunctionDraft;
+    const siren = this.interfaces.sirenConfig;
+    const chosen = functions.find((item) => item.name === draft.function);
+    const pattern = chosen?.patterns.find(
+      (item) => item.name === draft.pattern,
+    );
+    const option = (value: string, label: string, selected: string) =>
+      html`<option value=${value} ?selected=${value === selected}>
+        ${label}
+      </option>`;
+    const defaultLabel = (value: number | null) =>
+      value === null ? "Default" : `Default (${value})`;
+    const select =
+      (field: "function" | "pattern" | "intensity" | "priority") =>
+      (event: Event) =>
+        siren.changeFunction(
+          field,
+          (event.currentTarget as HTMLSelectElement).value,
+        );
+    return html`<div
+      class="siren-start"
+      role="group"
+      aria-label=${`Add a function to ${profile}`}
+    >
+      <label
+        >Function
+        <select ?disabled=${!enabled} @change=${select("function")}>
+          ${option("", "Choose a function", draft.function)}
+          ${functions.map((item) => option(item.name, item.name, draft.function))}
+        </select>
+      </label>
+      <label
+        >Pattern
+        <select ?disabled=${!enabled || !chosen} @change=${select("pattern")}>
+          ${option("", "Choose a pattern", draft.pattern)}
+          ${(chosen?.patterns ?? []).map((item) => option(item.name, item.name, draft.pattern))}
+        </select>
+      </label>
+      <label
+        >Intensity
+        <select
+          ?disabled=${!enabled || !pattern?.intensities.length}
+          @change=${select("intensity")}
+        >
+          ${option("", defaultLabel(pattern?.defaultIntensity ?? null), draft.intensity)}
+          ${(pattern?.intensities ?? []).map((level) => option(String(level), String(level), draft.intensity))}
+        </select>
+      </label>
+      <label
+        >Priority
+        <select
+          ?disabled=${!enabled || !pattern?.priorities.length}
+          @change=${select("priority")}
+        >
+          ${option("", defaultLabel(pattern?.defaultPriority ?? null), draft.priority)}
+          ${(pattern?.priorities ?? []).map((level) => option(String(level), String(level), draft.priority))}
+        </select>
+      </label>
+      <div class="actions">
+        <axis-button
+          variant="brand"
+          ?disabled=${!enabled || !draft.pattern}
+          @click=${() => void siren.addProfileFunction(device.serial)}
+          >Add</axis-button
+        >
+        <axis-button @click=${() => siren.openFunctionForm("")}
+          >Cancel</axis-button
+        >
+      </div>
+    </div>`;
+  }
+
+  private profileForm(device: Device, enabled: boolean) {
+    const draft = this.interfaces.state.sirenConfigProfileDraft;
+    const siren = this.interfaces.sirenConfig;
+    return html`<h3>Add a profile</h3>
+      <div class="siren-start" role="group" aria-label="Add a profile">
+        <label
+          >Name
+          <input
+            .value=${draft.name}
+            maxlength="50"
+            ?disabled=${!enabled}
+            @input=${(event: Event) =>
+              siren.changeProfile(
+                "name",
+                (event.currentTarget as HTMLInputElement).value,
+              )}
+          />
+        </label>
+        <label
+          >Description (optional)
+          <input
+            .value=${draft.description}
+            maxlength="250"
+            ?disabled=${!enabled}
+            @input=${(event: Event) =>
+              siren.changeProfile(
+                "description",
+                (event.currentTarget as HTMLInputElement).value,
+              )}
+          />
+        </label>
+        <label class="siren-check"
+          ><input
+            type="checkbox"
+            .checked=${draft.resumeOnStartup}
+            ?disabled=${!enabled}
+            @change=${(event: Event) =>
+              siren.changeProfile(
+                "resumeOnStartup",
+                (event.currentTarget as HTMLInputElement).checked,
+              )}
+          />
+          Start the profile again when the device starts</label
+        >
+        <p>A new profile is empty; add its functions afterwards.</p>
+        <div class="actions">
+          <axis-button
+            variant="brand"
+            ?disabled=${!enabled || !draft.name.trim()}
+            @click=${() => void siren.addProfile(device.serial)}
+            >Add profile</axis-button
+          >
+        </div>
+      </div>`;
   }
 
   private startForm(

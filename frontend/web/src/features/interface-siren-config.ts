@@ -53,8 +53,47 @@ export type SirenConfigFunction = {
 export type SirenConfigProfile = {
   name: string;
   description: string;
-  functions: { function: string; pattern: string }[];
+  functions: SirenConfigProfileFunction[];
   resumeOnStartup: boolean;
+};
+
+/** What a profile starts on one function; null settings use the defaults. */
+export type SirenConfigProfileFunction = {
+  function: string;
+  pattern: string;
+  intensity: number | null;
+  priority: number | null;
+  beamShape: string | null;
+};
+
+/** The new-profile form. */
+export type SirenConfigProfileDraft = {
+  name: string;
+  description: string;
+  resumeOnStartup: boolean;
+};
+
+/** The form that adds a function to ``profile``; "" when it is closed. */
+export type SirenConfigFunctionDraft = {
+  profile: string;
+  function: string;
+  pattern: string;
+  intensity: string;
+  priority: string;
+};
+
+export const EMPTY_SIREN_CONFIG_PROFILE_DRAFT: SirenConfigProfileDraft = {
+  name: "",
+  description: "",
+  resumeOnStartup: false,
+};
+
+export const EMPTY_SIREN_CONFIG_FUNCTION_DRAFT: SirenConfigFunctionDraft = {
+  profile: "",
+  function: "",
+  pattern: "",
+  intensity: "",
+  priority: "",
 };
 
 export type SirenConfiguration = {
@@ -173,10 +212,16 @@ export function sirenConfiguration(value: unknown): SirenConfiguration | null {
       description: text(entry.description) ?? "",
       functions: Object.entries(
         isRecord(entry.functions) ? entry.functions : {},
-      ).map(([name, used]) => ({
-        function: name,
-        pattern: isRecord(used) ? (text(used.pattern) ?? "") : "",
-      })),
+      ).map(([name, used]) => {
+        const entry = isRecord(used) ? used : {};
+        return {
+          function: name,
+          pattern: text(entry.pattern) ?? "",
+          intensity: number(entry.intensity),
+          priority: number(entry.priority),
+          beamShape: text(entry.beam_shape_override),
+        };
+      }),
       resumeOnStartup: entry.resume_on_startup === true,
     }));
   const maintenance = isRecord(item.maintenance_mode)
@@ -216,6 +261,40 @@ export function sirenConfigStart(
   };
 }
 
+/** The new profile for a draft, or an error message to show instead. */
+export function sirenConfigProfile(
+  draft: SirenConfigProfileDraft,
+): SirenConfigAction | string {
+  const name = draft.name.trim();
+  if (!name) return "Enter a profile name.";
+  const description = draft.description.trim();
+  return {
+    action: "add-profile",
+    profile: name,
+    ...(description ? { description } : {}),
+    resume_on_startup: draft.resumeOnStartup,
+  };
+}
+
+/** The function to add to a profile, or an error message to show instead. */
+export function sirenConfigProfileFunction(
+  draft: SirenConfigFunctionDraft,
+): SirenConfigAction | string {
+  if (!draft.function || !draft.pattern)
+    return "Choose a function and pattern.";
+  const settings = {
+    ...(draft.intensity ? { intensity: Number(draft.intensity) } : {}),
+    ...(draft.priority ? { priority: Number(draft.priority) } : {}),
+  };
+  return {
+    action: "add-profile-function",
+    profile: draft.profile,
+    function: draft.function,
+    pattern: draft.pattern,
+    ...(Object.keys(settings).length ? { settings } : {}),
+  };
+}
+
 /** What to tell the user after a change succeeded. */
 function outcome(done: string, result: SirenConfigResult): string {
   if (isRecord(result) && "healthy" in result)
@@ -233,6 +312,9 @@ export class SirenConfigController {
     return {
       sirenConfigDraft: EMPTY_SIREN_CONFIG_DRAFT,
       sirenConfigSetting: null,
+      sirenConfigProfileDraft: EMPTY_SIREN_CONFIG_PROFILE_DRAFT,
+      sirenConfigFunctionDraft: EMPTY_SIREN_CONFIG_FUNCTION_DRAFT,
+      sirenConfigRemoving: null,
       sirenConfigMessage: "",
       sirenConfigFailed: false,
     };
@@ -264,6 +346,100 @@ export class SirenConfigController {
   value(key: string, current: string): string {
     const setting = this.context.state.sirenConfigSetting;
     return setting?.key === key ? setting.value : current;
+  }
+
+  changeProfile<K extends keyof SirenConfigProfileDraft>(
+    field: K,
+    value: SirenConfigProfileDraft[K],
+  ): void {
+    this.context.update({
+      sirenConfigProfileDraft: {
+        ...this.context.state.sirenConfigProfileDraft,
+        [field]: value,
+      },
+      sirenConfigMessage: "",
+      sirenConfigFailed: false,
+    });
+  }
+
+  /** Add the drafted profile, and clear the form once the device accepts it. */
+  addProfile = async (serial: string): Promise<void> => {
+    const draft = this.context.state.sirenConfigProfileDraft;
+    const change = sirenConfigProfile(draft);
+    if (typeof change === "string") {
+      this.context.update({
+        sirenConfigMessage: change,
+        sirenConfigFailed: true,
+      });
+      return;
+    }
+    await this.send(serial, change, `Added profile ${draft.name.trim()}`);
+    if (!this.context.state.sirenConfigFailed)
+      this.context.update({
+        sirenConfigProfileDraft: EMPTY_SIREN_CONFIG_PROFILE_DRAFT,
+      });
+  };
+
+  /** Open the form that adds a function to ``profile``, or close it with "". */
+  openFunctionForm(profile: string): void {
+    this.context.update({
+      sirenConfigFunctionDraft: {
+        ...EMPTY_SIREN_CONFIG_FUNCTION_DRAFT,
+        profile,
+      },
+      sirenConfigMessage: "",
+      sirenConfigFailed: false,
+    });
+  }
+
+  changeFunction(
+    field: Exclude<keyof SirenConfigFunctionDraft, "profile">,
+    value: string,
+  ): void {
+    const draft = {
+      ...this.context.state.sirenConfigFunctionDraft,
+      [field]: value,
+    };
+    if (field === "function") Object.assign(draft, { pattern: "" });
+    if (field === "function" || field === "pattern")
+      Object.assign(draft, { intensity: "", priority: "" });
+    this.context.update({
+      sirenConfigFunctionDraft: draft,
+      sirenConfigMessage: "",
+      sirenConfigFailed: false,
+    });
+  }
+
+  /** Add the drafted function to its profile, closing the form on success. */
+  addProfileFunction = async (serial: string): Promise<void> => {
+    const draft = this.context.state.sirenConfigFunctionDraft;
+    const change = sirenConfigProfileFunction(draft);
+    if (typeof change === "string") {
+      this.context.update({
+        sirenConfigMessage: change,
+        sirenConfigFailed: true,
+      });
+      return;
+    }
+    await this.send(
+      serial,
+      change,
+      `Added ${draft.function} to profile ${draft.profile}`,
+    );
+    // Close the form but keep the message that says what was added.
+    if (!this.context.state.sirenConfigFailed)
+      this.context.update({
+        sirenConfigFunctionDraft: EMPTY_SIREN_CONFIG_FUNCTION_DRAFT,
+      });
+  };
+
+  /** Ask, inside the profile, before removing what ``key`` names; null cancels. */
+  confirmRemove(key: string | null): void {
+    this.context.update({
+      sirenConfigRemoving: key,
+      sirenConfigMessage: "",
+      sirenConfigFailed: false,
+    });
   }
 
   /** Start the drafted pattern. */
@@ -319,6 +495,7 @@ export class SirenConfigController {
       this.context.update({
         sirenConfigPending: false,
         sirenConfigSetting: null,
+        sirenConfigRemoving: null,
       });
     }
   };

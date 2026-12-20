@@ -485,7 +485,28 @@ export type SirenConfigAction =
     }
   | { action: "health-check"; function: string }
   | { action: "maintenance"; running: boolean }
-  | { action: "remove-profile"; profile: string };
+  | { action: "remove-profile"; profile: string }
+  | {
+      action: "add-profile";
+      profile: string;
+      description?: string;
+      resume_on_startup: boolean;
+    }
+  | {
+      action: "add-profile-function";
+      profile: string;
+      function: string;
+      pattern: string;
+      settings?: SirenConfigSettings;
+    }
+  | { action: "remove-profile-function"; profile: string; function: string }
+  | {
+      action: "change-profile-function";
+      profile: string;
+      function: string;
+      setting: "intensity" | "beam_shape_override";
+      value: number | string | null;
+    };
 
 /** What a change returns: a start's task, a profile's tasks, or a health check. */
 export type SirenConfigResult =

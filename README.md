@@ -688,8 +688,10 @@ function with Stop buttons, a running task's intensity and beam shape, and
 Stop all; a form that starts a pattern on a chosen function with an intensity,
 priority and duration from what that function reports; each function with
 Stop, its default beam shape and, when supported, a health check; maintenance
-mode; and the stored profiles with Start and Stop. Every change reads the
-configuration again. Profile editing is in the CLI.
+mode; and the stored profiles with Start and Stop, their functions'
+intensity and beam shape, and forms that add a profile or a function to one.
+Removing a profile or one of its functions asks first. Every change reads the
+configuration again.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and

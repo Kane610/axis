@@ -29,6 +29,8 @@ import { PirController } from "./interface-pir";
 import { EMPTY_SIREN_DRAFT, SirenController } from "./interface-siren";
 import {
   EMPTY_SIREN_CONFIG_DRAFT,
+  EMPTY_SIREN_CONFIG_FUNCTION_DRAFT,
+  EMPTY_SIREN_CONFIG_PROFILE_DRAFT,
   SirenConfigController,
 } from "./interface-siren-config";
 import { PortController } from "./interface-ports";
@@ -203,6 +205,9 @@ export class InterfacesController implements InterfaceContext {
     sirenFailed: false,
     sirenConfigDraft: EMPTY_SIREN_CONFIG_DRAFT,
     sirenConfigSetting: null,
+    sirenConfigProfileDraft: EMPTY_SIREN_CONFIG_PROFILE_DRAFT,
+    sirenConfigFunctionDraft: EMPTY_SIREN_CONFIG_FUNCTION_DRAFT,
+    sirenConfigRemoving: null,
     sirenConfigPending: false,
     sirenConfigMessage: "",
     sirenConfigFailed: false,
