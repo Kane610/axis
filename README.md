@@ -684,12 +684,12 @@ operation and Stop all; a form that sounds the siren with a pattern, intensity,
 priority and duration chosen from what the device reports; and the stored
 profiles with Start and Stop. Every start or stop reads the status again.
 The Siren and light configuration modal shows the running tasks of every
-function with Stop buttons and Stop all; a form that starts a pattern on a
-chosen function with an intensity, priority and duration from what that
-function reports; each function with Stop and, when supported, a health check;
-maintenance mode; and the stored profiles with Start and Stop. Every change
-reads the configuration again. Profile editing, task changes and the default
-beam shape are in the CLI.
+function with Stop buttons, a running task's intensity and beam shape, and
+Stop all; a form that starts a pattern on a chosen function with an intensity,
+priority and duration from what that function reports; each function with
+Stop, its default beam shape and, when supported, a health check; maintenance
+mode; and the stored profiles with Start and Stop. Every change reads the
+configuration again. Profile editing is in the CLI.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and

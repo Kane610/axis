@@ -16,7 +16,10 @@ import type {
 } from "../data/devices";
 import type { PortEdit } from "./interface-ports";
 import type { SirenDraft } from "./interface-siren";
-import type { SirenConfigDraft } from "./interface-siren-config";
+import type {
+  SirenConfigDraft,
+  SirenConfigSetting,
+} from "./interface-siren-config";
 
 export type InterfacesState = {
   selected: string | null;
@@ -74,6 +77,7 @@ export type InterfacesState = {
   sirenMessage: string;
   sirenFailed: boolean;
   sirenConfigDraft: SirenConfigDraft;
+  sirenConfigSetting: SirenConfigSetting | null;
   sirenConfigPending: boolean;
   sirenConfigMessage: string;
   sirenConfigFailed: boolean;

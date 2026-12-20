@@ -32,6 +32,7 @@ export type SirenConfigPattern = {
 export type SirenConfigTask = {
   id: string;
   pattern: string;
+  beamShape: string | null;
   intensity: number | null;
   priority: number | null;
   durationLeft: number | null;
@@ -61,6 +62,12 @@ export type SirenConfiguration = {
   profiles: SirenConfigProfile[];
   maintenance: { supported: boolean; running: boolean };
 };
+
+/**
+ * A setting being changed in one of the lists, such as a running task's
+ * intensity; ``key`` names which, and Change sends ``value``.
+ */
+export type SirenConfigSetting = { key: string; value: string };
 
 export const EMPTY_SIREN_CONFIG_DRAFT: SirenConfigDraft = {
   function: "",
@@ -113,6 +120,7 @@ function task(item: Record<string, unknown>): SirenConfigTask[] {
     {
       id,
       pattern: name,
+      beamShape: text(item.beam_shape),
       intensity: number(item.intensity),
       priority: number(item.priority),
       durationLeft: number(item.duration_left),
@@ -224,6 +232,7 @@ export class SirenConfigController {
   discard(): Partial<InterfacesState> {
     return {
       sirenConfigDraft: EMPTY_SIREN_CONFIG_DRAFT,
+      sirenConfigSetting: null,
       sirenConfigMessage: "",
       sirenConfigFailed: false,
     };
@@ -240,6 +249,21 @@ export class SirenConfigController {
       sirenConfigMessage: "",
       sirenConfigFailed: false,
     });
+  }
+
+  /** Choose a new value for one setting in the lists; Change sends it. */
+  edit(key: string, value: string): void {
+    this.context.update({
+      sirenConfigSetting: { key, value },
+      sirenConfigMessage: "",
+      sirenConfigFailed: false,
+    });
+  }
+
+  /** The chosen value of a setting, or ``current`` when none was chosen. */
+  value(key: string, current: string): string {
+    const setting = this.context.state.sirenConfigSetting;
+    return setting?.key === key ? setting.value : current;
   }
 
   /** Start the drafted pattern. */
@@ -291,7 +315,11 @@ export class SirenConfigController {
     } finally {
       this.context.views.invalidateResult(serial, SIREN_CONFIG_INTERFACE);
       await this.context.read(serial, SIREN_CONFIG_INTERFACE);
-      this.context.update({ sirenConfigPending: false });
+      // The new read shows the device's values, so any choice is done.
+      this.context.update({
+        sirenConfigPending: false,
+        sirenConfigSetting: null,
+      });
     }
   };
 }

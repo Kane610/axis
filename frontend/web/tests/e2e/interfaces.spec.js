@@ -2416,3 +2416,89 @@ test("the siren and light configuration starts, stops and checks functions", asy
   await expect.poll(() => requests.length).toBe(14);
   expect(requests[13]).toMatchObject({ action: "stop", stop_all: true });
 });
+
+test("the siren and light configuration changes a running task and the default beam shape", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "device_configuration.siren_and_light", supported: true },
+  ]);
+  await dialog
+    .getByRole("button", interfaceRow("Siren and light configuration"))
+    .click();
+  await expect.poll(() => requests.length).toBe(3);
+  const running = structuredClone(SIREN_CONFIG_RESULT);
+  running[0].functions.Light.tasks = {
+    7: { id: "7", pattern: "Pulse", intensity: 2, beam_shape: "Wide" },
+  };
+  await respond(page, requests[2], running);
+  const details = interfaceDetails(page);
+  const task = details.getByRole("list", { name: "Running now" });
+  const change = task.getByRole("button", {
+    name: "Change intensity of Light task 7",
+  });
+  await expect(change).toBeDisabled();
+  await expect(
+    task.getByRole("combobox", { name: /^Intensity/ }).locator("option"),
+  ).toHaveText(["1", "2"]);
+  await task.getByRole("combobox", { name: /^Intensity/ }).selectOption("1");
+  await change.click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/siren-config",
+    action: "change-task",
+    function: "Light",
+    task_id: "7",
+    setting: "intensity",
+    value: 1,
+    confirmed: true,
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], running);
+  await expect(details.getByRole("status")).toHaveText(
+    "Changed intensity of Light task 7.",
+  );
+  await expect(task.getByRole("combobox", { name: /^Intensity/ })).toHaveValue(
+    "2",
+  );
+
+  await task
+    .getByRole("combobox", { name: /^Beam shape/ })
+    .selectOption("Narrow");
+  await task
+    .getByRole("button", { name: "Change beam shape of Light task 7" })
+    .click();
+  await expect.poll(() => requests.length).toBe(6);
+  expect(requests[5]).toMatchObject({
+    action: "change-task",
+    setting: "beam_shape",
+    value: "Narrow",
+  });
+  await respond(page, requests[5], null);
+  await expect.poll(() => requests.length).toBe(7);
+  await respond(page, requests[6], running);
+
+  const functions = details.getByRole("list", { name: "Functions" });
+  await expect(
+    functions.getByRole("combobox", { name: /^Default beam shape/ }),
+  ).toHaveCount(1);
+  await functions
+    .getByRole("combobox", { name: /^Default beam shape/ })
+    .selectOption("Narrow");
+  await functions
+    .getByRole("button", { name: "Change default beam shape of Light" })
+    .click();
+  await expect.poll(() => requests.length).toBe(8);
+  expect(requests[7]).toMatchObject({
+    action: "set-default-beam-shape",
+    function: "Light",
+    beam_shape: "Narrow",
+  });
+});

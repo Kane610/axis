@@ -31,6 +31,7 @@ test("the configuration lists functions at their power, tasks, profiles and main
               3: {
                 id: "3",
                 pattern: "Pulse",
+                beam_shape: "Narrow",
                 intensity: 1,
                 duration_left: 20,
                 profile: "Alarm",
@@ -91,6 +92,7 @@ test("the configuration lists functions at their power, tasks, profiles and main
           {
             id: "3",
             pattern: "Pulse",
+            beamShape: "Narrow",
             intensity: 1,
             priority: null,
             durationLeft: 20,

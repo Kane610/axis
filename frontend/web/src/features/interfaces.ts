@@ -202,6 +202,7 @@ export class InterfacesController implements InterfaceContext {
     sirenMessage: "",
     sirenFailed: false,
     sirenConfigDraft: EMPTY_SIREN_CONFIG_DRAFT,
+    sirenConfigSetting: null,
     sirenConfigPending: false,
     sirenConfigMessage: "",
     sirenConfigFailed: false,

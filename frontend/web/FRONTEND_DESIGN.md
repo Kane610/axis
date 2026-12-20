@@ -233,18 +233,22 @@ start or stop needs a fresh read, is sent once, and reads the status again
 after success or failure. Unexpected response shapes remain visible as JSON.
 Siren and light configuration, the Device Configuration API successor, follows
 the same rules from its one configuration read: the running tasks of every
-function, each with a Stop button named after its function and task ID, and
-Stop all; a start form that chooses a function first and then offers only that
+function, each with a Stop button named after its function and task ID and,
+when the device reports the values, an intensity and a beam shape to change,
+and Stop all; a start form that chooses a function first and then offers only that
 function's patterns, with the intensities its current power allows and the
 pattern's default first (choosing another function clears the pattern, and
 another pattern clears intensity and priority; an empty duration uses the
-pattern's default); each function with its own Stop and, when supported, a
-Health check that reports the function's answer; maintenance mode, when
+pattern's default); each function with its own Stop, its default beam shape
+when it has beam shapes, and, when supported, a Health check that reports the
+function's answer; maintenance mode, when
 supported, with one button that starts or stops it; and each profile with
 Start and Stop. Every change goes through the one `device/siren-config`
 command, needs a fresh read, is sent once, and reads the configuration again
-after success or failure. Creating, removing and editing profiles, changing a
-running task and the default beam shape are CLI commands.
+after success or failure. A setting in the lists is changed by choosing a
+value and pressing its Change button, which is enabled only for a value other
+than the one last read; another read forgets the choice. Creating, removing and
+editing profiles are CLI commands.
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.

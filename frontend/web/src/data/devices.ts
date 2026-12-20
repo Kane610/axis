@@ -476,6 +476,13 @@ export type SirenConfigAction =
   | { action: "stop"; function: string; task_id?: string }
   | { action: "stop"; profile: string }
   | { action: "set-default-beam-shape"; function: string; beam_shape: string }
+  | {
+      action: "change-task";
+      function: string;
+      task_id: string;
+      setting: "intensity" | "beam_shape";
+      value: number | string;
+    }
   | { action: "health-check"; function: string }
   | { action: "maintenance"; running: boolean }
   | { action: "remove-profile"; profile: string };

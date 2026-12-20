@@ -1,9 +1,10 @@
 /**
- * Render the Siren and light configuration API: the running tasks, a start
- * form, each function's health check, maintenance mode, and the profiles.
+ * Render the Siren and light configuration API: the running tasks and their
+ * settings, a start form, each function's default beam shape and health
+ * check, maintenance mode, and the profiles.
  */
 import { html, nothing } from "lit";
-import type { Device } from "../data/devices";
+import type { Device, SirenConfigAction } from "../data/devices";
 import {
   type SirenConfigFunction,
   type SirenConfigProfile,
@@ -24,7 +25,7 @@ export class DeviceSirenConfigView {
     if (!data) return html`<pre>${JSON.stringify(value, null, 2)}</pre>`;
     const siren = this.interfaces.sirenConfig;
     const tasks = data.functions.flatMap((item) =>
-      item.tasks.map((task) => ({ function: item.name, task })),
+      item.tasks.map((task) => ({ function: item, task })),
     );
     return html`
       <h3>Running now</h3>
@@ -36,7 +37,7 @@ export class DeviceSirenConfigView {
               role="list"
               aria-label="Running now"
             >
-              ${tasks.map(({ function: name, task }) => this.task(device, enabled, name, task))}
+              ${tasks.map(({ function: item, task }) => this.task(device, enabled, item, task))}
             </ul>`
           : html`<p>Nothing is running.</p>`
       }
@@ -92,13 +93,70 @@ export class DeviceSirenConfigView {
     `;
   }
 
+  /**
+   * One setting with a list of values and a Change button; Change is enabled
+   * once another value is chosen. ``current`` is "" when not reported.
+   */
+  private setting(
+    device: Device,
+    enabled: boolean,
+    setting: {
+      key: string;
+      label: string;
+      target: string;
+      current: string;
+      options: [string, string][];
+      change: (value: string) => SirenConfigAction;
+    },
+  ) {
+    const siren = this.interfaces.sirenConfig;
+    const value = siren.value(setting.key, setting.current);
+    const options: [string, string][] =
+      setting.current === "" ||
+      setting.options.some(([option]) => option === setting.current)
+        ? setting.options
+        : [[setting.current, setting.current], ...setting.options];
+    return html`<div class="siren-start">
+      <label
+        >${setting.label}
+        <select
+          ?disabled=${!enabled}
+          @change=${(event: Event) =>
+            siren.edit(
+              setting.key,
+              (event.currentTarget as HTMLSelectElement).value,
+            )}
+        >
+          ${setting.current === "" ? html`<option value="" ?selected=${value === ""}>Not reported</option>` : nothing}
+          ${options.map(([option, label]) => html`<option value=${option} ?selected=${option === value}>${label}</option>`)}
+        </select>
+      </label>
+      <div class="actions">
+        <axis-button
+          ?disabled=${!enabled || value === setting.current || value === ""}
+          aria-label=${`Change ${setting.label.toLowerCase()} of ${setting.target}`}
+          @click=${() =>
+            void siren.send(
+              device.serial,
+              setting.change(value),
+              `Changed ${setting.label.toLowerCase()} of ${setting.target}`,
+            )}
+          >Change</axis-button
+        >
+      </div>
+    </div>`;
+  }
+
   private task(
     device: Device,
     enabled: boolean,
-    name: string,
+    item: SirenConfigFunction,
     task: SirenConfigTask,
   ) {
+    const name = item.name;
     const label = `${name} task ${task.id}`;
+    const pattern = item.patterns.find((entry) => entry.name === task.pattern);
+    const levels = pattern?.intensities ?? [];
     return html`<li>
       <h4>${task.pattern}</h4>
       <dl>
@@ -115,6 +173,42 @@ export class DeviceSirenConfigView {
         <dt>Profile</dt>
         <dd>${task.profile ?? "None"}</dd>
       </dl>
+      ${
+        levels.length
+          ? this.setting(device, enabled, {
+              key: `task:${name}:${task.id}:intensity`,
+              label: "Intensity",
+              target: label,
+              current: task.intensity === null ? "" : String(task.intensity),
+              options: levels.map((level) => [String(level), String(level)]),
+              change: (value) => ({
+                action: "change-task",
+                function: name,
+                task_id: task.id,
+                setting: "intensity",
+                value: Number(value),
+              }),
+            })
+          : nothing
+      }
+      ${
+        item.beamShape?.shapes.length
+          ? this.setting(device, enabled, {
+              key: `task:${name}:${task.id}:beam`,
+              label: "Beam shape",
+              target: label,
+              current: task.beamShape ?? "",
+              options: item.beamShape.shapes.map((shape) => [shape, shape]),
+              change: (value) => ({
+                action: "change-task",
+                function: name,
+                task_id: task.id,
+                setting: "beam_shape",
+                value,
+              }),
+            })
+          : nothing
+      }
       <div class="actions">
         <axis-button
           ?disabled=${!enabled}
@@ -144,11 +238,25 @@ export class DeviceSirenConfigView {
         <dd>${item.functionClass || "Not reported"}</dd>
         <dt>Power</dt>
         <dd>${item.limitedPower ? "Limited; fewer intensities" : "Full"}</dd>
-        <dt>Beam shape</dt>
-        <dd>${item.beamShape?.current ?? "Not reported"}</dd>
         <dt>Patterns</dt>
         <dd>${item.patterns.length}</dd>
       </dl>
+      ${
+        item.beamShape?.shapes.length
+          ? this.setting(device, enabled, {
+              key: `beam:${item.name}`,
+              label: "Default beam shape",
+              target: item.name,
+              current: item.beamShape.current ?? "",
+              options: item.beamShape.shapes.map((shape) => [shape, shape]),
+              change: (value) => ({
+                action: "set-default-beam-shape",
+                function: item.name,
+                beam_shape: value,
+              }),
+            })
+          : nothing
+      }
       <div class="actions">
         <axis-button
           ?disabled=${!enabled}

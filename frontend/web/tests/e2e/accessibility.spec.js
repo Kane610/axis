@@ -178,6 +178,13 @@ for (const scheme of ["light", "dark"]) {
                 3: { id: "3", pattern: "Evac", intensity: 2, duration_left: 9 },
               },
             },
+            Light: {
+              name: "Light",
+              function_class: "LIGHT",
+              beam_shape: { default: "Wide", shapes: ["Wide", "Narrow"] },
+              patterns: {},
+              tasks: {},
+            },
           },
           maintenance_mode: { running: false, supported: true },
           profiles: {

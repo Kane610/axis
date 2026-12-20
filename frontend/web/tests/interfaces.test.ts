@@ -838,3 +838,45 @@ test("changing the siren configuration function resets what depends on it", () =
     duration: "5",
   });
 });
+
+test("a setting chosen in the siren configuration is sent by Change and then forgotten", async () => {
+  const { controller, request } = setup();
+  request.mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.show("A", "device_configuration.siren_and_light");
+  expect(controller.sirenConfig.value("task:Siren:3:intensity", "1")).toBe("1");
+  controller.sirenConfig.edit("task:Siren:3:intensity", "2");
+  expect(controller.sirenConfig.value("task:Siren:3:intensity", "1")).toBe("2");
+  expect(controller.sirenConfig.value("beam:Light", "Wide")).toBe("Wide");
+
+  request
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(SIREN_CONFIG_RESULT);
+  await controller.sirenConfig.send(
+    "A",
+    {
+      action: "change-task",
+      function: "Siren",
+      task_id: "3",
+      setting: "intensity",
+      value: 2,
+    },
+    "Changed intensity of Siren task 3",
+  );
+  expect(request).toHaveBeenNthCalledWith(2, "device/siren-config", {
+    device: "A",
+    action: "change-task",
+    function: "Siren",
+    task_id: "3",
+    setting: "intensity",
+    value: 2,
+    confirmed: true,
+  });
+  expect(controller.state).toMatchObject({
+    sirenConfigSetting: null,
+    sirenConfigMessage: "Changed intensity of Siren task 3.",
+  });
+
+  controller.sirenConfig.edit("beam:Light", "Narrow");
+  await controller.show("A", "light_control");
+  expect(controller.state.sirenConfigSetting).toBeNull();
+});
