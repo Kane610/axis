@@ -266,12 +266,33 @@ modal with status badges, source and data items, the original topic, and
 serialized JSON. These are event definitions, not live event updates.
 Firmware management reads current status and API versions in its interface
 dialog. Firmware writes require fresh reviewed status and explicit confirmation.
+Put status first: a card with the running version and its commit state, then
+only the facts the device reported, with the raw status (active part, committed,
+rollback time, API versions) behind Details, then the online line and Published
+releases. Never fill rows with "Not reported" outside Details. Actions follow in
+sections, each with its button, one line on what it does, and the API method it
+calls (`firmware_management · <method>`, or the legacy CGI): Commit only while
+the firmware is uncommitted, with Stop automatic rollback only while a timer
+runs; Upgrade; Roll back to the previous version, only when one is reported;
+and a Danger zone for Purge, only when committed with a previous version, and
+Factory default. Hide actions that do not apply instead of disabling them,
+except Upgrade, which says why it is unavailable. Show a confirmation under the
+action it confirms.
 Upgrade firmware… and Factory default… in Device actions open this dialog with
 a forced status read, then open the upgrade dialog or the factory default
 confirmation only if that read succeeds and allows it.
-Upgrade opens a separate dialog like application installation, with file
-selection or drag-and-drop, visible selection, reset and automatic
-commit/rollback options, and an explicit confirmation. Validate one non-empty
+Upgrade opens a separate dialog titled after the device that reads top to
+bottom in three steps. 1 · Choose an image: the model's server images as radio
+choices, each with its version, filename and a badge (Newer, Older · downgrade,
+or Version unknown), and a file upload, with drag-and-drop, as the last choice.
+2 · What will happen, shown once an image is chosen: the version transition and
+only the consequences that apply. 3 · Options: settings (keep, soft or hard
+factory default), commit and automatic rollback, folded behind a summary line.
+The footer names the API method and a confirm button that names the target
+("Upgrade to 13.1"). A downgrade is supported only with a hard factory default:
+choosing an older image selects it and disables keeping settings and the soft
+reset, and leaving the downgrade goes back to keeping settings. The client
+refuses a downgrade without it and so does the server. Validate one non-empty
 `.bin` file up to 1 GiB before upload. Explain the loss of previous firmware, application
 changes, reboot and possible network changes before confirmation. A rollback
 time is the value at the last read, not a live countdown. After any write,
@@ -281,11 +302,13 @@ another write. Disable closing the upgrade dialog during the upload and return
 focus to the upgrade action when it closes. A server firmware folder can be
 configured and rescanned in Server settings. Show unverified suggestions based
 on saved device identity and image metadata or filename in Updates and the
-upgrade dialog. Exclude known older or equal releases; label unorderable versions
-separately. Keep saved-device and Updates row metadata to
-`IP/host - MAC/serial - current version`, omitting an unknown version. Do not
-append model, hardware, timestamps, refresh advisories, or suggestions to these
-metadata lines. Explain that neither compatibility nor signatures are verified
+upgrade dialog. Exclude equal releases and label unorderable versions
+separately. Offer known older images only in the upgrade dialog, as downgrades;
+Updates batches never offer them. Keep saved-device row metadata to
+`IP/host - MAC/serial - current version`, omitting an unknown version, and
+Updates device rows to `IP/host - MAC/serial`, with the installed version beside
+the image choice. Do not append model, hardware, timestamps, refresh
+advisories, or suggestions to these metadata lines. Explain that neither compatibility nor signatures are verified
 and that the device validates the image. Server-selected files are snapshotted
 and their reviewed digest and live device identity are checked before writing.
 Firmware files are never persisted in the view cache.
@@ -299,14 +322,26 @@ outcomes visible. Updates verifies the serial and target version without
 requiring legacy devices to report a modern commit state.
 
 The **Updates** button beside Server settings opens a separate batch modal.
-Default to devices with known newer matching firmware and preselect their
-highest known newer version. Show all registered devices on request; unknown
-comparisons require explicit selection and are never bulk-selected by default.
-Checkboxes opt devices out of **Update selected (N)**. Each row also supports
-individual review and update, regardless of its bulk checkbox.
+Group devices by model, compared the way the server compares models, with
+devices of an unknown model last. Each model gets one card for what the model
+shares: the latest published version, whether it is in the firmware folder, the
+release folder link, Published releases, and the model's download with its
+meter, offered only while a device is behind and the image is not in the
+folder. Under it, each device is one row: include checkbox, name and address,
+installed → image selector, and Update. A *Needs attention | All devices*
+toggle, built from pressed buttons, chooses between devices with known newer
+online or local firmware and every registered device. Check online and Refresh
+sit in the toolbar and act on every device. Preselect the highest known newer
+version; unknown comparisons require explicit selection and are never
+bulk-selected by default. Checkboxes opt devices out of **Update selected
+(N)**. Each row also supports individual review and update, regardless of its
+bulk checkbox.
 
-Default to sequential execution. Parallel mode accepts a positive integer
-limit or all selected devices at once. Confirmation lists immutable reviewed
+A bar after the models holds the selection count, Select all eligible, Clear
+selection, the run mode and Update selected. It sticks to the bottom of the
+dialog on wide screens and scrolls with the content on narrow ones, so it never
+covers a phone screen. Default to one device at a time. Parallel mode accepts a
+positive integer limit or all selected devices at once. Confirmation lists immutable reviewed
 device/image choices, uses live firmware status, and warns about simultaneous
 outages. Batches use no factory reset and the device's default automatic
 commit/rollback policy; custom options remain in the existing upgrade dialog.
@@ -315,34 +350,36 @@ Online discovery stays separate from local installation: Check online runs
 server-owned metadata reads, and Latest published is never presented as a
 verified recommendation. Show devices with newer online or local firmware;
 online-only results cannot enable image selection or upgrade actions. Keep
-per-device cached versions, successful check timestamps, stale/error state, and
-release-folder links in Updates selection and the individual firmware view.
+per-model cached versions, successful check timestamps, stale/error state, and
+release-folder links in the Updates model cards and the individual firmware
+view.
 Read cached server status while checks run even if Updates is closed; idle
 status reads are bounded to once a minute and make no external requests.
 Server settings exposes an opt-in daily check, off by default. Do not download
 or install images automatically.
 
-Offer Download firmware for a newer published release when a firmware folder is
-configured. Send only the device and reviewed version, never a remote URL or
+Offer **Download <version>** for a newer published release when a firmware
+folder is configured, in the Updates model card and the firmware view's online
+line. Send only the device and reviewed version, never a remote URL or
 destination filename. Show server-owned byte progress, completion, and retryable
-failures in the shared online view. Poll once a second while downloads are queued
+failures with the same download control that release rows use. Poll once a second while downloads are queued
 or active, including when panes are closed. Refresh the local catalog on completion,
 but leave installation and per-device selection to the existing reviewed flow.
 
-Each Updates row and the device firmware view offer **Published releases**, a
+Each Updates model card and the device firmware view offer **Published releases**, a
 list of the model's releases that is read only when opened and closed again on
 disconnect. It needs only saved data, never a device read, and one device's
 list is open at a time. Its only purpose is getting an image into the firmware
 folder, so keep it to one step: each row shows the version, its date and the
 Latest and Installed marks, and one Download button that sends the same device
-and version request as Download firmware. Never list a release's other files.
+and version request as the newer release's download. Never list a release's other files.
 Show five releases and a button for the rest; take the installed version from
 the live firmware status in the device view and from the last known version in
 Updates. The row of the release the model's download job holds replaces its
 button with the job's state: a byte meter with received and total megabytes
 and the percentage while downloading, Queued before it starts, Downloaded when
 done, and the error with Retry after a failure. A late answer for a closed list
-is dropped. Keep the Open release folder link as the only link to the
+is dropped. Keep the Release folder link as the only link to the
 repository; do not link individual releases or files.
 
 Starting a batch replaces selection/review with a focused execution view.
