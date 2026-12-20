@@ -31,112 +31,196 @@ export class DeviceFirmwareView {
       connected &&
       !state.firmwarePending &&
       this.views.resultStatus(device.serial, "firmware_management") === "fresh";
-    const action = (label: string, value: FirmwareAction, available: boolean) =>
-      html`<axis-button
-        ?disabled=${!enabled || !available}
-        @click=${() => this.interfaces.update({ firmwareConfirm: value, firmwareMessage: "" })}
-        >${label}</axis-button
-      >`;
+    const inactive = status.inactive_firmware_version;
+    const confirm = state.firmwareConfirm;
+    // One action: its button, what it does, and the API method it calls.
+    const action = (
+      label: string,
+      value: FirmwareAction,
+      method: string,
+      description: string,
+    ) =>
+      html`<div class="firmware-action">
+          <axis-button
+            ?disabled=${!enabled}
+            .pressed=${confirm === value}
+            @click=${() => this.interfaces.update({ firmwareConfirm: value, firmwareMessage: "" })}
+            >${label}</axis-button
+          >
+          <span class="application-info">
+            <span>${description}</span>
+            <span class="api-method">firmware_management · ${method}</span>
+          </span>
+        </div>
+        ${confirm === value ? this.renderConfirm(device, enabled) : nothing}`;
+    const facts: [string, string][] = [
+      ["Previous firmware", inactive ?? ""],
+      ["Last upgrade", status.last_upgrade_at ?? ""],
+      ["Pending commit", status.pending_commit ?? ""],
+    ].filter((fact): fact is [string, string] => fact[1] !== "");
+    const uncommitted = !legacy && status.is_committed === false;
     return html`
-      <dl>
-        <dt>Active firmware</dt>
-        <dd>${status.active_firmware_version}</dd>
+      <section class="firmware-status" aria-label="Firmware status">
+        <div class="firmware-status-head">
+          <p class="firmware-running">
+            Running ${status.active_firmware_version}
+          </p>
+          ${
+            legacy
+              ? html`<span class="application-meta"
+                  >Legacy firmware upgrade</span
+                >`
+              : status.is_committed === true
+                ? html`<span class="firmware-badge" data-kind="success"
+                    >Committed</span
+                  >`
+                : status.is_committed === false
+                  ? html`<span class="firmware-badge" data-kind="warning"
+                      >Not
+                      committed${status.time_to_rollback !== null ? ` · rolls back in ${status.time_to_rollback} s` : ""}</span
+                    >`
+                  : nothing
+          }
+        </div>
         ${
-          !legacy
-            ? html`
-                <dt>Active part</dt>
-                <dd>${status.active_firmware_part}</dd>
-                <dt>Previous firmware</dt>
-                <dd>${status.inactive_firmware_version ?? "Not reported"}</dd>
-                <dt>Committed</dt>
-                <dd>
-                  ${status.is_committed === null ? "Not reported" : status.is_committed ? "Yes" : "No"}
-                </dd>
-                <dt>Pending commit</dt>
-                <dd>${status.pending_commit ?? "Not reported"}</dd>
-                <dt>Rollback time at last read</dt>
-                <dd>
-                  ${status.time_to_rollback === null ? "Not reported" : `${status.time_to_rollback} seconds`}
-                </dd>
-                <dt>Last upgrade</dt>
-                <dd>${status.last_upgrade_at ?? "Not reported"}</dd>
-                <dt>Supported API versions</dt>
-                <dd>${value.versions.join(", ") || "None reported"}</dd>
-              `
+          facts.length
+            ? html`<dl class="firmware-facts">
+                ${facts.map(
+                  ([term, value]) =>
+                    html`<dt>${term}</dt>
+                      <dd>${value}</dd>`,
+                )}
+              </dl>`
             : nothing
         }
-      </dl>
-      ${renderOnlineFirmware(this.host.online, device.serial, connected)}
-      ${renderPublishedReleases(
-        this.host.online,
-        device.serial,
-        status.active_firmware_version,
-        connected,
-      )}
-      <p>
+        ${
+          !legacy
+            ? html`<details>
+                <summary>Details</summary>
+                <dl>
+                  <dt>Active part</dt>
+                  <dd>${status.active_firmware_part}</dd>
+                  <dt>Committed</dt>
+                  <dd>
+                    ${status.is_committed === null ? "Not reported" : status.is_committed ? "Yes" : "No"}
+                  </dd>
+                  <dt>Rollback time at last read</dt>
+                  <dd>
+                    ${status.time_to_rollback === null ? "Not reported" : `${status.time_to_rollback} seconds`}
+                  </dd>
+                  <dt>Supported API versions</dt>
+                  <dd>${value.versions.join(", ") || "None reported"}</dd>
+                </dl>
+              </details>`
+            : nothing
+        }
+        ${renderOnlineFirmware(this.host.online, device.serial, connected)}
+        ${renderPublishedReleases(
+          this.host.online,
+          device.serial,
+          status.active_firmware_version,
+          connected,
+        )}
+      </section>
+      <p class="application-meta">
         Firmware actions require administrator access. Refresh status before
         making changes.
       </p>
       ${
-        !legacy
-          ? html`<div class="actions">
-              ${action("Commit firmware", "commit", status.is_committed === false)}
-              ${action("Rollback firmware", "rollback", status.inactive_firmware_version !== null)}
-              ${action("Purge previous firmware", "purge", status.inactive_firmware_version !== null && status.is_committed === true)}
-              ${action("Stop automatic rollback", "stop_auto", status.time_to_rollback !== null)}
-              ${action("Factory default", "factory_default", true)}
-            </div>`
+        uncommitted
+          ? html`<section class="firmware-actions" aria-label="Commit">
+              <h3>Commit</h3>
+              ${action("Commit firmware", "commit", "commit", `Keep ${status.active_firmware_version} as the running firmware.`)}
+              ${status.time_to_rollback !== null ? action("Stop automatic rollback", "stop_auto", "stopAuto", "Stop the rollback timer without committing.") : nothing}
+            </section>`
           : nothing
       }
-      <axis-button
-        class="firmware-upgrade-trigger"
-        ?disabled=${!enabled || status.is_committed === false}
-        @click=${this.interfaces.firmware.openUpgrade}
-        >Upgrade firmware</axis-button
-      >
-      ${status.is_committed === false ? html`<p>Commit the active firmware before upgrading.</p>` : nothing}
+      <section class="firmware-actions" aria-label="Upgrade">
+        <h3>Upgrade</h3>
+        <div class="firmware-action">
+          <axis-button
+            class="firmware-upgrade-trigger"
+            variant="brand"
+            ?disabled=${!enabled || status.is_committed === false}
+            @click=${this.interfaces.firmware.openUpgrade}
+            >Upgrade firmware</axis-button
+          >
+          <span class="application-info">
+            <span
+              >${status.is_committed === false ? "Commit the active firmware before upgrading." : "Install an image from the firmware folder or a file."}</span
+            >
+            <span class="api-method"
+              >${legacy ? "firmwareupgrade.cgi" : "firmware_management · upgrade"}</span
+            >
+          </span>
+        </div>
+      </section>
       ${
-        state.firmwareConfirm && state.firmwareConfirm !== "upgrade"
-          ? html`
-              <p role="alert">
-                Confirm ${state.firmwareConfirm.replace("_", " ")} for
-                ${deviceName(device)} (${device.serial}).
-                ${state.firmwareConfirm === "rollback" ? "The device reboots and restores the previous configuration; application data is not rolled back." : ""}
-                ${state.firmwareConfirm === "purge" ? "The previous firmware is removed and rollback will no longer be possible." : ""}
-                ${state.firmwareConfirm === "stop_auto" ? "Stopping the timer does not commit the firmware." : ""}
-                ${state.firmwareConfirm === "factory_default" ? "The device reboots and removes or resets applications. Hard reset also resets the network address." : ""}
-              </p>
-              ${
-                state.firmwareConfirm === "factory_default"
-                  ? html`<label
-                      >Reset mode
-                      <select
-                        .value=${state.firmwareMode === "hard" ? "hard" : "soft"}
-                        ?disabled=${state.firmwarePending}
-                        @change=${(event: Event) => this.interfaces.update({ firmwareMode: (event.currentTarget as HTMLSelectElement).value === "hard" ? "hard" : "soft" })}
-                      >
-                        <option value="soft">Soft</option>
-                        <option value="hard">Hard</option>
-                      </select></label
-                    >`
-                  : nothing
-              }
-              <axis-button
-                variant="brand"
-                .busy=${state.firmwarePending}
-                ?disabled=${!enabled}
-                @click=${() => this.interfaces.firmware.write(device.serial)}
-                >Confirm</axis-button
-              >
-              <axis-button
-                ?disabled=${state.firmwarePending}
-                @click=${() => this.interfaces.update({ firmwareConfirm: null })}
-                >Cancel</axis-button
-              >
-            `
+        !legacy && inactive !== null
+          ? html`<section class="firmware-actions" aria-label="Roll back">
+              <h3>Roll back</h3>
+              ${action(`Roll back to ${inactive}`, "rollback", "rollback", "Restart into the previous firmware and its configuration.")}
+            </section>`
+          : nothing
+      }
+      ${
+        !legacy
+          ? html`<section
+              class="firmware-actions firmware-danger"
+              aria-label="Danger zone"
+            >
+              <h3>Danger zone</h3>
+              ${inactive !== null && status.is_committed === true ? action("Purge previous firmware", "purge", "purge", `Remove ${inactive}; rolling back is no longer possible.`) : nothing}
+              ${action("Factory default", "factory_default", "factoryDefault", "Reset settings and applications. A hard reset also resets the network address.")}
+            </section>`
           : nothing
       }
     `;
+  }
+
+  /** The confirmation shown under the firmware action it confirms. */
+  private renderConfirm(device: Device, enabled: boolean) {
+    const state = this.interfaces.state;
+    const confirm = state.firmwareConfirm;
+    return html`<div class="firmware-confirm">
+      <p role="alert">
+        Confirm ${confirm?.replace("_", " ")} for ${deviceName(device)}
+        (${device.serial}).
+        ${confirm === "rollback" ? "The device reboots and restores the previous configuration; application data is not rolled back." : ""}
+        ${confirm === "purge" ? "The previous firmware is removed and rollback will no longer be possible." : ""}
+        ${confirm === "stop_auto" ? "Stopping the timer does not commit the firmware." : ""}
+        ${confirm === "factory_default" ? "The device reboots and removes or resets applications. Hard reset also resets the network address." : ""}
+      </p>
+      ${
+        confirm === "factory_default"
+          ? html`<label
+              >Reset mode
+              <select
+                .value=${state.firmwareMode === "hard" ? "hard" : "soft"}
+                ?disabled=${state.firmwarePending}
+                @change=${(event: Event) => this.interfaces.update({ firmwareMode: (event.currentTarget as HTMLSelectElement).value === "hard" ? "hard" : "soft" })}
+              >
+                <option value="soft">Soft</option>
+                <option value="hard">Hard</option>
+              </select></label
+            >`
+          : nothing
+      }
+      <div class="actions">
+        <axis-button
+          variant=${confirm === "factory_default" || confirm === "purge" ? "danger" : "brand"}
+          .busy=${state.firmwarePending}
+          ?disabled=${!enabled}
+          @click=${() => this.interfaces.firmware.write(device.serial)}
+          >Confirm</axis-button
+        >
+        <axis-button
+          ?disabled=${state.firmwarePending}
+          @click=${() => this.interfaces.update({ firmwareConfirm: null })}
+          >Cancel</axis-button
+        >
+      </div>
+    </div>`;
   }
 
   renderFirmwareUpgrade(device: Device, connected: boolean) {
@@ -184,9 +268,9 @@ export class DeviceFirmwareView {
           : `roll back after ${state.firmwareRollback || "?"} minutes`;
     const badge = (comparison: FirmwareMatch["comparison"]) =>
       comparison === "newer"
-        ? html`<span class="firmware-badge" data-kind="newer">Newer</span>`
+        ? html`<span class="firmware-badge" data-kind="success">Newer</span>`
         : comparison === "older"
-          ? html`<span class="firmware-badge" data-kind="older"
+          ? html`<span class="firmware-badge" data-kind="warning"
               >Older · downgrade</span
             >`
           : html`<span class="firmware-badge">Version unknown</span>`;

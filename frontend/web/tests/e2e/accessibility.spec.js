@@ -135,6 +135,40 @@ for (const scheme of ["light", "dark"]) {
       await expectAccessible(page, "published release download");
     });
 
+    test("firmware management passes axe", async ({ page }) => {
+      const { requests } = await openApp(page);
+      await select(page, "A", requests, 1);
+      await respond(page, requests[0], health("Camera"));
+      const device = page.getByRole("dialog", { name: "Camera A" });
+      await device
+        .getByRole("button", { name: "Interfaces", exact: true })
+        .click();
+      await expect.poll(() => requests.length).toBe(2);
+      await respond(page, requests[1], [
+        { name: "firmware_management", supported: true },
+      ]);
+      await device
+        .getByRole("button", interfaceRow("firmware_management"))
+        .click();
+      await expect.poll(() => requests.length).toBe(3);
+      await respond(page, requests[2], {
+        status: {
+          active_firmware_version: "12",
+          active_firmware_part: "part",
+          inactive_firmware_version: "11",
+          is_committed: false,
+          pending_commit: "boot",
+          time_to_rollback: 540,
+          last_upgrade_at: null,
+        },
+        versions: ["1.4"],
+      });
+      const details = page.locator("axis-dialog.interface-details dialog");
+      await details.getByRole("button", { name: "Factory default" }).click();
+      await expect(details.getByText(/Confirm factory default/)).toBeVisible();
+      await expectAccessible(page, "firmware management");
+    });
+
     test("the firmware upgrade dialog passes axe", async ({ page }) => {
       const { requests } = await openApp(page);
       const details = await openFirmwareDetails(page, requests);

@@ -90,10 +90,10 @@ export const applicationsStyles = css`
     font-size: var(--axis-font-size-small);
     font-weight: var(--axis-font-weight-medium);
   }
-  .firmware-badge[data-kind="newer"] {
+  .firmware-badge[data-kind="success"] {
     color: var(--axis-color-success);
   }
-  .firmware-badge[data-kind="older"] {
+  .firmware-badge[data-kind="warning"] {
     color: var(--axis-color-warning);
   }
   .firmware-summary,
@@ -156,6 +156,53 @@ export const applicationsStyles = css`
   .api-method {
     font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     font-size: var(--axis-font-size-x-small);
+  }
+  .firmware-status,
+  .firmware-actions {
+    display: grid;
+    gap: var(--axis-space-2);
+    margin-block: var(--axis-space-3);
+    padding: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-card);
+    background: var(--axis-color-surface);
+    min-inline-size: 0;
+  }
+  .firmware-actions h3,
+  .firmware-running,
+  .firmware-facts {
+    margin: 0;
+  }
+  .firmware-danger {
+    border-color: var(--axis-color-danger);
+  }
+  .firmware-status-head,
+  .firmware-online-line,
+  .firmware-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--axis-space-2) var(--axis-space-3);
+  }
+  .firmware-running {
+    font-weight: var(--axis-font-weight-medium);
+  }
+  .firmware-facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: var(--axis-space-1) var(--axis-space-3);
+  }
+  .firmware-facts dd {
+    margin: 0;
+  }
+  .firmware-online-line > .application-meta,
+  .firmware-action > .application-info {
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+  .firmware-confirm {
+    display: grid;
+    gap: var(--axis-space-2);
   }
   .application-info {
     display: grid;

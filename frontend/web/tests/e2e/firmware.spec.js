@@ -129,7 +129,9 @@ test("online firmware discovery survives closing Updates and never enables an on
     },
   });
   const details = interfaceDetails(page);
-  await expect(details.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  await expect(
+    details.getByRole("region", { name: "Online firmware" }),
+  ).toContainText("Latest published: 1.84.4");
   await details
     .getByRole("button", { name: "Check online", exact: true })
     .click();
@@ -700,7 +702,9 @@ test("legacy firmware hides unsupported controls and uploads with default legacy
   };
   await respond(page, requests[2], info);
   const details = interfaceDetails(page);
-  await expect(details.getByText("6.50", { exact: true })).toBeVisible();
+  await expect(
+    details.getByText("Running 6.50", { exact: true }),
+  ).toBeVisible();
   await expect(
     details.getByRole("button", { name: "Commit firmware" }),
   ).toHaveCount(0);
@@ -969,7 +973,7 @@ test("firmware rollback requires confirmation and refreshes the device status", 
   };
   await respond(page, requests[2], { status, versions: ["1.4"] });
   const details = interfaceDetails(page);
-  await details.getByRole("button", { name: "Rollback firmware" }).click();
+  await details.getByRole("button", { name: "Roll back to 11" }).click();
   await expect(
     details.getByText(/restores the previous configuration/),
   ).toBeVisible();
@@ -990,7 +994,7 @@ test("firmware rollback requires confirmation and refreshes the device status", 
   expect(requests[4].type).toBe("device/firmware");
   await respond(page, requests[4], { status, versions: ["1.4"] });
   await expect(details.getByText(/Firmware operation requested/)).toBeVisible();
-  await details.getByRole("button", { name: "Rollback firmware" }).click();
+  await details.getByRole("button", { name: "Roll back to 11" }).click();
   await details.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], undefined, {
@@ -1008,8 +1012,79 @@ test("firmware rollback requires confirmation and refreshes the device status", 
     details.getByText(/Firmware operation outcome is unknown/),
   ).toBeVisible();
   await expect(
-    details.getByRole("button", { name: "Rollback firmware" }),
+    details.getByRole("button", { name: "Roll back to 11" }),
   ).toHaveCount(0);
+});
+
+test("firmware management shows status first and only the actions that apply", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await dialog.getByRole("button", interfaceRow("firmware_management")).click();
+  await expect.poll(() => requests.length).toBe(3);
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: false,
+    pending_commit: "boot",
+    time_to_rollback: 540,
+    last_upgrade_at: null,
+  };
+  await respond(page, requests[2], { status, versions: ["1.4"] });
+  const details = interfaceDetails(page);
+  const summary = details.getByRole("region", { name: "Firmware status" });
+  await expect(summary).toContainText("Running 12");
+  await expect(summary).toContainText("Not committed · rolls back in 540 s");
+  await expect(summary).toContainText("Pending commit");
+  await expect(summary).not.toContainText("Last upgrade");
+  await expect(summary.getByText("Not reported")).toBeHidden();
+  const commit = details.getByRole("region", { name: "Commit" });
+  await expect(commit).toContainText("firmware_management · commit");
+  await expect(
+    commit.getByRole("button", { name: "Stop automatic rollback" }),
+  ).toBeVisible();
+  await expect(
+    details.getByRole("button", { name: "Upgrade firmware" }),
+  ).toBeDisabled();
+  const danger = details.getByRole("region", { name: "Danger zone" });
+  await expect(
+    danger.getByRole("button", { name: "Purge previous firmware" }),
+  ).toHaveCount(0);
+  await danger.getByRole("button", { name: "Factory default" }).click();
+  await expect(danger.getByRole("alert")).toContainText(
+    "Confirm factory default for Camera A",
+  );
+  await danger.getByRole("button", { name: "Cancel" }).click();
+  await expect(danger.getByRole("alert")).toHaveCount(0);
+
+  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], {
+    status: {
+      ...status,
+      is_committed: true,
+      pending_commit: null,
+      time_to_rollback: null,
+    },
+    versions: ["1.4"],
+  });
+  await expect(summary).toContainText("Committed");
+  await expect(details.getByRole("region", { name: "Commit" })).toHaveCount(0);
+  await expect(
+    details.getByRole("button", { name: "Upgrade firmware" }),
+  ).toBeEnabled();
+  await expect(
+    danger.getByRole("button", { name: "Purge previous firmware" }),
+  ).toBeVisible();
 });
 
 test("device actions open firmware upgrade and factory default in Interfaces", async ({
@@ -1077,7 +1152,9 @@ test("published releases download a release's image in one step with progress on
   await details
     .getByRole("button", { name: "Check online", exact: true })
     .click();
-  await expect(details.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  await expect(
+    details.getByRole("region", { name: "Online firmware" }),
+  ).toContainText("Latest published: 1.84.4");
   const section = details.getByRole("region", { name: "Published releases" });
   const toggle = section.getByRole("button", {
     name: "Published releases",
