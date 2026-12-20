@@ -356,8 +356,9 @@ with an address and MAC address when available. Discovered rows also show the
 advertised model when available. Saved rows use an alias, discovered name, or
 model as their label, falling back to the serial number, but never append a
 separate model field. A reported serial mismatch is displayed as a warning.
-Saved device rows and Updates rows show only `IP/host - MAC/serial - current version`
-as metadata, omitting the version when none is known. The version is the last
+Saved device rows show only `IP/host - MAC/serial - current version`
+as metadata, omitting the version when none is known; Updates rows show
+`IP/host - MAC/serial` and the installed version beside the image choice. The version is the last
 known value, not a live health check; firmware suggestions remain in Updates
 and the upgrade dialog rather than adding advisory lines to the device list.
 
@@ -388,15 +389,17 @@ the public Axis MPQT and PACS repositories over HTTPS, then reads only
 `latest/ver.txt`. Results distinguish **Latest published** from locally available
 images; a newer online release alone never enables an upgrade. Release tracks,
 upgrade paths, hardware compatibility, and signatures are not verified by this
-check. **Open release folder** opens the matching repository directory.
+check.
 
-**Published releases** in each Updates row and in a device's firmware view
-lists every release in the model's repository folder, newest first, marking the latest and the installed
-one. Opening a release lists its files with their sizes and publication dates;
-only the image whose name matches the model and version can be downloaded, and
-the other files (such as the SBOM and licenses) are listed for information.
-Release listings are read on request and reused for ten minutes; a version must
-appear in the listing before its folder is read.
+**Published releases** on each Updates model card and in a device's firmware view
+opens the model's releases in their own dialog, grouped by release track
+(major.minor) with the newest first. Each track shows its latest release and
+expands to its older ones. The installed version is marked green when it is the
+latest release and orange when a newer one is published. Each release has a
+**Download** button that saves its image for this model into the firmware
+folder, with progress on the same row. **Release folder** at the top of the
+dialog opens the matching repository directory. Release listings are read on request and reused for ten minutes; a version
+must appear in the listing before its folder is read.
 
 Checks run on the local server and continue after closing a browser. Devices
 sharing a model share the lookup. Successful versions, timestamps, and model
@@ -411,12 +414,13 @@ Manual attempts for the same model are coalesced within one minute; model
 listings are cached for a day. Clearing saved device-view data also clears online
 results. These checks do not download firmware images or install updates.
 
-For a newer online release, **Download firmware** saves the pinned version to the
+For a newer online release, **Download <version>** saves the pinned version to the
 configured **Firmware images** folder; **Download** beside a listed release's image
 does the same for any published release, older ones included. Downloads continue when the pane or browser
 closes; progress and failures appear in Updates and the device firmware view.
-The server allows two downloads at a time, shares identical model downloads,
-bounds images to 1 GiB, and uses the existing catalog inspection and matching rules
+Each release downloads as its own job, so several can be queued at once. The server
+downloads two at a time and queues the rest, shares a request for a release already
+downloading, bounds images to 1 GiB, and uses the existing catalog inspection and matching rules
 before publishing a complete file. Embedded version and device metadata are checked
 when available; older, unrecognized formats retain explicitly unverified filename
 hints. It never replaces an existing file. This is not signature verification or an
@@ -441,14 +445,24 @@ server-side firmware folder under **Server settings → Firmware images**.
 The folder is scanned automatically and can be rescanned there. The
 Updates view and upgrade dialog show suggestions based on image metadata or
 filenames and saved device model and hardware information; this information may
-be stale. Images with known versions older than or equal to the last known
-installed version are omitted; images whose versions cannot be compared are
-labeled separately. Clearing saved view data also removes the last-known
+be stale. Images equal to the last known installed version are omitted, and
+images whose versions cannot be compared are labeled separately. Older images
+appear only in the upgrade dialog, marked as a downgrade. Keeping settings is
+not supported when downgrading, so choosing an older image selects a hard
+factory default by default and the button reads **Downgrade to <version>**.
+The other reset choices stay available and show a warning. Clearing saved view data also removes the last-known
 identity. Older images may use an undocumented header as a hint. These matches
 and image signatures are **not verified** and do not establish compatibility.
 The device must validate the firmware. Server files are copied into a private
 temporary snapshot and checked against the reviewed digest before upgrading;
 the device identity and available hardware information are checked again.
+The firmware view shows the running version and its commit state first, then
+only the facts the device reported, with the raw status under **Details**. Its
+actions are grouped: **Commit** (only while the firmware is uncommitted),
+**Upgrade**, **Roll back** to the previous version, and a **Danger zone** for
+purge and factory default; each names the API method it calls. The upgrade
+dialog walks through choosing an image, what will happen, and the options,
+which stay folded behind a summary until opened.
 Starting an upgrade
 purges the previous firmware even if the upgrade fails. Rollback restores the
 previous configuration but not application data. Factory defaults and upgrades
@@ -466,19 +480,28 @@ while Updates verifies the saved serial and target version by read-back.
 Failed or uncertain modern writes never fall back to a legacy write.
 
 Open **Updates** beside **Server settings** to manage firmware across registered
-devices. The initial list shows known newer matches; **Show all devices** also
-shows devices with unknown comparisons or no matching images. Each device has
-a firmware selector and an individual **Update** action. The highest known
+devices. Devices are grouped by model: each model card shows the latest
+published version, whether it is in the firmware folder, its releases, and the
+model's download, and lists its devices below. **Needs attention** shows known
+newer matches; **All devices** also shows devices with unknown comparisons or
+no matching images. Each device has a firmware selector and an individual
+**Update** action. The highest known
 newer release is selected initially; unknown comparisons require explicit
 selection. Uncheck a device to exclude it from **Update selected (N)**, or use
 **Select all eligible** and **Clear selection**.
 
-Updates run sequentially by default. Choose **Parallel** and a maximum number
-of simultaneous updates, or **All selected devices at once**, to update in
-parallel. The confirmation lists every selected device and image and warns
+**Park** hides a device from **Needs attention** until firmware newer than the
+newest version known for it at the time is published or added to the folder.
+The server saves parked devices in the `[web]` settings of `config.toml`.
+**All devices** shows a parked device with **Unpark**, and a parked device is
+never selected for **Update selected (N)** by default.
+
+Updates run one at a time by default. Choose **In parallel** and a maximum
+number of simultaneous updates, or **All at once**, to update in parallel. The confirmation lists every selected device and image and warns
 about simultaneous outages. Batch upgrades use no factory reset and the
-device's automatic commit/rollback defaults. Use the existing per-device
-upgrade dialog for custom reset or commit/rollback options.
+device's automatic commit/rollback defaults, and never downgrade. Use the
+per-device upgrade dialog for a downgrade or for custom reset or
+commit/rollback options.
 
 The server owns each batch, so closing the dialog or reconnecting a browser
 does not stop it. Once started, Updates shows only the batch's devices, version
@@ -979,7 +1002,7 @@ axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
 axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
-axis firmware releases|files|download
+axis firmware releases|download
 axis doctor
 axis web
 axis completion zsh
@@ -1245,9 +1268,8 @@ axis siren-config stop --all --device strobe
 
 `axis firmware` reads the public Axis repository for a saved device's model,
 without contacting the device. `releases` lists the published releases newest
-first and names the release folder, `files VERSION` lists one release's files
-and marks the model's image, and `download VERSION` saves that image into the
-firmware folder chosen in the web interface's **Server settings → Firmware
+first and names the release folder, and `download VERSION` saves that
+release's image into the firmware folder chosen in the web interface's **Server settings → Firmware
 images**, the same folder the web client downloads to. Download refuses when no
 folder is configured, checks the image like the web client does, and never
 replaces an existing file; nothing is installed. The model comes from the saved
@@ -1255,7 +1277,6 @@ device, so run `axis device health` first if it is not known yet.
 
 ```bash
 axis firmware releases --device front
-axis firmware files 12.0.1 --device front
 axis firmware download 11.11.73 --device front
 ```
 

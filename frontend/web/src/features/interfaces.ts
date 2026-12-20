@@ -223,6 +223,8 @@ export class InterfacesController implements InterfaceContext {
     firmwareMode: "none",
     firmwareCommit: "default",
     firmwareRollback: "default",
+    firmwareDowngrade: false,
+    firmwareOptionsOpen: false,
   };
 
   constructor(

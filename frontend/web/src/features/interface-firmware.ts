@@ -6,6 +6,7 @@ import { LatestRequest } from "../controllers/latest-request";
 import {
   firmwareAction,
   type FirmwareInfo,
+  type FirmwareMatch,
   type FirmwareOptions,
 } from "../data/devices";
 import type { InterfaceContext, InterfacesState } from "./interface-state";
@@ -108,7 +109,30 @@ export class FirmwareController {
       firmwareMode: "none",
       firmwareCommit: "default",
       firmwareRollback: "default",
+      firmwareDowngrade: false,
+      firmwareOptionsOpen: false,
       firmwareDragging: false,
+    });
+  };
+
+  /**
+   * Choose a server image. Keeping settings is not supported when downgrading,
+   * so an older image selects a hard factory default by default; leaving a
+   * downgrade goes back to keeping settings.
+   */
+  chooseImage = (match: FirmwareMatch): void => {
+    if (this.context.state.firmwarePending) return;
+    const downgrade = match.comparison === "older";
+    this.context.update({
+      firmwareImage: match.image,
+      firmwareFile: null,
+      firmwareFileError: "",
+      firmwareDowngrade: downgrade,
+      ...(downgrade
+        ? { firmwareMode: "hard" as const }
+        : this.context.state.firmwareDowngrade
+          ? { firmwareMode: "none" as const }
+          : {}),
     });
   };
 
@@ -154,6 +178,10 @@ export class FirmwareController {
       firmwareFile: file,
       firmwareImage: null,
       firmwareFileError: "",
+      firmwareDowngrade: false,
+      ...(this.context.state.firmwareDowngrade
+        ? { firmwareMode: "none" as const }
+        : {}),
     });
   }
 

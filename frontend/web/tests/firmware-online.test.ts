@@ -104,14 +104,16 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
     devices: {
       SERIAL: {
         ...base.devices.SERIAL,
-        download: {
-          version: "1.84.4",
-          stage: "downloading",
-          filename: "",
-          received: 10,
-          total: 20,
-          error: "",
-        },
+        downloads: [
+          {
+            version: "1.84.4",
+            stage: "downloading",
+            filename: "",
+            received: 10,
+            total: 20,
+            error: "",
+          },
+        ],
       },
     },
   };
@@ -121,6 +123,21 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
     device: "SERIAL",
     version: "1.84.4",
   });
+  expect(controller.job("SERIAL", "1.84.4")?.received).toBe(10);
+  expect(controller.job("SERIAL", "1.80.0")).toBeNull();
+  // A poll in flight does not swallow another release's download request.
+  let poll!: (value: unknown) => void;
+  call.mockReturnValueOnce(new Promise((done) => (poll = done)));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(controller.pending).toBe(true);
+  await controller.download("SERIAL", "1.80.0");
+  expect(call).toHaveBeenLastCalledWith("firmware/download", {
+    device: "SERIAL",
+    version: "1.80.0",
+  });
+  poll(base);
+  await Promise.resolve();
+  expect(controller.result).toEqual(progress);
   await vi.advanceTimersByTimeAsync(1000);
   expect(call).toHaveBeenLastCalledWith("firmware/online", {});
   const complete: OnlineFirmwareSnapshot = {
@@ -128,14 +145,16 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
     devices: {
       SERIAL: {
         ...base.devices.SERIAL,
-        download: {
-          version: "1.84.4",
-          stage: "downloaded",
-          filename: "A9161_1_84_4.bin",
-          received: 20,
-          total: 20,
-          error: "",
-        },
+        downloads: [
+          {
+            version: "1.84.4",
+            stage: "downloaded",
+            filename: "A9161_1_84_4.bin",
+            received: 20,
+            total: 20,
+            error: "",
+          },
+        ],
       },
     },
   };
@@ -151,46 +170,48 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
   controller.dispose();
 });
 
-test("lists one device's releases and one release's files, dropping late answers", async () => {
+test("lists one device's releases at a time, dropping late answers", async () => {
   const connection = new AxisConnection(vi.fn());
   const call = vi.spyOn(connection, "callWS");
   call.mockResolvedValue(wireResults["firmware/online"]);
   const controller = new OnlineFirmwareController(connection, vi.fn());
-  await controller.toggleReleases("SERIAL");
+  await controller.openReleases("SERIAL", "A9161", ["1.84.3"]);
   expect(call).not.toHaveBeenCalled();
+  expect(controller.isConnected).toBe(false);
   controller.connectionChanged(true);
   let answer!: (value: unknown) => void;
   call.mockReturnValueOnce(new Promise((done) => (answer = done)));
-  const opened = controller.toggleReleases("SERIAL");
-  expect(controller.releasesDevice).toBe("SERIAL");
+  const trigger = { focus: vi.fn() } as unknown as HTMLElement;
+  const opened = controller.openReleases(
+    "SERIAL",
+    "A9161",
+    ["1.84.3", ""],
+    trigger,
+  );
+  expect(controller).toMatchObject({
+    releasesDevice: "SERIAL",
+    releasesModel: "A9161",
+    releasesInstalled: ["1.84.3"],
+  });
   expect(call).toHaveBeenLastCalledWith("firmware/releases", {
     device: "SERIAL",
   });
   answer(wireResults["firmware/releases"]);
   await opened;
   expect(controller.releases).toEqual(wireResults["firmware/releases"]);
-  call.mockResolvedValueOnce(wireResults["firmware/release-files"]);
-  await controller.toggleRelease("SERIAL", "1.80.0");
-  expect(call).toHaveBeenLastCalledWith("firmware/release-files", {
-    device: "SERIAL",
-    version: "1.80.0",
-  });
-  expect(controller.openRelease).toBe("1.80.0");
-  expect(controller.releaseFiles).toEqual(
-    wireResults["firmware/release-files"],
-  );
-  await controller.toggleRelease("SERIAL", "1.80.0");
-  expect(controller.openRelease).toBeNull();
-  expect(controller.releaseFiles).toBeNull();
   call.mockReturnValueOnce(new Promise((done) => (answer = done)));
-  const late = controller.toggleRelease("SERIAL", "1.84.4");
-  await controller.toggleRelease("OTHER", "1.84.4");
-  answer(wireResults["firmware/release-files"]);
+  const late = controller.openReleases("OTHER", "A9161", []);
+  expect(controller.releasesDevice).toBe("OTHER");
+  expect(controller.releases).toBeNull();
+  expect(trigger.focus).not.toHaveBeenCalled();
+  controller.closeReleases();
+  answer(wireResults["firmware/releases"]);
   await late;
-  expect(controller.releaseFiles).toBeNull();
-  await controller.toggleReleases("SERIAL");
   expect(controller.releasesDevice).toBeNull();
   expect(controller.releases).toBeNull();
+  await controller.openReleases("SERIAL", "A9161", [], trigger);
+  controller.closeReleases();
+  expect(trigger.focus).toHaveBeenCalledOnce();
   controller.dispose();
 });
 
@@ -201,22 +222,22 @@ test("reports listing failures and clears listings when the connection closes", 
   const controller = new OnlineFirmwareController(connection, vi.fn());
   controller.connectionChanged(true);
   call.mockRejectedValueOnce(new Error("Connection lost"));
-  await controller.toggleReleases("SERIAL");
+  await controller.openReleases("SERIAL", "A9161", []);
   expect(controller.listingError).toBe("Connection lost");
-  await controller.toggleReleases("SERIAL");
   call.mockResolvedValueOnce(wireResults["firmware/releases"]);
-  await controller.toggleReleases("SERIAL");
-  call.mockRejectedValueOnce(new Error("Timed out"));
-  await controller.toggleRelease("SERIAL", "1.80.0");
-  expect(controller.listingError).toBe("Timed out");
-  controller.allReleases = true;
+  await controller.openReleases("SERIAL", "A9161", []);
+  expect(controller.listingError).toBe("");
+  controller.toggleTrack("1.84");
+  controller.toggleTrack("1.82");
+  controller.toggleTrack("1.84");
+  expect([...controller.toggledTracks]).toEqual(["1.82"]);
   controller.connectionChanged(false);
   expect(controller.releasesDevice).toBeNull();
-  expect(controller.allReleases).toBe(false);
+  expect(controller.toggledTracks.size).toBe(0);
   expect(controller.listingError).toBe("");
   controller.connectionChanged(true);
   call.mockResolvedValueOnce(wireResults["firmware/releases"]);
-  await controller.toggleReleases("SERIAL");
+  await controller.openReleases("SERIAL", "A9161", []);
   controller.clear();
   expect(controller.releases).toBeNull();
   controller.dispose();

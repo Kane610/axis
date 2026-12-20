@@ -150,7 +150,6 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["siren-config", "profile", "function-set"],
         ["firmware"],
         ["firmware", "releases"],
-        ["firmware", "files"],
         ["firmware", "download"],
         ["doctor"],
         ["web"],
@@ -1815,7 +1814,7 @@ def test_siren_config_write_interrupted(runtime: Runtime) -> None:
 FIRMWARE_FOLDER = ROOTS[0] + "M123/"
 
 
-def firmware_repository(release_folder: object = None) -> AsyncMock:
+def firmware_repository(failure: Exception | None = None) -> AsyncMock:
     """Serve the public listings for the fixture's model, M123."""
 
     async def fetch(url: str) -> str:
@@ -1823,22 +1822,18 @@ def firmware_repository(release_folder: object = None) -> AsyncMock:
             return '<a href="M123/">M123/</a>'
         if url == ROOTS[1]:
             return '<a href="A9161/">A9161/</a>'
-        if url == FIRMWARE_FOLDER:
-            return (
-                '<a href="11_0_1/">11_0_1/</a> 01-Jan-2025 00:00 -\n'
-                '<a href="12_0_1/">12_0_1/</a> 01-Jan-2026 00:00 -\n'
-            )
-        if isinstance(release_folder, Exception):
-            raise release_folder
+        if failure is not None:
+            raise failure
         return (
-            '<a href="M123_11_0_1.bin">M123_11_0_1.bin</a> 01-Jan-2025 00:00 1048576\n'
+            '<a href="11_0_1/">11_0_1/</a> 01-Jan-2025 00:00 -\n'
+            '<a href="12_0_1/">12_0_1/</a> 01-Jan-2026 00:00 -\n'
         )
 
     return AsyncMock(side_effect=fetch)
 
 
-def test_firmware_releases_and_files(runtime: Runtime) -> None:
-    """List releases newest first and a release's files from the public repository."""
+def test_firmware_releases(runtime: Runtime, tmp_path: Path) -> None:
+    """List releases newest first and refuse to download an unlisted one."""
     fetch = firmware_repository()
     with patch.object(commands, "OnlineFirmware", lambda: OnlineFirmware(fetch)):
         listed = invoke(runtime, ["firmware", "releases", "--device", "SERIAL"])
@@ -1852,18 +1847,12 @@ def test_firmware_releases_and_files(runtime: Runtime) -> None:
             "version": "12.0.1",
             "published": "01-Jan-2026 00:00",
         }
-        files = invoke(
-            runtime, ["firmware", "files", "11.0.1", "--device", "SERIAL", "--json"]
+        runtime.registry.update_web_settings(
+            None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
         )
-        assert json.loads(files.output) == [
-            {
-                "name": "M123_11_0_1.bin",
-                "published": "01-Jan-2025 00:00",
-                "size": 1048576,
-                "image": True,
-            }
-        ]
-        unlisted = invoke(runtime, ["firmware", "files", "9.0", "--device", "SERIAL"])
+        unlisted = invoke(
+            runtime, ["firmware", "download", "9.0", "--device", "SERIAL"]
+        )
         assert unlisted.exit_code == 1
         assert "not published" in unlisted.output
 
@@ -1872,7 +1861,7 @@ def test_firmware_reads_explain_failures(runtime: Runtime) -> None:
     """Explain unreadable listings and an unknown device model."""
     fetch = firmware_repository(TimeoutError())
     with patch.object(commands, "OnlineFirmware", lambda: OnlineFirmware(fetch)):
-        failed = invoke(runtime, ["firmware", "files", "11.0.1", "--device", "SERIAL"])
+        failed = invoke(runtime, ["firmware", "releases", "--device", "SERIAL"])
     assert failed.exit_code == 1
     assert "could not be read" in failed.output
     record = runtime.registry.resolve("SERIAL")

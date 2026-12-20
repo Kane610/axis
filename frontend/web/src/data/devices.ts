@@ -33,7 +33,8 @@ export type FirmwareImage = {
 export type FirmwareMatch = {
   image: FirmwareImage;
   reason: "metadata" | "model" | "hardware" | "filename";
-  comparison: "newer" | "unknown";
+  /** Older images are offered only for a reviewed downgrade, never a batch. */
+  comparison: "newer" | "unknown" | "older";
 };
 export type LastKnownDevice = {
   model: string;
@@ -42,6 +43,8 @@ export type LastKnownDevice = {
   observed_at: string;
   source: "device" | "discovery" | "registry";
   refresh_error: string;
+  /** The version the device's update notice is parked at, or "" when not parked. */
+  parked: string;
 };
 export type FirmwareCatalog = {
   folder: string | null;
@@ -756,7 +759,8 @@ export type OnlineFirmwareResult = {
   attempted_at: number | null;
   error: string;
   comparison: "newer" | "not_newer" | "unknown";
-  download: FirmwareDownload | null;
+  /** The model's release downloads, oldest request first, one per release. */
+  downloads: FirmwareDownload[];
 };
 export type FirmwareDownload = {
   version: string;
@@ -772,18 +776,6 @@ export type FirmwareReleases = {
   model: string;
   url: string;
   releases: PublishedRelease[];
-  error: string;
-};
-export type ReleaseFile = {
-  name: string;
-  published: string;
-  size: number | null;
-  image: boolean;
-};
-export type FirmwareReleaseFiles = {
-  device: string;
-  version: string;
-  files: ReleaseFile[];
   error: string;
 };
 export type OnlineFirmwareSnapshot = {

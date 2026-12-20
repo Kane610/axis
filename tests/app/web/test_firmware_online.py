@@ -1,6 +1,7 @@
 """Verify persistent public firmware checks and browser-independent scheduling."""
 
 import asyncio
+import dataclasses
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from app.web.cache import DeviceViewCache
 from app.web.server import (
     catalogs as server_catalogs,
 )
+from axis.models.basic_device_info import DeviceInformation
 
 from tests.app.web.helpers import TOKEN, command, connect
 
@@ -35,6 +37,11 @@ def setup(registry):
             "product": "Controller",
             "firmware_version": "1.84.3",
             "observed_at": "2026-01-01T00:00:00Z",
+            "device_information": {
+                item.name: "ABC" if item.name == "hardware_id" else ""
+                for item in dataclasses.fields(DeviceInformation)
+                if item.name != "id"
+            },
         },
         1,
     )
@@ -271,7 +278,7 @@ async def test_download_survives_socket_closure_and_refreshes_catalog(
 
     async def download(result, folder, hardware_id, progress, validate):
         assert result.version == "1.84.4"
-        assert hardware_id == ""
+        assert hardware_id == "ABC"
         progress(10, 20)
         began.set()
         await release.wait()
@@ -291,7 +298,7 @@ async def test_download_survives_socket_closure_and_refreshes_catalog(
     result = await command(
         socket, type="firmware/download", device="SERIAL", version="1.84.4"
     )
-    assert result["result"]["devices"]["SERIAL"]["download"]["stage"] in (
+    assert result["result"]["devices"]["SERIAL"]["downloads"][0]["stage"] in (
         "queued",
         "downloading",
     )
@@ -299,14 +306,16 @@ async def test_download_survives_socket_closure_and_refreshes_catalog(
     duplicate = await command(
         socket, type="firmware/download", device="SERIAL", version="1.84.4"
     )
-    assert duplicate["result"]["devices"]["SERIAL"]["download"]["received"] == 10
+    assert [
+        job["received"] for job in duplicate["result"]["devices"]["SERIAL"]["downloads"]
+    ] == [10]
     await socket.close()
     release.set()
     socket = await connect(client)
     async with asyncio.timeout(2):
         while True:
             result = (await command(socket, type="firmware/online"))["result"]
-            if result["devices"]["SERIAL"]["download"]["stage"] == "downloaded":
+            if result["devices"]["SERIAL"]["downloads"][0]["stage"] == "downloaded":
                 break
     catalog = (await command(socket, type="firmware/catalog"))["result"]
     assert catalog["images"][0]["filename"] == filename
@@ -316,7 +325,7 @@ async def test_download_survives_socket_closure_and_refreshes_catalog(
     assert (tmp_path / filename).exists()
     assert (await command(socket, type="firmware/online"))["result"]["devices"][
         "SERIAL"
-    ]["download"] is None
+    ]["downloads"] == []
     assert "download" not in cache.read()["devices"].get("SERIAL", {}).get(
         "firmware_online", {}
     ).get("data", {})
@@ -338,12 +347,12 @@ async def test_download_reuses_completed_images_and_handles_removed_files(
         online, "download_firmware", AsyncMock(side_effect=download)
     ) as fetch:
         await checks.start_download("SERIAL", "1.84.4")
-        await checks.downloads["a9161"].task
+        await checks.downloads["a9161", "1.84.4"].task
         await checks.start_download("SERIAL", "1.84.4")
         assert fetch.await_count == 1
         (tmp_path / filename).unlink()
         await checks.start_download("SERIAL", "1.84.4")
-        await checks.downloads["a9161"].task
+        await checks.downloads["a9161", "1.84.4"].task
         assert fetch.await_count == 2
 
 
@@ -362,6 +371,7 @@ MODEL_INDEX = (
     '<a href="1_84_4/">1_84_4/</a> 01-Jan-2026 00:00 -\n'
     '<a href="1_80_0/">1_80_0/</a> 01-Jan-2025 00:00 -\n'
 )
+MODEL_INDEX_LONG = MODEL_INDEX + '<a href="1_79_0/">1_79_0/</a> 01-Jan-2024 00:00 -\n'
 
 
 async def test_download_accepts_listed_older_releases(registry, tmp_path, monkeypatch):
@@ -389,15 +399,18 @@ async def test_download_accepts_listed_older_releases(registry, tmp_path, monkey
 
     monkeypatch.setattr(online, "download_firmware", download)
     await checks.start_download("SERIAL", "1.84.4")
-    await checks.downloads["a9161"].task
+    await checks.downloads["a9161", "1.84.4"].task
     checks.service.fetch.assert_not_awaited()
     snapshot = await checks.start_download("SERIAL", "1.80.0")
-    await checks.downloads["a9161"].task
+    await checks.downloads["a9161", "1.80.0"].task
     checks.service.fetch.assert_awaited_once_with(folder)
     assert received[1] == PublishedFirmware("A9161", "1.80.0", folder)
-    assert snapshot["devices"]["SERIAL"]["download"]["version"] == "1.80.0"
+    assert [job["version"] for job in snapshot["devices"]["SERIAL"]["downloads"]] == [
+        "1.84.4",
+        "1.80.0",
+    ]
     failed = await checks.start_download("SERIAL", "1.79.0")
-    assert failed["devices"]["SERIAL"]["download"] == {
+    assert failed["devices"]["SERIAL"]["downloads"][-1] == {
         "version": "1.79.0",
         "stage": "failed",
         "filename": "",
@@ -405,7 +418,7 @@ async def test_download_accepts_listed_older_releases(registry, tmp_path, monkey
         "total": None,
         "error": "The release is not published for this model.",
     }
-    assert checks.downloads["a9161"].task is None
+    assert checks.downloads["a9161", "1.79.0"].task is None
 
 
 async def test_download_reports_unreadable_listings(registry, tmp_path):
@@ -413,7 +426,7 @@ async def test_download_reports_unreadable_listings(registry, tmp_path):
     _, checks = downloadable(registry, tmp_path)
     checks.service.fetch = AsyncMock(side_effect=ClientConnectionError())
     failed = await checks.start_download("SERIAL", "1.80.0")
-    assert "could not be read" in failed["devices"]["SERIAL"]["download"]["error"]
+    assert "could not be read" in failed["devices"]["SERIAL"]["downloads"][0]["error"]
 
 
 @pytest.mark.parametrize(
@@ -463,41 +476,57 @@ async def test_background_download_failures_are_visible(registry, tmp_path, fail
                 100,
             )
         release.set()
-        await checks.downloads["a9161"].task
-    job = checks.downloads["a9161"]
+        await checks.downloads["a9161", "1.84.4"].task
+    job = checks.downloads["a9161", "1.84.4"]
     assert job.stage == ("downloaded" if failure == "catalog" else "failed")
     assert job.error
     if failure == "exists":
         assert "not replaced" in job.error
     if failure == "folder":
-        assert (await checks.read())["devices"]["SERIAL"]["download"] is None
+        assert (await checks.read())["devices"]["SERIAL"]["downloads"] == []
 
 
-async def test_active_downloads_cannot_be_replaced_and_clear_cancels_work(
-    registry, tmp_path
-):
-    """An online recheck cannot replace an active job, and cache clearing cancels it."""
+async def test_releases_queue_and_download_two_at_a_time(registry, tmp_path):
+    """Each release has its own job; a third waits as queued, and clearing cancels all."""
     _, checks = downloadable(registry, tmp_path)
+    checks.service.fetch = AsyncMock(return_value=MODEL_INDEX_LONG)
+    started: list[str] = []
     began = asyncio.Event()
 
-    async def download(*args):
-        began.set()
+    async def download(result, *args):
+        started.append(result.version)
+        if len(started) == 2:
+            began.set()
         await asyncio.Event().wait()
 
     with patch.object(online, "download_firmware", AsyncMock(side_effect=download)):
-        await checks.start_download("SERIAL", "1.84.4")
+        for version in ("1.84.4", "1.80.0", "1.79.0"):
+            await checks.start_download("SERIAL", version)
         await began.wait()
-        task = checks.downloads["a9161"].task
-        checks.service.results["a9161"] = replace(
-            checks.service.results["a9161"], version="1.84.5"
+        await asyncio.sleep(0)
+        jobs = (await checks.read())["devices"]["SERIAL"]["downloads"]
+        assert [(job["version"], job["stage"]) for job in jobs] == [
+            ("1.84.4", "downloading"),
+            ("1.80.0", "downloading"),
+            ("1.79.0", "queued"),
+        ]
+        assert started == ["1.84.4", "1.80.0"]
+        task = checks.downloads["a9161", "1.84.4"].task
+        # Asking again for a running release shares its job.
+        await checks.start_download("SERIAL", "1.84.4")
+        assert checks.downloads["a9161", "1.84.4"].task is task
+        registry.update_web_settings(
+            None,
+            None,
+            firmware_folder=str(tmp_path / "other"),
+            update_firmware_folder=True,
         )
-        assert (await checks.read())["devices"]["SERIAL"]["download"][
-            "version"
-        ] == "1.84.4"
-        with pytest.raises(ValueError, match="already running"):
-            await checks.start_download("SERIAL", "1.84.5")
+        (tmp_path / "other").mkdir()
+        with pytest.raises(ValueError, match="another folder"):
+            await checks.start_download("SERIAL", "1.84.4")
+        tasks = [job.task for job in checks.downloads.values()]
         await checks.clear()
-        assert task.cancelled()
+        assert all(task.cancelled() for task in tasks)
         assert not checks.downloads
 
 
@@ -525,72 +554,34 @@ async def test_download_refresh_waits_for_older_catalog_scan(registry):
 async def test_release_listings_match_the_wire_examples(
     aiohttp_client, registry, tmp_path, wire_results, monkeypatch
 ):
-    """List releases and one release's files by device, without contacting it."""
+    """List a device model's releases without contacting the device."""
     downloadable(registry, tmp_path)
-    folder = "https://ftp.axis.com/pub/axis/software/PACS/A9161/"
-    files = (
-        '<a href="A9161_1_80_0.bin">A9161_1_80_0.bin</a> 01-Jan-2025 00:00 52428800\n'
-        '<a href="A9161_1_80_0_sbom.cdx.json">x</a> 01-Jan-2025 00:00 2196525\n'
-    )
-
-    async def fetch(url):
-        return MODEL_INDEX if url == folder else files
-
     monkeypatch.setattr(
-        online, "OnlineFirmware", lambda: OnlineFirmware(AsyncMock(side_effect=fetch))
+        online,
+        "OnlineFirmware",
+        lambda: OnlineFirmware(AsyncMock(return_value=MODEL_INDEX)),
     )
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     socket = await connect(client)
     releases = await command(socket, type="firmware/releases", device="SERIAL")
     assert releases["result"] == wire_results["firmware/releases"]
-    listed = await command(
-        socket, type="firmware/release-files", device="SERIAL", version="1.80.0"
-    )
-    assert listed["result"] == wire_results["firmware/release-files"]
     for fields in [
         {"type": "firmware/releases"},
         {"type": "firmware/releases", "device": ""},
-        {"type": "firmware/release-files", "device": "SERIAL"},
-        {"type": "firmware/release-files", "device": True, "version": "1"},
     ]:
         assert "error" in await command(socket, **fields)
 
 
 @pytest.mark.parametrize(
     ("failure", "detail"),
-    [
-        (ClientConnectionError(), "could not be read"),
-        (None, "not published"),
-    ],
+    [(ClientConnectionError(), "could not be read"), (ValueError("empty"), "empty")],
 )
 async def test_release_listing_failures_are_reported(
     registry, tmp_path, failure, detail
 ):
-    """Report repository failures and unlisted versions in the result."""
+    """Report repository failures and unresolved models in the result."""
     _, checks = downloadable(registry, tmp_path)
-    checks.service.fetch = AsyncMock(side_effect=failure, return_value=MODEL_INDEX)
-    files = await checks.release_files("SERIAL", "1.79.0")
-    assert detail in files["error"]
-    assert files["files"] == []
+    checks.service.releases = AsyncMock(side_effect=failure)
     releases = await checks.releases("SERIAL")
-    if failure is None:
-        assert releases["error"] == ""
-    else:
-        assert detail in releases["error"]
-        assert releases["releases"] == []
-
-
-async def test_release_listing_reports_unresolved_models(registry):
-    """Explain a model the repository cannot resolve."""
-    _, checks = setup(registry)
-    checks.service.fetch = AsyncMock(return_value="")
-    assert "empty" in (await checks.releases("SERIAL"))["error"]
-    assert "empty" in (await checks.release_files("SERIAL", "1.0"))["error"]
-
-
-async def test_release_files_report_an_unreadable_release_folder(registry, tmp_path):
-    """Report a release folder that fails after the listing was read."""
-    _, checks = downloadable(registry, tmp_path)
-    checks.service.fetch = AsyncMock(side_effect=[MODEL_INDEX, TimeoutError()])
-    files = await checks.release_files("SERIAL", "1.80.0")
-    assert "could not be read" in files["error"]
+    assert detail in releases["error"]
+    assert releases["releases"] == []

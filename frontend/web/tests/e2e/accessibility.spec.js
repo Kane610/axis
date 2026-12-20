@@ -55,8 +55,78 @@ for (const scheme of ["light", "dark"]) {
       await expectAccessible(page, "Updates");
     });
 
+    test("a parked device in Updates passes axe", async ({ page }) => {
+      const { onlineFirmware } = await openApp(page);
+      onlineFirmware.devices.A = {
+        model: "A9161",
+        installed: "1.84.3",
+        version: "1.84.4",
+        url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+        checked_at: 100,
+        attempted_at: 100,
+        error: "",
+        comparison: "newer",
+        downloads: [],
+      };
+      await page.getByRole("button", { name: "Updates", exact: true }).click();
+      const updates = page.getByRole("dialog", {
+        name: "Updates",
+        exact: true,
+      });
+      await updates
+        .getByRole("button", { name: "Check online", exact: true })
+        .click();
+      await updates
+        .getByRole("button", { name: "Park Camera A until newer firmware" })
+        .click();
+      await expect(updates).toContainText("1 parked device is hidden");
+      await updates.getByRole("button", { name: "All devices" }).click();
+      await expect(
+        updates.getByRole("button", { name: "Unpark Camera A", exact: true }),
+      ).toBeVisible();
+      await expectAccessible(page, "a parked device in Updates");
+    });
+
     test("published releases in Updates pass axe", async ({ page }) => {
-      const { onlineFirmware, firmwareReleases, firmwareReleaseFiles } =
+      const { onlineFirmware, firmwareReleases } = await openApp(page);
+      onlineFirmware.folder = "/firmware";
+      onlineFirmware.devices.A = {
+        model: "A9161",
+        installed: "1.84.3",
+        version: "1.84.4",
+        url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+        checked_at: 100,
+        attempted_at: 100,
+        error: "",
+        comparison: "newer",
+        downloads: [],
+      };
+      publishedReleases(firmwareReleases);
+      await page.getByRole("button", { name: "Updates", exact: true }).click();
+      const row = page
+        .getByRole("dialog", { name: "Updates", exact: true })
+        .getByRole("region", { name: "A9161" });
+      await page
+        .getByRole("dialog", { name: "Updates", exact: true })
+        .getByRole("button", { name: "Check online", exact: true })
+        .click();
+      await row
+        .getByRole("button", { name: "Published releases", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: "Published releases for A9161",
+      });
+      await dialog
+        .getByRole("button", { name: "Show 1 older 1.81 release" })
+        .click();
+      await expect(
+        dialog.getByRole("button", { name: "Download 1.81.0", exact: true }),
+      ).toBeVisible();
+      await expectAccessible(page, "published releases in Updates");
+    });
+
+    test("published releases pass axe", async ({ page }) => {
+      const { requests, onlineFirmware, firmwareReleases } =
         await openApp(page);
       onlineFirmware.folder = "/firmware";
       onlineFirmware.devices.A = {
@@ -68,79 +138,87 @@ for (const scheme of ["light", "dark"]) {
         attempted_at: 100,
         error: "",
         comparison: "newer",
-        download: null,
+        downloads: [
+          {
+            version: "1.80.0",
+            stage: "downloading",
+            filename: "",
+            received: 1048576,
+            total: 52428800,
+            error: "",
+          },
+        ],
       };
-      publishedReleases(firmwareReleases, firmwareReleaseFiles);
-      await page.getByRole("button", { name: "Updates", exact: true }).click();
-      const row = page
-        .getByRole("dialog", { name: "Updates", exact: true })
-        .getByRole("region", { name: "Camera A", exact: true });
-      await row
-        .getByRole("button", { name: "Check online", exact: true })
-        .click();
-      await row
-        .getByRole("button", { name: "Published releases", exact: true })
-        .click();
-      await row
-        .getByRole("button", { name: "Show 1 more release", exact: true })
-        .click();
-      await row.getByRole("button", { name: /^Version 1.80.0/ }).click();
-      await expect(
-        row.getByRole("list", { name: "Files in 1.80.0" }),
-      ).toBeVisible();
-      await expectAccessible(page, "published releases in Updates");
-    });
-
-    test("published releases pass axe", async ({ page }) => {
-      const {
-        requests,
-        onlineFirmware,
-        firmwareReleases,
-        firmwareReleaseFiles,
-      } = await openApp(page);
-      onlineFirmware.folder = "/firmware";
-      publishedReleases(firmwareReleases, firmwareReleaseFiles);
+      publishedReleases(firmwareReleases);
       const details = await openFirmwareDetails(page, requests);
       await details
-        .getByRole("button", { name: "Published releases", exact: true })
-        .click();
-      await details.getByRole("button", { name: /^Version 1.84.4/ }).click();
-      await details.getByRole("button", { name: /^Version 1.84.4/ }).click();
-      await details
-        .getByRole("button", { name: "Show 1 more release", exact: true })
-        .click();
-      await details.getByRole("button", { name: /^Version 1.80.0/ }).click();
-      await expect(
-        details.getByRole("list", { name: "Files in 1.80.0" }),
-      ).toBeVisible();
-      await expectAccessible(page, "published releases");
-      onlineFirmware.devices.A = {
-        model: "A9161",
-        installed: "1.84.3",
-        version: "1.84.4",
-        url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
-        checked_at: 100,
-        attempted_at: 100,
-        error: "",
-        comparison: "newer",
-        download: {
-          version: "1.80.0",
-          stage: "downloading",
-          filename: "",
-          received: 1048576,
-          total: 52428800,
-          error: "",
-        },
-      };
-      await details
         .getByRole("button", { name: "Check online", exact: true })
         .click();
+      await details
+        .getByRole("button", { name: "Published releases", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: "Published releases for A9161",
+      });
       await expect(
-        details.getByRole("progressbar", {
-          name: "Downloading A9161_1_80_0.bin",
-        }),
+        dialog.getByRole("progressbar", { name: "Downloading 1.80.0" }),
       ).toBeVisible();
-      await expectAccessible(page, "published release download");
+      await expect(dialog).toContainText("Installed");
+      await expectAccessible(page, "published releases");
+    });
+
+    test("firmware management passes axe", async ({ page }) => {
+      const { requests } = await openApp(page);
+      await select(page, "A", requests, 1);
+      await respond(page, requests[0], health("Camera"));
+      const device = page.getByRole("dialog", { name: "Camera A" });
+      await device
+        .getByRole("button", { name: "Interfaces", exact: true })
+        .click();
+      await expect.poll(() => requests.length).toBe(2);
+      await respond(page, requests[1], [
+        { name: "firmware_management", supported: true },
+      ]);
+      await device
+        .getByRole("button", interfaceRow("firmware_management"))
+        .click();
+      await expect.poll(() => requests.length).toBe(3);
+      await respond(page, requests[2], {
+        status: {
+          active_firmware_version: "12",
+          active_firmware_part: "part",
+          inactive_firmware_version: "11",
+          is_committed: false,
+          pending_commit: "boot",
+          time_to_rollback: 540,
+          last_upgrade_at: null,
+        },
+        versions: ["1.4"],
+      });
+      const details = page.locator("axis-dialog.interface-details dialog");
+      await details.getByRole("button", { name: "Factory default" }).click();
+      await expect(details.getByText(/Confirm factory default/)).toBeVisible();
+      await expectAccessible(page, "firmware management");
+    });
+
+    test("the firmware upgrade dialog passes axe", async ({ page }) => {
+      const { requests } = await openApp(page);
+      const details = await openFirmwareDetails(page, requests);
+      await details.getByRole("button", { name: "Upgrade firmware" }).click();
+      const upgrade = page.getByRole("dialog", { name: "Upgrade Camera A" });
+      await expect(upgrade).toBeVisible();
+      await expectAccessible(page, "firmware upgrade");
+      await upgrade.locator('input[type="file"]').setInputFiles({
+        name: "upgrade.bin",
+        mimeType: "application/octet-stream",
+        buffer: Buffer.from("firmware"),
+      });
+      await upgrade.getByRole("button", { name: "Show options" }).click();
+      await upgrade.getByLabel("Settings").selectOption("hard");
+      await expect(
+        upgrade.getByRole("region", { name: "2 · What will happen" }),
+      ).toBeVisible();
+      await expectAccessible(page, "firmware upgrade with options");
     });
 
     test("device views pass axe", async ({ page }) => {

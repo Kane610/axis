@@ -12,6 +12,7 @@ import aiohttp
 
 from app.application.firmware_catalog import (
     MAX_IMAGE_SIZE,
+    FirmwareCatalogError,
     FirmwareImage,
     inspect_image,
     match_image,
@@ -37,6 +38,34 @@ async def _file_io[T](operation: Callable[[], T]) -> T:
         raise
 
 
+def _existing_image(
+    directory_fd: int, filename: str, release: PublishedFirmware, hardware_id: str
+) -> FirmwareImage | None:
+    """Return a file already saved for this release, or None when the name is free.
+
+    Only an archive image whose own metadata names this release and suits the
+    device counts as saved; any other file under the name is never replaced.
+    """
+    try:
+        file_fd = os.open(filename, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory_fd)
+    except FileNotFoundError:
+        return None
+    except OSError:
+        raise FileExistsError(filename) from None
+    with os.fdopen(file_fd, "rb") as stream:
+        try:
+            image = inspect_image(stream, filename)
+        except FirmwareCatalogError:
+            raise FileExistsError(filename) from None
+    if (
+        image.source != "archive"
+        or image.version != release.version
+        or match_image(image, release.model, hardware_id) is None
+    ):
+        raise FileExistsError(filename)
+    return image
+
+
 async def download_firmware(
     release: PublishedFirmware,
     folder: str,
@@ -44,12 +73,22 @@ async def download_firmware(
     progress: Callable[[int, int | None], None],
     validate: Callable[[], None],
 ) -> FirmwareImage:
-    """Stream, inspect, and atomically publish one image without replacing files."""
+    """Stream, inspect, and atomically publish one image without replacing files.
+
+    A file already saved for the same release is returned without downloading
+    it again; any other file under the image's name raises FileExistsError.
+    """
     url, filename = await resolve_image(release)
     directory = await asyncio.to_thread(Path(folder).resolve, strict=True)
     directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     temporary = f".firmware-{uuid4().hex}.pending"
     try:
+        existing = await _file_io(
+            partial(_existing_image, directory_fd, filename, release, hardware_id)
+        )
+        if existing is not None:
+            validate()
+            return existing
         file_fd = os.open(
             temporary,
             os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,

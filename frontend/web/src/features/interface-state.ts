@@ -99,6 +99,9 @@ export type InterfacesState = {
   firmwareMode: "none" | "soft" | "hard";
   firmwareCommit: "never" | "boot" | "started" | "default";
   firmwareRollback: string;
+  /** The chosen server image is older than the running firmware. */
+  firmwareDowngrade: boolean;
+  firmwareOptionsOpen: boolean;
 };
 
 export type InterfacesHost = {

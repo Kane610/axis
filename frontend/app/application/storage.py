@@ -27,6 +27,7 @@ from app.application.records import (
     ConnectionSettings,
     DeviceRecord,
     DiscoverySnapshot,
+    _has_unsafe_characters,
     _validate_discovery_time,
 )
 
@@ -293,6 +294,41 @@ class DeviceRegistry:
         if type(value) is not bool:
             _fail("Daily firmware checks must be enabled or disabled.")
         return value
+
+    def web_firmware_parked(self) -> dict[str, str]:
+        """Return the firmware version each parked device's update notice waits past."""
+        section = self._contents().data.get("web", {})
+        if not isinstance(section, dict):
+            _fail("The web settings section must be a TOML table.")
+        return _parked_firmware(section)
+
+    def park_firmware(self, serial: str, version: str | None) -> None:
+        """Hide a device's update notice until firmware newer than version is known.
+
+        None removes the park, so the notice shows again.
+        """
+        if version is not None and (
+            not isinstance(version, str)
+            or not version.strip()
+            or version.strip() != version
+            or _has_unsafe_characters(version)
+        ):
+            _fail("A parked firmware version must be a non-empty version string.")
+        with self._locked():
+            data = self._read()
+            section = data.setdefault("web", {})
+            if not isinstance(section, dict):
+                _fail("The web settings section must be a TOML table.")
+            parked = _parked_firmware(section)
+            if version is None:
+                parked.pop(serial, None)
+            else:
+                parked[serial] = version
+            if parked:
+                section["firmware_parked"] = parked
+            else:
+                section.pop("firmware_parked", None)
+            self._write(data)
 
     def update_web_settings(
         self,
@@ -610,3 +646,13 @@ class DeviceRegistry:
             del data["devices"][record.serial]
             self._write(data)
             return record
+
+
+def _parked_firmware(section: dict[str, Any]) -> dict[str, str]:
+    """Read the parked firmware table: device serials mapped to versions."""
+    parked = section.get("firmware_parked", {})
+    if not isinstance(parked, dict) or any(
+        not isinstance(version, str) or not version for version in parked.values()
+    ):
+        _fail("Parked firmware must map device serials to versions.")
+    return dict(parked)

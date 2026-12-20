@@ -117,10 +117,10 @@ async def test_catalog_upgrade_checks_live_hardware(
 ) -> None:
     """Do not send a catalog image when the live hardware no longer matches."""
     image = FirmwareImage(
-        "P_1_2.bin",
+        "P_13_0.bin",
         "a" * 64,
         10,
-        "1.2",
+        "13.0",
         (FirmwareProduct("P", "ABC"),),
         (),
         (),

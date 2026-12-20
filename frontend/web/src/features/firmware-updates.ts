@@ -12,6 +12,7 @@ import type {
 } from "../data/devices";
 import { deviceName } from "../device-name";
 import { OnlineFirmwareController } from "./firmware-online";
+import { newerFirst } from "./firmware-versions";
 
 type UpdatesHost = {
   requestUpdate(): void;
@@ -34,19 +35,29 @@ function newest(matches: FirmwareMatch[]): FirmwareImage | null {
     matches
       .filter((match) => match.comparison === "newer")
       .map((match) => match.image)
-      .sort((a, b) => {
-        const left = a.version.split(".").map(BigInt);
-        const right = b.version.split(".").map(BigInt);
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-          const difference = (right[i] ?? 0n) - (left[i] ?? 0n);
-          if (difference) return difference > 0n ? 1 : -1;
-        }
-        return a.filename.localeCompare(b.filename);
-      })[0] ?? null
+      .sort(
+        (a, b) =>
+          newerFirst(a.version, b.version) ||
+          a.filename.localeCompare(b.filename),
+      )[0] ?? null
   );
 }
 
 type FirmwareChoice = { image: FirmwareImage | null; included: boolean };
+
+/** Devices of one model, which share online results, releases and downloads. */
+export type ModelGroup = { model: string; devices: Device[] };
+
+/** Compare models the way the server does: without "AXIS", case or underscores. */
+function modelKey(model: string): string {
+  return model
+    .replace(/^AXIS /, "")
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(" ");
+}
 
 export class FirmwareUpdatesController {
   readonly online: OnlineFirmwareController;
@@ -186,14 +197,98 @@ export class FirmwareUpdatesController {
   get devices(): Device[] {
     return this.host
       .devices()
-      .filter(
-        (device) =>
-          this.showAll ||
-          this.online.result?.devices[device.serial]?.comparison === "newer" ||
-          this.matches(device.serial).some(
-            (match) => match.comparison === "newer",
-          ),
-      );
+      .filter((device) => this.showAll || this.needsAttention(device.serial));
+  }
+
+  /** The newest version known to be newer than the installed one, or "". */
+  newestKnown(serial: string): string {
+    const online = this.online.result?.devices[serial];
+    return (
+      [
+        ...(online?.comparison === "newer" ? [online.version] : []),
+        ...this.matches(serial)
+          .filter((match) => match.comparison === "newer")
+          .map((match) => match.image.version),
+      ].sort(newerFirst)[0] ?? ""
+    );
+  }
+  /** The version a device's update notice is parked at, or "". */
+  parked(serial: string): string {
+    return this.catalog?.devices[serial]?.parked ?? "";
+  }
+  /**
+   * Whether newer firmware is known for a device: online or in the folder,
+   * and newer than the version its notice is parked at.
+   */
+  needsAttention(serial: string): boolean {
+    const newest = this.newestKnown(serial);
+    const parked = this.parked(serial);
+    return newest !== "" && (!parked || newerFirst(newest, parked) < 0);
+  }
+  /** Whether a device's notice is parked and nothing newer has appeared. */
+  isParked(serial: string): boolean {
+    return this.parked(serial) !== "" && !this.needsAttention(serial);
+  }
+  /** Devices hidden from Needs attention because their notice is parked. */
+  get parkedCount(): number {
+    return this.host.devices().filter((device) => this.isParked(device.serial))
+      .length;
+  }
+  /**
+   * Park a device's update notice at the newest known version, so it leaves
+   * Needs attention until newer firmware is known, or unpark it.
+   */
+  park = async (serial: string, park: boolean): Promise<void> => {
+    if (!this.connected) return;
+    this.error = "";
+    try {
+      await this.connection.callWS("firmware/park", {
+        device: serial,
+        version: park ? this.newestKnown(serial) : "",
+      });
+      if (park) this.include(serial, false);
+      await this.host.refreshCatalog();
+    } catch (error) {
+      this.error = (error as Error).message;
+    }
+  };
+
+  /**
+   * The shown devices grouped by model, in the order their first device is
+   * listed; devices without a known model come last.
+   */
+  get groups(): ModelGroup[] {
+    const groups = new Map<string, ModelGroup>();
+    for (const device of this.devices) {
+      const model = this.model(device.serial);
+      const key = modelKey(model);
+      const group = groups.get(key);
+      if (group) group.devices.push(device);
+      else groups.set(key, { model, devices: [device] });
+    }
+    const unknown = groups.get("");
+    groups.delete("");
+    return unknown ? [...groups.values(), unknown] : [...groups.values()];
+  }
+  /** A device's model from its last known data, saved record or discovery. */
+  model(serial: string): string {
+    const device = this.registered(serial);
+    return (
+      this.online.result?.devices[serial]?.model ||
+      this.catalog?.devices[serial]?.model ||
+      device?.model ||
+      device?.discovery?.model ||
+      ""
+    );
+  }
+  /** A device's last known installed firmware. */
+  installed(serial: string): string {
+    return (
+      this.catalog?.devices[serial]?.firmware_version ||
+      this.online.result?.devices[serial]?.installed ||
+      this.registered(serial)?.discovery?.firmware ||
+      ""
+    );
   }
 
   get catalog(): FirmwareCatalog | null {
@@ -226,8 +321,33 @@ export class FirmwareUpdatesController {
       })
       .map((device) => device.serial);
   }
+  /**
+   * Images a batch may install, newest first: never an older one, which
+   * should come with a factory reset.
+   */
   matches(serial: string): FirmwareMatch[] {
-    return this.catalog?.matches[serial] ?? [];
+    return (this.catalog?.matches[serial] ?? [])
+      .filter((match) => match.comparison !== "older")
+      .sort((a, b) => newerFirst(a.image.version, b.image.version));
+  }
+  /**
+   * Why a device has no image to choose, so an image in the folder that is
+   * not offered is not mistaken for a missing one.
+   */
+  unavailable(serial: string): string {
+    if (this.catalog?.matches[serial]?.length)
+      return "No newer image in folder";
+    const model = (this.catalog?.devices[serial]?.model || this.model(serial))
+      .trim()
+      .toLowerCase();
+    const hardware = this.catalog?.devices[serial]?.hardware_id ?? "";
+    const other = (this.catalog?.images ?? [])
+      .flatMap((image) => image.products)
+      .filter((product) => model && product.model.toLowerCase() === model)
+      .map((product) => product.hardware_id);
+    return other.length && hardware
+      ? `Folder image is for hardware ${[...new Set(other)].join(", ")}, not ${hardware}`
+      : "No image in folder";
   }
   image(serial: string): FirmwareImage | null {
     const choice = this.choices.get(serial)?.image;
@@ -304,7 +424,10 @@ export class FirmwareUpdatesController {
       const choices = new Map(this.choices);
       for (const device of missing) {
         const image = newest(this.matches(device.serial));
-        choices.set(device.serial, { image, included: image !== null });
+        choices.set(device.serial, {
+          image,
+          included: image !== null && !this.isParked(device.serial),
+        });
       }
       this.choices = choices;
     }
@@ -387,7 +510,10 @@ export class FirmwareUpdatesController {
       const image = newest(this.matches(device.serial));
       const choice = choices.get(device.serial);
       if (include)
-        choices.set(device.serial, { image, included: image !== null });
+        choices.set(device.serial, {
+          image,
+          included: image !== null && !this.isParked(device.serial),
+        });
       else if (choice)
         choices.set(device.serial, { ...choice, included: false });
     }

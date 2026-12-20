@@ -81,10 +81,8 @@ export async function openApp(
   const firmwareBatchRequests = [];
   const onlineRequests = [];
   const onlineFirmware = { devices: {}, checking: false, error: "" };
-  // Published listings the mocked server answers with, keyed by device and
-  // by version.
+  // Published listings the mocked server answers with, keyed by device.
   const firmwareReleases = {};
-  const firmwareReleaseFiles = {};
   await page.route("http://axis.test/**", (route) => {
     const script = new URL(route.request().url()).pathname === "/app.js";
     return route.fulfill({
@@ -155,20 +153,27 @@ export async function openApp(
       ) {
         onlineRequests.push(message);
         socket.send(JSON.stringify({ id: message.id, result: onlineFirmware }));
+      } else if (message.type === "firmware/park") {
+        onlineRequests.push(message);
+        firmwareCatalog.devices[message.device] = {
+          model: "",
+          firmware_version: "",
+          hardware_id: "",
+          observed_at: "",
+          source: "registry",
+          refresh_error: "",
+          ...firmwareCatalog.devices[message.device],
+          parked: message.version,
+        };
+        socket.send(
+          JSON.stringify({ id: message.id, result: firmwareCatalog }),
+        );
       } else if (message.type === "firmware/releases") {
         onlineRequests.push(message);
         socket.send(
           JSON.stringify({
             id: message.id,
             result: firmwareReleases[message.device],
-          }),
-        );
-      } else if (message.type === "firmware/release-files") {
-        onlineRequests.push(message);
-        socket.send(
-          JSON.stringify({
-            id: message.id,
-            result: firmwareReleaseFiles[message.version],
           }),
         );
       } else if (message.type === "firmware/updates") {
@@ -288,7 +293,6 @@ export async function openApp(
     onlineRequests,
     onlineFirmware,
     firmwareReleases,
-    firmwareReleaseFiles,
   };
 }
 
@@ -379,7 +383,7 @@ export function interfaceRow(title) {
 }
 
 /** Published listings for device A's model, as the server answers them. */
-export function publishedReleases(firmwareReleases, firmwareReleaseFiles) {
+export function publishedReleases(firmwareReleases) {
   const url = "https://ftp.axis.com/pub/axis/software/PACS/A9161/";
   firmwareReleases.A = {
     device: "A",
@@ -388,25 +392,6 @@ export function publishedReleases(firmwareReleases, firmwareReleaseFiles) {
     releases: ["1.84.4", "1.84.3", "1.82.0", "1.81.2", "1.81.0", "1.80.0"].map(
       (version) => ({ version, published: "01-Jan-2026 00:00" }),
     ),
-    error: "",
-  };
-  firmwareReleaseFiles["1.80.0"] = {
-    device: "A",
-    version: "1.80.0",
-    files: [
-      {
-        name: "A9161_1_80_0.bin",
-        published: "01-Jan-2025 00:00",
-        size: 52428800,
-        image: true,
-      },
-      {
-        name: "A9161_1_80_0_sbom.cdx.json",
-        published: "01-Jan-2025 00:00",
-        size: 2196525,
-        image: false,
-      },
-    ],
     error: "",
   };
 }

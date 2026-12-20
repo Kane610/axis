@@ -143,17 +143,41 @@ export const deviceViewsStyles = css`
     gap: var(--axis-space-1);
     min-inline-size: 0;
   }
-  .release-files {
+  .release-list,
+  .release-older {
     display: grid;
-    gap: var(--axis-space-2);
     list-style: none;
+    margin: 0;
+    padding: 0;
   }
-  .release-files li {
+  .release-track {
+    border-block-end: var(--axis-border-width) solid var(--axis-color-border);
+  }
+  .release-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: var(--axis-space-2);
     min-inline-size: 0;
+    padding-block: var(--axis-space-2);
+    padding-inline-start: var(--axis-space-2);
+    border-inline-start: calc(var(--axis-border-width) * 3) solid transparent;
+  }
+  .release-row > .application-info {
+    flex: 1 1 10rem;
+  }
+  .release-row[data-installed="latest"] {
+    border-inline-start-color: var(--axis-color-success);
+  }
+  .release-row[data-installed="behind"] {
+    border-inline-start-color: var(--axis-color-warning);
+  }
+  .release-older {
+    padding-inline-start: var(--axis-space-4);
+  }
+  .release-older li + li,
+  .release-older li:first-child {
+    border-block-start: var(--axis-border-width) solid var(--axis-color-border);
   }
   .release-progress {
     display: grid;
@@ -165,9 +189,6 @@ export const deviceViewsStyles = css`
   }
   .release-progress progress {
     inline-size: 100%;
-  }
-  .release-files .application-info span:first-child {
-    overflow-wrap: anywhere;
   }
   .siren-start label.siren-check {
     display: flex;

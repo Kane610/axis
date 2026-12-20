@@ -27,9 +27,8 @@ DAY = 86400
 RELEASES_TTL = 600
 MAX_INDEX_SIZE = 1024 * 1024
 RELEASE_FOLDER = re.compile(r"\d+(?:_\d+)+")
-FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
-# An index line after a link: "14-Dec-2026 14:00   150211252" ("-" for folders).
-INDEX_DETAILS = re.compile(r"\s*(\d{2}-[A-Za-z]{3}-\d{4} \d{2}:\d{2})\s+(\d+|-)")
+# The date an index prints after a link: "14-Dec-2026 14:00   150211252".
+INDEX_DATE = re.compile(r"\s*(\d{2}-[A-Za-z]{3}-\d{4} \d{2}:\d{2})")
 
 
 def model_key(model: str) -> str:
@@ -66,11 +65,11 @@ class _Folders(HTMLParser):
 
 
 class _Index(HTMLParser):
-    """Read a folder index: each link with the date and size printed after it."""
+    """Read a folder index: each link with the date printed after it."""
 
     def __init__(self) -> None:
         super().__init__()
-        self.entries: list[tuple[str, str, int | None]] = []
+        self.entries: list[tuple[str, str]] = []
         self._href: str | None = None
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -79,15 +78,13 @@ class _Index(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         if tag == "a" and self._href is not None:
-            self.entries.append((unquote(self._href), "", None))
+            self.entries.append((unquote(self._href), ""))
             self._href = None
 
     def handle_data(self, data: str) -> None:
-        details = INDEX_DETAILS.match(data)
-        if self._href is None and self.entries and details:
-            name = self.entries[-1][0]
-            size = None if details[2] == "-" else int(details[2])
-            self.entries[-1] = (name, details[1], size)
+        date = INDEX_DATE.match(data)
+        if self._href is None and self.entries and date:
+            self.entries[-1] = (self.entries[-1][0], date[1])
 
 
 def _version_key(version: str) -> tuple[int, ...]:
@@ -114,20 +111,6 @@ class PublishedRelease:
 
     def public(self) -> dict[str, object]:
         """Return the release for presentation."""
-        return asdict(self)
-
-
-@dataclass(frozen=True)
-class ReleaseFile:
-    """One file in a release folder; ``image`` marks the model's own image."""
-
-    name: str
-    published: str
-    size: int | None
-    image: bool
-
-    def public(self) -> dict[str, object]:
-        """Return the file for presentation."""
         return asdict(self)
 
 
@@ -284,7 +267,7 @@ class OnlineFirmware:
         releases = sorted(
             (
                 PublishedRelease(name[:-1].replace("_", "."), published)
-                for name, published, _ in index.entries
+                for name, published in index.entries
                 if name.endswith("/") and RELEASE_FOLDER.fullmatch(name[:-1])
             ),
             key=lambda release: _version_key(release.version),
@@ -309,15 +292,3 @@ class OnlineFirmware:
             msg = "The release is not published for this model."
             raise ValueError(msg)
         return PublishedFirmware(model, version, folder)
-
-    async def release_files(self, model: str, version: str) -> list[ReleaseFile]:
-        """List the files of one listed release, marking the model's image."""
-        release = await self.release(model, version)
-        folder = release.url + version.replace(".", "_") + "/"
-        index = _Index()
-        index.feed(await self.fetch(folder))
-        return [
-            ReleaseFile(name, published, size, image_matches(name, model, version))
-            for name, published, size in sorted(index.entries)
-            if FILE_NAME.fullmatch(name)
-        ]

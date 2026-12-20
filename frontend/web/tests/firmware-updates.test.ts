@@ -112,6 +112,155 @@ test("online-only newer releases appear without becoming installable", async () 
   controller.dispose();
 });
 
+test("groups devices by model the way the server compares models", async () => {
+  const { controller, catalog } = setup();
+  await controller.show();
+  controller.showAll = true;
+  const online = {
+    ...wireResults["firmware/online"].devices.SERIAL,
+    comparison: "newer" as const,
+  };
+  controller.online.result = {
+    ...wireResults["firmware/online"],
+    devices: {
+      A: { ...online, model: "AXIS P1435_LE", installed: "11.1" },
+      B: { ...online, model: "P1435-LE" },
+    },
+  };
+  catalog.devices = {
+    A: {
+      firmware_version: "11.2",
+      model: "P1435-LE",
+      hardware_id: "",
+      observed_at: "",
+      source: "device",
+      refresh_error: "",
+      parked: "",
+    },
+  };
+  expect(
+    controller.groups.map((group) => [
+      group.model,
+      group.devices.map((device) => device.serial),
+    ]),
+  ).toEqual([
+    ["AXIS P1435_LE", ["A"]],
+    ["P1435-LE", ["B"]],
+    ["P", ["C"]],
+  ]);
+  controller.online.result!.devices.B.model = "AXIS p1435  LE";
+  expect(controller.groups[0].devices.map((device) => device.serial)).toEqual([
+    "A",
+    "B",
+  ]);
+  expect(controller.installed("A")).toBe("11.2");
+  expect(controller.installed("B")).toBe(online.installed);
+  devices[2].model = "";
+  try {
+    expect(controller.groups.at(-1)).toMatchObject({ model: "" });
+    expect(controller.installed("C")).toBe("");
+  } finally {
+    devices[2].model = "P";
+  }
+  controller.close();
+});
+
+test("never offers an older image, which needs a factory reset, to a batch", async () => {
+  const { controller, catalog } = setup();
+  await controller.show();
+  catalog.matches.B = [
+    { image: image("11.0"), comparison: "older", reason: "filename" },
+  ];
+  expect(controller.matches("B")).toEqual([]);
+  controller.select("B", image("11.0").filename);
+  expect(controller.image("B")).toBeNull();
+  expect(controller.unavailable("B")).toBe("No newer image in folder");
+  controller.close();
+});
+
+test("parks a device's notice until newer firmware is known", async () => {
+  const { controller, catalog, request, host } = setup();
+  await controller.show();
+  const known = (parked: string) => ({
+    firmware_version: "12.0",
+    model: "P",
+    hardware_id: "",
+    observed_at: "",
+    source: "device" as const,
+    refresh_error: "",
+    parked,
+  });
+  expect(controller.newestKnown("A")).toBe("12.10");
+  expect(controller.needsAttention("A")).toBe(true);
+  expect(controller.choices.get("A")?.included).toBe(true);
+  await controller.park("A", true);
+  expect(request).toHaveBeenLastCalledWith("firmware/park", {
+    device: "A",
+    version: "12.10",
+  });
+  expect(host.refreshCatalog).toHaveBeenCalled();
+  expect(controller.choices.get("A")?.included).toBe(false);
+  catalog.devices.A = known("12.10");
+  expect(controller.isParked("A")).toBe(true);
+  expect(controller.parkedCount).toBe(1);
+  expect(controller.devices.map((device) => device.serial)).toEqual(["B"]);
+  controller.selectEligible(true);
+  expect(controller.choices.get("A")?.included).toBe(false);
+  // A newer release online brings the device back.
+  controller.online.result = {
+    ...wireResults["firmware/online"],
+    devices: {
+      A: {
+        ...wireResults["firmware/online"].devices.SERIAL,
+        version: "12.11",
+        comparison: "newer",
+      },
+    },
+  };
+  expect(controller.newestKnown("A")).toBe("12.11");
+  expect(controller.needsAttention("A")).toBe(true);
+  expect(controller.isParked("A")).toBe(false);
+  await controller.park("A", false);
+  expect(request).toHaveBeenLastCalledWith("firmware/park", {
+    device: "A",
+    version: "",
+  });
+  request.mockRejectedValueOnce(new Error("Settings locked"));
+  await controller.park("A", true);
+  expect(controller.error).toBe("Settings locked");
+  controller.connectionChanged(false);
+  request.mockClear();
+  await controller.park("A", true);
+  expect(request).not.toHaveBeenCalled();
+  controller.close();
+});
+
+test("explains a folder image that suits other hardware", async () => {
+  const { controller, catalog } = setup();
+  await controller.show();
+  catalog.matches.B = [];
+  expect(controller.unavailable("B")).toBe("No image in folder");
+  catalog.images = [
+    { ...image("12.11"), products: [{ model: "p", hardware_id: "92A.1" }] },
+    { ...image("12.12"), products: [{ model: "P", hardware_id: "92A.1" }] },
+    { ...image("12.13"), products: [{ model: "Q", hardware_id: "7A7" }] },
+  ];
+  expect(controller.unavailable("B")).toBe("No image in folder");
+  catalog.devices.B = {
+    firmware_version: "12.10",
+    model: "P",
+    hardware_id: "7a7",
+    observed_at: "",
+    source: "device",
+    refresh_error: "",
+    parked: "",
+  };
+  expect(controller.unavailable("B")).toBe(
+    "Folder image is for hardware 92A.1, not 7a7",
+  );
+  controller.close();
+});
+
 test("defaults to newest known versions and allows explicit unknown selection and opt-out", async () => {
   const { controller } = setup();
   await controller.show();

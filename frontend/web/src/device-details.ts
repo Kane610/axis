@@ -32,6 +32,18 @@ export function deviceDetails(
   );
 }
 
+/** A device's address and MAC address, for rows that already name its model. */
+export function deviceAddress(device: Device): string {
+  return [
+    device.host,
+    device.discovery?.macaddress ||
+      macKey(device.serial)?.match(/../g)?.join(":") ||
+      device.serial,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /** A discovered device's second line, in the same order as a saved one. */
 export function discoveredDetails(device: DiscoveredDevice): string {
   return detailLine(
