@@ -267,6 +267,20 @@ def scan_folder(folder: str | None) -> dict[str, Any]:
     return {"images": images, "errors": errors}
 
 
+def same_hardware(declared: str, reported: str) -> bool:
+    """Compare hardware IDs, allowing a revision suffix only one side gives.
+
+    Images declare IDs such as ``92A.1`` while devices report ``92A``; two IDs
+    that both carry a suffix must match exactly.
+    """
+    declared, reported = declared.strip().casefold(), reported.strip().casefold()
+    if declared == reported:
+        return True
+    if "." in declared and "." in reported:
+        return False
+    return declared.split(".", 1)[0] == reported.split(".", 1)[0] != ""
+
+
 def match_image(image: FirmwareImage, model: str, hardware_id: str) -> str | None:
     """Describe an unverified match, or return None for an unrelated image."""
     model = model.strip().casefold()
@@ -277,14 +291,14 @@ def match_image(image: FirmwareImage, model: str, hardware_id: str) -> str | Non
         ]
         if matching and (
             not hardware_id
-            or any(item.hardware_id.casefold() == hardware_id for item in matching)
+            or any(same_hardware(item.hardware_id, hardware_id) for item in matching)
         ):
             return "metadata" if hardware_id else "model"
         return None
     if image.source == "legacy" and hardware_id:
         return (
             "hardware"
-            if hardware_id in (item.casefold() for item in image.hardware_ids)
+            if any(same_hardware(item, hardware_id) for item in image.hardware_ids)
             else None
         )
     match = FILENAME.fullmatch(image.filename)

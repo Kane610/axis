@@ -371,7 +371,8 @@ line. Send only the device and reviewed version, never a remote URL or
 destination filename. Show server-owned byte progress, completion, and retryable
 failures with the same download control that release rows use. Poll once a second while downloads are queued
 or active, including when panes are closed. Validate a download with the same model and
-hardware ID the catalog matches on. A file already saved for the same release
+hardware ID the catalog matches on; a revision suffix only one side gives
+(`92A.1` in the image, `92A` on the device) still matches. A file already saved for the same release
 counts as downloaded without fetching it again; any other file under the name is
 never replaced. Refresh the local catalog on completion,
 but leave installation and per-device selection to the existing reviewed flow.

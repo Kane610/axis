@@ -60,7 +60,30 @@ def test_archived_images_match_embedded_models_and_hardware(
     assert catalog.match_image(image, "p100", "abc.1") == "metadata"
     assert catalog.match_image(image, "P200", "") == "model"
     assert catalog.match_image(image, "P100", "DEF") is None
+    assert catalog.match_image(image, "P100", "ABC") == "metadata"
+    assert catalog.match_image(image, "P100", "ABC.2") is None
+    assert catalog.match_image(image, "P200", "DEF.1") == "metadata"
+    assert catalog.match_image(image, "P100", "AB") is None
     assert catalog.match_image(image, "other", "") is None
+
+
+@pytest.mark.parametrize(
+    ("declared", "reported", "same"),
+    [
+        ("92A.1", "92a", True),
+        ("92A", "92A.1", True),
+        ("92A.1", "92A.1", True),
+        ("92A.1", "92A.2", False),
+        ("92A.1", "92B", False),
+        (".1", "", False),
+        ("", "", True),
+    ],
+)
+def test_hardware_ids_allow_a_one_sided_revision(
+    declared: str, reported: str, same: bool
+) -> None:
+    """Devices report a base hardware ID; images may add a revision suffix."""
+    assert catalog.same_hardware(declared, reported) is same
 
 
 def test_legacy_and_filename_matches(tmp_path: Path) -> None:
