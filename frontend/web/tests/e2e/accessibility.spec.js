@@ -67,7 +67,7 @@ for (const scheme of ["light", "dark"]) {
         attempted_at: 100,
         error: "",
         comparison: "newer",
-        download: null,
+        downloads: [],
       };
       publishedReleases(firmwareReleases);
       await page.getByRole("button", { name: "Updates", exact: true }).click();
@@ -106,14 +106,16 @@ for (const scheme of ["light", "dark"]) {
         attempted_at: 100,
         error: "",
         comparison: "newer",
-        download: {
-          version: "1.80.0",
-          stage: "downloading",
-          filename: "",
-          received: 1048576,
-          total: 52428800,
-          error: "",
-        },
+        downloads: [
+          {
+            version: "1.80.0",
+            stage: "downloading",
+            filename: "",
+            received: 1048576,
+            total: 52428800,
+            error: "",
+          },
+        ],
       };
       publishedReleases(firmwareReleases);
       const details = await openFirmwareDetails(page, requests);

@@ -418,8 +418,9 @@ For a newer online release, **Download <version>** saves the pinned version to t
 configured **Firmware images** folder; **Download** beside a listed release's image
 does the same for any published release, older ones included. Downloads continue when the pane or browser
 closes; progress and failures appear in Updates and the device firmware view.
-The server allows two downloads at a time, shares identical model downloads,
-bounds images to 1 GiB, and uses the existing catalog inspection and matching rules
+Each release downloads as its own job, so several can be queued at once. The server
+downloads two at a time and queues the rest, shares a request for a release already
+downloading, bounds images to 1 GiB, and uses the existing catalog inspection and matching rules
 before publishing a complete file. Embedded version and device metadata are checked
 when available; older, unrecognized formats retain explicitly unverified filename
 hints. It never replaces an existing file. This is not signature verification or an

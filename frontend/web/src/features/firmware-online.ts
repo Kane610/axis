@@ -1,7 +1,11 @@
 import { LatestRequest } from "../controllers/latest-request";
 import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection } from "../data/connection";
-import type { FirmwareReleases, OnlineFirmwareSnapshot } from "../data/devices";
+import type {
+  FirmwareDownload,
+  FirmwareReleases,
+  OnlineFirmwareSnapshot,
+} from "../data/devices";
 
 export class OnlineFirmwareController {
   result: OnlineFirmwareSnapshot | null = null;
@@ -70,10 +74,24 @@ export class OnlineFirmwareController {
     this.request(() =>
       this.connection.callWS("firmware/check-online", device ? { device } : {}),
     );
+  /**
+   * Queue a release for download. Never waits for other reads, so further
+   * releases can be queued while earlier ones download.
+   */
   download = (device: string, version: string): Promise<void> =>
-    this.request(() =>
-      this.connection.callWS("firmware/download", { device, version }),
+    this.request(
+      () => this.connection.callWS("firmware/download", { device, version }),
+      true,
     );
+
+  /** A device model's download job for one release, if any. */
+  job(serial: string, version: string): FirmwareDownload | null {
+    return (
+      this.result?.devices[serial]?.downloads.find(
+        (job) => job.version === version,
+      ) ?? null
+    );
+  }
 
   get isConnected(): boolean {
     return this.connected;
@@ -132,9 +150,12 @@ export class OnlineFirmwareController {
 
   private async request(
     operation: () => Promise<OnlineFirmwareSnapshot>,
+    queue = false,
   ): Promise<void> {
-    if (!this.connected || this.pending) return;
-    const generation = this.latest.watch();
+    if (!this.connected || (this.pending && !queue)) return;
+    // A queued download supersedes a poll in flight; its own answer
+    // includes every job the poll would have reported.
+    const generation = this.latest.start();
     clearTimeout(this.timer);
     this.pending = true;
     this.error = "";
@@ -143,11 +164,13 @@ export class OnlineFirmwareController {
       if (generation()) {
         const completed = Object.entries(result.devices).some(
           ([serial, device]) =>
-            device.download?.stage === "downloaded" &&
-            (this.result?.folder !== result.folder ||
-              this.result?.devices[serial]?.download?.stage !== "downloaded" ||
-              this.result?.devices[serial]?.download?.filename !==
-                device.download.filename),
+            device.downloads.some(
+              (job) =>
+                job.stage === "downloaded" &&
+                (this.result?.folder !== result.folder ||
+                  this.job(serial, job.version)?.filename !== job.filename ||
+                  this.job(serial, job.version)?.stage !== "downloaded"),
+            ),
         );
         this.result = result;
         if (completed) await this.downloaded?.();
@@ -162,10 +185,11 @@ export class OnlineFirmwareController {
             () => void this.load(),
             !this.error &&
               (this.result?.checking ||
-                Object.values(this.result?.devices ?? {}).some(
-                  (device) =>
-                    device.download?.stage === "queued" ||
-                    device.download?.stage === "downloading",
+                Object.values(this.result?.devices ?? {}).some((device) =>
+                  device.downloads.some(
+                    (job) =>
+                      job.stage === "queued" || job.stage === "downloading",
+                  ),
                 ))
               ? 1000
               : 60000,

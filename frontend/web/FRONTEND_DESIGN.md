@@ -369,7 +369,11 @@ Offer **Download <version>** for a newer published release when a firmware
 folder is configured, in the Updates model card and the firmware view's online
 line. Send only the device and reviewed version, never a remote URL or
 destination filename. Show server-owned byte progress, completion, and retryable
-failures with the same download control that release rows use. Poll once a second while downloads are queued
+failures with the same download control that release rows use. The server
+keeps one download job per model and release, runs two at a time and queues
+the rest, so a Download button is never disabled because another release is
+downloading, and a download request never waits for a poll in flight; it
+supersedes it. Poll once a second while downloads are queued
 or active, including when panes are closed. Validate a download with the same model and
 hardware ID the catalog matches on; a revision suffix only one side gives
 (`92A.1` in the image, `92A` on the device) still matches. A file already saved for the same release
@@ -394,9 +398,8 @@ request as the newer release's download. Never list a release's other files.
 Mark every installed version with an Installed badge and a bar at the row's
 start: green when it is the latest release, orange when a newer one is
 published. Take the installed versions from the live firmware status in the
-device view and from every device of the model in Updates. The row of the
-release the model's download job holds replaces its button with the job's
-state: a byte meter with received and total megabytes and the percentage while
+device view and from every device of the model in Updates. The row of each
+release with a download job replaces its button with that job's state: a byte meter with received and total megabytes and the percentage while
 downloading, Queued before it starts, Downloaded when done, and the error with
 Retry after a failure. The Release folder link sits above the list as its
 source and is the only link to the repository; do not link individual releases

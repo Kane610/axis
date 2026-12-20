@@ -48,10 +48,7 @@ export function downloadAction(
   version: string,
   connected: boolean,
 ) {
-  const download = online.result?.devices[serial]?.download;
-  const downloading =
-    download?.stage === "queued" || download?.stage === "downloading";
-  const job = download?.version === version ? download : null;
+  const job = online.job(serial, version);
   if (job && (job.stage === "queued" || job.stage === "downloading")) {
     const received = Math.floor(job.received / 1048576);
     const total = job.total ? Math.ceil(job.total / 1048576) : null;
@@ -78,7 +75,7 @@ export function downloadAction(
     ${job?.stage === "failed" ? html`<span role="alert">${job.error || "Download failed"}</span>` : nothing}
     <axis-button
       aria-label="${job?.stage === "failed" ? "Retry" : "Download"} ${version}"
-      ?disabled=${!connected || online.pending || !online.result?.folder || downloading}
+      ?disabled=${!connected || !online.result?.folder}
       @click=${() => online.download(serial, version)}
       >${job?.stage === "failed" ? "Retry" : "Download"}</axis-button
     >

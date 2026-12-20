@@ -24,6 +24,7 @@ test("online check failures remain visible when no devices have known newer rele
     attempted_at: 100,
     error: "Repository unavailable",
     comparison: "unknown",
+    downloads: [],
   };
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const updates = page.getByRole("dialog", { name: "Updates", exact: true });
@@ -71,6 +72,7 @@ test("online firmware discovery survives closing Updates and never enables an on
     attempted_at: 100,
     error: "",
     comparison: "newer",
+    downloads: [],
   };
   await expect
     .poll(
@@ -181,7 +183,7 @@ test("online firmware downloads survive closing Updates and only enable reviewed
     attempted_at: 100,
     error: "",
     comparison: "newer",
-    download: null,
+    downloads: [],
   };
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const updates = page.getByRole("dialog", { name: "Updates", exact: true });
@@ -200,14 +202,16 @@ test("online firmware downloads survive closing Updates and only enable reviewed
   );
   onlineFirmware.folder = "/firmware";
   await check.click();
-  onlineFirmware.devices.A.download = {
-    version: "1.84.4",
-    stage: "failed",
-    filename: "",
-    received: 0,
-    total: null,
-    error: "Repository unavailable",
-  };
+  onlineFirmware.devices.A.downloads = [
+    {
+      version: "1.84.4",
+      stage: "failed",
+      filename: "",
+      received: 0,
+      total: null,
+      error: "Repository unavailable",
+    },
+  ];
   await model
     .getByRole("button", { name: "Download 1.84.4", exact: true })
     .click();
@@ -217,13 +221,15 @@ test("online firmware downloads survive closing Updates and only enable reviewed
     device: "A",
     version: "1.84.4",
   });
-  onlineFirmware.devices.A.download = {
-    ...onlineFirmware.devices.A.download,
-    stage: "downloading",
-    error: "",
-    received: 1048576,
-    total: 2097152,
-  };
+  onlineFirmware.devices.A.downloads = [
+    {
+      ...onlineFirmware.devices.A.downloads[0],
+      stage: "downloading",
+      error: "",
+      received: 1048576,
+      total: 2097152,
+    },
+  ];
   await model
     .getByRole("button", { name: "Retry 1.84.4", exact: true })
     .click();
@@ -246,12 +252,14 @@ test("online firmware downloads survive closing Updates and only enable reviewed
   };
   firmwareCatalog.images = [image];
   firmwareCatalog.matches.A = [{ image, comparison: "newer", reason: "model" }];
-  onlineFirmware.devices.A.download = {
-    ...onlineFirmware.devices.A.download,
-    stage: "downloaded",
-    filename: image.filename,
-    received: image.size,
-  };
+  onlineFirmware.devices.A.downloads = [
+    {
+      ...onlineFirmware.devices.A.downloads[0],
+      stage: "downloaded",
+      filename: image.filename,
+      received: image.size,
+    },
+  ];
   const reads = onlineRequests.length;
   await expect.poll(() => onlineRequests.length).toBeGreaterThan(reads);
   await page.getByRole("button", { name: "Updates", exact: true }).click();
@@ -1151,7 +1159,7 @@ test("published releases download a release's image in one step with progress on
     attempted_at: 100,
     error: "",
     comparison: "newer",
-    download: null,
+    downloads: [],
   };
   publishedReleases(firmwareReleases);
   const details = await openFirmwareDetails(page, requests);
@@ -1198,14 +1206,16 @@ test("published releases download a release's image in one step with progress on
     .click();
   await expect(release("1.81.0")).toBeVisible();
   const row = release("1.80.0");
-  onlineFirmware.devices.A.download = {
-    version: "1.80.0",
-    stage: "downloading",
-    filename: "",
-    received: 13107200,
-    total: 52428800,
-    error: "",
-  };
+  onlineFirmware.devices.A.downloads = [
+    {
+      version: "1.80.0",
+      stage: "downloading",
+      filename: "",
+      received: 13107200,
+      total: 52428800,
+      error: "",
+    },
+  ];
   await row
     .getByRole("button", { name: "Download 1.80.0", exact: true })
     .click();
@@ -1219,24 +1229,35 @@ test("published releases download a release's image in one step with progress on
   ).toHaveAttribute("value", "13107200");
   await expect(row.getByRole("status")).toHaveText("12 / 50 MB · 25%");
   await expect(row.getByRole("button")).toHaveCount(0);
+  // Other releases can be queued while one downloads.
+  await expect(
+    release("1.82.0").getByRole("button", {
+      name: "Download 1.82.0",
+      exact: true,
+    }),
+  ).toBeEnabled();
   const bounds = await row.boundingBox();
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
-  onlineFirmware.devices.A.download = {
-    ...onlineFirmware.devices.A.download,
-    stage: "failed",
-    error:
-      "Firmware download failed. Check the repository and firmware folder.",
-  };
+  onlineFirmware.devices.A.downloads = [
+    {
+      ...onlineFirmware.devices.A.downloads[0],
+      stage: "failed",
+      error:
+        "Firmware download failed. Check the repository and firmware folder.",
+    },
+  ];
   await expect(row.getByRole("alert")).toHaveText(
     "Firmware download failed. Check the repository and firmware folder.",
   );
-  onlineFirmware.devices.A.download = {
-    ...onlineFirmware.devices.A.download,
-    stage: "downloaded",
-    filename: "A9161_1_80_0.bin",
-    received: 52428800,
-    error: "",
-  };
+  onlineFirmware.devices.A.downloads = [
+    {
+      ...onlineFirmware.devices.A.downloads[0],
+      stage: "downloaded",
+      filename: "A9161_1_80_0.bin",
+      received: 52428800,
+      error: "",
+    },
+  ];
   await row.getByRole("button", { name: "Retry 1.80.0", exact: true }).click();
   await expect(row.getByRole("status")).toHaveText("Downloaded");
   await page.keyboard.press("Escape");
@@ -1286,7 +1307,7 @@ test("Updates model cards open published releases without opening the device", a
     attempted_at: 100,
     error: "",
     comparison: "not_newer",
-    download: null,
+    downloads: [],
   };
   onlineFirmware.devices.B = {
     ...onlineFirmware.devices.A,

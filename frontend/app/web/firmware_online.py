@@ -68,7 +68,9 @@ class OnlineFirmwareChecks:
         self.pending: set[str] = set()
         self.task: asyncio.Task[None] | None = None
         self.error = ""
-        self.downloads: dict[str, _Download] = {}
+        # One job per model and release; at most two download at once and
+        # the rest wait their turn as queued.
+        self.downloads: dict[tuple[str, str], _Download] = {}
         self._download_limit = asyncio.Semaphore(2)
 
     async def read(self) -> dict[str, Any]:
@@ -99,17 +101,16 @@ class OnlineFirmwareChecks:
                 ):
                     self.service.results[key] = PublishedFirmware(**saved)
             result = self.service.results.get(key, PublishedFirmware(model))
-            download = self.downloads.get(key)
             devices[record.serial] = {
                 **result.public(),
                 "model": model,
                 "installed": installed,
                 "comparison": compare_version(result.version, installed),
-                "download": (
-                    download.public()
-                    if download and download.folder == folder
-                    else None
-                ),
+                "downloads": [
+                    job.public()
+                    for (model, _), job in self.downloads.items()
+                    if model == key and job.folder == folder
+                ],
             }
         return {
             "devices": devices,
@@ -119,10 +120,11 @@ class OnlineFirmwareChecks:
         }
 
     async def start_download(self, device: str, version: str) -> dict[str, Any]:
-        """Download one listed release in the background, sharing identical model jobs.
+        """Queue one listed release for download, sharing an identical job.
 
         Any release in the model's published listing can be downloaded, older
         ones included; the checked latest release needs no new listing read.
+        Releases download two at a time, across models, and the rest wait.
         """
         snapshot = await self.read()
         record = self.registry.resolve(device)
@@ -132,22 +134,21 @@ class OnlineFirmwareChecks:
             msg = "Configure a firmware folder in Server settings before downloading."
             raise ValueError(msg)
         key = model_key(selected["model"])
-        previous = self.downloads.get(key)
+        previous = self.downloads.get((key, version))
         if previous and previous.task and not previous.task.done():
-            if previous.version != version or previous.folder != folder:
-                msg = "A firmware download is already running for this model."
+            if previous.folder != folder:
+                msg = "This release is already downloading to another folder."
                 raise ValueError(msg)
             return await self.read()
         if (
             previous
-            and previous.version == version
             and previous.folder == folder
             and previous.stage == "downloaded"
             and (Path(folder) / previous.filename).is_file()
         ):
             return snapshot
         job = _Download(version, folder)
-        self.downloads[key] = job
+        self.downloads[key, version] = job
         release = self.service.results.get(key)
         if release is None or not release.url or release.version != version:
             try:

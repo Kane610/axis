@@ -21,7 +21,7 @@
         "attempted_at": 100,
         "error": "",
         "comparison": "newer",
-        "download": null
+        "downloads": []
       }
     },
     "checking": false,

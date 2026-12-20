@@ -757,7 +757,8 @@ export type OnlineFirmwareResult = {
   attempted_at: number | null;
   error: string;
   comparison: "newer" | "not_newer" | "unknown";
-  download: FirmwareDownload | null;
+  /** The model's release downloads, oldest request first, one per release. */
+  downloads: FirmwareDownload[];
 };
 export type FirmwareDownload = {
   version: string;

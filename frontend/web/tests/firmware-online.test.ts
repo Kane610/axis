@@ -104,14 +104,16 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
     devices: {
       SERIAL: {
         ...base.devices.SERIAL,
-        download: {
-          version: "1.84.4",
-          stage: "downloading",
-          filename: "",
-          received: 10,
-          total: 20,
-          error: "",
-        },
+        downloads: [
+          {
+            version: "1.84.4",
+            stage: "downloading",
+            filename: "",
+            received: 10,
+            total: 20,
+            error: "",
+          },
+        ],
       },
     },
   };
@@ -121,6 +123,21 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
     device: "SERIAL",
     version: "1.84.4",
   });
+  expect(controller.job("SERIAL", "1.84.4")?.received).toBe(10);
+  expect(controller.job("SERIAL", "1.80.0")).toBeNull();
+  // A poll in flight does not swallow another release's download request.
+  let poll!: (value: unknown) => void;
+  call.mockReturnValueOnce(new Promise((done) => (poll = done)));
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(controller.pending).toBe(true);
+  await controller.download("SERIAL", "1.80.0");
+  expect(call).toHaveBeenLastCalledWith("firmware/download", {
+    device: "SERIAL",
+    version: "1.80.0",
+  });
+  poll(base);
+  await Promise.resolve();
+  expect(controller.result).toEqual(progress);
   await vi.advanceTimersByTimeAsync(1000);
   expect(call).toHaveBeenLastCalledWith("firmware/online", {});
   const complete: OnlineFirmwareSnapshot = {
@@ -128,14 +145,16 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
     devices: {
       SERIAL: {
         ...base.devices.SERIAL,
-        download: {
-          version: "1.84.4",
-          stage: "downloaded",
-          filename: "A9161_1_84_4.bin",
-          received: 20,
-          total: 20,
-          error: "",
-        },
+        downloads: [
+          {
+            version: "1.84.4",
+            stage: "downloaded",
+            filename: "A9161_1_84_4.bin",
+            received: 20,
+            total: 20,
+            error: "",
+          },
+        ],
       },
     },
   };
