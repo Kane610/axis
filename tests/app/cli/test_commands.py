@@ -7,6 +7,7 @@ import json
 import logging
 import ssl
 import sys
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
@@ -16,6 +17,7 @@ import pytest
 
 from app.application import operations
 from app.application.errors import StorageError
+from app.application.firmware_online import ROOTS, OnlineFirmware
 from app.application.records import ConnectionSettings, DeviceRecord
 from app.application.storage import DeviceRegistry
 from app.cli import commands
@@ -146,6 +148,10 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["siren-config", "profile", "function-add"],
         ["siren-config", "profile", "function-remove"],
         ["siren-config", "profile", "function-set"],
+        ["firmware"],
+        ["firmware", "releases"],
+        ["firmware", "files"],
+        ["firmware", "download"],
         ["doctor"],
         ["web"],
         ["completion", "zsh"],
@@ -1804,3 +1810,129 @@ def test_siren_config_write_interrupted(runtime: Runtime) -> None:
     assert result.exit_code == 130
     assert "outcome may be unknown" in result.output
     assert "axis siren-config status" in result.output
+
+
+FIRMWARE_FOLDER = ROOTS[0] + "M123/"
+
+
+def firmware_repository(release_folder: object = None) -> AsyncMock:
+    """Serve the public listings for the fixture's model, M123."""
+
+    async def fetch(url: str) -> str:
+        if url == ROOTS[0]:
+            return '<a href="M123/">M123/</a>'
+        if url == ROOTS[1]:
+            return '<a href="A9161/">A9161/</a>'
+        if url == FIRMWARE_FOLDER:
+            return (
+                '<a href="11_0_1/">11_0_1/</a> 01-Jan-2025 00:00 -\n'
+                '<a href="12_0_1/">12_0_1/</a> 01-Jan-2026 00:00 -\n'
+            )
+        if isinstance(release_folder, Exception):
+            raise release_folder
+        return (
+            '<a href="M123_11_0_1.bin">M123_11_0_1.bin</a> 01-Jan-2025 00:00 1048576\n'
+        )
+
+    return AsyncMock(side_effect=fetch)
+
+
+def test_firmware_releases_and_files(runtime: Runtime) -> None:
+    """List releases newest first and a release's files from the public repository."""
+    fetch = firmware_repository()
+    with patch.object(commands, "OnlineFirmware", lambda: OnlineFirmware(fetch)):
+        listed = invoke(runtime, ["firmware", "releases", "--device", "SERIAL"])
+        assert listed.exit_code == 0, listed.output
+        assert listed.output.index("12.0.1") < listed.output.index("11.0.1")
+        assert f"Release folder: {FIRMWARE_FOLDER}" in listed.stderr
+        as_json = invoke(
+            runtime, ["firmware", "releases", "--device", "SERIAL", "--json"]
+        )
+        assert json.loads(as_json.stdout)[0] == {
+            "version": "12.0.1",
+            "published": "01-Jan-2026 00:00",
+        }
+        files = invoke(
+            runtime, ["firmware", "files", "11.0.1", "--device", "SERIAL", "--json"]
+        )
+        assert json.loads(files.output) == [
+            {
+                "name": "M123_11_0_1.bin",
+                "published": "01-Jan-2025 00:00",
+                "size": 1048576,
+                "image": True,
+            }
+        ]
+        unlisted = invoke(runtime, ["firmware", "files", "9.0", "--device", "SERIAL"])
+        assert unlisted.exit_code == 1
+        assert "not published" in unlisted.output
+
+
+def test_firmware_reads_explain_failures(runtime: Runtime) -> None:
+    """Explain unreadable listings and an unknown device model."""
+    fetch = firmware_repository(TimeoutError())
+    with patch.object(commands, "OnlineFirmware", lambda: OnlineFirmware(fetch)):
+        failed = invoke(runtime, ["firmware", "files", "11.0.1", "--device", "SERIAL"])
+    assert failed.exit_code == 1
+    assert "could not be read" in failed.output
+    record = runtime.registry.resolve("SERIAL")
+    record.model = ""
+    runtime.registry.upsert(record)
+    unknown = invoke(runtime, ["firmware", "releases", "--device", "SERIAL"])
+    assert unknown.exit_code == 1
+    assert "axis device health" in unknown.output
+
+
+def test_firmware_download_uses_the_configured_folder(
+    runtime: Runtime, tmp_path: Path
+) -> None:
+    """Download only into the configured folder and explain every refusal."""
+    fetch = firmware_repository()
+    args = ["firmware", "download", "11.0.1", "--device", "SERIAL"]
+    with patch.object(commands, "OnlineFirmware", lambda: OnlineFirmware(fetch)):
+        missing = invoke(runtime, args)
+        assert missing.exit_code == 1
+        assert "No firmware folder" in missing.output
+        runtime.registry.update_web_settings(
+            None, None, firmware_folder=str(tmp_path), update_firmware_folder=True
+        )
+        calls = []
+
+        async def download(release, folder, hardware_id, progress, validate):
+            calls.append((release, folder))
+            progress(1, 2)
+            validate()
+            return SimpleNamespace(filename="M123_11_0_1.bin")
+
+        with patch.object(commands, "download_firmware", download):
+            done = invoke(runtime, [*args, "--json"])
+        assert done.exit_code == 0, done.output
+        assert json.loads(done.stdout) == {
+            "status": "downloaded",
+            "version": "11.0.1",
+            "filename": "M123_11_0_1.bin",
+            "folder": str(tmp_path),
+        }
+        assert calls[0][0].url == FIRMWARE_FOLDER
+        assert calls[0][1] == str(tmp_path)
+        for error, detail in [
+            (FileExistsError(), "already exists"),
+            (ValueError("Downloaded firmware does not match"), "does not match"),
+            (OSError(), "download failed"),
+        ]:
+            with patch.object(
+                commands, "download_firmware", AsyncMock(side_effect=error)
+            ):
+                failed = invoke(runtime, args)
+            assert failed.exit_code == 1
+            assert detail in failed.output
+
+        async def moved(release, folder, hardware_id, progress, validate):
+            runtime.registry.update_web_settings(
+                None, None, firmware_folder=None, update_firmware_folder=True
+            )
+            validate()
+
+        with patch.object(commands, "download_firmware", moved):
+            changed = invoke(runtime, args)
+        assert "setting changed" in changed.output
