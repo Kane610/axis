@@ -1,4 +1,8 @@
-"""Find published AXIS OS versions and pinned images without contacting devices."""
+"""Find published AXIS OS releases and pinned images without contacting devices.
+
+The public Axis repositories hold one folder per model, with one folder per
+release (such as ``13_0_123/``) holding the image, its SBOM and licenses.
+"""
 
 import asyncio
 from dataclasses import asdict, dataclass
@@ -20,7 +24,12 @@ ROOTS = (
     "https://ftp.axis.com/pub/axis/software/PACS/",
 )
 DAY = 86400
+RELEASES_TTL = 600
 MAX_INDEX_SIZE = 1024 * 1024
+RELEASE_FOLDER = re.compile(r"\d+(?:_\d+)+")
+FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+# An index line after a link: "14-Dec-2026 14:00   150211252" ("-" for folders).
+INDEX_DETAILS = re.compile(r"\s*(\d{2}-[A-Za-z]{3}-\d{4} \d{2}:\d{2})\s+(\d+|-)")
 
 
 def model_key(model: str) -> str:
@@ -54,6 +63,72 @@ class _Folders(HTMLParser):
             self.names.add(name)
         elif re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*\.bin", unquote(href), re.I):
             self.images.add(unquote(href))
+
+
+class _Index(HTMLParser):
+    """Read a folder index: each link with the date and size printed after it."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.entries: list[tuple[str, str, int | None]] = []
+        self._href: str | None = None
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "a":
+            self._href = dict(attrs).get("href") or ""
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "a" and self._href is not None:
+            self.entries.append((unquote(self._href), "", None))
+            self._href = None
+
+    def handle_data(self, data: str) -> None:
+        details = INDEX_DETAILS.match(data)
+        if self._href is None and self.entries and details:
+            name = self.entries[-1][0]
+            size = None if details[2] == "-" else int(details[2])
+            self.entries[-1] = (name, details[1], size)
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def image_matches(filename: str, model: str, version: str) -> bool:
+    """Tell whether a file is the image of ``model`` at exactly ``version``."""
+    match = FILENAME.fullmatch(filename)
+    return bool(
+        match
+        and model_key(match[1]) == model_key(model)
+        and compare_version(match[2].replace("_", "."), version) == "not_newer"
+        and compare_version(version, match[2].replace("_", ".")) == "not_newer"
+    )
+
+
+@dataclass(frozen=True)
+class PublishedRelease:
+    """One release folder of a model: its version and when it was published."""
+
+    version: str
+    published: str
+
+    def public(self) -> dict[str, object]:
+        """Return the release for presentation."""
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class ReleaseFile:
+    """One file in a release folder; ``image`` marks the model's own image."""
+
+    name: str
+    published: str
+    size: int | None
+    image: bool
+
+    def public(self) -> dict[str, object]:
+        """Return the file for presentation."""
+        return asdict(self)
 
 
 @dataclass(frozen=True)
@@ -105,18 +180,11 @@ async def resolve_image(release: PublishedFirmware) -> tuple[str, str]:
     folder = release.url + release.version.replace(".", "_") + "/"
     listing = _Folders()
     listing.feed(await fetch_text(folder))
-    matches = []
-    for filename in sorted(listing.images):
-        match = FILENAME.fullmatch(filename)
-        if (
-            match
-            and model_key(match[1]) == model_key(release.model)
-            and compare_version(match[2].replace("_", "."), release.version)
-            == "not_newer"
-            and compare_version(release.version, match[2].replace("_", "."))
-            == "not_newer"
-        ):
-            matches.append(filename)
+    matches = [
+        filename
+        for filename in sorted(listing.images)
+        if image_matches(filename, release.model, release.version)
+    ]
     if len(matches) != 1:
         msg = "Published firmware image not found or ambiguous."
         raise ValueError(msg)
@@ -131,6 +199,7 @@ class OnlineFirmware:
         self.fetch = fetch
         self.results: dict[str, PublishedFirmware] = {}
         self._indexes: dict[str, tuple[float, set[str]]] = {}
+        self._releases: dict[str, tuple[float, list[PublishedRelease]]] = {}
         self._lock = asyncio.Lock()
 
     async def _resolve(self, key: str, now: float) -> str:
@@ -187,3 +256,53 @@ class OnlineFirmware:
                 )
             self.results[key] = result
             return result
+
+    async def folder(self, model: str) -> str:
+        """Return the model's repository folder, using the day-long listing cache."""
+        key = model_key(model)
+        if not key:
+            msg = "Device model is unknown."
+            raise ValueError(msg)
+        async with self._lock:
+            known = self.results.get(key)
+            if known is not None and known.url:
+                return known.url
+            return await self._resolve(key, datetime.now(UTC).timestamp())
+
+    async def releases(self, model: str) -> list[PublishedRelease]:
+        """List a model's published releases, newest first.
+
+        The listing is read again after ``RELEASES_TTL`` seconds.
+        """
+        folder = await self.folder(model)
+        now = datetime.now(UTC).timestamp()
+        cached = self._releases.get(folder)
+        if cached is not None and now - cached[0] < RELEASES_TTL:
+            return cached[1]
+        index = _Index()
+        index.feed(await self.fetch(folder))
+        releases = sorted(
+            (
+                PublishedRelease(name[:-1].replace("_", "."), published)
+                for name, published, _ in index.entries
+                if name.endswith("/") and RELEASE_FOLDER.fullmatch(name[:-1])
+            ),
+            key=lambda release: _version_key(release.version),
+            reverse=True,
+        )
+        self._releases[folder] = (now, releases)
+        return releases
+
+    async def release_files(self, model: str, version: str) -> list[ReleaseFile]:
+        """List the files of one listed release, marking the model's image."""
+        if version not in {release.version for release in await self.releases(model)}:
+            msg = "The release is not published for this model."
+            raise ValueError(msg)
+        folder = await self.folder(model) + version.replace(".", "_") + "/"
+        index = _Index()
+        index.feed(await self.fetch(folder))
+        return [
+            ReleaseFile(name, published, size, image_matches(name, model, version))
+            for name, published, size in sorted(index.entries)
+            if FILE_NAME.fullmatch(name)
+        ]
