@@ -78,6 +78,43 @@ export function renderPublishedReleases(
   const shown = online.allReleases
     ? releases
     : releases.slice(0, RELEASES_SHOWN);
+  // The model's download job, shown on the row of the release it holds.
+  const imageAction = (name: string, version: string) => {
+    const job = download?.version === version ? download : null;
+    if (job && (job.stage === "queued" || job.stage === "downloading")) {
+      const received = Math.floor(job.received / 1048576);
+      const total = job.total ? Math.ceil(job.total / 1048576) : null;
+      return html`<span class="release-progress">
+        <progress
+          aria-label="Downloading ${name}"
+          value=${job.stage === "downloading" && job.total ? job.received : nothing}
+          max=${job.total || 1}
+        ></progress>
+        <span role="status"
+          >${
+            job.stage === "queued"
+              ? "Queued"
+              : total
+                ? `${received} / ${total} MB · ${Math.floor((job.received / (job.total as number)) * 100)}%`
+                : `${received} MB`
+          }</span
+        >
+      </span>`;
+    }
+    if (job?.stage === "downloaded")
+      return html`<span class="release-progress" role="status"
+        >Downloaded</span
+      >`;
+    return html`<span class="release-progress">
+      ${job?.stage === "failed" ? html`<span role="alert">${job.error || "Download failed"}</span>` : nothing}
+      <axis-button
+        aria-label="${job?.stage === "failed" ? "Retry" : "Download"} ${name}"
+        ?disabled=${!connected || online.pending || !online.result?.folder || downloading}
+        @click=${() => online.download(serial, version)}
+        >${job?.stage === "failed" ? "Retry" : "Download"}</axis-button
+      >
+    </span>`;
+  };
   const files = (version: string) => {
     const listed =
       online.releaseFiles?.version === version ? online.releaseFiles : null;
@@ -107,16 +144,7 @@ export function renderPublishedReleases(
                   .join(" · ")}</span
               >
             </span>
-            ${
-              file.image
-                ? html`<axis-button
-                    aria-label="Download ${file.name}"
-                    ?disabled=${!connected || online.pending || !online.result?.folder || downloading}
-                    @click=${() => online.download(serial, version)}
-                    >Download</axis-button
-                  >`
-                : nothing
-            }
+            ${file.image ? imageAction(file.name, version) : nothing}
           </li>`,
       )}
     </ul>`;

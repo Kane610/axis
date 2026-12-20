@@ -335,7 +335,10 @@ disconnect. Show five releases and a button for the rest; mark the latest and
 the installed release, taking the installed version from the live firmware
 status. Opening a release lists its files; offer Download only for the file the
 server marks as the model's image, and send the same device and version request
-as Download firmware, so progress appears in the shared online view. Listings
+as Download firmware. The image row of the release the model's download job
+holds replaces its button with the job's state: a byte meter with received and
+total megabytes and the percentage while downloading, Queued before it starts,
+Downloaded when done, and the error with Retry after a failure. Listings
 belong to the device whose view opened them, and a late answer for a closed
 release is dropped. Keep the existing Open release folder link as the only link
 to the repository; do not link individual releases or files.

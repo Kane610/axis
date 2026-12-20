@@ -1061,6 +1061,14 @@ test("published releases list a release's files and download its image to the fo
   await expect(files.getByRole("button")).toHaveCount(1);
   const bounds = await files.boundingBox();
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  onlineFirmware.devices.A.download = {
+    version: "1.80.0",
+    stage: "downloading",
+    filename: "",
+    received: 13107200,
+    total: 52428800,
+    error: "",
+  };
   await files
     .getByRole("button", { name: "Download A9161_1_80_0.bin", exact: true })
     .click();
@@ -1069,6 +1077,35 @@ test("published releases list a release's files and download its image to the fo
     device: "A",
     version: "1.80.0",
   });
+  const meter = files.getByRole("progressbar", {
+    name: "Downloading A9161_1_80_0.bin",
+  });
+  await expect(meter).toHaveAttribute("value", "13107200");
+  await expect(files.getByRole("status")).toHaveText("12 / 50 MB · 25%");
+  await expect(files.getByRole("button")).toHaveCount(0);
+  onlineFirmware.devices.A.download = {
+    ...onlineFirmware.devices.A.download,
+    stage: "failed",
+    error:
+      "Firmware download failed. Check the repository and firmware folder.",
+  };
+  await expect(files.getByRole("alert")).toHaveText(
+    "Firmware download failed. Check the repository and firmware folder.",
+  );
+  await expect(
+    files.getByRole("button", { name: "Retry A9161_1_80_0.bin", exact: true }),
+  ).toBeEnabled();
+  onlineFirmware.devices.A.download = {
+    ...onlineFirmware.devices.A.download,
+    stage: "downloaded",
+    filename: "A9161_1_80_0.bin",
+    received: 52428800,
+    error: "",
+  };
+  await files
+    .getByRole("button", { name: "Retry A9161_1_80_0.bin", exact: true })
+    .click();
+  await expect(files.getByRole("status")).toHaveText("Downloaded");
   await release.click();
   await expect(files).toHaveCount(0);
   await toggle.click();

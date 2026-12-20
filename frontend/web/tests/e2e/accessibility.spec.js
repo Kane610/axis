@@ -78,6 +78,33 @@ for (const scheme of ["light", "dark"]) {
         details.getByRole("list", { name: "Files in 1.80.0" }),
       ).toBeVisible();
       await expectAccessible(page, "published releases");
+      onlineFirmware.devices.A = {
+        model: "A9161",
+        installed: "1.84.3",
+        version: "1.84.4",
+        url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+        checked_at: 100,
+        attempted_at: 100,
+        error: "",
+        comparison: "newer",
+        download: {
+          version: "1.80.0",
+          stage: "downloading",
+          filename: "",
+          received: 1048576,
+          total: 52428800,
+          error: "",
+        },
+      };
+      await details
+        .getByRole("button", { name: "Check online", exact: true })
+        .click();
+      await expect(
+        details.getByRole("progressbar", {
+          name: "Downloading A9161_1_80_0.bin",
+        }),
+      ).toBeVisible();
+      await expectAccessible(page, "published release download");
     });
 
     test("device views pass axe", async ({ page }) => {
