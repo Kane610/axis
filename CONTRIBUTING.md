@@ -349,7 +349,9 @@ The functions above follow these state and connection ownership rules.
 `DeviceRecord.summary()` returns an immutable
 `DeviceSummary` with no login username/password. `OperationError.kind` uses
 `ErrorKind`; `outcome_unknown` means a write may have completed without a clear
-response from the device.
+response from the device. An HTTP error status without its own kind (anything
+but 401, 403, 404 and 405, `ServerError` included) is `ErrorKind.RESPONSE`,
+and the message ends with "The device answered HTTP <status>."
 
 Application functions can be awaited directly: they do not prompt, print, exit,
 start an event loop, or choose a selected device. The CLI owns its runner; other
