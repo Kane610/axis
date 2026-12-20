@@ -11,8 +11,11 @@ import aiohttp
 import orjson
 
 from ..errors import (
+    ApiError,
     AxisException,
     Forbidden,
+    LoginRequired,
+    MethodNotAllowed,
     PathNotFound,
     RequestError,
     ResponseError,
@@ -418,6 +421,9 @@ class Vapix:
             probe: Best-effort update of non-initialized handlers to determine
                 practical support and current item counts. Application handlers
                 are probed only when their application is known to be running.
+                A probe the device refuses is reported as failed; a lost
+                connection or an unexpected reply raises
+                ``InterfaceInspectionError`` naming the interface.
 
         """
         if refresh_discovery:
@@ -464,7 +470,7 @@ class Vapix:
                         )
                         if probe and handler.supported:
                             probe_attempted = True
-                            probe_succeeded = await handler.update()
+                            probe_succeeded = await self._probe(name, handler)
                 elif (
                     probe
                     and not handler.initialized
@@ -474,7 +480,7 @@ class Vapix:
                     )
                 ):
                     probe_attempted = True
-                    probe_succeeded = await handler.update()
+                    probe_succeeded = await self._probe(name, handler)
 
                 items = len(handler)
                 initialized = handler.initialized
@@ -531,6 +537,25 @@ class Vapix:
                 raise InterfaceInspectionError(name, err) from err
 
         return states
+
+    async def _probe(self, name: str, handler: ApiHandler[Any]) -> bool:
+        """Probe one handler; a refusal by the device is a failed probe, not an error.
+
+        The device refuses with an unmapped HTTP status, 405, a login demand,
+        or an error envelope. Other failures still stop the inspection: a lost
+        connection would repeat for every handler, and a decoder failure
+        points at a library bug.
+        """
+        try:
+            return await handler.update()
+        except (ApiError, LoginRequired, MethodNotAllowed) as err:
+            refusal: AxisException = err
+        except AxisException as err:
+            if type(err) is not AxisException:
+                raise
+            refusal = err
+        LOGGER.debug("Probe of %s was refused: %s", name, type(refusal).__name__)
+        return False
 
     async def _inspect_update(self, name: str, handler: ApiHandler[Any]) -> bool:
         """Add safe context to an unsuccessful discovery or interface probe."""
