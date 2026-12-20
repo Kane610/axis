@@ -68,6 +68,7 @@ export const applicationsStyles = css`
     border: var(--axis-border-width) solid var(--axis-color-border);
     border-radius: var(--axis-radius-control);
     background: var(--axis-color-surface);
+    max-inline-size: none;
   }
   .firmware-choice[data-selected] {
     border-color: var(--axis-color-primary);
@@ -117,6 +118,15 @@ export const applicationsStyles = css`
     align-items: center;
     justify-content: space-between;
     gap: var(--axis-space-2);
+  }
+  .firmware-options-header > div {
+    flex: 1 1 16rem;
+  }
+  .firmware-upgrade-device,
+  .firmware-step,
+  .firmware-summary,
+  .firmware-options {
+    margin-block-end: var(--axis-space-4);
   }
   .firmware-options-header h3 {
     margin-block-end: var(--axis-space-1);
