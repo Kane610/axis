@@ -81,11 +81,14 @@ for (const scheme of ["light", "dark"]) {
       await row
         .getByRole("button", { name: "Published releases", exact: true })
         .click();
-      await row
-        .getByRole("button", { name: "Show 1 more release", exact: true })
+      const dialog = page.getByRole("dialog", {
+        name: "Published releases for A9161",
+      });
+      await dialog
+        .getByRole("button", { name: "Show 1 older 1.81 release" })
         .click();
       await expect(
-        row.getByRole("button", { name: "Download 1.80.0", exact: true }),
+        dialog.getByRole("button", { name: "Download 1.81.0", exact: true }),
       ).toBeVisible();
       await expectAccessible(page, "published releases in Updates");
     });
@@ -94,18 +97,6 @@ for (const scheme of ["light", "dark"]) {
       const { requests, onlineFirmware, firmwareReleases } =
         await openApp(page);
       onlineFirmware.folder = "/firmware";
-      publishedReleases(firmwareReleases);
-      const details = await openFirmwareDetails(page, requests);
-      await details
-        .getByRole("button", { name: "Published releases", exact: true })
-        .click();
-      await details
-        .getByRole("button", { name: "Show 1 more release", exact: true })
-        .click();
-      await expect(
-        details.getByRole("button", { name: "Download 1.80.0", exact: true }),
-      ).toBeVisible();
-      await expectAccessible(page, "published releases");
       onlineFirmware.devices.A = {
         model: "A9161",
         installed: "1.84.3",
@@ -124,15 +115,22 @@ for (const scheme of ["light", "dark"]) {
           error: "",
         },
       };
+      publishedReleases(firmwareReleases);
+      const details = await openFirmwareDetails(page, requests);
       await details
         .getByRole("button", { name: "Check online", exact: true })
         .click();
+      await details
+        .getByRole("button", { name: "Published releases", exact: true })
+        .click();
+      const dialog = page.getByRole("dialog", {
+        name: "Published releases for A9161",
+      });
       await expect(
-        details.getByRole("progressbar", {
-          name: "Downloading 1.80.0",
-        }),
+        dialog.getByRole("progressbar", { name: "Downloading 1.80.0" }),
       ).toBeVisible();
-      await expectAccessible(page, "published release download");
+      await expect(dialog).toContainText("Installed");
+      await expectAccessible(page, "published releases");
     });
 
     test("firmware management passes axe", async ({ page }) => {

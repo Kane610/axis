@@ -87,9 +87,7 @@ test("online firmware discovery survives closing Updates and never enables an on
     row.getByRole("button", { name: "Update Camera A", exact: true }),
   ).toBeDisabled();
   await expect(row.getByRole("combobox")).toBeDisabled();
-  await expect(
-    model.getByRole("link", { name: "Release folder" }),
-  ).toHaveAttribute("href", onlineFirmware.devices.A.url);
+  await expect(model.getByRole("link")).toHaveCount(0);
   const bounds = await model.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
@@ -635,6 +633,11 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
   await expect(
     dialog.getByText(/The device checks\s+signatures and compatibility/),
   ).toBeVisible();
+  await expect(dialog.locator(".firmware-choice-meta")).toContainText([
+    "P_13_1.bin",
+    "P_11_0.bin",
+    "P_unknown.bin",
+  ]);
   await dialog.getByRole("radio", { name: /P_11_0.bin/ }).check();
   const plan = dialog.getByRole("region", { name: "2 · What will happen" });
   await expect(plan).toContainText("12 → 11.0");
@@ -1152,33 +1155,49 @@ test("published releases download a release's image in one step with progress on
   };
   publishedReleases(firmwareReleases);
   const details = await openFirmwareDetails(page, requests);
-  await details
+  const online = details.getByRole("region", { name: "Online firmware" });
+  await online
     .getByRole("button", { name: "Check online", exact: true })
     .click();
-  await expect(
-    details.getByRole("region", { name: "Online firmware" }),
-  ).toContainText("Latest published: 1.84.4");
-  const section = details.getByRole("region", { name: "Published releases" });
-  const toggle = section.getByRole("button", {
+  await expect(online).toContainText("Latest published: 1.84.4");
+  const trigger = online.getByRole("button", {
     name: "Published releases",
     exact: true,
   });
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await trigger.click();
   expect(onlineRequests.at(-1)).toMatchObject({
     type: "firmware/releases",
     device: "A",
   });
-  const list = section.getByRole("list", {
+  const dialog = page.getByRole("dialog", {
     name: "Published releases for A9161",
   });
-  await expect(list.getByRole("listitem")).toHaveCount(5);
-  await expect(list.getByRole("listitem").first()).toContainText("Latest");
-  await expect(list.getByRole("listitem").nth(1)).toContainText("Installed");
-  await section
-    .getByRole("button", { name: "Show 1 more release", exact: true })
+  await expect(
+    dialog.getByRole("link", { name: "Release folder" }),
+  ).toHaveAttribute("href", firmwareReleases.A.url);
+  const tracks = dialog.getByRole("list", { name: "Release tracks" });
+  await expect(tracks.locator(":scope > li")).toHaveCount(4);
+  const release = (version) =>
+    tracks.getByRole("listitem").filter({
+      hasText: new RegExp(`^\\s*${version.replaceAll(".", "\\.")}\\b`),
+    });
+  await expect(release("1.84.4")).toContainText("Latest");
+  // The installed release is older than the latest, so its track starts
+  // expanded and it is marked as behind.
+  await expect(
+    dialog.getByRole("button", { name: "Hide 1 older 1.84 release" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(release("1.84.3")).toContainText("Installed");
+  await expect(release("1.84.3").locator(".release-row")).toHaveAttribute(
+    "data-installed",
+    "behind",
+  );
+  await expect(release("1.81.0")).toHaveCount(0);
+  await dialog
+    .getByRole("button", { name: "Show 1 older 1.81 release" })
     .click();
-  const row = list.getByRole("listitem").filter({ hasText: "1.80.0" });
+  await expect(release("1.81.0")).toBeVisible();
+  const row = release("1.80.0");
   onlineFirmware.devices.A.download = {
     version: "1.80.0",
     stage: "downloading",
@@ -1220,8 +1239,10 @@ test("published releases download a release's image in one step with progress on
   };
   await row.getByRole("button", { name: "Retry 1.80.0", exact: true }).click();
   await expect(row.getByRole("status")).toHaveText("Downloaded");
-  await toggle.click();
-  await expect(list).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await expect(details).toBeVisible();
 });
 
 test("published releases explain listing failures and a missing folder", async ({
@@ -1236,17 +1257,20 @@ test("published releases explain listing failures and a missing folder", async (
     error: "The firmware repository could not be read. Try again later.",
   };
   const details = await openFirmwareDetails(page, requests);
-  const section = details.getByRole("region", { name: "Published releases" });
-  await section
+  await details
     .getByRole("button", { name: "Published releases", exact: true })
     .click();
-  await expect(section.getByRole("alert")).toHaveText(
+  const dialog = page.getByRole("dialog", {
+    name: "Published releases for A9161",
+  });
+  await expect(dialog.getByRole("alert")).toHaveText(
     "The firmware repository could not be read. Try again later.",
   );
-  await expect(section).toContainText("Choose a firmware folder");
+  await expect(dialog).toContainText("Choose a firmware folder");
+  await expect(dialog.getByRole("link")).toHaveCount(0);
 });
 
-test("Updates rows list published releases without opening the device", async ({
+test("Updates model cards open published releases without opening the device", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 800 });
@@ -1255,45 +1279,54 @@ test("Updates rows list published releases without opening the device", async ({
   onlineFirmware.folder = "/firmware";
   onlineFirmware.devices.A = {
     model: "A9161",
-    installed: "1.84.3",
+    installed: "1.84.4",
     version: "1.84.4",
     url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
     checked_at: 100,
     attempted_at: 100,
     error: "",
-    comparison: "newer",
+    comparison: "not_newer",
     download: null,
   };
   onlineFirmware.devices.B = {
     ...onlineFirmware.devices.A,
     installed: "1.80.0",
+    comparison: "newer",
   };
   publishedReleases(firmwareReleases);
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const updates = page.getByRole("dialog", { name: "Updates", exact: true });
-  const row = updates.getByRole("region", { name: "A9161" });
+  await updates.getByRole("button", { name: "All devices" }).click();
+  const card = updates.getByRole("region", { name: "A9161" });
   await updates
     .getByRole("button", { name: "Check online", exact: true })
     .click();
-  await expect(row).toContainText("latest published 1.84.4");
-  await row
+  await expect(card).toContainText("latest published 1.84.4");
+  await expect(card.getByRole("link")).toHaveCount(0);
+  await card
     .getByRole("button", { name: "Published releases", exact: true })
     .click();
   expect(onlineRequests.at(-1)).toMatchObject({
     type: "firmware/releases",
     device: "A",
   });
-  const list = row.getByRole("list", { name: "Published releases for A9161" });
-  await expect(list.getByRole("listitem").nth(1)).toContainText("Installed");
-  await row
-    .getByRole("button", { name: "Show 1 more release", exact: true })
-    .click();
-  await expect(
-    list.getByRole("listitem").filter({ hasText: "1.80.0" }),
-  ).toContainText("Installed");
-  await list
-    .getByRole("listitem")
-    .filter({ hasText: "1.80.0" })
+  const dialog = page.getByRole("dialog", {
+    name: "Published releases for A9161",
+  });
+  const tracks = dialog.getByRole("list", { name: "Release tracks" });
+  const latest = tracks.locator(":scope > li").first();
+  await expect(latest).toContainText("Installed");
+  await expect(latest.locator(".release-row").first()).toHaveAttribute(
+    "data-installed",
+    "latest",
+  );
+  const older = tracks.locator(":scope > li").last();
+  await expect(older).toContainText("1.80.0");
+  await expect(older.locator(".release-row")).toHaveAttribute(
+    "data-installed",
+    "behind",
+  );
+  await older
     .getByRole("button", { name: "Download 1.80.0", exact: true })
     .click();
   expect(onlineRequests.at(-1)).toMatchObject({
@@ -1301,7 +1334,7 @@ test("Updates rows list published releases without opening the device", async ({
     device: "A",
     version: "1.80.0",
   });
-  const bounds = await row.boundingBox();
+  const bounds = await dialog.boundingBox();
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
   expect(requests).toHaveLength(0);
 });

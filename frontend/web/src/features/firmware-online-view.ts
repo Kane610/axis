@@ -1,29 +1,34 @@
 import { html, nothing } from "lit";
+import type { PublishedRelease } from "../data/devices";
 import type { OnlineFirmwareController } from "./firmware-online";
+import { newerFirst, releaseTrack } from "./firmware-versions";
 
 /**
- * One device model's online status on one line: the latest published release,
- * its download when it is newer, and Check online.
+ * A device's online status: the latest published release on one line, then
+ * Check online, Published releases and, when it is newer, its download.
  */
 export function renderOnlineFirmware(
   online: OnlineFirmwareController,
   serial: string,
+  model: string,
+  installed: string,
   connected: boolean,
 ) {
   const result = online.result?.devices[serial];
   const newer = result?.comparison === "newer" && result.version !== "";
   return html`<section class="firmware-online" aria-label="Online firmware">
+    <p class="application-meta">
+      Latest published:
+      ${result?.version || "Not checked"}${newer ? " · Newer available online" : result?.version && result.comparison === "not_newer" ? " · No newer release" : ""}
+    </p>
     <div class="firmware-online-line">
-      <span class="application-meta"
-        >Latest published:
-        ${result?.version || "Not checked"}${newer ? " · Newer available online" : result?.version && result.comparison === "not_newer" ? " · No newer release" : ""}${result?.url ? html` · <a href=${result.url} target="_blank" rel="noopener noreferrer">Release folder</a>` : nothing}</span
-      >
-      ${newer ? downloadAction(online, serial, result.version, connected) : nothing}
       <axis-button
         ?disabled=${!connected || online.pending || online.result?.checking}
         @click=${() => online.check(serial)}
         >Check online</axis-button
       >
+      ${releasesButton(online, serial, model, [installed], connected)}
+      ${newer ? downloadAction(online, serial, result.version, connected) : nothing}
     </div>
     ${result?.error ? html`<p role="alert">${result.error}${result.checked_at != null ? ` Last checked ${new Date(result.checked_at * 1000).toLocaleString()}.` : ""}</p>` : nothing}
     ${online.error || online.result?.error ? html`<p role="alert">${online.error || online.result?.error}</p>` : nothing}
@@ -31,8 +36,6 @@ export function renderOnlineFirmware(
     ${online.result?.checking ? html`<p role="status">Checking online…</p>` : nothing}
   </section>`;
 }
-
-const RELEASES_SHOWN = 5;
 
 /**
  * The control that downloads one release of a device's model into the
@@ -82,37 +85,86 @@ export function downloadAction(
   </span>`;
 }
 
-/**
- * List a device model's published releases on request, each with one button
- * that downloads its image into the firmware folder.
- */
-export function renderPublishedReleases(
+/** The button that opens a model's published releases in their own dialog. */
+export function releasesButton(
   online: OnlineFirmwareController,
   serial: string,
-  installed: string | string[],
+  model: string,
+  installed: string[],
   connected: boolean,
 ) {
-  const installedVersions = new Set([installed].flat());
-  const open = online.releasesDevice === serial;
-  const listing = open ? online.releases : null;
-  const releases = listing?.releases ?? [];
-  const shown = online.allReleases
-    ? releases
-    : releases.slice(0, RELEASES_SHOWN);
-  const action = (version: string) =>
-    downloadAction(online, serial, version, connected);
-  return html`<section
-    class="published-releases"
-    aria-label="Published releases"
-  >
-    <axis-button
-      .expanded=${open}
-      ?disabled=${!connected && !open}
-      @click=${() => online.toggleReleases(serial)}
-      >Published releases</axis-button
+  return html`<axis-button
+    class="published-releases-trigger"
+    ?disabled=${!connected}
+    @click=${(event: Event) =>
+      online.openReleases(
+        serial,
+        model,
+        installed,
+        event.currentTarget as HTMLElement,
+      )}
+    >Published releases</axis-button
+  >`;
+}
+
+/**
+ * A model's published releases, grouped by release track (major.minor) with
+ * the newest track first. Each track shows its latest release and expands to
+ * its older ones; a track hiding an installed version starts expanded. The
+ * installed version is marked green when it is the latest release and orange
+ * when a newer one is published. Each release has one Download button.
+ */
+export function renderPublishedReleasesDialog(
+  online: OnlineFirmwareController,
+  host: HTMLElement,
+) {
+  const serial = online.releasesDevice;
+  const listing = serial ? online.releases : null;
+  const connected = online.isConnected;
+  const releases = [...(listing?.releases ?? [])].sort((a, b) =>
+    newerFirst(a.version, b.version),
+  );
+  const installed = new Set(online.releasesInstalled);
+  const latest = releases[0]?.version;
+  const tracks = new Map<string, PublishedRelease[]>();
+  for (const release of releases) {
+    const track = releaseTrack(release.version);
+    tracks.set(track, [...(tracks.get(track) ?? []), release]);
+  }
+  const row = (release: PublishedRelease, toggle: unknown = nothing) =>
+    html`<div
+      class="release-row"
+      data-installed=${installed.has(release.version) ? (release.version === latest ? "latest" : "behind") : nothing}
     >
-    ${
-      open
+      <span class="application-info">
+        <span
+          >${release.version}
+          ${
+            installed.has(release.version)
+              ? html`<span
+                  class="firmware-badge"
+                  data-kind=${release.version === latest ? "success" : "warning"}
+                  >Installed</span
+                >`
+              : nothing
+          }</span
+        >
+        <span class="application-meta"
+          >${release.published}${release.version === latest ? " · Latest" : ""}</span
+        >
+      </span>
+      ${toggle}
+      ${serial ? downloadAction(online, serial, release.version, connected) : nothing}
+    </div>`;
+  return html`<axis-dialog
+    class="published-releases"
+    .eventContext=${host}
+    .dialogClass=${"published-releases-dialog"}
+    .heading=${`Published releases for ${listing?.model || online.releasesModel || "this model"}`}
+    @axis-close=${online.closeReleases}
+    @axis-cancel=${online.closeReleases}
+    .content=${
+      serial
         ? html`
             ${online.listingError ? html`<p role="alert">${online.listingError}</p>` : nothing}
             ${!listing && !online.listingError ? html`<p role="status">Listing releases…</p>` : nothing}
@@ -120,47 +172,58 @@ export function renderPublishedReleases(
             ${listing && !listing.error && !releases.length ? html`<p>No releases are published for ${listing.model}.</p>` : nothing}
             ${listing && !online.result?.folder ? html`<p>Choose a firmware folder in Server settings to download.</p>` : nothing}
             ${
-              shown.length
-                ? html`<ul
-                    class="release-list"
-                    aria-label="Published releases for ${listing?.model}"
-                  >
-                    ${shown.map(
-                      (release) =>
-                        html`<li>
-                          <span class="application-info">
-                            <span>${release.version}</span>
-                            <span class="application-meta"
-                              >${[
-                                release.published,
-                                release.version === releases[0]?.version
-                                  ? "Latest"
-                                  : "",
-                                installedVersions.has(release.version)
-                                  ? "Installed"
-                                  : "",
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}</span
-                            >
-                          </span>
-                          ${action(release.version)}
-                        </li>`,
-                    )}
-                  </ul>`
+              listing?.url
+                ? html`<p class="application-meta">
+                    The latest release of each track is shown first. Source:
+                    <a
+                      href=${listing.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      >Release folder</a
+                    >
+                  </p>`
                 : nothing
             }
             ${
-              releases.length > RELEASES_SHOWN
-                ? html`<axis-button
-                    .expanded=${online.allReleases}
-                    @click=${() => (online.allReleases = !online.allReleases)}
-                    >${online.allReleases ? "Show fewer releases" : `Show ${releases.length - RELEASES_SHOWN} more ${releases.length === RELEASES_SHOWN + 1 ? "release" : "releases"}`}</axis-button
-                  >`
+              tracks.size
+                ? html`<ul class="release-list" aria-label="Release tracks">
+                    ${[...tracks].map(([track, [first, ...older]]) => {
+                      const hidesInstalled = older.some((release) =>
+                        installed.has(release.version),
+                      );
+                      const expanded =
+                        hidesInstalled !== online.toggledTracks.has(track);
+                      const toggle = older.length
+                        ? html`<axis-button
+                            class="release-toggle"
+                            .expanded=${expanded}
+                            aria-label="${expanded ? "Hide" : "Show"} ${older.length} older ${track} ${older.length === 1 ? "release" : "releases"}"
+                            @click=${() => online.toggleTrack(track)}
+                            ><span aria-hidden="true"
+                              >${expanded ? "▾" : "▸"}</span
+                            >
+                            ${older.length} older</axis-button
+                          >`
+                        : nothing;
+                      return html`<li class="release-track">
+                        ${row(first, toggle)}
+                        ${
+                          expanded
+                            ? html`<ul
+                                class="release-older"
+                                aria-label="Older ${track} releases"
+                              >
+                                ${older.map((release) => html`<li>${row(release)}</li>`)}
+                              </ul>`
+                            : nothing
+                        }
+                      </li>`;
+                    })}
+                  </ul>`
                 : nothing
             }
           `
         : nothing
     }
-  </section>`;
+  ></axis-dialog>`;
 }

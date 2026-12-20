@@ -6,11 +6,9 @@ import { type DeviceViews } from "../controllers/device-views";
 import { isFirmwareInfo } from "./interface-firmware";
 import type { InterfacesController } from "./interfaces";
 import type { FirmwareAction, FirmwareMatch } from "../data/devices";
-import {
-  renderOnlineFirmware,
-  renderPublishedReleases,
-} from "./firmware-online-view";
+import { renderOnlineFirmware } from "./firmware-online-view";
 import type { ViewHost } from "./device-views-view";
+import { newerFirst } from "./firmware-versions";
 
 export class DeviceFirmwareView {
   constructor(
@@ -113,10 +111,11 @@ export class DeviceFirmwareView {
               </details>`
             : nothing
         }
-        ${renderOnlineFirmware(this.host.online, device.serial, connected)}
-        ${renderPublishedReleases(
+        ${renderOnlineFirmware(
           this.host.online,
           device.serial,
+          this.host.online.result?.devices[device.serial]?.model ||
+            device.model,
           status.active_firmware_version,
           connected,
         )}
@@ -236,7 +235,9 @@ export class DeviceFirmwareView {
       status !== null &&
       status.is_committed !== false &&
       this.views.resultStatus(device.serial, "firmware_management") === "fresh";
-    const matches = this.interfaces.firmwareMatches(device.serial);
+    const matches = [...this.interfaces.firmwareMatches(device.serial)].sort(
+      (a, b) => newerFirst(a.image.version, b.image.version),
+    );
     const chosen = state.firmwareImage
       ? (matches.find(
           (match) => match.image.filename === state.firmwareImage?.filename,

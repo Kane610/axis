@@ -156,13 +156,24 @@ test("lists one device's releases at a time, dropping late answers", async () =>
   const call = vi.spyOn(connection, "callWS");
   call.mockResolvedValue(wireResults["firmware/online"]);
   const controller = new OnlineFirmwareController(connection, vi.fn());
-  await controller.toggleReleases("SERIAL");
+  await controller.openReleases("SERIAL", "A9161", ["1.84.3"]);
   expect(call).not.toHaveBeenCalled();
+  expect(controller.isConnected).toBe(false);
   controller.connectionChanged(true);
   let answer!: (value: unknown) => void;
   call.mockReturnValueOnce(new Promise((done) => (answer = done)));
-  const opened = controller.toggleReleases("SERIAL");
-  expect(controller.releasesDevice).toBe("SERIAL");
+  const trigger = { focus: vi.fn() } as unknown as HTMLElement;
+  const opened = controller.openReleases(
+    "SERIAL",
+    "A9161",
+    ["1.84.3", ""],
+    trigger,
+  );
+  expect(controller).toMatchObject({
+    releasesDevice: "SERIAL",
+    releasesModel: "A9161",
+    releasesInstalled: ["1.84.3"],
+  });
   expect(call).toHaveBeenLastCalledWith("firmware/releases", {
     device: "SERIAL",
   });
@@ -170,14 +181,18 @@ test("lists one device's releases at a time, dropping late answers", async () =>
   await opened;
   expect(controller.releases).toEqual(wireResults["firmware/releases"]);
   call.mockReturnValueOnce(new Promise((done) => (answer = done)));
-  const late = controller.toggleReleases("OTHER");
+  const late = controller.openReleases("OTHER", "A9161", []);
   expect(controller.releasesDevice).toBe("OTHER");
   expect(controller.releases).toBeNull();
-  await controller.toggleReleases("OTHER");
+  expect(trigger.focus).not.toHaveBeenCalled();
+  controller.closeReleases();
   answer(wireResults["firmware/releases"]);
   await late;
   expect(controller.releasesDevice).toBeNull();
   expect(controller.releases).toBeNull();
+  await controller.openReleases("SERIAL", "A9161", [], trigger);
+  controller.closeReleases();
+  expect(trigger.focus).toHaveBeenCalledOnce();
   controller.dispose();
 });
 
@@ -188,19 +203,22 @@ test("reports listing failures and clears listings when the connection closes", 
   const controller = new OnlineFirmwareController(connection, vi.fn());
   controller.connectionChanged(true);
   call.mockRejectedValueOnce(new Error("Connection lost"));
-  await controller.toggleReleases("SERIAL");
+  await controller.openReleases("SERIAL", "A9161", []);
   expect(controller.listingError).toBe("Connection lost");
-  await controller.toggleReleases("SERIAL");
   call.mockResolvedValueOnce(wireResults["firmware/releases"]);
-  await controller.toggleReleases("SERIAL");
-  controller.allReleases = true;
+  await controller.openReleases("SERIAL", "A9161", []);
+  expect(controller.listingError).toBe("");
+  controller.toggleTrack("1.84");
+  controller.toggleTrack("1.82");
+  controller.toggleTrack("1.84");
+  expect([...controller.toggledTracks]).toEqual(["1.82"]);
   controller.connectionChanged(false);
   expect(controller.releasesDevice).toBeNull();
-  expect(controller.allReleases).toBe(false);
+  expect(controller.toggledTracks.size).toBe(0);
   expect(controller.listingError).toBe("");
   controller.connectionChanged(true);
   call.mockResolvedValueOnce(wireResults["firmware/releases"]);
-  await controller.toggleReleases("SERIAL");
+  await controller.openReleases("SERIAL", "A9161", []);
   controller.clear();
   expect(controller.releases).toBeNull();
   controller.dispose();

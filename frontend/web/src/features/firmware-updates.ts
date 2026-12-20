@@ -12,6 +12,7 @@ import type {
 } from "../data/devices";
 import { deviceName } from "../device-name";
 import { OnlineFirmwareController } from "./firmware-online";
+import { newerFirst } from "./firmware-versions";
 
 type UpdatesHost = {
   requestUpdate(): void;
@@ -34,15 +35,11 @@ function newest(matches: FirmwareMatch[]): FirmwareImage | null {
     matches
       .filter((match) => match.comparison === "newer")
       .map((match) => match.image)
-      .sort((a, b) => {
-        const left = a.version.split(".").map(BigInt);
-        const right = b.version.split(".").map(BigInt);
-        for (let i = 0; i < Math.max(left.length, right.length); i++) {
-          const difference = (right[i] ?? 0n) - (left[i] ?? 0n);
-          if (difference) return difference > 0n ? 1 : -1;
-        }
-        return a.filename.localeCompare(b.filename);
-      })[0] ?? null
+      .sort(
+        (a, b) =>
+          newerFirst(a.version, b.version) ||
+          a.filename.localeCompare(b.filename),
+      )[0] ?? null
   );
 }
 
@@ -278,11 +275,14 @@ export class FirmwareUpdatesController {
       })
       .map((device) => device.serial);
   }
-  /** Images a batch may install: never an older one, which needs a factory reset. */
+  /**
+   * Images a batch may install, newest first: never an older one, which
+   * should come with a factory reset.
+   */
   matches(serial: string): FirmwareMatch[] {
-    return (this.catalog?.matches[serial] ?? []).filter(
-      (match) => match.comparison !== "older",
-    );
+    return (this.catalog?.matches[serial] ?? [])
+      .filter((match) => match.comparison !== "older")
+      .sort((a, b) => newerFirst(a.image.version, b.image.version));
   }
   image(serial: string): FirmwareImage | null {
     const choice = this.choices.get(serial)?.image;

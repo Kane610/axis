@@ -130,8 +130,11 @@ export const firmwareUpdatesStyles = css`
     font-size: var(--axis-font-size-small);
     overflow-wrap: anywhere;
   }
-  .firmware-model .published-releases {
-    margin-block-start: var(--axis-space-2);
+  .firmware-model-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--axis-space-2);
   }
   .firmware-device-list {
     margin: var(--axis-space-2) 0 0;
@@ -387,26 +390,28 @@ function renderModel(updates: FirmwareUpdatesController, group: ModelGroup) {
                   : ""
               : " · online checks need the model"
           }
-          ${result?.url ? html` · <a href=${result.url} target="_blank" rel="noopener noreferrer">Release folder</a>` : nothing}
         </p>
         ${result?.error ? html`<p role="alert">${result.error}${result.checked_at != null ? ` Last checked ${new Date(result.checked_at * 1000).toLocaleString()}.` : ""}</p>` : nothing}
       </div>
-      ${
-        group.model && latest && behind && !inFolder
-          ? downloadAction(online, serial, latest, updates.connected)
-          : nothing
-      }
+      <div class="firmware-model-actions">
+        ${
+          group.model && latest && behind && !inFolder
+            ? downloadAction(online, serial, latest, updates.connected)
+            : nothing
+        }
+        ${
+          group.model
+            ? releasesButton(
+                online,
+                serial,
+                group.model,
+                group.devices.map((device) => updates.installed(device.serial)),
+                updates.connected,
+              )
+            : nothing
+        }
+      </div>
     </div>
-    ${
-      group.model
-        ? renderPublishedReleases(
-            online,
-            serial,
-            group.devices.map((device) => updates.installed(device.serial)),
-            updates.connected,
-          )
-        : nothing
-    }
     <ul class="firmware-device-list" aria-label="Devices">
       ${group.devices.map((device) => renderDevice(updates, device))}
     </ul>
@@ -442,10 +447,16 @@ function renderDevice(updates: FirmwareUpdatesController, device: Device) {
         ?disabled=${disabled || !matches.length}
         @change=${(event: Event) => updates.select(serial, (event.target as HTMLSelectElement).value)}
       >
-        <option value="">
-          ${matches.length ? "Choose an image" : "No image in folder"}
-        </option>
-        ${matches.map((match) => html`<option value=${match.image.filename}>${match.image.version || match.image.filename}</option>`)}
+        ${
+          !matches.length
+            ? html`<option value="">No image in folder</option>`
+            : !image
+              ? html`<option value="" disabled hidden selected>
+                  Choose an image
+                </option>`
+              : nothing
+        }
+        ${matches.map((match) => html`<option value=${match.image.filename} ?selected=${match.image.filename === image?.filename}>${match.image.version || match.image.filename}</option>`)}
       </select>
     </span>
     <axis-button
@@ -607,7 +618,4 @@ export function renderFirmwareUpdates(
     }
   ></axis-dialog>`;
 }
-import {
-  downloadAction,
-  renderPublishedReleases,
-} from "./firmware-online-view";
+import { downloadAction, releasesButton } from "./firmware-online-view";

@@ -12,6 +12,7 @@ import {
 import { ServerSettingsController } from "./features/server-settings";
 import { DiscoveryController } from "./features/discovery";
 import { FirmwareUpdatesController } from "./features/firmware-updates";
+import { renderPublishedReleasesDialog } from "./features/firmware-online-view";
 import {
   firmwareUpdatesStyles,
   renderFirmwareUpdates,
@@ -428,6 +429,11 @@ class AxisApp extends LitElement {
         "axis-dialog.firmware-updates",
       )
       ?.syncOpen(this.firmwareUpdates.open);
+    this.renderRoot
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.published-releases",
+      )
+      ?.syncOpen(this.firmwareUpdates.online.releasesDevice !== null);
     this.renderRoot
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
         "axis-dialog.api-probe",
@@ -864,6 +870,7 @@ class AxisApp extends LitElement {
       ${device && this.events.open ? this.eventsView.renderEventLog() : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
       ${renderFirmwareUpdates(this.firmwareUpdates, this)}
+      ${renderPublishedReleasesDialog(this.firmwareUpdates.online, this)}
       ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
     `;
   }

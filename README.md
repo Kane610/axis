@@ -389,13 +389,16 @@ the public Axis MPQT and PACS repositories over HTTPS, then reads only
 `latest/ver.txt`. Results distinguish **Latest published** from locally available
 images; a newer online release alone never enables an upgrade. Release tracks,
 upgrade paths, hardware compatibility, and signatures are not verified by this
-check. **Release folder** opens the matching repository directory.
+check.
 
 **Published releases** on each Updates model card and in a device's firmware view
-lists every release in the model's repository folder, newest first, marking the
-latest and the installed one. Each release has a **Download** button that saves
-its image for this model into the firmware folder, with progress on the same
-row. Release listings are read on request and reused for ten minutes; a version
+opens the model's releases in their own dialog, grouped by release track
+(major.minor) with the newest first. Each track shows its latest release and
+expands to its older ones. The installed version is marked green when it is the
+latest release and orange when a newer one is published. Each release has a
+**Download** button that saves its image for this model into the firmware
+folder, with progress on the same row. **Release folder** at the top of the
+dialog opens the matching repository directory. Release listings are read on request and reused for ten minutes; a version
 must appear in the listing before its folder is read.
 
 Checks run on the local server and continue after closing a browser. Devices
