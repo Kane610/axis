@@ -711,3 +711,87 @@ async def test_siren_stop_command(
     assert stop.await_args.kwargs["siren_id"] == 1
     assert stop.await_args.kwargs["stop_all"] is False
     await socket.close()
+
+
+async def test_siren_config_command_routes_each_action(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, object]
+) -> None:
+    """A confirmed action reaches its shared operation with only its own fields."""
+    start = AsyncMock(return_value=wire_results["device/siren-config"])
+    stop = AsyncMock(return_value=None)
+    monkeypatch.setattr(operations, "start_siren_light_pattern", start)
+    monkeypatch.setattr(operations, "stop_siren_light_tasks", stop)
+    socket = await connect(client)
+    result = await command(
+        socket,
+        type="device/siren-config",
+        device="SERIAL",
+        action="start-pattern",
+        function="Light",
+        pattern="Pulse",
+        settings={"intensity": 2},
+        profile="ignored",
+        confirmed=True,
+    )
+    assert result == {"id": 1, "result": wire_results["device/siren-config"]}
+    assert start.await_args.kwargs == {
+        "function": "Light",
+        "pattern": "Pulse",
+        "settings": {"intensity": 2},
+    }
+    await command(
+        socket,
+        type="device/siren-config",
+        device="SERIAL",
+        action="stop",
+        stop_all=True,
+        confirmed=True,
+    )
+    assert stop.await_args.kwargs == {"stop_all": True}
+    await socket.close()
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"action": "stop", "stop_all": True}, "confirmation"),
+        ({"action": "explode", "confirmed": True}, "known action"),
+        ({"action": "health-check", "confirmed": True}, "needs: function"),
+    ],
+)
+async def test_siren_config_command_refuses_unclear_requests(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    fields: dict[str, object],
+    message: str,
+) -> None:
+    """Unconfirmed, unknown or incomplete actions are refused before any request."""
+    stop = AsyncMock()
+    check = AsyncMock()
+    monkeypatch.setattr(operations, "stop_siren_light_tasks", stop)
+    monkeypatch.setattr(operations, "check_siren_light_health", check)
+    socket = await connect(client)
+    result = await command(
+        socket, type="device/siren-config", device="SERIAL", **fields
+    )
+    assert result["error"]["code"] == "validation"
+    assert message in result["error"]["message"]
+    stop.assert_not_awaited()
+    check.assert_not_awaited()
+    await socket.close()
+
+
+def test_siren_config_actions_name_shared_operations() -> None:
+    """Every action names an exported operation that takes exactly its fields."""
+    from annotationlib import Format  # noqa: PLC0415
+    from inspect import signature  # noqa: PLC0415
+
+    from app.web.server.device_commands import SIREN_CONFIG_ACTIONS  # noqa: PLC0415
+
+    for name, required, optional in SIREN_CONFIG_ACTIONS.values():
+        parameters = signature(
+            getattr(operations, name), annotation_format=Format.STRING
+        ).parameters
+        assert set(parameters) == {"record", *required, *optional}, name
+        for key in required:
+            assert parameters[key].default is parameters[key].empty, (name, key)
