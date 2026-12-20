@@ -117,10 +117,10 @@ async def test_catalog_upgrade_checks_live_hardware(
 ) -> None:
     """Do not send a catalog image when the live hardware no longer matches."""
     image = FirmwareImage(
-        "P_1_2.bin",
+        "P_13_0.bin",
         "a" * 64,
         10,
-        "1.2",
+        "13.0",
         (FirmwareProduct("P", "ABC"),),
         (),
         (),
@@ -144,6 +144,48 @@ async def test_catalog_upgrade_checks_live_hardware(
     device.vapix.basic_device_info.__getitem__.return_value.hardware_id = "ABC"
     await operations.upgrade_firmware(
         record, BytesIO(b"firmware"), previous, reviewed_image=image, confirmed=True
+    )
+    firmware_handler.upgrade.assert_awaited_once()
+
+
+async def test_catalog_downgrade_requires_a_hard_reset(
+    record: DeviceRecord, device: MagicMock, firmware_handler
+) -> None:
+    """Refuse a known downgrade that keeps settings before sending the image."""
+    image = FirmwareImage(
+        "P_11_0.bin",
+        "a" * 64,
+        10,
+        "11.0",
+        (FirmwareProduct("P", "ABC"),),
+        (),
+        (),
+        "archive",
+    )
+    device.vapix.product_number = "P"
+    device.vapix.basic_device_info.initialized = True
+    device.vapix.basic_device_info.__getitem__.return_value.hardware_id = "ABC"
+    previous = operations.firmware._firmware_review(
+        firmware_handler.status.return_value, ""
+    )
+    for mode in ("none", "soft"):
+        with pytest.raises(OperationError, match="hard factory default"):
+            await operations.upgrade_firmware(
+                record,
+                BytesIO(b"firmware"),
+                previous,
+                factory_default_mode=mode,
+                reviewed_image=image,
+                confirmed=True,
+            )
+    firmware_handler.upgrade.assert_not_awaited()
+    await operations.upgrade_firmware(
+        record,
+        BytesIO(b"firmware"),
+        previous,
+        factory_default_mode="hard",
+        reviewed_image=image,
+        confirmed=True,
     )
     firmware_handler.upgrade.assert_awaited_once()
 

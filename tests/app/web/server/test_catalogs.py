@@ -416,7 +416,10 @@ async def test_firmware_catalog_filters_known_hardware_mismatches(
 async def test_firmware_catalog_filters_versions_and_labels_unknown(
     client: TestClient, registry: DeviceRegistry, tmp_path: Path
 ) -> None:
-    """Only newer and unorderable images are offered for a known device."""
+    """Offer newer, older and unorderable images, never the installed version.
+
+    Older images are for a reviewed downgrade and never join a batch update.
+    """
     for filename, version in (
         ("old.bin", "12.9"),
         ("equal.bin", "12.10.0"),
@@ -452,7 +455,27 @@ async def test_firmware_catalog_filters_versions_and_labels_unknown(
     assert {
         item["image"]["filename"]: item["comparison"]
         for item in result["matches"]["SERIAL"]
-    } == {"new.bin": "newer"}
+    } == {"new.bin": "newer", "old.bin": "older"}
+    older = next(
+        item["image"]
+        for item in result["matches"]["SERIAL"]
+        if item["comparison"] == "older"
+    )
+    refused = await command(
+        socket,
+        type="firmware/updates-start",
+        confirmed=True,
+        concurrency=1,
+        devices=[
+            {
+                "device": "SERIAL",
+                "filename": older["filename"],
+                "digest": older["digest"],
+                "previous": {"active_firmware_version": "12.10"},
+            }
+        ],
+    )
+    assert "error" in refused
     assert {
         item["image"]["filename"]: item["comparison"]
         for item in result["matches"]["S2"]

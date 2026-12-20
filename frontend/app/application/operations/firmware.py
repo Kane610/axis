@@ -4,7 +4,11 @@ import asyncio
 from typing import IO, TYPE_CHECKING, Literal
 
 from app.application.errors import ErrorKind, OperationError, _failure
-from app.application.firmware_catalog import FirmwareImage, match_image
+from app.application.firmware_catalog import (
+    FirmwareImage,
+    compare_version,
+    match_image,
+)
 from axis.models.firmware_management import (
     AutoCommit,
     FactoryDefaultMode,
@@ -201,8 +205,10 @@ async def upgrade_firmware(
                 if status.is_committed is False:
                     msg = "Commit the active firmware before upgrading."
                     raise OperationError(msg, kind=ErrorKind.CONFLICT)
+                installed = status.active_firmware_version
             else:
                 reviewed = _legacy_firmware_status(device)
+                installed = str(reviewed.get("active_firmware_version", ""))
                 reviewed.pop("time_to_rollback")
                 if reviewed != previous:
                     msg = "Firmware status changed. Refresh before trying again."
@@ -214,6 +220,13 @@ async def upgrade_firmware(
                 ):
                     msg = "Legacy upgrades support only preserve settings or hard reset, without automatic commit/rollback options."
                     raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+            if (
+                reviewed_image is not None
+                and factory_default_mode != "hard"
+                and compare_version(installed, reviewed_image.version) == "newer"
+            ):
+                msg = "Downgrading firmware requires a hard factory default."
+                raise OperationError(msg, kind=ErrorKind.VALIDATION)
         try:
             if not modern:
                 await device.vapix.firmware_management.upgrade_legacy(

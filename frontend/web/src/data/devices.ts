@@ -33,7 +33,8 @@ export type FirmwareImage = {
 export type FirmwareMatch = {
   image: FirmwareImage;
   reason: "metadata" | "model" | "hardware" | "filename";
-  comparison: "newer" | "unknown";
+  /** Older images are offered only for a reviewed downgrade, never a batch. */
+  comparison: "newer" | "unknown" | "older";
 };
 export type LastKnownDevice = {
   model: string;

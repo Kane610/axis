@@ -226,8 +226,11 @@ export class FirmwareUpdatesController {
       })
       .map((device) => device.serial);
   }
+  /** Images a batch may install: never an older one, which needs a factory reset. */
   matches(serial: string): FirmwareMatch[] {
-    return this.catalog?.matches[serial] ?? [];
+    return (this.catalog?.matches[serial] ?? []).filter(
+      (match) => match.comparison !== "older",
+    );
   }
   image(serial: string): FirmwareImage | null {
     const choice = this.choices.get(serial)?.image;

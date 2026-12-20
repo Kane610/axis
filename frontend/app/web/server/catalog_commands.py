@@ -99,8 +99,14 @@ async def _match_firmware(
         for entry in catalog["images"]:
             image = _firmware_image(entry)
             reason = match_image(image, model, hardware_id)
-            comparison = compare_version(image.version, installed)
-            if reason and comparison != "not_newer":
+            comparison: str = compare_version(image.version, installed)
+            if comparison == "not_newer":
+                # Older images are offered for a reviewed downgrade; the same
+                # version is not offered at all.
+                if compare_version(installed, image.version) != "newer":
+                    continue
+                comparison = "older"
+            if reason:
                 matches[record.serial].append(
                     {"image": entry, "reason": reason, "comparison": comparison}
                 )
@@ -151,6 +157,7 @@ async def _start_firmware_updates(request: _Request) -> object:
                 for match in catalog["matches"].get(record.serial, [])
                 if match["image"]["filename"] == item.get("filename")
                 and match["image"]["digest"] == item.get("digest")
+                and match["comparison"] != "older"
             ),
             None,
         )

@@ -112,6 +112,18 @@ test("online-only newer releases appear without becoming installable", async () 
   controller.dispose();
 });
 
+test("never offers an older image, which needs a factory reset, to a batch", async () => {
+  const { controller, catalog } = setup();
+  await controller.show();
+  catalog.matches.B = [
+    { image: image("11.0"), comparison: "older", reason: "filename" },
+  ];
+  expect(controller.matches("B")).toEqual([]);
+  controller.select("B", image("11.0").filename);
+  expect(controller.image("B")).toBeNull();
+  controller.close();
+});
+
 test("defaults to newest known versions and allows explicit unknown selection and opt-out", async () => {
   const { controller } = setup();
   await controller.show();
