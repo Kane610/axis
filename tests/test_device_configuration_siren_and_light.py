@@ -17,6 +17,7 @@ from axis.models.device_configuration.siren_and_light import (
     MaintenanceMode,
     PatternSettings,
     PowerMode,
+    SetTaskRequest,
     SirenAndLightConfiguration,
     StartedTask,
     StopRequest,
@@ -563,3 +564,131 @@ async def test_failed_action_is_not_retried(axis_device, http_route_mock):
     )
     with pytest.raises(ResponseError, match="101"):
         await handler.stop_function("A")
+
+
+@pytest.mark.parametrize(
+    ("method", "call", "path", "reply", "payload", "result"),
+    [
+        (
+            "patch",
+            lambda h: h.set_task_beam_shape("SignalingLED", "0", "Narrow"),
+            "/functions/SignalingLED/tasks/0/beamShape",
+            None,
+            {"data": "Narrow"},
+            None,
+        ),
+        (
+            "patch",
+            lambda h: h.set_task_intensity("SignalingLED", "0", 5),
+            "/functions/SignalingLED/tasks/0/intensity",
+            None,
+            {"data": 5},
+            None,
+        ),
+        (
+            "patch",
+            lambda h: h.set_task_threshold("SignalingLED", "0", 40),
+            "/functions/SignalingLED/tasks/0/threshold",
+            None,
+            {"data": 40},
+            None,
+        ),
+        (
+            "patch",
+            lambda h: h.set_task_threshold("SignalingLED", "0", None),
+            "/functions/SignalingLED/tasks/0/threshold",
+            None,
+            {"data": None},
+            None,
+        ),
+        (
+            "patch",
+            lambda h: h.set_default_beam_shape("SignalingLED", "Narrow"),
+            "/functions/SignalingLED/beamShape/default",
+            None,
+            {"data": "Narrow"},
+            None,
+        ),
+        (
+            "post",
+            lambda h: h.run_health_check("SignalingLED"),
+            "/functions/SignalingLED/runHealthCheck",
+            {"isHealthy": False},
+            {"data": {}},
+            False,
+        ),
+        (
+            "post",
+            lambda h: h.start_maintenance_mode(),
+            "/maintenanceMode/start",
+            {},
+            {"data": {"time": None}},
+            None,
+        ),
+        (
+            "post",
+            lambda h: h.start_maintenance_mode(600),
+            "/maintenanceMode/start",
+            {},
+            {"data": {"time": 600}},
+            None,
+        ),
+        (
+            "post",
+            lambda h: h.stop_maintenance_mode(),
+            "/maintenanceMode/stop",
+            {},
+            {"data": {}},
+            None,
+        ),
+    ],
+)
+async def test_changes_are_sent_once(
+    method, call, path, reply, payload, result, axis_device, http_route_mock
+):
+    """Each change sends its documented payload once and marks the cache stale."""
+    handler = await _fresh(axis_device, http_route_mock)
+    body = (
+        {"status": "success"} if reply is None else {"status": "success", "data": reply}
+    )
+    route = getattr(http_route_mock, method)(f"{ROOT}{path}").respond(json=body)
+    assert await call(handler) == result
+    assert route.call_count == 1
+    assert orjson.loads(route.calls.last.request.content) == payload
+    assert not handler.data_fresh
+
+
+@pytest.mark.parametrize(
+    ("call", "match"),
+    [
+        (lambda h: h.set_task_beam_shape("A", "1", ""), "beam shape"),
+        (lambda h: h.set_task_intensity("A", "1", 6), "intensity"),
+        (lambda h: h.set_task_intensity("A", "1", None), "intensity"),
+        (lambda h: h.set_task_threshold("A", "1", 101), "threshold"),
+        (lambda h: h.set_default_beam_shape("A", " x"), "beam shape"),
+        (lambda h: h.run_health_check(""), "function"),
+        (lambda h: h.start_maintenance_mode(0), "maintenance time"),
+    ],
+)
+async def test_invalid_changes_send_nothing(call, match, axis_device, http_route_mock):
+    """Values the API does not allow are refused before the cache goes stale."""
+    handler = await _fresh(axis_device, http_route_mock)
+    with pytest.raises(ValueError, match=match):
+        await call(handler)
+    assert handler.data_fresh
+
+
+def test_task_request_refuses_unknown_setting():
+    """Only beam shape, intensity and threshold can change on a running task."""
+    with pytest.raises(ValueError, match="pattern"):
+        SetTaskRequest(ROOT, "A", "1", "pattern", "Steady")
+
+
+async def test_malformed_health_check_reply(axis_device, http_route_mock):
+    """A health check reply without a result raises ResponseError."""
+    handler = await _fresh(axis_device, http_route_mock)
+    http_route_mock.post(f"{ROOT}/functions/A/runHealthCheck").respond(
+        json={"status": "success", "data": {"isHealthy": "yes"}}
+    )
+    with pytest.raises(ResponseError):
+        await handler.run_health_check("A")

@@ -12,11 +12,17 @@ from ...models.device_configuration.device_configuration import decode_response
 from ...models.device_configuration.siren_and_light import (
     GetSirenAndLightRequest,
     PatternSettings,
+    RunHealthCheckRequest,
+    SetDefaultBeamShapeRequest,
+    SetTaskRequest,
     SirenAndLightConfiguration,
     StartedTask,
+    StartMaintenanceModeRequest,
     StartPatternRequest,
     StartProfileRequest,
+    StopMaintenanceModeRequest,
     StopRequest,
+    decode_health,
     decode_started_tasks,
     decode_task_id,
 )
@@ -96,3 +102,50 @@ class SirenAndLightConfigurationHandler(
     async def stop_profile(self, profile: str) -> None:
         """Stop the tasks a profile started."""
         await self._send(StopRequest(root=self.api_path(), profile=profile))
+
+    async def set_task_beam_shape(
+        self, function: str, task_id: str, beam_shape: str
+    ) -> None:
+        """Change the beam shape of a running task."""
+        await self._send(
+            SetTaskRequest(self.api_path(), function, task_id, "beamShape", beam_shape)
+        )
+
+    async def set_task_intensity(
+        self, function: str, task_id: str, intensity: int
+    ) -> None:
+        """Change the intensity, 0 to 5, of a running task."""
+        await self._send(
+            SetTaskRequest(self.api_path(), function, task_id, "intensity", intensity)
+        )
+
+    async def set_task_threshold(
+        self, function: str, task_id: str, threshold: int | None
+    ) -> None:
+        """Change the audio visualizer threshold, 0 to 100, of a running task."""
+        await self._send(
+            SetTaskRequest(self.api_path(), function, task_id, "threshold", threshold)
+        )
+
+    async def set_default_beam_shape(self, function: str, beam_shape: str) -> None:
+        """Change the beam shape a light uses when a start does not choose one."""
+        await self._send(
+            SetDefaultBeamShapeRequest(self.api_path(), function, beam_shape)
+        )
+
+    async def run_health_check(self, function: str) -> bool:
+        """Ask a function to check itself and return whether it is healthy.
+
+        The check can make the function sound or light up.
+        """
+        return decode_health(
+            await self._send(RunHealthCheckRequest(self.api_path(), function))
+        )
+
+    async def start_maintenance_mode(self, seconds: int | None = None) -> None:
+        """Start maintenance mode for a number of seconds, or until it is stopped."""
+        await self._send(StartMaintenanceModeRequest(self.api_path(), seconds))
+
+    async def stop_maintenance_mode(self) -> None:
+        """Stop maintenance mode."""
+        await self._send(StopMaintenanceModeRequest(self.api_path()))

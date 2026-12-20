@@ -665,3 +665,121 @@ class StopRequest(_ConfigurationAction):
         else:
             target = ""
         self.path = f"{self.root}{target}/stop"
+
+
+def decode_health(data: object) -> bool:
+    """Return whether a health check passed."""
+    healthy = _object(data).get("isHealthy")
+    if not isinstance(healthy, bool):
+        raise ResponseError(INVALID_RESPONSE)
+    return healthy
+
+
+@dataclass
+class RunHealthCheckRequest(_ConfigurationAction):
+    """Ask a function to check itself."""
+
+    function: str
+
+    def __post_init__(self) -> None:
+        """Address the function's health check action."""
+        function = name_segment(self.function, "The function")
+        self.path = f"{self.root}/functions/{function}/runHealthCheck"
+
+
+@dataclass
+class StartMaintenanceModeRequest(_ConfigurationAction):
+    """Start maintenance mode for a number of seconds, or until it is stopped."""
+
+    seconds: int | None = None
+
+    def __post_init__(self) -> None:
+        """Check the time and address the start action."""
+        if self.seconds is not None:
+            _ranged(self.seconds, "The maintenance time", 1)
+        self.path = f"{self.root}/maintenanceMode/start"
+
+    def body(self) -> object:
+        """Send the time, null meaning until it is stopped."""
+        return {"time": self.seconds}
+
+
+@dataclass
+class StopMaintenanceModeRequest(_ConfigurationAction):
+    """Stop maintenance mode."""
+
+    def __post_init__(self) -> None:
+        """Address the stop action."""
+        self.path = f"{self.root}/maintenanceMode/stop"
+
+
+@dataclass
+class _SetPropertyRequest(_ConfigurationAction):
+    """Change one property; subclasses set the path and check the value."""
+
+    method = "patch"
+
+
+@dataclass
+class SetDefaultBeamShapeRequest(_SetPropertyRequest):
+    """Change the beam shape a light uses by default."""
+
+    function: str
+    beam_shape: str
+
+    def __post_init__(self) -> None:
+        """Check the beam shape and address the property."""
+        name_segment(self.beam_shape, "The beam shape")
+        function = name_segment(self.function, "The function")
+        self.path = f"{self.root}/functions/{function}/beamShape/default"
+
+    def body(self) -> object:
+        """Send the beam shape name."""
+        return self.beam_shape
+
+
+def _checked_setting(
+    name: str, value: object, allowed: tuple[str, ...], nullable: tuple[str, ...]
+) -> None:
+    """Check a value for a task or profile function property."""
+    if name not in allowed:
+        msg = f"Cannot change the setting {name}"
+        raise ValueError(msg)
+    if value is None and name in nullable:
+        return
+    if name == "intensity":
+        _ranged(value, "The intensity", 0, 5)
+    elif name == "threshold":
+        _ranged(value, "The threshold", 0, 100)
+    else:
+        name_segment(value, "The beam shape")
+
+
+@dataclass
+class SetTaskRequest(_SetPropertyRequest):
+    """Change a running task's beam shape, intensity or threshold.
+
+    ``setting`` is ``beamShape``, ``intensity`` or ``threshold``; a threshold
+    of None clears it.
+    """
+
+    function: str
+    task_id: str
+    setting: str
+    new_value: object
+
+    def __post_init__(self) -> None:
+        """Check the value and address the task's property."""
+        _checked_setting(
+            self.setting,
+            self.new_value,
+            ("beamShape", "intensity", "threshold"),
+            ("threshold",),
+        )
+        function = name_segment(self.function, "The function")
+        task = task_segment(self.task_id)
+        self.path = f"{self.root}/functions/{function}/tasks/{task}/{self.setting}"
+
+    def body(self) -> object:
+        """Send the new value."""
+        return self.new_value

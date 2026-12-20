@@ -28,10 +28,16 @@ from axis.models.device_configuration.mdnssd import (
 )
 from axis.models.device_configuration.siren_and_light import (
     GetSirenAndLightRequest,
+    RunHealthCheckRequest,
+    SetDefaultBeamShapeRequest,
+    SetTaskRequest,
+    StartMaintenanceModeRequest,
     StartPatternRequest,
     StartProfileRequest,
+    StopMaintenanceModeRequest,
     StopRequest,
     _ConfigurationAction,
+    _SetPropertyRequest,
 )
 
 from tests.conftest import (
@@ -428,6 +434,14 @@ class TestMockApiRequestFixture:
             StartProfileRequest: StartProfileRequest(siren_root, "Alarm"),
             StopRequest: StopRequest(siren_root),
             _ConfigurationAction: _ConfigurationAction(siren_root),
+            _SetPropertyRequest: _SetPropertyRequest(siren_root),
+            RunHealthCheckRequest: RunHealthCheckRequest(siren_root, "Light"),
+            SetDefaultBeamShapeRequest: SetDefaultBeamShapeRequest(
+                siren_root, "Light", "Wide"
+            ),
+            SetTaskRequest: SetTaskRequest(siren_root, "Light", "1", "intensity", 1),
+            StartMaintenanceModeRequest: StartMaintenanceModeRequest(siren_root),
+            StopMaintenanceModeRequest: StopMaintenanceModeRequest(siren_root),
         }
 
         for request_class in _iter_api_request_classes():
