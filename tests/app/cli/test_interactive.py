@@ -847,8 +847,8 @@ def test_menu_names_and_descriptions_are_visually_separate(
     with patch.object(click, "prompt", side_effect=["1", "1", "e"]):
         interactive.launch(runtime, cli)
     output = capsys.readouterr().out
-    assert "3. Parameters  |  Read device configuration parameters." in output
-    assert "5. Accounts    |  Manage remote accounts." in output
+    assert "3. Parameters    |  Read device configuration parameters." in output
+    assert "5. Accounts      |  Manage remote accounts." in output
 
 
 def test_management_alias_selects_device_before_name(runtime: Runtime) -> None:
@@ -1063,3 +1063,95 @@ def test_guided_siren_without_choices(
     ):
         assert interactive.guided_arguments(runtime, command) == ["Alarm"]
     assert "reports no profiles" in capsys.readouterr().out
+
+
+SIREN_CONFIG_DATA = {
+    "0": {
+        "functions": {
+            "Light": {
+                "function_class": "LIGHT",
+                "patterns": {"Pulse": {"name": "Pulse", "intensities": [1, 2]}},
+            },
+            "Siren": {
+                "function_class": "SIREN",
+                "patterns": {"Evac": {"name": "Evac", "intensities": []}},
+            },
+        },
+        "profiles": {
+            "Alarm": {"description": "Night", "functions": {}},
+        },
+    }
+}
+
+
+def test_guided_siren_config_start_follows_the_chosen_function(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Guided starts list functions, then only the chosen function's patterns."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["siren-config"].commands["start"]
+    with (
+        patch.object(
+            operations, "read_interface", new=AsyncMock(return_value=SIREN_CONFIG_DATA)
+        ),
+        patch.object(
+            click,
+            "prompt",
+            side_effect=["1", "1", "2", "", "", "", "Red, Blue", "", "", "", ""],
+        ),
+        patch.object(click, "confirm", return_value=False),
+    ):
+        args = interactive.guided_arguments(runtime, command)
+    assert args == [
+        "Light",
+        "Pulse",
+        "--intensity",
+        "2",
+        "--color",
+        "Red",
+        "--color",
+        "Blue",
+    ]
+    output = capsys.readouterr().out
+    assert "1. Light  |  LIGHT" in output
+    assert "1. Pulse  |  intensities 1, 2" in output
+    assert "Evac" not in output
+
+
+def test_guided_siren_config_profiles_and_empty_patterns(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Profile commands list profiles; a pattern without levels says so."""
+    runtime.selected = "SERIAL"
+    group = cli.commands["siren-config"]
+    with (
+        patch.object(
+            operations, "read_interface", new=AsyncMock(return_value=SIREN_CONFIG_DATA)
+        ),
+        patch.object(click, "prompt", side_effect=["1", "", "1", "2"]),
+    ):
+        assert interactive.guided_arguments(
+            runtime, group.commands["start-profile"]
+        ) == ["Alarm"]
+        assert interactive.guided_arguments(
+            runtime, group.commands["profile"].commands["function-remove"]
+        ) == ["Alarm", "Siren"]
+    output = capsys.readouterr().out
+    assert "1. Alarm  |  Night" in output
+
+
+def test_guided_siren_config_pattern_without_levels(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A pattern that reports no intensities says so, and b cancels."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["siren-config"].commands["profile"].commands["function-add"]
+    with (
+        patch.object(
+            operations, "read_interface", new=AsyncMock(return_value=SIREN_CONFIG_DATA)
+        ),
+        patch.object(click, "prompt", side_effect=["1", "2", "b"]),
+        pytest.raises(click.Abort),
+    ):
+        interactive.guided_arguments(runtime, command)
+    assert "1. Evac  |  intensities not reported" in capsys.readouterr().out

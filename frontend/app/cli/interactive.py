@@ -290,6 +290,26 @@ def _choose_interface(runtime: Runtime, record: DeviceRecord) -> str | None:
     )
 
 
+def _choose_listed(kind: str, names: list[str], details: list[str]) -> str | None:
+    """Offer names as numbered choices with details; m still allows typing one."""
+    while True:
+        if not names:
+            click.echo(f"The device reports no {kind}s. Use m to enter one.")
+        for index, (name, detail) in enumerate(zip(names, details, strict=True), 1):
+            click.echo(f"  {index}. {display_text(name)}  |  {display_text(detail)}")
+        answer = click.prompt(
+            f"{kind.capitalize()} number; m enters a name (Enter/b returns)",
+            default="b",
+        ).strip()
+        if answer in {"", "b"}:
+            return None
+        if answer == "m":
+            return str(click.prompt(f"{kind.capitalize()} name"))
+        if answer.isdecimal() and 1 <= int(answer) <= len(names):
+            return names[int(answer) - 1]
+        click.echo(f"Choose a listed {kind} number, m, or b.", err=True)
+
+
 def _choose_siren_value(
     runtime: Runtime, record: DeviceRecord, kind: str
 ) -> str | None:
@@ -302,35 +322,50 @@ def _choose_siren_value(
 
     click.echo(f"Reading the device's {kind}s (live, read-only network requests).")
     data = commands.siren_data(runtime, record)
-    rows = (
-        commands.siren_pattern_rows(data)
-        if kind == "pattern"
-        else commands.siren_profile_rows(data)
-    )
-    names = [str(row["pattern" if kind == "pattern" else "name"]) for row in rows]
-    while True:
-        if not names:
-            click.echo(f"The device reports no {kind}s. Use m to enter one.")
-        for index, row in enumerate(rows, 1):
-            details = (
-                f"{row['function']}; intensities {row['intensities'] or 'not reported'}"
-                if kind == "pattern"
-                else str(row["description"] or row["functions"])
-            )
-            click.echo(
-                f"  {index}. {display_text(names[index - 1])}  |  {display_text(details)}"
-            )
-        answer = click.prompt(
-            f"{kind.capitalize()} number; m enters a name (Enter/b returns)",
-            default="b",
-        ).strip()
-        if answer in {"", "b"}:
-            return None
-        if answer == "m":
-            return str(click.prompt(f"{kind.capitalize()} name"))
-        if answer.isdecimal() and 1 <= int(answer) <= len(names):
-            return names[int(answer) - 1]
-        click.echo(f"Choose a listed {kind} number, m, or b.", err=True)
+    if kind == "pattern":
+        rows = commands.siren_pattern_rows(data)
+        names = [str(row["pattern"]) for row in rows]
+        details = [
+            f"{row['function']}; intensities {row['intensities'] or 'not reported'}"
+            for row in rows
+        ]
+    else:
+        rows = commands.siren_profile_rows(data)
+        names = [str(row["name"]) for row in rows]
+        details = [str(row["description"] or row["functions"]) for row in rows]
+    return _choose_listed(kind, names, details)
+
+
+def _choose_siren_config_value(
+    runtime: Runtime, record: DeviceRecord, kind: str, function: str | None
+) -> str | None:
+    """Offer the functions, a function's patterns, or the profiles as choices.
+
+    Like the Siren and light choices, the list comes from a live, read-only read.
+    """
+    from app.cli import commands  # noqa: PLC0415 - commands imports this module
+
+    click.echo(f"Reading the device's {kind}s (live, read-only network requests).")
+    data = commands.siren_config_data(runtime, record)
+    if kind == "function":
+        functions = data.get("functions") or {}
+        names = list(functions)
+        details = [str(entry.get("function_class", "")) for entry in functions.values()]
+    elif kind == "pattern":
+        rows = [
+            row
+            for row in commands.siren_config_pattern_rows(data)
+            if row["function"] == function
+        ]
+        names = [str(row["pattern"]) for row in rows]
+        details = [
+            f"intensities {row['intensities'] or 'not reported'}" for row in rows
+        ]
+    else:
+        rows = commands.siren_config_profile_rows(data)
+        names = [str(row["name"]) for row in rows]
+        details = [str(row["description"] or row["functions"]) for row in rows]
+    return _choose_listed(kind, names, details)
 
 
 def select_discovered_host(
@@ -367,12 +402,43 @@ def select_discovered_host(
         click.echo("Choose a discovered device number, m, or b.", err=True)
 
 
+def _is_siren_config(command: click.Command) -> bool:
+    """Tell whether a command belongs to the siren-config group or its profiles."""
+    from app.cli import commands  # noqa: PLC0415 - commands imports this module
+
+    return any(
+        command is entry
+        for group in (commands.siren_config, commands.siren_config_profile)
+        for entry in group.commands.values()
+    )
+
+
 def _argument_value(
-    runtime: Runtime, command: click.Command, parameter: click.Argument
+    runtime: Runtime,
+    command: click.Command,
+    parameter: click.Argument,
+    previous: list[str],
 ) -> object:
-    """Ask for one positional argument, offering choices where the device has them."""
+    """Ask for one positional argument, offering choices where the device has them.
+
+    ``previous`` holds the arguments already given, so a pattern choice can
+    follow the chosen function.
+    """
     if parameter.name == "interface":
         value = _choose_interface(runtime, runtime.device(None))
+        if value is None:
+            raise click.Abort
+    elif _is_siren_config(command) and parameter.name in {
+        "function",
+        "pattern",
+        "profile",
+    }:
+        value = _choose_siren_config_value(
+            runtime,
+            runtime.device(None),
+            parameter.name,
+            previous[-1] if previous else None,
+        )
         if value is None:
             raise click.Abort
     elif command.name in {"start", "start-profile"} and parameter.name in {
@@ -457,7 +523,7 @@ def guided_arguments(
         ):
             click.echo(f"Allowed values: {', '.join(map(str, parameter.type.choices))}")
         if isinstance(parameter, click.Argument):
-            value = _argument_value(runtime, command, parameter)
+            value = _argument_value(runtime, command, parameter, args)
             args.append(str(value))
             continue
         if not isinstance(parameter, click.Option):
@@ -495,6 +561,15 @@ def guided_arguments(
                 args.append(parameter.secondary_opts[0])
             continue
         default = defaults.get(parameter.name or "")
+        if parameter.multiple:
+            click.echo("Optional: separate several values with commas; Enter skips.")
+            answer = click.prompt(
+                parameter.help or parameter.name or "Values", default=""
+            )
+            for item in answer.split(","):
+                if item.strip():
+                    args.extend([parameter.opts[0], item.strip()])
+            continue
         if not parameter.required and default is None:
             click.echo("Optional: Enter skips this field.")
             value = click.prompt(
@@ -607,6 +682,7 @@ def launch(runtime: Runtime, command: click.Group) -> None:
         "events": "Events",
         "accounts": "Accounts",
         "siren": "Sirens",
+        "siren-config": "Siren config",
     }
     stack: list[tuple[click.Group, list[str]]] = [(home, [])]
     while True:
