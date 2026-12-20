@@ -10,10 +10,15 @@ from typing import TYPE_CHECKING
 
 from ...models.device_configuration.device_configuration import decode_response
 from ...models.device_configuration.siren_and_light import (
+    AddProfileFunctionRequest,
+    AddProfileRequest,
     GetSirenAndLightRequest,
     PatternSettings,
+    RemoveProfileFunctionRequest,
+    RemoveProfileRequest,
     RunHealthCheckRequest,
     SetDefaultBeamShapeRequest,
+    SetProfileFunctionRequest,
     SetTaskRequest,
     SirenAndLightConfiguration,
     StartedTask,
@@ -149,3 +154,78 @@ class SirenAndLightConfigurationHandler(
     async def stop_maintenance_mode(self) -> None:
         """Stop maintenance mode."""
         await self._send(StopMaintenanceModeRequest(self.api_path()))
+
+    async def add_profile(
+        self,
+        profile: str,
+        *,
+        description: str | None = None,
+        resume_on_startup: bool | None = None,
+    ) -> None:
+        """Add an empty profile; add its functions with add_profile_function."""
+        await self._send(
+            AddProfileRequest(
+                self.api_path(),
+                profile,
+                description=description,
+                resume_on_startup=resume_on_startup,
+            )
+        )
+
+    async def remove_profile(self, profile: str) -> None:
+        """Remove a profile."""
+        await self._send(RemoveProfileRequest(self.api_path(), profile))
+
+    async def add_profile_function(
+        self,
+        profile: str,
+        function: str,
+        pattern: str,
+        settings: PatternSettings | None = None,
+    ) -> None:
+        """Add a function with a pattern and settings to a profile."""
+        await self._send(
+            AddProfileFunctionRequest(
+                self.api_path(),
+                profile,
+                function,
+                pattern,
+                settings or PatternSettings(),
+            )
+        )
+
+    async def remove_profile_function(self, profile: str, function: str) -> None:
+        """Remove a function from a profile."""
+        await self._send(
+            RemoveProfileFunctionRequest(self.api_path(), profile, function)
+        )
+
+    async def set_profile_function_beam_shape(
+        self, profile: str, function: str, beam_shape: str | None
+    ) -> None:
+        """Change or clear the beam shape a profile uses for a function."""
+        await self._send(
+            SetProfileFunctionRequest(
+                self.api_path(), profile, function, "beamShapeOverride", beam_shape
+            )
+        )
+
+    async def set_profile_function_intensity(
+        self, profile: str, function: str, intensity: int
+    ) -> None:
+        """Change the intensity, 0 to 5, a profile uses for a function."""
+        await self._send(
+            SetProfileFunctionRequest(
+                self.api_path(), profile, function, "intensity", intensity
+            )
+        )
+
+    async def set_profile_function_threshold(
+        self, profile: str, function: str, threshold: int | None
+    ) -> None:
+        """Change or clear the audio visualizer threshold a profile uses."""
+        await self._send(
+            SetProfileFunctionRequest(
+                self.api_path(), profile, function, "threshold", threshold
+            )
+        )

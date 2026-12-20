@@ -589,7 +589,7 @@ class _ConfigurationAction(ApiRequest[BytesResponse]):
         return {}
 
     @property
-    def content(self) -> bytes:
+    def content(self) -> bytes | None:
         """Encode the request body in the framework's data envelope."""
         return orjson.dumps({"data": self.body()})
 
@@ -779,6 +779,140 @@ class SetTaskRequest(_SetPropertyRequest):
         function = name_segment(self.function, "The function")
         task = task_segment(self.task_id)
         self.path = f"{self.root}/functions/{function}/tasks/{task}/{self.setting}"
+
+    def body(self) -> object:
+        """Send the new value."""
+        return self.new_value
+
+
+@dataclass
+class AddProfileRequest(_ConfigurationAction):
+    """Add an empty profile; add its functions afterwards.
+
+    ``description`` is 1 to 250 characters.
+    """
+
+    profile: str
+    description: str | None = None
+    resume_on_startup: bool | None = None
+
+    def __post_init__(self) -> None:
+        """Check the profile and address the profile collection."""
+        name_segment(self.profile, "The profile")
+        if self.description is not None and (
+            not isinstance(self.description, str)
+            or not 1 <= len(self.description) <= 250
+            or self.description != self.description.strip()
+        ):
+            msg = (
+                "The description must be 1 to 250 characters without surrounding spaces"
+            )
+            raise ValueError(msg)
+        self.path = f"{self.root}/profiles"
+
+    def body(self) -> object:
+        """Send the profile name and the settings that are set."""
+        data: dict[str, Any] = {"profile": self.profile}
+        if self.description is not None:
+            data["description"] = self.description
+        if self.resume_on_startup is not None:
+            data["resumeOnStartup"] = self.resume_on_startup
+        return data
+
+
+@dataclass
+class AddProfileFunctionRequest(_ConfigurationAction):
+    """Add a function with a pattern and settings to a profile.
+
+    A profile function allows priority 1 to 13.
+    """
+
+    profile: str
+    function: str
+    pattern: str
+    settings: PatternSettings = field(default_factory=PatternSettings)
+    _data: dict[str, Any] = field(init=False, default_factory=dict, repr=False)
+
+    def __post_init__(self) -> None:
+        """Check the function and address the profile's functions."""
+        name_segment(self.function, "The function")
+        name_segment(self.pattern, "The pattern")
+        self._data = {
+            "function": self.function,
+            "pattern": self.pattern,
+            **self.settings.to_dict(max_priority=13),
+        }
+        profile = name_segment(self.profile, "The profile")
+        self.path = f"{self.root}/profiles/{profile}/functions"
+
+    def body(self) -> object:
+        """Send the function, pattern and settings."""
+        return self._data
+
+
+@dataclass
+class _RemoveRequest(_ConfigurationAction):
+    """Remove an item from a collection; subclasses set the path."""
+
+    method = "delete"
+
+    @property
+    def content(self) -> bytes | None:
+        """Send no body."""
+        return None
+
+
+@dataclass
+class RemoveProfileRequest(_RemoveRequest):
+    """Remove a profile."""
+
+    profile: str
+
+    def __post_init__(self) -> None:
+        """Address the profile."""
+        self.path = f"{self.root}/profiles/{name_segment(self.profile, 'The profile')}"
+
+
+@dataclass
+class RemoveProfileFunctionRequest(_RemoveRequest):
+    """Remove a function from a profile."""
+
+    profile: str
+    function: str
+
+    def __post_init__(self) -> None:
+        """Address the profile's function."""
+        profile = name_segment(self.profile, "The profile")
+        function = name_segment(self.function, "The function")
+        self.path = f"{self.root}/profiles/{profile}/functions/{function}"
+
+
+@dataclass
+class SetProfileFunctionRequest(_SetPropertyRequest):
+    """Change a profile function's beam shape override, intensity or threshold.
+
+    ``setting`` is ``beamShapeOverride``, ``intensity`` or ``threshold``; a beam
+    shape override or threshold of None clears it.
+    """
+
+    profile: str
+    function: str
+    setting: str
+    new_value: object
+
+    def __post_init__(self) -> None:
+        """Check the value and address the profile function's property."""
+        _checked_setting(
+            self.setting,
+            self.new_value,
+            ("beamShapeOverride", "intensity", "threshold"),
+            ("beamShapeOverride", "threshold"),
+        )
+        profile = name_segment(self.profile, "The profile")
+        function = name_segment(self.function, "The function")
+        self.path = (
+            f"{self.root}/profiles/{profile}/functions/{function}/{self.setting}"
+        )
 
     def body(self) -> object:
         """Send the new value."""

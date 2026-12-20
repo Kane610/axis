@@ -27,9 +27,14 @@ from axis.models.device_configuration.mdnssd import (
     SetFriendlyNameRequest,
 )
 from axis.models.device_configuration.siren_and_light import (
+    AddProfileFunctionRequest,
+    AddProfileRequest,
     GetSirenAndLightRequest,
+    RemoveProfileFunctionRequest,
+    RemoveProfileRequest,
     RunHealthCheckRequest,
     SetDefaultBeamShapeRequest,
+    SetProfileFunctionRequest,
     SetTaskRequest,
     StartMaintenanceModeRequest,
     StartPatternRequest,
@@ -37,6 +42,7 @@ from axis.models.device_configuration.siren_and_light import (
     StopMaintenanceModeRequest,
     StopRequest,
     _ConfigurationAction,
+    _RemoveRequest,
     _SetPropertyRequest,
 )
 
@@ -81,7 +87,7 @@ class _UnsupportedTypeApiRequest(ApiRequest):
 
 
 class _UnsupportedMethodApiRequest(ApiRequest):
-    method = "DELETE"
+    method = "PUT"
     path = "/axis-cgi/mock/unsupported-method.cgi"
     content_type = "application/json"
     response_type = BytesResponse
@@ -435,6 +441,18 @@ class TestMockApiRequestFixture:
             StopRequest: StopRequest(siren_root),
             _ConfigurationAction: _ConfigurationAction(siren_root),
             _SetPropertyRequest: _SetPropertyRequest(siren_root),
+            _RemoveRequest: _RemoveRequest(siren_root),
+            AddProfileRequest: AddProfileRequest(siren_root, "Alarm"),
+            AddProfileFunctionRequest: AddProfileFunctionRequest(
+                siren_root, "Alarm", "Light", "Steady"
+            ),
+            RemoveProfileRequest: RemoveProfileRequest(siren_root, "Alarm"),
+            RemoveProfileFunctionRequest: RemoveProfileFunctionRequest(
+                siren_root, "Alarm", "Light"
+            ),
+            SetProfileFunctionRequest: SetProfileFunctionRequest(
+                siren_root, "Alarm", "Light", "intensity", 1
+            ),
             RunHealthCheckRequest: RunHealthCheckRequest(siren_root, "Light"),
             SetDefaultBeamShapeRequest: SetDefaultBeamShapeRequest(
                 siren_root, "Light", "Wide"

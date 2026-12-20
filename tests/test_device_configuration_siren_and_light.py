@@ -17,6 +17,7 @@ from axis.models.device_configuration.siren_and_light import (
     MaintenanceMode,
     PatternSettings,
     PowerMode,
+    SetProfileFunctionRequest,
     SetTaskRequest,
     SirenAndLightConfiguration,
     StartedTask,
@@ -692,3 +693,145 @@ async def test_malformed_health_check_reply(axis_device, http_route_mock):
     )
     with pytest.raises(ResponseError):
         await handler.run_health_check("A")
+
+
+@pytest.mark.parametrize(
+    ("method", "call", "path", "payload"),
+    [
+        (
+            "post",
+            lambda h: h.add_profile("Night"),
+            "/profiles",
+            {"data": {"profile": "Night"}},
+        ),
+        (
+            "post",
+            lambda h: h.add_profile(
+                "Night", description="Quiet hours", resume_on_startup=False
+            ),
+            "/profiles",
+            {
+                "data": {
+                    "profile": "Night",
+                    "description": "Quiet hours",
+                    "resumeOnStartup": False,
+                }
+            },
+        ),
+        (
+            "delete",
+            lambda h: h.remove_profile("Old profile"),
+            "/profiles/Old profile",
+            None,
+        ),
+        (
+            "post",
+            lambda h: h.add_profile_function("Night", "SignalingLED", "Steady"),
+            "/profiles/Night/functions",
+            {"data": {"function": "SignalingLED", "pattern": "Steady"}},
+        ),
+        (
+            "post",
+            lambda h: h.add_profile_function(
+                "Night",
+                "SignalingLED",
+                "Steady",
+                PatternSettings(
+                    priority=13, duration=Duration(DurationUnit.CONTINUOUS)
+                ),
+            ),
+            "/profiles/Night/functions",
+            {
+                "data": {
+                    "function": "SignalingLED",
+                    "pattern": "Steady",
+                    "priority": 13,
+                    "duration": {"unit": "CONTINUOUS", "value": 0},
+                }
+            },
+        ),
+        (
+            "delete",
+            lambda h: h.remove_profile_function("Night", "SignalingLED"),
+            "/profiles/Night/functions/SignalingLED",
+            None,
+        ),
+        (
+            "patch",
+            lambda h: h.set_profile_function_beam_shape(
+                "Night", "SignalingLED", "Wide"
+            ),
+            "/profiles/Night/functions/SignalingLED/beamShapeOverride",
+            {"data": "Wide"},
+        ),
+        (
+            "patch",
+            lambda h: h.set_profile_function_beam_shape("Night", "SignalingLED", None),
+            "/profiles/Night/functions/SignalingLED/beamShapeOverride",
+            {"data": None},
+        ),
+        (
+            "patch",
+            lambda h: h.set_profile_function_intensity("Night", "SignalingLED", 2),
+            "/profiles/Night/functions/SignalingLED/intensity",
+            {"data": 2},
+        ),
+        (
+            "patch",
+            lambda h: h.set_profile_function_threshold("Night", "SignalingLED", None),
+            "/profiles/Night/functions/SignalingLED/threshold",
+            {"data": None},
+        ),
+    ],
+)
+async def test_profile_changes_are_sent_once(
+    method, call, path, payload, axis_device, http_route_mock
+):
+    """Each profile change sends its documented payload once and marks the cache stale."""
+    handler = await _fresh(axis_device, http_route_mock)
+    route = getattr(http_route_mock, method)(f"{ROOT}{path}").respond(
+        json={"status": "success"}
+    )
+    await call(handler)
+    assert route.call_count == 1
+    content = route.calls.last.request.content
+    assert (orjson.loads(content) if content else None) == payload
+    assert route.calls.last.request.url.raw_path == quote(f"{ROOT}{path}")
+    assert not handler.data_fresh
+
+
+@pytest.mark.parametrize(
+    ("call", "match"),
+    [
+        (lambda h: h.add_profile(""), "The profile"),
+        (lambda h: h.add_profile("P", description=""), "description"),
+        (lambda h: h.add_profile("P", description=" x"), "description"),
+        (lambda h: h.add_profile("P", description="x" * 251), "description"),
+        (lambda h: h.add_profile_function("P", "", "S"), "The function"),
+        (lambda h: h.add_profile_function("P", "F", ""), "The pattern"),
+        (
+            lambda h: h.add_profile_function(
+                "P", "F", "S", PatternSettings(priority=14)
+            ),
+            "1 to 13",
+        ),
+        (lambda h: h.remove_profile(" "), "The profile"),
+        (lambda h: h.remove_profile_function("P", ""), "The function"),
+        (lambda h: h.set_profile_function_intensity("P", "F", None), "intensity"),
+        (lambda h: h.set_profile_function_beam_shape("P", "F", ""), "beam shape"),
+    ],
+)
+async def test_invalid_profile_changes_send_nothing(
+    call, match, axis_device, http_route_mock
+):
+    """Values the API does not allow are refused before the cache goes stale."""
+    handler = await _fresh(axis_device, http_route_mock)
+    with pytest.raises(ValueError, match=match):
+        await call(handler)
+    assert handler.data_fresh
+
+
+def test_profile_function_request_refuses_unknown_setting():
+    """Only beam shape override, intensity and threshold can change directly."""
+    with pytest.raises(ValueError, match="pattern"):
+        SetProfileFunctionRequest(ROOT, "P", "F", "pattern", "Steady")
