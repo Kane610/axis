@@ -332,7 +332,9 @@ then Published releases and the model's download with its meter, offered only
 while a device is behind and the image is not in the folder. Under it, each
 device is one row: include checkbox, name and address, installed → image
 selector, and Update. The selector lists only images, newest first; without
-images it shows No image in folder, and before a choice it shows a placeholder
+images it says why: No newer image in folder when the folder only holds older
+ones, the hardware IDs a folder image for the model was built for when they
+differ from the device's, otherwise No image in folder. Before a choice it shows a placeholder
 that is not one of the options. A _Needs attention | All devices_
 toggle, built from pressed buttons, chooses between devices with known newer
 online or local firmware and every registered device. Check online and Refresh
@@ -368,7 +370,10 @@ folder is configured, in the Updates model card and the firmware view's online
 line. Send only the device and reviewed version, never a remote URL or
 destination filename. Show server-owned byte progress, completion, and retryable
 failures with the same download control that release rows use. Poll once a second while downloads are queued
-or active, including when panes are closed. Refresh the local catalog on completion,
+or active, including when panes are closed. Validate a download with the same model and
+hardware ID the catalog matches on. A file already saved for the same release
+counts as downloaded without fetching it again; any other file under the name is
+never replaced. Refresh the local catalog on completion,
 but leave installation and per-device selection to the existing reviewed flow.
 
 Each Updates model card and the device firmware view offer **Published

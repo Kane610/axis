@@ -168,6 +168,9 @@ class OnlineFirmwareChecks:
                         .get("identity", {})
                         .get("data", {})
                     )
+                    # The catalog matches on the same hardware ID, so a saved
+                    # image is one the Updates view can offer.
+                    information = identity.get("device_information") or {}
 
                     def validate() -> None:
                         current = self.registry.resolve(record.serial)
@@ -197,7 +200,7 @@ class OnlineFirmwareChecks:
                     image = await download_firmware(
                         release,
                         folder,
-                        identity.get("hardware_id", ""),
+                        information.get("hardware_id", ""),
                         progress,
                         validate,
                     )

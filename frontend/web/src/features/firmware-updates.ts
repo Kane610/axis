@@ -284,6 +284,25 @@ export class FirmwareUpdatesController {
       .filter((match) => match.comparison !== "older")
       .sort((a, b) => newerFirst(a.image.version, b.image.version));
   }
+  /**
+   * Why a device has no image to choose, so an image in the folder that is
+   * not offered is not mistaken for a missing one.
+   */
+  unavailable(serial: string): string {
+    if (this.catalog?.matches[serial]?.length)
+      return "No newer image in folder";
+    const model = (this.catalog?.devices[serial]?.model || this.model(serial))
+      .trim()
+      .toLowerCase();
+    const hardware = this.catalog?.devices[serial]?.hardware_id ?? "";
+    const other = (this.catalog?.images ?? [])
+      .flatMap((image) => image.products)
+      .filter((product) => model && product.model.toLowerCase() === model)
+      .map((product) => product.hardware_id);
+    return other.length && hardware
+      ? `Folder image is for hardware ${[...new Set(other)].join(", ")}, not ${hardware}`
+      : "No image in folder";
+  }
   image(serial: string): FirmwareImage | null {
     const choice = this.choices.get(serial)?.image;
     return (

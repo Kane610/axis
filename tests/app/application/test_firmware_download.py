@@ -253,6 +253,57 @@ async def test_publication_guards_and_cancellation_preserve_existing_files(
         assert not list((tmp_path / "old").iterdir())
 
 
+@pytest.mark.parametrize(
+    ("hardware_id", "saved"), [("ABC", True), ("OTHER", False), ("", True)]
+)
+async def test_same_release_already_saved_is_not_downloaded_again(
+    aiohttp_client, monkeypatch, tmp_path, image, hardware_id, saved
+):
+    """Reuse a saved image of this release; never replace one for other hardware."""
+    release, requests = await repository(aiohttp_client, monkeypatch, image)
+    folder = tmp_path / "firmware"
+    folder.mkdir()
+    target = folder / "A9161_1_84_4.bin"
+    target.write_bytes(image)
+    validated = []
+    attempt = download.download_firmware(
+        release,
+        str(folder),
+        hardware_id,
+        lambda *args: None,
+        lambda: validated.append(True),
+    )
+    if saved:
+        result = await attempt
+        assert (result.filename, result.version) == (target.name, "1.84.4")
+        assert validated == [True]
+    else:
+        with pytest.raises(FileExistsError):
+            await attempt
+    assert requests == ["/A9161/1_84_4/"]
+    assert target.read_bytes() == image
+    assert list(folder.iterdir()) == [target]
+
+
+@pytest.mark.parametrize("entry", ["link", "empty"])
+async def test_unreadable_name_is_never_replaced(
+    aiohttp_client, monkeypatch, tmp_path, image, entry
+):
+    """A link, an empty file or another unusable entry under the name counts as taken."""
+    release, _ = await repository(aiohttp_client, monkeypatch, image)
+    folder = tmp_path / "firmware"
+    folder.mkdir()
+    target = folder / "A9161_1_84_4.bin"
+    if entry == "link":
+        target.symlink_to(tmp_path / "elsewhere")
+    else:
+        target.write_bytes(b"")
+    with pytest.raises(FileExistsError):
+        await download.download_firmware(
+            release, str(folder), "ABC", lambda *args: None, lambda: None
+        )
+
+
 async def test_cancellation_waits_for_file_worker():
     """Do not close a file while a cancelled write or inspection still uses it."""
     began, release = threading.Event(), threading.Event()

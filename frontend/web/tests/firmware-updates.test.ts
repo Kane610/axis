@@ -173,6 +173,32 @@ test("never offers an older image, which needs a factory reset, to a batch", asy
   expect(controller.matches("B")).toEqual([]);
   controller.select("B", image("11.0").filename);
   expect(controller.image("B")).toBeNull();
+  expect(controller.unavailable("B")).toBe("No newer image in folder");
+  controller.close();
+});
+
+test("explains a folder image that suits other hardware", async () => {
+  const { controller, catalog } = setup();
+  await controller.show();
+  catalog.matches.B = [];
+  expect(controller.unavailable("B")).toBe("No image in folder");
+  catalog.images = [
+    { ...image("12.11"), products: [{ model: "p", hardware_id: "92A.1" }] },
+    { ...image("12.12"), products: [{ model: "P", hardware_id: "92A.1" }] },
+    { ...image("12.13"), products: [{ model: "Q", hardware_id: "7A7" }] },
+  ];
+  expect(controller.unavailable("B")).toBe("No image in folder");
+  catalog.devices.B = {
+    firmware_version: "12.10",
+    model: "P",
+    hardware_id: "7a7",
+    observed_at: "",
+    source: "device",
+    refresh_error: "",
+  };
+  expect(controller.unavailable("B")).toBe(
+    "Folder image is for hardware 92A.1, not 7a7",
+  );
   controller.close();
 });
 

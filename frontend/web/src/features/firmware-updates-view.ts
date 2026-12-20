@@ -449,7 +449,7 @@ function renderDevice(updates: FirmwareUpdatesController, device: Device) {
       >
         ${
           !matches.length
-            ? html`<option value="">No image in folder</option>`
+            ? html`<option value="">${updates.unavailable(serial)}</option>`
             : !image
               ? html`<option value="" disabled hidden selected>
                   Choose an image

@@ -1,6 +1,7 @@
 """Verify persistent public firmware checks and browser-independent scheduling."""
 
 import asyncio
+import dataclasses
 from dataclasses import replace
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -16,6 +17,7 @@ from app.web.cache import DeviceViewCache
 from app.web.server import (
     catalogs as server_catalogs,
 )
+from axis.models.basic_device_info import DeviceInformation
 
 from tests.app.web.helpers import TOKEN, command, connect
 
@@ -35,6 +37,11 @@ def setup(registry):
             "product": "Controller",
             "firmware_version": "1.84.3",
             "observed_at": "2026-01-01T00:00:00Z",
+            "device_information": {
+                item.name: "ABC" if item.name == "hardware_id" else ""
+                for item in dataclasses.fields(DeviceInformation)
+                if item.name != "id"
+            },
         },
         1,
     )
@@ -271,7 +278,7 @@ async def test_download_survives_socket_closure_and_refreshes_catalog(
 
     async def download(result, folder, hardware_id, progress, validate):
         assert result.version == "1.84.4"
-        assert hardware_id == ""
+        assert hardware_id == "ABC"
         progress(10, 20)
         began.set()
         await release.wait()
