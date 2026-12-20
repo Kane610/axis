@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from aiohttp import ClientConnectionError
 import pytest
 
 from app.application.errors import StorageError
@@ -346,33 +347,66 @@ async def test_download_reuses_completed_images_and_handles_removed_files(
         assert fetch.await_count == 2
 
 
-@pytest.mark.parametrize("failure", ["missing_folder", "version", "not_newer"])
-async def test_download_requires_reviewed_newer_release_and_folder(
-    registry, tmp_path, failure
-):
-    """Reject missing destinations and stale or equal-version requests without downloading."""
+async def test_download_requires_a_folder(registry, tmp_path):
+    """Never download without a configured destination."""
+    _, checks = downloadable(registry, tmp_path)
+    registry.update_web_settings(
+        None, None, firmware_folder=None, update_firmware_folder=True
+    )
+    with pytest.raises(ValueError, match="folder"):
+        await checks.start_download("SERIAL", "1.84.4")
+    assert not checks.downloads
+
+
+MODEL_INDEX = (
+    '<a href="1_84_4/">1_84_4/</a> 01-Jan-2026 00:00 -\n'
+    '<a href="1_80_0/">1_80_0/</a> 01-Jan-2025 00:00 -\n'
+)
+
+
+async def test_download_accepts_listed_older_releases(registry, tmp_path, monkeypatch):
+    """Download any release in the model's listing, not only a newer latest one."""
     cache, checks = downloadable(registry, tmp_path)
-    if failure == "missing_folder":
-        registry.update_web_settings(
-            None, None, firmware_folder=None, update_firmware_folder=True
-        )
-    if failure == "not_newer":
-        cache.write_view(
-            "SERIAL",
-            "health",
-            {
-                "serial": "SERIAL",
-                "model": "A9161",
-                "product": "Controller",
-                "firmware_version": "1.84.4",
-                "observed_at": "2026-01-01T00:00:00Z",
-            },
-            100,
-        )
-    with pytest.raises(ValueError, match=r"folder|not newer"):
-        await checks.start_download(
-            "SERIAL", "1.84.3" if failure == "version" else "1.84.4"
-        )
+    cache.write_view(
+        "SERIAL",
+        "health",
+        {
+            "serial": "SERIAL",
+            "model": "A9161",
+            "product": "Controller",
+            "firmware_version": "1.84.4",
+            "observed_at": "2026-01-01T00:00:00Z",
+        },
+        100,
+    )
+    folder = "https://ftp.axis.com/pub/axis/software/PACS/A9161/"
+    checks.service.fetch = AsyncMock(return_value=MODEL_INDEX)
+    received = []
+
+    async def download(result, folder, hardware_id, progress, validate):
+        received.append(result)
+        return SimpleNamespace(filename=f"A9161_{result.version.replace('.', '_')}.bin")
+
+    monkeypatch.setattr(online, "download_firmware", download)
+    await checks.start_download("SERIAL", "1.84.4")
+    await checks.downloads["a9161"].task
+    checks.service.fetch.assert_not_awaited()
+    snapshot = await checks.start_download("SERIAL", "1.80.0")
+    await checks.downloads["a9161"].task
+    checks.service.fetch.assert_awaited_once_with(folder)
+    assert received[1] == PublishedFirmware("A9161", "1.80.0", folder)
+    assert snapshot["devices"]["SERIAL"]["download"]["version"] == "1.80.0"
+    with pytest.raises(ValueError, match="not published"):
+        await checks.start_download("SERIAL", "1.79.0")
+    assert checks.downloads["a9161"].version == "1.80.0"
+
+
+async def test_download_reports_unreadable_listings(registry, tmp_path):
+    """Explain a failed listing read instead of starting a download."""
+    _, checks = downloadable(registry, tmp_path)
+    checks.service.fetch = AsyncMock(side_effect=ClientConnectionError())
+    with pytest.raises(ValueError, match="could not be read"):
+        await checks.start_download("SERIAL", "1.80.0")
     assert not checks.downloads
 
 

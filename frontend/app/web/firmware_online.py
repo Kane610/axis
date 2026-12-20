@@ -106,12 +106,7 @@ class OnlineFirmwareChecks:
                 "comparison": compare_version(result.version, installed),
                 "download": (
                     download.public()
-                    if download
-                    and (
-                        download.version == result.version
-                        or download.stage in ("queued", "downloading")
-                    )
-                    and download.folder == folder
+                    if download and download.folder == folder
                     else None
                 ),
             }
@@ -123,7 +118,11 @@ class OnlineFirmwareChecks:
         }
 
     async def start_download(self, device: str, version: str) -> dict[str, Any]:
-        """Download a reviewed release in the background, sharing identical model jobs."""
+        """Download one listed release in the background, sharing identical model jobs.
+
+        Any release in the model's published listing can be downloaded, older
+        ones included; the checked latest release needs no new listing read.
+        """
         snapshot = await self.read()
         record = self.registry.resolve(device)
         selected = snapshot["devices"][record.serial]
@@ -131,10 +130,10 @@ class OnlineFirmwareChecks:
         if not folder:
             msg = "Configure a firmware folder in Server settings before downloading."
             raise ValueError(msg)
-        if selected["version"] != version or selected["comparison"] != "newer":
-            msg = "Published firmware changed or is not newer. Check online again."
-            raise ValueError(msg)
         key = model_key(selected["model"])
+        release = self.service.results.get(key)
+        if release is None or not release.url or release.version != version:
+            release = await self.service.release(selected["model"], version)
         previous = self.downloads.get(key)
         if previous and previous.task and not previous.task.done():
             if previous.version != version or previous.folder != folder:
@@ -151,7 +150,6 @@ class OnlineFirmwareChecks:
             return snapshot
         job = _Download(version, folder)
         self.downloads[key] = job
-        release = self.service.results[key]
 
         async def run() -> None:
             try:

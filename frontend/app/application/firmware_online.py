@@ -293,12 +293,27 @@ class OnlineFirmware:
         self._releases[folder] = (now, releases)
         return releases
 
-    async def release_files(self, model: str, version: str) -> list[ReleaseFile]:
-        """List the files of one listed release, marking the model's image."""
-        if version not in {release.version for release in await self.releases(model)}:
+    async def release(self, model: str, version: str) -> PublishedFirmware:
+        """Return one listed release, ready for its image to be resolved.
+
+        Raise ``ValueError`` with a readable message when the version is not
+        listed or the repository cannot be read.
+        """
+        try:
+            listed = {release.version for release in await self.releases(model)}
+            folder = await self.folder(model)
+        except (aiohttp.ClientError, TimeoutError, UnicodeError) as exc:
+            msg = "The firmware repository could not be read. Try again later."
+            raise ValueError(msg) from exc
+        if version not in listed:
             msg = "The release is not published for this model."
             raise ValueError(msg)
-        folder = await self.folder(model) + version.replace(".", "_") + "/"
+        return PublishedFirmware(model, version, folder)
+
+    async def release_files(self, model: str, version: str) -> list[ReleaseFile]:
+        """List the files of one listed release, marking the model's image."""
+        release = await self.release(model, version)
+        folder = release.url + version.replace(".", "_") + "/"
         index = _Index()
         index.feed(await self.fetch(folder))
         return [
