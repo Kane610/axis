@@ -121,3 +121,117 @@ async def test_public_fetch_is_bounded_and_does_not_follow_redirects(
             await online.fetch_text(url)
     else:
         assert await online.fetch_text(url) == "1.84.4"
+
+
+MODEL_INDEX = """<html><body><h1>Index of /pub/axis/software/MPQT/M3085-V/</h1><hr><pre><a href="../">../</a>
+<a href="10_12_236/">10_12_236/</a>                                         29-May-2024 06:08                   -
+<a href="13_0_123/">13_0_123/</a>                                          14-Dec-2026 15:17                   -
+<a href="12_11_187/">12_11_187/</a>                                         10-Sep-2026 08:00                   -
+<a href="latest/">latest/</a>                                            14-Dec-2026 15:17                   -
+<a href="notes/">notes/</a>                                             01-Jan-2026 00:00                   -
+</pre><hr></body></html>"""
+
+RELEASE_INDEX = """<html><body><h1>Index of /pub/axis/software/MPQT/M3085-V/13_0_123/</h1><hr><pre><a href="../">../</a>
+<a href="M3085-V_13_0_123.bin">M3085-V_13_0_123.bin</a>                               14-Dec-2026 14:00           150211252
+<a href="M3085-V_13_0_123_sbom.cdx.json">M3085-V_13_0_123_sbom.cdx.json</a>                     14-Dec-2026 15:17             2196525
+<a href="M3085-V_12_11_187.bin">M3085-V_12_11_187.bin</a>                              10-Sep-2026 08:00           150000000
+<a href="https://other.invalid/x.bin">x.bin</a>                                              10-Sep-2026 08:00                   1
+<a href="M3085-V_notes.txt">M3085-V_notes.txt</a>
+</pre><hr></body></html>"""
+
+
+def release_repository():
+    """Serve a model folder and one release folder in the public listing format."""
+    folder = online.ROOTS[0] + "M3085-V/"
+
+    async def fetch(url):
+        if url == online.ROOTS[0]:
+            return '<a href="M3085-V/">M3085-V/</a>'
+        if url == online.ROOTS[1]:
+            return '<a href="A9161/">A9161/</a>'
+        if url == folder:
+            return MODEL_INDEX
+        if url == folder + "13_0_123/":
+            return RELEASE_INDEX
+        return "13.0.123\n"
+
+    return AsyncMock(side_effect=fetch)
+
+
+async def test_releases_are_listed_newest_first_and_cached():
+    """List only release folders, by version and not listing order, and reuse them."""
+    fetch = release_repository()
+    service = online.OnlineFirmware(fetch)
+    releases = await service.releases("AXIS M3085-V")
+    assert [release.public() for release in releases] == [
+        {"version": "13.0.123", "published": "14-Dec-2026 15:17"},
+        {"version": "12.11.187", "published": "10-Sep-2026 08:00"},
+        {"version": "10.12.236", "published": "29-May-2024 06:08"},
+    ]
+    count = fetch.await_count
+    assert await service.releases("M3085-V") == releases
+    assert fetch.await_count == count
+    with patch.object(online, "RELEASES_TTL", 0):
+        await service.releases("M3085-V")
+    assert fetch.await_count == count + 1
+
+
+async def test_releases_use_the_checked_folder():
+    """Reuse the folder a version check already found instead of searching again."""
+    fetch = release_repository()
+    service = online.OnlineFirmware(fetch)
+    await service.check("M3085-V")
+    count = fetch.await_count
+    await service.releases("M3085-V")
+    assert fetch.await_count == count + 1
+
+
+async def test_release_files_mark_only_the_model_image():
+    """List a release's files with sizes, and mark the image for this model and version."""
+    service = online.OnlineFirmware(release_repository())
+    files = await service.release_files("M3085-V", "13.0.123")
+    assert [file.public() for file in files] == [
+        {
+            "name": "M3085-V_12_11_187.bin",
+            "published": "10-Sep-2026 08:00",
+            "size": 150000000,
+            "image": False,
+        },
+        {
+            "name": "M3085-V_13_0_123.bin",
+            "published": "14-Dec-2026 14:00",
+            "size": 150211252,
+            "image": True,
+        },
+        {
+            "name": "M3085-V_13_0_123_sbom.cdx.json",
+            "published": "14-Dec-2026 15:17",
+            "size": 2196525,
+            "image": False,
+        },
+        {"name": "M3085-V_notes.txt", "published": "", "size": None, "image": False},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("model", "version", "detail"),
+    [
+        ("", "13.0.123", "unknown"),
+        ("M9999", "13.0.123", "not found"),
+        ("M3085-V", "9.0.1", "not published"),
+    ],
+)
+async def test_release_reads_reject_unknown_models_and_versions(model, version, detail):
+    """Never build a folder address from a model or version the listing lacks."""
+    with pytest.raises(ValueError, match=detail):
+        await online.OnlineFirmware(release_repository()).release_files(model, version)
+
+
+def test_image_matching_is_exact():
+    """Match the model and every version part, ignoring other files."""
+    assert online.image_matches("M3085-V_13_0_123.bin", "AXIS M3085-V", "13.0.123")
+    assert not online.image_matches("M3085-V_13_0_12.bin", "M3085-V", "13.0.123")
+    assert not online.image_matches("M3085-VE_13_0_123.bin", "M3085-V", "13.0.123")
+    assert not online.image_matches(
+        "M3085-V_13_0_123_sbom.cdx.json", "M3085-V", "13.0.123"
+    )

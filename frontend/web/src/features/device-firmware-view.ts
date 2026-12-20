@@ -6,7 +6,10 @@ import { type DeviceViews } from "../controllers/device-views";
 import { isFirmwareInfo } from "./interface-firmware";
 import type { InterfacesController } from "./interfaces";
 import type { FirmwareAction } from "../data/devices";
-import { renderOnlineFirmware } from "./firmware-online-view";
+import {
+  renderOnlineFirmware,
+  renderPublishedReleases,
+} from "./firmware-online-view";
 import type { ViewHost } from "./device-views-view";
 
 export class DeviceFirmwareView {
@@ -64,6 +67,12 @@ export class DeviceFirmwareView {
         }
       </dl>
       ${renderOnlineFirmware(this.host.online, device.serial, connected)}
+      ${renderPublishedReleases(
+        this.host.online,
+        device.serial,
+        status.active_firmware_version,
+        connected,
+      )}
       <p>
         Firmware actions require administrator access. Refresh status before
         making changes.

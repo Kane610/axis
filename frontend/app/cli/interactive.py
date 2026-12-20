@@ -683,6 +683,7 @@ def launch(runtime: Runtime, command: click.Group) -> None:
         "accounts": "Accounts",
         "siren": "Sirens",
         "siren-config": "Siren config",
+        "firmware": "Firmware",
     }
     stack: list[tuple[click.Group, list[str]]] = [(home, [])]
     while True:

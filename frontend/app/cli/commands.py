@@ -15,11 +15,14 @@ import shutil
 import sys
 from typing import TYPE_CHECKING, Any
 
+import aiohttp
 import click
 from click.shell_completion import CompletionItem, ZshComplete, add_completion_class
 
 from app.application import operations
 from app.application.discovery import discover_axis_devices
+from app.application.firmware_download import download_firmware
+from app.application.firmware_online import OnlineFirmware
 from app.application.storage import (
     ConnectionSettings,
     DeviceRecord,
@@ -1804,6 +1807,112 @@ def siren_config_profile_function_set(
         ),
     )
     render({"status": "changed", "profile": profile, "function": function}, as_json)
+
+
+@cli.group()
+def firmware() -> None:
+    """List published AXIS OS releases and download one to the firmware folder."""
+
+
+def firmware_model(runtime: Runtime, device: str | None) -> str:
+    """Return the saved model of a device, which names its repository folder."""
+    record = runtime.device(device)
+    model = record.model or (record.discovery.model if record.discovery else "")
+    if not model:
+        msg = "The device model is not known yet. Run 'axis device health' to read it."
+        raise click.ClickException(msg)
+    return model
+
+
+def firmware_repository[T](runtime: Runtime, read: Coroutine[Any, Any, T]) -> T:
+    """Run a public repository read, explaining failures without a traceback."""
+    try:
+        return runtime.run(read)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except (aiohttp.ClientError, TimeoutError, UnicodeError) as exc:
+        msg = "The firmware repository could not be read. Try again later."
+        raise click.ClickException(msg) from exc
+
+
+@firmware.command("releases")
+@device_option
+@json_option
+@click.pass_obj
+def firmware_releases(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """List the device model's published releases, newest first, without contacting the device."""
+    model = firmware_model(runtime, device)
+    service = OnlineFirmware()
+    releases = firmware_repository(runtime, service.releases(model))
+    if not as_json:
+        click.echo(f"Release folder: {runtime.run(service.folder(model))}", err=True)
+    render([release.public() for release in releases], as_json)
+
+
+@firmware.command("files")
+@click.argument("version")
+@device_option
+@json_option
+@click.pass_obj
+def firmware_files(
+    runtime: Runtime, version: str, device: str | None, as_json: bool
+) -> None:
+    """List one published release's files; image marks the file for this model."""
+    model = firmware_model(runtime, device)
+    files = firmware_repository(runtime, OnlineFirmware().release_files(model, version))
+    render([file.public() for file in files], as_json)
+
+
+@firmware.command("download")
+@click.argument("version")
+@device_option
+@json_option
+@click.pass_obj
+def firmware_download(
+    runtime: Runtime, version: str, device: str | None, as_json: bool
+) -> None:
+    """Download a published release's image into the configured firmware folder.
+
+    The folder is the one set in the web interface's Server settings; an
+    existing file is never replaced.
+    """
+    model = firmware_model(runtime, device)
+    folder = runtime.registry.web_firmware_folder()
+    if not folder:
+        msg = (
+            "No firmware folder is configured. Choose one in the web interface's "
+            "Server settings."
+        )
+        raise click.ClickException(msg)
+    release = firmware_repository(runtime, OnlineFirmware().release(model, version))
+
+    def validate() -> None:
+        if runtime.registry.web_firmware_folder() != folder:
+            msg = "The firmware folder setting changed during the download."
+            raise ValueError(msg)
+
+    click.echo(f"Downloading {model} {version} to {folder}...", err=True)
+    try:
+        image = runtime.run(
+            download_firmware(release, folder, "", lambda *_: None, validate)
+        )
+    except FileExistsError as exc:
+        msg = "A firmware file with this name already exists; it was not replaced."
+        raise click.ClickException(msg) from exc
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    except (aiohttp.ClientError, TimeoutError, OSError) as exc:
+        msg = "Firmware download failed. Check the repository and firmware folder."
+        raise click.ClickException(msg) from exc
+    render(
+        {
+            "status": "downloaded",
+            "version": version,
+            "filename": image.filename,
+            "folder": folder,
+        },
+        as_json,
+    )
 
 
 @cli.command()

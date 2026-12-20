@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from app.web.cache import DeviceViewCache
 
 LOGGER = logging.getLogger(__name__)
+_UNREADABLE = "The firmware repository could not be read. Try again later."
 
 
 @dataclass
@@ -106,12 +107,7 @@ class OnlineFirmwareChecks:
                 "comparison": compare_version(result.version, installed),
                 "download": (
                     download.public()
-                    if download
-                    and (
-                        download.version == result.version
-                        or download.stage in ("queued", "downloading")
-                    )
-                    and download.folder == folder
+                    if download and download.folder == folder
                     else None
                 ),
             }
@@ -123,16 +119,17 @@ class OnlineFirmwareChecks:
         }
 
     async def start_download(self, device: str, version: str) -> dict[str, Any]:
-        """Download a reviewed release in the background, sharing identical model jobs."""
+        """Download one listed release in the background, sharing identical model jobs.
+
+        Any release in the model's published listing can be downloaded, older
+        ones included; the checked latest release needs no new listing read.
+        """
         snapshot = await self.read()
         record = self.registry.resolve(device)
         selected = snapshot["devices"][record.serial]
         folder = snapshot["folder"]
         if not folder:
             msg = "Configure a firmware folder in Server settings before downloading."
-            raise ValueError(msg)
-        if selected["version"] != version or selected["comparison"] != "newer":
-            msg = "Published firmware changed or is not newer. Check online again."
             raise ValueError(msg)
         key = model_key(selected["model"])
         previous = self.downloads.get(key)
@@ -151,7 +148,14 @@ class OnlineFirmwareChecks:
             return snapshot
         job = _Download(version, folder)
         self.downloads[key] = job
-        release = self.service.results[key]
+        release = self.service.results.get(key)
+        if release is None or not release.url or release.version != version:
+            try:
+                release = await self.service.release(selected["model"], version)
+            except ValueError as exc:
+                # Shown as a retryable failure: the wire hides ValueError text.
+                job.stage, job.error = "failed", str(exc)
+                return await self.read()
 
         async def run() -> None:
             try:
@@ -223,6 +227,54 @@ class OnlineFirmwareChecks:
 
         job.task = asyncio.create_task(run())
         return await self.read()
+
+    async def _model(self, device: str) -> tuple[str, str]:
+        record = self.registry.resolve(device)
+        return record.serial, (await self.read())["devices"][record.serial]["model"]
+
+    async def releases(self, device: str) -> dict[str, Any]:
+        """List the published releases for a device's model, newest first.
+
+        Repository failures are reported in ``error`` with an empty list.
+        """
+        serial, model = await self._model(device)
+        result: dict[str, Any] = {
+            "device": serial,
+            "model": model,
+            "url": "",
+            "releases": [],
+            "error": "",
+        }
+        try:
+            result["releases"] = [
+                release.public() for release in await self.service.releases(model)
+            ]
+            result["url"] = await self.service.folder(model)
+        except ValueError as exc:
+            result["error"] = str(exc)
+        except aiohttp.ClientError, TimeoutError, UnicodeError:
+            result["error"] = _UNREADABLE
+        return result
+
+    async def release_files(self, device: str, version: str) -> dict[str, Any]:
+        """List one release's files for a device's model, marking its image."""
+        serial, model = await self._model(device)
+        result: dict[str, Any] = {
+            "device": serial,
+            "version": version,
+            "files": [],
+            "error": "",
+        }
+        try:
+            result["files"] = [
+                file.public()
+                for file in await self.service.release_files(model, version)
+            ]
+        except ValueError as exc:
+            result["error"] = str(exc)
+        except aiohttp.ClientError, TimeoutError, UnicodeError:
+            result["error"] = _UNREADABLE
+        return result
 
     async def start(self, device: str | None = None) -> dict[str, Any]:
         """Queue selected or all registered models without tying work to a socket."""

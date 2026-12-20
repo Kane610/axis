@@ -143,6 +143,32 @@ export const deviceViewsStyles = css`
     gap: var(--axis-space-1);
     min-inline-size: 0;
   }
+  .release-files {
+    display: grid;
+    gap: var(--axis-space-2);
+    list-style: none;
+  }
+  .release-files li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--axis-space-2);
+    min-inline-size: 0;
+  }
+  .release-progress {
+    display: grid;
+    flex-shrink: 0;
+    gap: var(--axis-space-1);
+    justify-items: end;
+    min-inline-size: 8rem;
+    font-size: var(--axis-font-size-small);
+  }
+  .release-progress progress {
+    inline-size: 100%;
+  }
+  .release-files .application-info span:first-child {
+    overflow-wrap: anywhere;
+  }
   .siren-start label.siren-check {
     display: flex;
     align-items: center;
