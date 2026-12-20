@@ -81,6 +81,10 @@ export async function openApp(
   const firmwareBatchRequests = [];
   const onlineRequests = [];
   const onlineFirmware = { devices: {}, checking: false, error: "" };
+  // Published listings the mocked server answers with, keyed by device and
+  // by version.
+  const firmwareReleases = {};
+  const firmwareReleaseFiles = {};
   await page.route("http://axis.test/**", (route) => {
     const script = new URL(route.request().url()).pathname === "/app.js";
     return route.fulfill({
@@ -151,6 +155,22 @@ export async function openApp(
       ) {
         onlineRequests.push(message);
         socket.send(JSON.stringify({ id: message.id, result: onlineFirmware }));
+      } else if (message.type === "firmware/releases") {
+        onlineRequests.push(message);
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: firmwareReleases[message.device],
+          }),
+        );
+      } else if (message.type === "firmware/release-files") {
+        onlineRequests.push(message);
+        socket.send(
+          JSON.stringify({
+            id: message.id,
+            result: firmwareReleaseFiles[message.version],
+          }),
+        );
       } else if (message.type === "firmware/updates") {
         socket.send(
           JSON.stringify({
@@ -267,6 +287,8 @@ export async function openApp(
     firmwareBatchRequests,
     onlineRequests,
     onlineFirmware,
+    firmwareReleases,
+    firmwareReleaseFiles,
   };
 }
 
@@ -354,4 +376,64 @@ export function interfaceRow(title) {
   return {
     name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?: |$)`),
   };
+}
+
+/** Published listings for device A's model, as the server answers them. */
+export function publishedReleases(firmwareReleases, firmwareReleaseFiles) {
+  const url = "https://ftp.axis.com/pub/axis/software/PACS/A9161/";
+  firmwareReleases.A = {
+    device: "A",
+    model: "A9161",
+    url,
+    releases: ["1.84.4", "1.84.3", "1.82.0", "1.81.2", "1.81.0", "1.80.0"].map(
+      (version) => ({ version, published: "01-Jan-2026 00:00" }),
+    ),
+    error: "",
+  };
+  firmwareReleaseFiles["1.80.0"] = {
+    device: "A",
+    version: "1.80.0",
+    files: [
+      {
+        name: "A9161_1_80_0.bin",
+        published: "01-Jan-2025 00:00",
+        size: 52428800,
+        image: true,
+      },
+      {
+        name: "A9161_1_80_0_sbom.cdx.json",
+        published: "01-Jan-2025 00:00",
+        size: 2196525,
+        image: false,
+      },
+    ],
+    error: "",
+  };
+}
+
+/** Open device A's firmware details, which list its published releases. */
+export async function openFirmwareDetails(page, requests) {
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Controller"));
+  const device = page.getByRole("dialog", { name: "Camera A", exact: true });
+  await device.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "firmware_management", supported: true },
+  ]);
+  await device.getByRole("button", interfaceRow("firmware_management")).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    versions: [],
+    status: {
+      active_firmware_version: "1.84.3",
+      active_firmware_part: null,
+      inactive_firmware_version: null,
+      is_committed: null,
+      pending_commit: null,
+      time_to_rollback: null,
+      last_upgrade_at: null,
+    },
+  });
+  return interfaceDetails(page);
 }

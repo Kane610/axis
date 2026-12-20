@@ -7,6 +7,8 @@ import {
   respond,
   select,
   interfaceRow,
+  openFirmwareDetails,
+  publishedReleases,
 } from "./helpers.js";
 
 test("online check failures remain visible when no devices have known newer releases", async ({
@@ -996,4 +998,101 @@ test("device actions open firmware upgrade and factory default in Interfaces", a
   await expect(
     interfaceDetails(page).getByText(/Confirm factory default for/),
   ).toBeVisible();
+});
+
+test("published releases list a release's files and download its image to the folder", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const {
+    requests,
+    onlineFirmware,
+    onlineRequests,
+    firmwareReleases,
+    firmwareReleaseFiles,
+  } = await openApp(page);
+  onlineFirmware.folder = "/firmware";
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "1.84.4",
+    url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+    checked_at: 100,
+    attempted_at: 100,
+    error: "",
+    comparison: "newer",
+    download: null,
+  };
+  publishedReleases(firmwareReleases, firmwareReleaseFiles);
+  const details = await openFirmwareDetails(page, requests);
+  await details
+    .getByRole("button", { name: "Check online", exact: true })
+    .click();
+  await expect(details.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  const section = details.getByRole("region", { name: "Published releases" });
+  const toggle = section.getByRole("button", {
+    name: "Published releases",
+    exact: true,
+  });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/releases",
+    device: "A",
+  });
+  const list = section.getByRole("list", {
+    name: "Published releases for A9161",
+  });
+  await expect(list.getByRole("listitem")).toHaveCount(5);
+  await expect(
+    list.getByRole("button", { name: /Version 1.84.4.*Latest/ }),
+  ).toBeVisible();
+  await expect(
+    list.getByRole("button", { name: /Version 1.84.3.*Installed/ }),
+  ).toBeVisible();
+  await section
+    .getByRole("button", { name: "Show 1 more release", exact: true })
+    .click();
+  const release = list.getByRole("button", { name: /^Version 1.80.0/ });
+  await release.click();
+  await expect(release).toHaveAttribute("aria-expanded", "true");
+  const files = section.getByRole("list", { name: "Files in 1.80.0" });
+  await expect(files).toContainText("A9161_1_80_0_sbom.cdx.json");
+  await expect(files.getByRole("button")).toHaveCount(1);
+  const bounds = await files.boundingBox();
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  await files
+    .getByRole("button", { name: "Download A9161_1_80_0.bin", exact: true })
+    .click();
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/download",
+    device: "A",
+    version: "1.80.0",
+  });
+  await release.click();
+  await expect(files).toHaveCount(0);
+  await toggle.click();
+  await expect(list).toHaveCount(0);
+});
+
+test("published releases explain listing failures and a missing folder", async ({
+  page,
+}) => {
+  const { requests, firmwareReleases } = await openApp(page);
+  firmwareReleases.A = {
+    device: "A",
+    model: "A9161",
+    url: "",
+    releases: [],
+    error: "The firmware repository could not be read. Try again later.",
+  };
+  const details = await openFirmwareDetails(page, requests);
+  const section = details.getByRole("region", { name: "Published releases" });
+  await section
+    .getByRole("button", { name: "Published releases", exact: true })
+    .click();
+  await expect(section.getByRole("alert")).toHaveText(
+    "The firmware repository could not be read. Try again later.",
+  );
+  await expect(section).toContainText("Choose a firmware folder");
 });

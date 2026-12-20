@@ -766,6 +766,26 @@ export type FirmwareDownload = {
   total: number | null;
   error: string;
 };
+export type PublishedRelease = { version: string; published: string };
+export type FirmwareReleases = {
+  device: string;
+  model: string;
+  url: string;
+  releases: PublishedRelease[];
+  error: string;
+};
+export type ReleaseFile = {
+  name: string;
+  published: string;
+  size: number | null;
+  image: boolean;
+};
+export type FirmwareReleaseFiles = {
+  device: string;
+  version: string;
+  files: ReleaseFile[];
+  error: string;
+};
 export type OnlineFirmwareSnapshot = {
   devices: Record<string, OnlineFirmwareResult>;
   checking: boolean;

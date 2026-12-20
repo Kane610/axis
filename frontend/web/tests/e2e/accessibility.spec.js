@@ -5,6 +5,8 @@ import {
   health,
   interfaceRow,
   openApp,
+  openFirmwareDetails,
+  publishedReleases,
   respond,
   select,
 } from "./helpers.js";
@@ -51,6 +53,31 @@ for (const scheme of ["light", "dark"]) {
         page.getByRole("dialog", { name: "Updates", exact: true }),
       ).toBeVisible();
       await expectAccessible(page, "Updates");
+    });
+
+    test("published releases pass axe", async ({ page }) => {
+      const {
+        requests,
+        onlineFirmware,
+        firmwareReleases,
+        firmwareReleaseFiles,
+      } = await openApp(page);
+      onlineFirmware.folder = "/firmware";
+      publishedReleases(firmwareReleases, firmwareReleaseFiles);
+      const details = await openFirmwareDetails(page, requests);
+      await details
+        .getByRole("button", { name: "Published releases", exact: true })
+        .click();
+      await details.getByRole("button", { name: /^Version 1.84.4/ }).click();
+      await details.getByRole("button", { name: /^Version 1.84.4/ }).click();
+      await details
+        .getByRole("button", { name: "Show 1 more release", exact: true })
+        .click();
+      await details.getByRole("button", { name: /^Version 1.80.0/ }).click();
+      await expect(
+        details.getByRole("list", { name: "Files in 1.80.0" }),
+      ).toBeVisible();
+      await expectAccessible(page, "published releases");
     });
 
     test("device views pass axe", async ({ page }) => {
