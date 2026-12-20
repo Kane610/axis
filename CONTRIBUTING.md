@@ -195,7 +195,7 @@ published library contains nothing from the app.
 | Count the device HTTP requests a piece of work sends, for diagnostics | `frontend/app/application/diagnostics.py` |
 | Keep device connections open between a long-running application's reads | `frontend/app/application/sessions.py` |
 | Firmware batch scheduling and post-upgrade verification | `frontend/app/application/firmware_updates.py` |
-| Public firmware repository lookup and version discovery | `frontend/app/application/firmware_online.py` |
+| Public firmware repository lookup, version discovery, and release and file listings | `frontend/app/application/firmware_online.py` |
 | Download, inspect, and publish pinned firmware images without installing them | `frontend/app/application/firmware_download.py` |
 | Validate and describe account changes without device access or passwords | `frontend/app/application/accounts.py` |
 | Saved device settings and displayable details without login credentials | `frontend/app/application/records.py` |

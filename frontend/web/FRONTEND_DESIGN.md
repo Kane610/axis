@@ -329,6 +329,17 @@ failures in the shared online view. Poll once a second while downloads are queue
 or active, including when panes are closed. Refresh the local catalog on completion,
 but leave installation and per-device selection to the existing reviewed flow.
 
+The device firmware view also offers **Published releases**, a button-list of
+the model's releases that is read only when opened and closed again on
+disconnect. Show five releases and a button for the rest; mark the latest and
+the installed release, taking the installed version from the live firmware
+status. Opening a release lists its files; offer Download only for the file the
+server marks as the model's image, and send the same device and version request
+as Download firmware, so progress appears in the shared online view. Listings
+belong to the device whose view opened them, and a late answer for a closed
+release is dropped. Keep the existing Open release folder link as the only link
+to the repository; do not link individual releases or files.
+
 Starting a batch replaces selection/review with a focused execution view.
 Render only the batch's jobs, independently of registration or catalog
 filtering. Keep device metadata compact, show the version transition, and put a

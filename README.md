@@ -390,6 +390,14 @@ images; a newer online release alone never enables an upgrade. Release tracks,
 upgrade paths, hardware compatibility, and signatures are not verified by this
 check. **Open release folder** opens the matching repository directory.
 
+**Published releases** in a device's firmware view lists every release in the
+model's repository folder, newest first, marking the latest and the installed
+one. Opening a release lists its files with their sizes and publication dates;
+only the image whose name matches the model and version can be downloaded, and
+the other files (such as the SBOM and licenses) are listed for information.
+Release listings are read on request and reused for ten minutes; a version must
+appear in the listing before its folder is read.
+
 Checks run on the local server and continue after closing a browser. Devices
 sharing a model share the lookup. Successful versions, timestamps, and model
 folders are cached beside saved device views; failed attempts retain the last
@@ -404,7 +412,8 @@ listings are cached for a day. Clearing saved device-view data also clears onlin
 results. These checks do not download firmware images or install updates.
 
 For a newer online release, **Download firmware** saves the pinned version to the
-configured **Firmware images** folder. Downloads continue when the pane or browser
+configured **Firmware images** folder; **Download** beside a listed release's image
+does the same for any published release, older ones included. Downloads continue when the pane or browser
 closes; progress and failures appear in Updates and the device firmware view.
 The server allows two downloads at a time, shares identical model downloads,
 bounds images to 1 GiB, and uses the existing catalog inspection and matching rules
@@ -970,6 +979,7 @@ axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
 axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
+axis firmware releases|files|download
 axis doctor
 axis web
 axis completion zsh
@@ -978,8 +988,8 @@ axis completion zsh
 Bare `axis` opens guided navigation on a terminal:
 
 - **Use a device** lists saved devices before showing Health, APIs, Parameters,
-  Events, Accounts, Sirens, and Siren config. Selection is offline; `s` changes the device inside
-  these menus.
+  Events, Accounts, Sirens, Siren config, and Firmware. Selection is offline;
+  `s` changes the device inside these menus.
 - **Manage saved devices** lists, discovers, registers, renames, updates
   credentials, or removes local registrations. Alias, remove, and credentials
   always ask for a device first, before other inputs, even if another device
@@ -1229,6 +1239,24 @@ axis siren-config profile add Night --description "Night alarm" --device strobe
 axis siren-config profile function-add Night Light Pulse --priority 12 --device strobe
 axis siren-config start-profile Night --device strobe --yes
 axis siren-config stop --all --device strobe
+```
+
+### Published firmware releases
+
+`axis firmware` reads the public Axis repository for a saved device's model,
+without contacting the device. `releases` lists the published releases newest
+first and names the release folder, `files VERSION` lists one release's files
+and marks the model's image, and `download VERSION` saves that image into the
+firmware folder chosen in the web interface's **Server settings → Firmware
+images**, the same folder the web client downloads to. Download refuses when no
+folder is configured, checks the image like the web client does, and never
+replaces an existing file; nothing is installed. The model comes from the saved
+device, so run `axis device health` first if it is not known yet.
+
+```bash
+axis firmware releases --device front
+axis firmware files 12.0.1 --device front
+axis firmware download 11.11.73 --device front
 ```
 
 ### Zsh completion and offline diagnostics
