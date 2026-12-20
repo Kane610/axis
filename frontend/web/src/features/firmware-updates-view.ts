@@ -402,7 +402,7 @@ function renderModel(updates: FirmwareUpdatesController, group: ModelGroup) {
         ? renderPublishedReleases(
             online,
             serial,
-            updates.installed(serial),
+            group.devices.map((device) => updates.installed(device.serial)),
             updates.connected,
           )
         : nothing

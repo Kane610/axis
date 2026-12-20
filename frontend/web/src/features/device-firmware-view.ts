@@ -43,7 +43,6 @@ export class DeviceFirmwareView {
       html`<div class="firmware-action">
           <axis-button
             ?disabled=${!enabled}
-            .pressed=${confirm === value}
             @click=${() => this.interfaces.update({ firmwareConfirm: value, firmwareMessage: "" })}
             >${label}</axis-button
           >

@@ -155,9 +155,12 @@ test("groups devices by model the way the server compares models", async () => {
   expect(controller.installed("A")).toBe("11.2");
   expect(controller.installed("B")).toBe(online.installed);
   devices[2].model = "";
-  expect(controller.groups.at(-1)).toMatchObject({ model: "" });
-  expect(controller.installed("C")).toBe("");
-  devices[2].model = "P";
+  try {
+    expect(controller.groups.at(-1)).toMatchObject({ model: "" });
+    expect(controller.installed("C")).toBe("");
+  } finally {
+    devices[2].model = "P";
+  }
   controller.close();
 });
 

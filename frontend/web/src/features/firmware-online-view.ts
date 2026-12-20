@@ -89,9 +89,10 @@ export function downloadAction(
 export function renderPublishedReleases(
   online: OnlineFirmwareController,
   serial: string,
-  installed: string,
+  installed: string | string[],
   connected: boolean,
 ) {
+  const installedVersions = new Set([installed].flat());
   const open = online.releasesDevice === serial;
   const listing = open ? online.releases : null;
   const releases = listing?.releases ?? [];
@@ -135,7 +136,7 @@ export function renderPublishedReleases(
                                 release.version === releases[0]?.version
                                   ? "Latest"
                                   : "",
-                                release.version === installed
+                                installedVersions.has(release.version)
                                   ? "Installed"
                                   : "",
                               ]

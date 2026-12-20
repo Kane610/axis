@@ -1261,6 +1261,10 @@ test("Updates rows list published releases without opening the device", async ({
     comparison: "newer",
     download: null,
   };
+  onlineFirmware.devices.B = {
+    ...onlineFirmware.devices.A,
+    installed: "1.80.0",
+  };
   publishedReleases(firmwareReleases);
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const updates = page.getByRole("dialog", { name: "Updates", exact: true });
@@ -1281,6 +1285,9 @@ test("Updates rows list published releases without opening the device", async ({
   await row
     .getByRole("button", { name: "Show 1 more release", exact: true })
     .click();
+  await expect(
+    list.getByRole("listitem").filter({ hasText: "1.80.0" }),
+  ).toContainText("Installed");
   await list
     .getByRole("listitem")
     .filter({ hasText: "1.80.0" })

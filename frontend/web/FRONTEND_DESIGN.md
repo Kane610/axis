@@ -328,7 +328,7 @@ shares: the latest published version, whether it is in the firmware folder, the
 release folder link, Published releases, and the model's download with its
 meter, offered only while a device is behind and the image is not in the
 folder. Under it, each device is one row: include checkbox, name and address,
-installed → image selector, and Update. A *Needs attention | All devices*
+installed → image selector, and Update. A _Needs attention | All devices_
 toggle, built from pressed buttons, chooses between devices with known newer
 online or local firmware and every registered device. Check online and Refresh
 sit in the toolbar and act on every device. Preselect the highest known newer
