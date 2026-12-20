@@ -396,18 +396,24 @@ async def test_download_accepts_listed_older_releases(registry, tmp_path, monkey
     checks.service.fetch.assert_awaited_once_with(folder)
     assert received[1] == PublishedFirmware("A9161", "1.80.0", folder)
     assert snapshot["devices"]["SERIAL"]["download"]["version"] == "1.80.0"
-    with pytest.raises(ValueError, match="not published"):
-        await checks.start_download("SERIAL", "1.79.0")
-    assert checks.downloads["a9161"].version == "1.80.0"
+    failed = await checks.start_download("SERIAL", "1.79.0")
+    assert failed["devices"]["SERIAL"]["download"] == {
+        "version": "1.79.0",
+        "stage": "failed",
+        "filename": "",
+        "received": 0,
+        "total": None,
+        "error": "The release is not published for this model.",
+    }
+    assert checks.downloads["a9161"].task is None
 
 
 async def test_download_reports_unreadable_listings(registry, tmp_path):
     """Explain a failed listing read instead of starting a download."""
     _, checks = downloadable(registry, tmp_path)
     checks.service.fetch = AsyncMock(side_effect=ClientConnectionError())
-    with pytest.raises(ValueError, match="could not be read"):
-        await checks.start_download("SERIAL", "1.80.0")
-    assert not checks.downloads
+    failed = await checks.start_download("SERIAL", "1.80.0")
+    assert "could not be read" in failed["devices"]["SERIAL"]["download"]["error"]
 
 
 @pytest.mark.parametrize(

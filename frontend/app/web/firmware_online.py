@@ -132,9 +132,6 @@ class OnlineFirmwareChecks:
             msg = "Configure a firmware folder in Server settings before downloading."
             raise ValueError(msg)
         key = model_key(selected["model"])
-        release = self.service.results.get(key)
-        if release is None or not release.url or release.version != version:
-            release = await self.service.release(selected["model"], version)
         previous = self.downloads.get(key)
         if previous and previous.task and not previous.task.done():
             if previous.version != version or previous.folder != folder:
@@ -151,6 +148,14 @@ class OnlineFirmwareChecks:
             return snapshot
         job = _Download(version, folder)
         self.downloads[key] = job
+        release = self.service.results.get(key)
+        if release is None or not release.url or release.version != version:
+            try:
+                release = await self.service.release(selected["model"], version)
+            except ValueError as exc:
+                # Shown as a retryable failure: the wire hides ValueError text.
+                job.stage, job.error = "failed", str(exc)
+                return await self.read()
 
         async def run() -> None:
             try:
