@@ -55,6 +55,42 @@ for (const scheme of ["light", "dark"]) {
       await expectAccessible(page, "Updates");
     });
 
+    test("published releases in Updates pass axe", async ({ page }) => {
+      const { onlineFirmware, firmwareReleases, firmwareReleaseFiles } =
+        await openApp(page);
+      onlineFirmware.folder = "/firmware";
+      onlineFirmware.devices.A = {
+        model: "A9161",
+        installed: "1.84.3",
+        version: "1.84.4",
+        url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+        checked_at: 100,
+        attempted_at: 100,
+        error: "",
+        comparison: "newer",
+        download: null,
+      };
+      publishedReleases(firmwareReleases, firmwareReleaseFiles);
+      await page.getByRole("button", { name: "Updates", exact: true }).click();
+      const row = page
+        .getByRole("dialog", { name: "Updates", exact: true })
+        .getByRole("region", { name: "Camera A", exact: true });
+      await row
+        .getByRole("button", { name: "Check online", exact: true })
+        .click();
+      await row
+        .getByRole("button", { name: "Published releases", exact: true })
+        .click();
+      await row
+        .getByRole("button", { name: "Show 1 more release", exact: true })
+        .click();
+      await row.getByRole("button", { name: /^Version 1.80.0/ }).click();
+      await expect(
+        row.getByRole("list", { name: "Files in 1.80.0" }),
+      ).toBeVisible();
+      await expectAccessible(page, "published releases in Updates");
+    });
+
     test("published releases pass axe", async ({ page }) => {
       const {
         requests,

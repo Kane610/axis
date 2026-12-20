@@ -329,11 +329,12 @@ failures in the shared online view. Poll once a second while downloads are queue
 or active, including when panes are closed. Refresh the local catalog on completion,
 but leave installation and per-device selection to the existing reviewed flow.
 
-The device firmware view also offers **Published releases**, a button-list of
-the model's releases that is read only when opened and closed again on
-disconnect. Show five releases and a button for the rest; mark the latest and
+Each Updates row and the device firmware view offer **Published releases**, a
+button-list of the model's releases that is read only when opened and closed
+again on disconnect. It needs only saved data, never a device read, and one
+device's list is open at a time. Show five releases and a button for the rest; mark the latest and
 the installed release, taking the installed version from the live firmware
-status. Opening a release lists its files; offer Download only for the file the
+status in the device view and from the last known version in Updates. Opening a release lists its files; offer Download only for the file the
 server marks as the model's image, and send the same device and version request
 as Download firmware. The image row of the release the model's download job
 holds replaces its button with the job's state: a byte meter with received and

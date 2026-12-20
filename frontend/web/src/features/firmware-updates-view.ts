@@ -395,6 +395,14 @@ function renderSelection(updates: FirmwareUpdatesController) {
                 ${deviceDetails(device, updates.catalog?.devices[serial]?.firmware_version, updates.catalog?.devices[serial]?.model)}
               </p>
               ${renderOnlineFirmware(updates.online, serial, updates.connected)}
+              ${renderPublishedReleases(
+                updates.online,
+                serial,
+                updates.catalog?.devices[serial]?.firmware_version ||
+                  updates.online.result?.devices[serial]?.installed ||
+                  "",
+                updates.connected,
+              )}
               <div class="firmware-update-controls">
                 <label
                   ><input
@@ -458,4 +466,7 @@ export function renderFirmwareUpdates(
     }
   ></axis-dialog>`;
 }
-import { renderOnlineFirmware } from "./firmware-online-view";
+import {
+  renderOnlineFirmware,
+  renderPublishedReleases,
+} from "./firmware-online-view";

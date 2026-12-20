@@ -390,8 +390,8 @@ images; a newer online release alone never enables an upgrade. Release tracks,
 upgrade paths, hardware compatibility, and signatures are not verified by this
 check. **Open release folder** opens the matching repository directory.
 
-**Published releases** in a device's firmware view lists every release in the
-model's repository folder, newest first, marking the latest and the installed
+**Published releases** in each Updates row and in a device's firmware view
+lists every release in the model's repository folder, newest first, marking the latest and the installed
 one. Opening a release lists its files with their sizes and publication dates;
 only the image whose name matches the model and version can be downloaded, and
 the other files (such as the SBOM and licenses) are listed for information.

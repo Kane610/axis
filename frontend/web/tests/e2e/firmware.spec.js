@@ -1133,3 +1133,61 @@ test("published releases explain listing failures and a missing folder", async (
   );
   await expect(section).toContainText("Choose a firmware folder");
 });
+
+test("Updates rows list published releases without opening the device", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const {
+    requests,
+    onlineFirmware,
+    onlineRequests,
+    firmwareReleases,
+    firmwareReleaseFiles,
+  } = await openApp(page);
+  onlineFirmware.folder = "/firmware";
+  onlineFirmware.devices.A = {
+    model: "A9161",
+    installed: "1.84.3",
+    version: "1.84.4",
+    url: "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+    checked_at: 100,
+    attempted_at: 100,
+    error: "",
+    comparison: "newer",
+    download: null,
+  };
+  publishedReleases(firmwareReleases, firmwareReleaseFiles);
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  const updates = page.getByRole("dialog", { name: "Updates", exact: true });
+  const row = updates.getByRole("region", { name: "Camera A", exact: true });
+  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  await expect(row.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  await row
+    .getByRole("button", { name: "Published releases", exact: true })
+    .click();
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/releases",
+    device: "A",
+  });
+  const list = row.getByRole("list", { name: "Published releases for A9161" });
+  await expect(
+    list.getByRole("button", { name: /Version 1.84.3.*Installed/ }),
+  ).toBeVisible();
+  await row
+    .getByRole("button", { name: "Show 1 more release", exact: true })
+    .click();
+  await list.getByRole("button", { name: /^Version 1.80.0/ }).click();
+  const files = row.getByRole("list", { name: "Files in 1.80.0" });
+  await files
+    .getByRole("button", { name: "Download A9161_1_80_0.bin", exact: true })
+    .click();
+  expect(onlineRequests.at(-1)).toMatchObject({
+    type: "firmware/download",
+    device: "A",
+    version: "1.80.0",
+  });
+  const bounds = await row.boundingBox();
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  expect(requests).toHaveLength(0);
+});
