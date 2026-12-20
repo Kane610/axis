@@ -396,7 +396,7 @@ export class DeviceFirmwareView {
                       The device reboots and is unreachable for a few minutes.
                     </li>
                     ${!legacy && status?.inactive_firmware_version ? html`<li>The previous firmware (${status.inactive_firmware_version}) is removed, even if the upgrade fails.</li>` : nothing}
-                    ${state.firmwareDowngrade ? html`<li>Downgrading requires a hard factory default.</li>` : nothing}
+                    ${state.firmwareDowngrade && state.firmwareMode !== "hard" ? html`<li class="update-warning">Keeping settings is not supported when downgrading; a hard factory default is recommended.</li>` : nothing}
                     <li>
                       ${state.firmwareMode === "none" ? "Settings are kept." : state.firmwareMode === "soft" ? "Settings are reset except the network address; applications are removed or reset." : "All settings are reset, including the network address; applications are removed."}
                     </li>
@@ -437,13 +437,8 @@ export class DeviceFirmwareView {
                           this.interfaces.update({ firmwareMode: value });
                       }}
                     >
-                      <option value="none" ?disabled=${state.firmwareDowngrade}>
-                        Keep settings
-                      </option>
-                      <option
-                        value="soft"
-                        ?disabled=${legacy || state.firmwareDowngrade}
-                      >
+                      <option value="none">Keep settings</option>
+                      <option value="soft" ?disabled=${legacy}>
                         Soft factory default
                       </option>
                       <option value="hard">Hard factory default</option>
@@ -542,7 +537,7 @@ export class DeviceFirmwareView {
                   this.interfaces.update({ firmwareConfirm: "upgrade" });
                   void firmware.write(device.serial);
                 }}
-                >${state.firmwareImage ? `Upgrade to ${target}` : state.firmwareFile ? "Upgrade with file" : "Choose an image"}</axis-button
+                >${state.firmwareImage ? `${state.firmwareDowngrade ? "Downgrade" : "Upgrade"} to ${target}` : state.firmwareFile ? "Upgrade with file" : "Choose an image"}</axis-button
               >
             </div>
           </div>

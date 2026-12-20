@@ -638,18 +638,21 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
   await dialog.getByRole("radio", { name: /P_11_0.bin/ }).check();
   const plan = dialog.getByRole("region", { name: "2 · What will happen" });
   await expect(plan).toContainText("12 → 11.0");
-  await expect(plan).toContainText(
-    "Downgrading requires a hard factory default.",
-  );
+  await expect(plan).toContainText("All settings are reset");
+  await expect(
+    dialog.getByRole("button", { name: "Downgrade to 11.0" }),
+  ).toBeVisible();
   await expect(dialog.getByText("Older · downgrade")).toBeVisible();
   await dialog.getByRole("button", { name: "Show options" }).click();
   const settings = dialog.getByLabel("Settings");
   await expect(settings).toHaveValue("hard");
-  await expect(settings.locator('option[value="none"]')).toBeDisabled();
-  await expect(settings.locator('option[value="soft"]')).toBeDisabled();
+  await settings.selectOption("none");
+  await expect(plan).toContainText(
+    "Keeping settings is not supported when downgrading",
+  );
   await dialog.getByRole("radio", { name: /P_13_1.bin/ }).check();
   await expect(settings).toHaveValue("none");
-  await expect(settings.locator('option[value="none"]')).toBeEnabled();
+  await expect(plan).not.toContainText("downgrading");
   await expect(
     dialog.getByRole("region", { name: "2 · What will happen" }),
   ).toContainText("12 → 13.1");

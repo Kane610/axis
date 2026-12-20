@@ -289,10 +289,11 @@ or Version unknown), and a file upload, with drag-and-drop, as the last choice.
 only the consequences that apply. 3 · Options: settings (keep, soft or hard
 factory default), commit and automatic rollback, folded behind a summary line.
 The footer names the API method and a confirm button that names the target
-("Upgrade to 13.1"). A downgrade is supported only with a hard factory default:
-choosing an older image selects it and disables keeping settings and the soft
-reset, and leaving the downgrade goes back to keeping settings. The client
-refuses a downgrade without it and so does the server. Validate one non-empty
+("Upgrade to 13.1", or "Downgrade to 11.0" for an older image). Keeping settings
+is not supported when downgrading, so choosing an older image selects a hard
+factory default by default, and leaving the downgrade goes back to keeping
+settings. Hard is a default, not a requirement: the other modes stay available,
+and choosing one adds a warning to What will happen. Validate one non-empty
 `.bin` file up to 1 GiB before upload. Explain the loss of previous firmware, application
 changes, reboot and possible network changes before confirmation. A rollback
 time is the value at the last read, not a live countdown. After any write,

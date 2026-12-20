@@ -116,8 +116,9 @@ export class FirmwareController {
   };
 
   /**
-   * Choose a server image. A downgrade needs a hard factory default, so an
-   * older image selects it; leaving a downgrade goes back to keeping settings.
+   * Choose a server image. Keeping settings is not supported when downgrading,
+   * so an older image selects a hard factory default by default; leaving a
+   * downgrade goes back to keeping settings.
    */
   chooseImage = (match: FirmwareMatch): void => {
     if (this.context.state.firmwarePending) return;
@@ -215,16 +216,11 @@ export class FirmwareController {
           !file.name.toLowerCase().endsWith(".bin") ||
           !file.size ||
           file.size > 1024 * 1024 * 1024)) ||
-        !/^(default|never|[0-9]+)$/.test(this.context.state.firmwareRollback) ||
-        (this.context.state.firmwareDowngrade &&
-          this.context.state.firmwareMode !== "hard"))
+        !/^(default|never|[0-9]+)$/.test(this.context.state.firmwareRollback))
     ) {
       this.context.update({
         firmwareFileError:
-          this.context.state.firmwareDowngrade &&
-          this.context.state.firmwareMode !== "hard"
-            ? "Downgrading requires a hard factory default."
-            : "Choose a non-empty .bin file up to 1 GiB and a valid rollback value.",
+          "Choose a non-empty .bin file up to 1 GiB and a valid rollback value.",
       });
       return;
     }

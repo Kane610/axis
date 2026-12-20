@@ -210,7 +210,7 @@ test("legacy status can be reviewed and uploaded without modern commit metadata"
   controller.close();
 });
 
-test("a downgrade selects and requires a hard factory default", async () => {
+test("a downgrade selects a hard factory default by default", async () => {
   const { controller, connection, request } = setup();
   const status = {
     active_firmware_version: "12",
@@ -246,19 +246,23 @@ test("a downgrade selects and requires a hard factory default", async () => {
     firmwareDowngrade: true,
     firmwareMode: "hard",
   });
-  controller.update({ firmwareMode: "none", firmwareConfirm: "upgrade" });
-  await controller.firmware.write("A");
-  expect(controller.state.firmwareFileError).toBe(
-    "Downgrading requires a hard factory default.",
-  );
-  controller.update({ firmwareMode: "hard", firmwareRollback: "x" });
-  await controller.firmware.write("A");
-  expect(controller.state.firmwareFileError).toMatch(/valid rollback value/);
-  expect(upgrade).not.toHaveBeenCalled();
-  controller.update({ firmwareRollback: "default" });
+  controller.update({ firmwareConfirm: "upgrade" });
   await controller.firmware.write("A");
   expect(upgrade.mock.calls[0]?.[2]).toMatchObject({
     factory_default_mode: "hard",
+  });
+  // Hard is only the default: a downgrade that keeps settings is sent as chosen.
+  await controller.show("A", "firmware_management", true);
+  controller.firmware.openUpgrade();
+  controller.firmware.chooseImage({
+    image,
+    reason: "filename",
+    comparison: "older",
+  });
+  controller.update({ firmwareMode: "none", firmwareConfirm: "upgrade" });
+  await controller.firmware.write("A");
+  expect(upgrade.mock.calls[1]?.[2]).toMatchObject({
+    factory_default_mode: "none",
   });
 
   controller.firmware.openUpgrade();

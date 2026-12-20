@@ -443,11 +443,10 @@ Updates view and upgrade dialog show suggestions based on image metadata or
 filenames and saved device model and hardware information; this information may
 be stale. Images equal to the last known installed version are omitted, and
 images whose versions cannot be compared are labeled separately. Older images
-appear only in the upgrade dialog, marked as a downgrade: downgrading is
-supported only with a hard factory default, so choosing one selects it and the
-other reset choices are unavailable. The server refuses a downgrade to an image
-from the firmware folder without it; an uploaded file's version is not known
-before the device reads it. Clearing saved view data also removes the last-known
+appear only in the upgrade dialog, marked as a downgrade. Keeping settings is
+not supported when downgrading, so choosing an older image selects a hard
+factory default by default and the button reads **Downgrade to <version>**.
+The other reset choices stay available and show a warning. Clearing saved view data also removes the last-known
 identity. Older images may use an undocumented header as a hint. These matches
 and image signatures are **not verified** and do not establish compatibility.
 The device must validate the firmware. Server files are copied into a private
