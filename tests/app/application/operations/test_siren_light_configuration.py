@@ -136,6 +136,7 @@ async def test_stop_sends_one_stop(
         {"function": "Light", "profile": "Alarm"},
         {"task_id": "3"},
         {"stop_all": "yes"},
+        {"stop_all": 1},
     ],
 )
 async def test_stop_needs_exactly_one_target(
@@ -356,6 +357,16 @@ async def test_health_check_reports_health(
             "add_siren_light_profile",
             {"profile": "Alarm", "resume_on_startup": "yes"},
             "true or false",
+        ),
+        (
+            "add_siren_light_profile",
+            {"profile": "Alarm", "resume_on_startup": 1},
+            "true or false",
+        ),
+        (
+            "set_siren_light_maintenance_mode",
+            {"running": 1},
+            "Start maintenance mode",
         ),
     ],
 )

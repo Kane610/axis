@@ -56,6 +56,11 @@ def _invalid(message: str) -> OperationError:
     return OperationError(message, kind=ErrorKind.VALIDATION)
 
 
+def _optional_flag(value: object) -> bool:
+    """Tell whether a value is true, false or left out; 1 and 0 are not flags."""
+    return value is None or type(value) is bool
+
+
 def _duration(value: object) -> Duration | None:
     """Read a duration given as ``{"unit": ..., "value": ...}``."""
     if value is None:
@@ -178,7 +183,7 @@ async def stop_siren_light_tasks(
     stop_all: bool = False,
 ) -> None:
     """Stop one task, a function's tasks, a profile's tasks, or everything."""
-    if stop_all not in (True, False) or (
+    if type(stop_all) is not bool or (
         sum((function is not None, profile is not None, stop_all)) != 1
         or (task_id is not None and function is None)
     ):
@@ -241,7 +246,7 @@ async def set_siren_light_maintenance_mode(
     record: DeviceRecord, *, running: bool, seconds: int | None = None
 ) -> None:
     """Start maintenance mode, for some seconds or until stopped, or stop it."""
-    if running not in (True, False) or (not running and seconds is not None):
+    if type(running) is not bool or (not running and seconds is not None):
         msg = "Start maintenance mode, with optional seconds, or stop it."
         raise _invalid(msg)
     await _run(
@@ -263,7 +268,7 @@ async def add_siren_light_profile(
     resume_on_startup: bool | None = None,
 ) -> None:
     """Add an empty profile; add its functions with add_siren_light_profile_function."""
-    if resume_on_startup not in (None, True, False):
+    if not _optional_flag(resume_on_startup):
         msg = "Resume on startup must be true or false."
         raise _invalid(msg)
     await _run(
