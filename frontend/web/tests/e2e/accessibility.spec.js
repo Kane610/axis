@@ -73,8 +73,9 @@ for (const scheme of ["light", "dark"]) {
       await page.getByRole("button", { name: "Updates", exact: true }).click();
       const row = page
         .getByRole("dialog", { name: "Updates", exact: true })
-        .getByRole("region", { name: "Camera A", exact: true });
-      await row
+        .getByRole("region", { name: "A9161" });
+      await page
+        .getByRole("dialog", { name: "Updates", exact: true })
         .getByRole("button", { name: "Check online", exact: true })
         .click();
       await row

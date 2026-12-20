@@ -28,13 +28,14 @@ test("online check failures remain visible when no devices have known newer rele
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const updates = page.getByRole("dialog", { name: "Updates", exact: true });
   await expect(updates.getByRole("alert")).toHaveText(
-    "Online checks failed for 1 device. Enable Show all devices for details.",
+    "Online checks failed for 1 device. Show All devices for details.",
   );
-  await updates.getByLabel("Show all devices").check();
+  await updates.getByRole("button", { name: "All devices" }).click();
   await expect(
-    updates
-      .getByRole("region", { name: "Camera A", exact: true })
-      .getByRole("alert"),
+    updates.getByRole("button", { name: "All devices" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    updates.getByRole("region", { name: "A9161" }).getByRole("alert"),
   ).toHaveText("Repository unavailable");
 });
 
@@ -79,26 +80,30 @@ test("online firmware discovery survives closing Updates and never enables an on
     )
     .toBeGreaterThan(reads);
   await page.getByRole("button", { name: "Updates", exact: true }).click();
-  const row = updates.getByRole("region", { name: "Camera A", exact: true });
-  await expect(row.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  const model = updates.getByRole("region", { name: "A9161" });
+  const row = model.getByRole("listitem", { name: "Camera A" });
+  await expect(model).toContainText("latest published 1.84.4");
   await expect(
     row.getByRole("button", { name: "Update Camera A", exact: true }),
   ).toBeDisabled();
   await expect(row.getByRole("combobox")).toBeDisabled();
   await expect(
-    row.getByRole("link", { name: "Open release folder" }),
+    model.getByRole("link", { name: "Release folder" }),
   ).toHaveAttribute("href", onlineFirmware.devices.A.url);
-  const bounds = await row.boundingBox();
+  const bounds = await model.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
   onlineFirmware.devices.A.error = "Repository unavailable";
-  await row.getByRole("button", { name: "Check online", exact: true }).click();
-  await expect(row.getByRole("alert")).toHaveText("Repository unavailable");
-  await expect(row.getByText(/Last checked:.*stale/)).toBeVisible();
-  expect(onlineRequests.at(-1)).toMatchObject({
-    type: "firmware/check-online",
-    device: "A",
-  });
+  await updates
+    .getByRole("button", { name: "Check online", exact: true })
+    .click();
+  await expect(model.getByRole("alert")).toContainText(
+    "Repository unavailable Last checked",
+  );
+  expect(onlineRequests.at(-1)).toEqual(
+    expect.objectContaining({ type: "firmware/check-online" }),
+  );
+  expect(onlineRequests.at(-1).device).toBeUndefined();
   expect(firmwareBatchRequests).toHaveLength(0);
   await updates.getByRole("button", { name: "Close", exact: true }).click();
   await select(page, "A", requests, 1);
@@ -180,16 +185,21 @@ test("online firmware downloads survive closing Updates and only enable reviewed
   };
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const updates = page.getByRole("dialog", { name: "Updates", exact: true });
-  const row = updates.getByRole("region", { name: "Camera A", exact: true });
-  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  const model = updates.getByRole("region", { name: "A9161" });
+  const row = model.getByRole("listitem", { name: "Camera A" });
+  const check = updates.getByRole("button", {
+    name: "Check online",
+    exact: true,
+  });
+  await check.click();
   await expect(
-    row.getByRole("button", { name: "Download firmware", exact: true }),
+    model.getByRole("button", { name: "Download 1.84.4", exact: true }),
   ).toBeDisabled();
-  await expect(row).toContainText(
-    "Choose a firmware folder in Server settings",
+  await expect(updates).toContainText(
+    "Configure a firmware folder in Server settings",
   );
   onlineFirmware.folder = "/firmware";
-  await row.getByRole("button", { name: "Check online", exact: true }).click();
+  await check.click();
   onlineFirmware.devices.A.download = {
     version: "1.84.4",
     stage: "failed",
@@ -198,10 +208,10 @@ test("online firmware downloads survive closing Updates and only enable reviewed
     total: null,
     error: "Repository unavailable",
   };
-  await row
-    .getByRole("button", { name: "Download firmware", exact: true })
+  await model
+    .getByRole("button", { name: "Download 1.84.4", exact: true })
     .click();
-  await expect(row.getByRole("alert")).toHaveText("Repository unavailable");
+  await expect(model.getByRole("alert")).toHaveText("Repository unavailable");
   expect(onlineRequests.at(-1)).toMatchObject({
     type: "firmware/download",
     device: "A",
@@ -214,15 +224,15 @@ test("online firmware downloads survive closing Updates and only enable reviewed
     received: 1048576,
     total: 2097152,
   };
-  await row
-    .getByRole("button", { name: "Retry download", exact: true })
+  await model
+    .getByRole("button", { name: "Retry 1.84.4", exact: true })
     .click();
   await expect(
-    row.getByRole("progressbar", { name: "Firmware download" }),
+    model.getByRole("progressbar", { name: "Downloading 1.84.4" }),
   ).toHaveAttribute("value", "1048576");
   await expect(
-    row.getByRole("button", { name: "Download firmware", exact: true }),
-  ).toBeDisabled();
+    model.getByRole("button", { name: "Download 1.84.4", exact: true }),
+  ).toHaveCount(0);
   await updates.getByRole("button", { name: "Close", exact: true }).click();
   const image = {
     filename: "A9161_1_84_4.bin",
@@ -245,10 +255,8 @@ test("online firmware downloads survive closing Updates and only enable reviewed
   const reads = onlineRequests.length;
   await expect.poll(() => onlineRequests.length).toBeGreaterThan(reads);
   await page.getByRole("button", { name: "Updates", exact: true }).click();
-  await expect(row).toContainText("Downloaded · A9161_1_84_4.bin");
-  await expect(
-    row.getByRole("button", { name: "Download firmware", exact: true }),
-  ).toBeEnabled();
+  await expect(model).toContainText("in firmware folder");
+  await expect(model.getByRole("progressbar")).toHaveCount(0);
   await expect(row.getByRole("combobox")).toBeEnabled();
   await row.getByRole("combobox").selectOption(image.filename);
   await expect(
@@ -320,19 +328,25 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Updates", exact: true });
   const row = (name) => dialog.getByRole("region", { name });
-  await expect(row("Camera A")).toBeVisible();
+  const item = (name) => dialog.getByRole("listitem", { name });
+  await expect(item("Camera A")).toBeVisible();
   await expect(
-    row("Camera A").getByText("P · 12.0 · camera-a · A", { exact: true }),
+    row("P").getByRole("listitem", { name: "Camera A" }),
+  ).toContainText("12.0 →");
+  await expect(
+    item("Camera A").getByText("camera-a · A", { exact: true }),
   ).toBeVisible();
   await expect(
-    row("Camera A").getByText(/Saved information|Refresh failed|hardware ABC/),
+    row("P").getByText(/Saved information|Refresh failed|hardware ABC/),
   ).toHaveCount(0);
-  await expect(row("Camera B")).toBeVisible();
-  await expect(row("Camera C")).toHaveCount(0);
-  await dialog.getByLabel("Show all devices").check();
-  await expect(row("Camera C")).toBeVisible();
-  await expect(row("Camera C").getByRole("combobox")).toHaveValue("");
-  await row("Camera B")
+  await expect(
+    row("Unknown model").getByRole("listitem", { name: "Camera B" }),
+  ).toBeVisible();
+  await expect(item("Camera C")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "All devices" }).click();
+  await expect(item("Camera C")).toBeVisible();
+  await expect(item("Camera C").getByRole("combobox")).toHaveValue("");
+  await item("Camera B")
     .getByLabel("Include Camera B", { exact: true })
     .uncheck();
   await expect(
@@ -345,7 +359,12 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   await expect(dialog.getByLabel("Maximum simultaneous updates")).toHaveValue(
     "2",
   );
-  await dialog.getByLabel("All selected devices at once").check();
+  await dialog
+    .getByLabel("Simultaneous updates", { exact: true })
+    .selectOption("all");
+  await expect(dialog.getByLabel("Maximum simultaneous updates")).toHaveCount(
+    0,
+  );
   await dialog
     .getByRole("button", { name: "Update selected (2)", exact: true })
     .click();
@@ -374,8 +393,10 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
     concurrency: 2,
     devices: [{ device: "A" }, { device: "B" }],
   });
-  await expect(row("Camera C")).toHaveCount(0);
-  await expect(dialog.getByLabel("Show all devices")).toHaveCount(0);
+  await expect(item("Camera C")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "All devices" })).toHaveCount(
+    0,
+  );
   await expect(dialog.getByLabel("Update mode", { exact: true })).toHaveCount(
     0,
   );
@@ -1166,9 +1187,11 @@ test("Updates rows list published releases without opening the device", async ({
   publishedReleases(firmwareReleases);
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const updates = page.getByRole("dialog", { name: "Updates", exact: true });
-  const row = updates.getByRole("region", { name: "Camera A", exact: true });
-  await row.getByRole("button", { name: "Check online", exact: true }).click();
-  await expect(row.getByText(/Latest published: 1.84.4/)).toBeVisible();
+  const row = updates.getByRole("region", { name: "A9161" });
+  await updates
+    .getByRole("button", { name: "Check online", exact: true })
+    .click();
+  await expect(row).toContainText("latest published 1.84.4");
   await row
     .getByRole("button", { name: "Published releases", exact: true })
     .click();

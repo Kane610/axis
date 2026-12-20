@@ -48,6 +48,20 @@ function newest(matches: FirmwareMatch[]): FirmwareImage | null {
 
 type FirmwareChoice = { image: FirmwareImage | null; included: boolean };
 
+/** Devices of one model, which share online results, releases and downloads. */
+export type ModelGroup = { model: string; devices: Device[] };
+
+/** Compare models the way the server does: without "AXIS", case or underscores. */
+function modelKey(model: string): string {
+  return model
+    .replace(/^AXIS /, "")
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .join(" ");
+}
+
 export class FirmwareUpdatesController {
   readonly online: OnlineFirmwareController;
   open = false;
@@ -194,6 +208,44 @@ export class FirmwareUpdatesController {
             (match) => match.comparison === "newer",
           ),
       );
+  }
+
+  /**
+   * The shown devices grouped by model, in the order their first device is
+   * listed; devices without a known model come last.
+   */
+  get groups(): ModelGroup[] {
+    const groups = new Map<string, ModelGroup>();
+    for (const device of this.devices) {
+      const model = this.model(device.serial);
+      const key = modelKey(model);
+      const group = groups.get(key);
+      if (group) group.devices.push(device);
+      else groups.set(key, { model, devices: [device] });
+    }
+    const unknown = groups.get("");
+    groups.delete("");
+    return unknown ? [...groups.values(), unknown] : [...groups.values()];
+  }
+  /** A device's model from its last known data, saved record or discovery. */
+  model(serial: string): string {
+    const device = this.registered(serial);
+    return (
+      this.online.result?.devices[serial]?.model ||
+      this.catalog?.devices[serial]?.model ||
+      device?.model ||
+      device?.discovery?.model ||
+      ""
+    );
+  }
+  /** A device's last known installed firmware. */
+  installed(serial: string): string {
+    return (
+      this.catalog?.devices[serial]?.firmware_version ||
+      this.online.result?.devices[serial]?.installed ||
+      this.registered(serial)?.discovery?.firmware ||
+      ""
+    );
   }
 
   get catalog(): FirmwareCatalog | null {

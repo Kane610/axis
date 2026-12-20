@@ -112,6 +112,55 @@ test("online-only newer releases appear without becoming installable", async () 
   controller.dispose();
 });
 
+test("groups devices by model the way the server compares models", async () => {
+  const { controller, catalog } = setup();
+  await controller.show();
+  controller.showAll = true;
+  const online = {
+    ...wireResults["firmware/online"].devices.SERIAL,
+    comparison: "newer" as const,
+  };
+  controller.online.result = {
+    ...wireResults["firmware/online"],
+    devices: {
+      A: { ...online, model: "AXIS P1435_LE", installed: "11.1" },
+      B: { ...online, model: "P1435-LE" },
+    },
+  };
+  catalog.devices = {
+    A: {
+      firmware_version: "11.2",
+      model: "P1435-LE",
+      hardware_id: "",
+      observed_at: "",
+      source: "device",
+      refresh_error: "",
+    },
+  };
+  expect(
+    controller.groups.map((group) => [
+      group.model,
+      group.devices.map((device) => device.serial),
+    ]),
+  ).toEqual([
+    ["AXIS P1435_LE", ["A"]],
+    ["P1435-LE", ["B"]],
+    ["P", ["C"]],
+  ]);
+  controller.online.result!.devices.B.model = "AXIS p1435  LE";
+  expect(controller.groups[0].devices.map((device) => device.serial)).toEqual([
+    "A",
+    "B",
+  ]);
+  expect(controller.installed("A")).toBe("11.2");
+  expect(controller.installed("B")).toBe(online.installed);
+  devices[2].model = "";
+  expect(controller.groups.at(-1)).toMatchObject({ model: "" });
+  expect(controller.installed("C")).toBe("");
+  devices[2].model = "P";
+  controller.close();
+});
+
 test("never offers an older image, which needs a factory reset, to a batch", async () => {
   const { controller, catalog } = setup();
   await controller.show();

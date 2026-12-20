@@ -59,6 +59,54 @@ export function renderOnlineFirmware(
 const RELEASES_SHOWN = 5;
 
 /**
+ * The control that downloads one release of a device's model into the
+ * firmware folder: a Download button, the model's download progress when it
+ * holds this release, or Downloaded once it is in the folder.
+ */
+export function downloadAction(
+  online: OnlineFirmwareController,
+  serial: string,
+  version: string,
+  connected: boolean,
+) {
+  const download = online.result?.devices[serial]?.download;
+  const downloading =
+    download?.stage === "queued" || download?.stage === "downloading";
+  const job = download?.version === version ? download : null;
+  if (job && (job.stage === "queued" || job.stage === "downloading")) {
+    const received = Math.floor(job.received / 1048576);
+    const total = job.total ? Math.ceil(job.total / 1048576) : null;
+    return html`<span class="release-progress">
+      <progress
+        aria-label="Downloading ${version}"
+        value=${job.stage === "downloading" && job.total ? job.received : nothing}
+        max=${job.total || 1}
+      ></progress>
+      <span role="status"
+        >${
+          job.stage === "queued"
+            ? "Queued"
+            : total
+              ? `${received} / ${total} MB · ${Math.floor((job.received / (job.total as number)) * 100)}%`
+              : `${received} MB`
+        }</span
+      >
+    </span>`;
+  }
+  if (job?.stage === "downloaded")
+    return html`<span class="release-progress" role="status">Downloaded</span>`;
+  return html`<span class="release-progress">
+    ${job?.stage === "failed" ? html`<span role="alert">${job.error || "Download failed"}</span>` : nothing}
+    <axis-button
+      aria-label="${job?.stage === "failed" ? "Retry" : "Download"} ${version}"
+      ?disabled=${!connected || online.pending || !online.result?.folder || downloading}
+      @click=${() => online.download(serial, version)}
+      >${job?.stage === "failed" ? "Retry" : "Download"}</axis-button
+    >
+  </span>`;
+}
+
+/**
  * List a device model's published releases on request, each with one button
  * that downloads its image into the firmware folder.
  */
@@ -70,50 +118,12 @@ export function renderPublishedReleases(
 ) {
   const open = online.releasesDevice === serial;
   const listing = open ? online.releases : null;
-  const download = online.result?.devices[serial]?.download;
-  const downloading =
-    download?.stage === "queued" || download?.stage === "downloading";
   const releases = listing?.releases ?? [];
   const shown = online.allReleases
     ? releases
     : releases.slice(0, RELEASES_SHOWN);
-  // The model's download job, shown on the row of the release it holds.
-  const action = (version: string) => {
-    const job = download?.version === version ? download : null;
-    if (job && (job.stage === "queued" || job.stage === "downloading")) {
-      const received = Math.floor(job.received / 1048576);
-      const total = job.total ? Math.ceil(job.total / 1048576) : null;
-      return html`<span class="release-progress">
-        <progress
-          aria-label="Downloading ${version}"
-          value=${job.stage === "downloading" && job.total ? job.received : nothing}
-          max=${job.total || 1}
-        ></progress>
-        <span role="status"
-          >${
-            job.stage === "queued"
-              ? "Queued"
-              : total
-                ? `${received} / ${total} MB · ${Math.floor((job.received / (job.total as number)) * 100)}%`
-                : `${received} MB`
-          }</span
-        >
-      </span>`;
-    }
-    if (job?.stage === "downloaded")
-      return html`<span class="release-progress" role="status"
-        >Downloaded</span
-      >`;
-    return html`<span class="release-progress">
-      ${job?.stage === "failed" ? html`<span role="alert">${job.error || "Download failed"}</span>` : nothing}
-      <axis-button
-        aria-label="${job?.stage === "failed" ? "Retry" : "Download"} ${version}"
-        ?disabled=${!connected || online.pending || !online.result?.folder || downloading}
-        @click=${() => online.download(serial, version)}
-        >${job?.stage === "failed" ? "Retry" : "Download"}</axis-button
-      >
-    </span>`;
-  };
+  const action = (version: string) =>
+    downloadAction(online, serial, version, connected);
   return html`<section
     class="published-releases"
     aria-label="Published releases"

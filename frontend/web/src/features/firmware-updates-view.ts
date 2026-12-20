@@ -1,7 +1,11 @@
 import { css, html, nothing } from "lit";
-import { deviceDetails } from "../device-details";
-import type { FirmwareUpdateStage } from "../data/devices";
-import { terminal, type FirmwareUpdatesController } from "./firmware-updates";
+import { deviceAddress, deviceDetails } from "../device-details";
+import type { Device, FirmwareUpdateStage } from "../data/devices";
+import {
+  terminal,
+  type FirmwareUpdatesController,
+  type ModelGroup,
+} from "./firmware-updates";
 
 const stages: Record<FirmwareUpdateStage, string> = {
   queued: "Queued",
@@ -41,15 +45,6 @@ export function updateGraphic(state: FirmwareUpdatesController["indicator"]) {
 }
 
 export const firmwareUpdatesStyles = css`
-  .firmware-updates-dialog {
-    width: min(64rem, calc(100vw - 2rem));
-  }
-  .firmware-update-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-    align-items: end;
-  }
   .firmware-update-row {
     padding: 1rem 0;
     border-top: 1px solid var(--axis-color-border);
@@ -57,16 +52,6 @@ export const firmwareUpdatesStyles = css`
   }
   .firmware-update-row h3 {
     margin: 0 0 0.5rem;
-  }
-  .firmware-update-row label {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-    flex-wrap: wrap;
-  }
-  .firmware-update-row select {
-    max-width: 100%;
-    min-width: 0;
   }
   .firmware-update-row p,
   .firmware-update-row details {
@@ -106,6 +91,95 @@ export const firmwareUpdatesStyles = css`
   .firmware-state[data-state="attention"],
   .firmware-state[data-state="unavailable"] {
     color: var(--axis-color-warning);
+  }
+  .firmware-update-toolbar,
+  .firmware-model-header,
+  .firmware-device,
+  .firmware-bulk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--axis-space-2) var(--axis-space-3);
+  }
+  .firmware-filter {
+    display: inline-flex;
+    gap: var(--axis-space-1);
+    margin-inline-end: auto;
+  }
+  .firmware-model {
+    margin-block: var(--axis-space-3);
+    padding: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-card);
+    background: var(--axis-color-surface);
+    min-inline-size: 0;
+  }
+  .firmware-model-header {
+    justify-content: space-between;
+  }
+  .firmware-model-title {
+    flex: 1 1 16rem;
+    min-inline-size: 0;
+  }
+  .firmware-model-title h3,
+  .firmware-model-title p {
+    margin: 0;
+  }
+  .firmware-model-meta {
+    margin: 0;
+    font-size: var(--axis-font-size-small);
+    overflow-wrap: anywhere;
+  }
+  .firmware-model .published-releases {
+    margin-block-start: var(--axis-space-2);
+  }
+  .firmware-device-list {
+    margin: var(--axis-space-2) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .firmware-device {
+    padding-block: var(--axis-space-2);
+    border-block-start: var(--axis-border-width) solid var(--axis-color-border);
+  }
+  .firmware-device-name {
+    display: grid;
+    flex: 1 1 8rem;
+    min-inline-size: 0;
+  }
+  .firmware-device-target {
+    display: flex;
+    align-items: center;
+    gap: var(--axis-space-2);
+    flex: 1 1 14rem;
+    min-inline-size: 0;
+  }
+  .firmware-device-installed {
+    white-space: nowrap;
+  }
+  .firmware-device-target select {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+  .firmware-bulk-bar {
+    position: sticky;
+    inset-block-end: 0;
+    margin-block-start: var(--axis-space-3);
+    padding: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-card);
+    background: var(--axis-color-surface-muted);
+  }
+  @media (max-width: 40rem) {
+    .firmware-bulk-bar {
+      position: static;
+    }
+  }
+  .firmware-bulk-count {
+    margin-inline-end: auto;
+  }
+  .firmware-bulk-limit {
+    inline-size: 5rem;
   }
   .firmware-update-summary {
     border-top: 1px solid var(--axis-color-border);
@@ -275,169 +349,236 @@ function renderReview(updates: FirmwareUpdatesController) {
   </section>`;
 }
 
+/**
+ * One model's card: what is published online and whether it is in the firmware
+ * folder, with the model's download, releases and release folder.
+ */
+function renderModel(updates: FirmwareUpdatesController, group: ModelGroup) {
+  const online = updates.online;
+  const serial = group.devices[0].serial;
+  const result = online.result?.devices[serial];
+  const latest = result?.version ?? "";
+  const inFolder =
+    latest !== "" &&
+    group.devices.some((device) =>
+      (updates.catalog?.matches[device.serial] ?? []).some(
+        (match) => match.image.version === latest,
+      ),
+    );
+  const behind = group.devices.some(
+    (device) => online.result?.devices[device.serial]?.comparison === "newer",
+  );
+  const count = group.devices.length;
+  return html`<section
+    class="firmware-model"
+    aria-label=${group.model || "Unknown model"}
+  >
+    <div class="firmware-model-header">
+      <div class="firmware-model-title">
+        <h3>${group.model || "Unknown model"}</h3>
+        <p class="firmware-model-meta">
+          ${count}
+          ${count === 1 ? "device" : "devices"}${
+            group.model
+              ? latest
+                ? ` · latest published ${latest}${inFolder ? " · in firmware folder" : ""}`
+                : result?.checked_at == null
+                  ? " · not checked online"
+                  : ""
+              : " · online checks need the model"
+          }
+          ${result?.url ? html` · <a href=${result.url} target="_blank" rel="noopener noreferrer">Release folder</a>` : nothing}
+        </p>
+        ${result?.error ? html`<p role="alert">${result.error}${result.checked_at != null ? ` Last checked ${new Date(result.checked_at * 1000).toLocaleString()}.` : ""}</p>` : nothing}
+      </div>
+      ${
+        group.model && latest && behind && !inFolder
+          ? downloadAction(online, serial, latest, updates.connected)
+          : nothing
+      }
+    </div>
+    ${
+      group.model
+        ? renderPublishedReleases(
+            online,
+            serial,
+            updates.installed(serial),
+            updates.connected,
+          )
+        : nothing
+    }
+    <ul class="firmware-device-list" aria-label="Devices">
+      ${group.devices.map((device) => renderDevice(updates, device))}
+    </ul>
+  </section>`;
+}
+
+/** One device: include it, choose its image, or update it alone. */
+function renderDevice(updates: FirmwareUpdatesController, device: Device) {
+  const serial = device.serial;
+  const name = updates.name(serial);
+  const image = updates.image(serial);
+  const matches = updates.matches(serial);
+  const disabled = updates.locked;
+  return html`<li class="firmware-device" aria-label=${name}>
+    <input
+      type="checkbox"
+      aria-label=${`Include ${name}`}
+      .checked=${updates.choices.get(serial)?.included ?? false}
+      ?disabled=${disabled || !image}
+      @change=${(event: Event) => updates.include(serial, (event.target as HTMLInputElement).checked)}
+    />
+    <span class="firmware-device-name">
+      <span>${name}</span>
+      <span class="firmware-model-meta">${deviceAddress(device)}</span>
+    </span>
+    <span class="firmware-device-target">
+      <span class="firmware-device-installed"
+        >${updates.installed(serial) || "Unknown"} →</span
+      >
+      <select
+        aria-label=${`Firmware for ${name}`}
+        .value=${image?.filename ?? ""}
+        ?disabled=${disabled || !matches.length}
+        @change=${(event: Event) => updates.select(serial, (event.target as HTMLSelectElement).value)}
+      >
+        <option value="">
+          ${matches.length ? "Choose an image" : "No image in folder"}
+        </option>
+        ${matches.map((match) => html`<option value=${match.image.filename}>${match.image.version || match.image.filename}</option>`)}
+      </select>
+    </span>
+    <axis-button
+      aria-label=${`Update ${name}`}
+      ?disabled=${disabled || !image}
+      @click=${() => updates.prepare([serial])}
+      >Update</axis-button
+    >
+  </li>`;
+}
+
 function renderSelection(updates: FirmwareUpdatesController) {
   const disabled = updates.locked;
   const failed = Object.values(updates.online.result?.devices ?? {}).filter(
     (device) => device.error,
   ).length;
   return html`
-    <p>
-      Update registered devices from the server firmware folder. Administrator
-      credentials are required.
-    </p>
-    ${updates.catalog?.error ? html`<p class="error" role="alert">${updates.catalog.error}</p>` : nothing}
-    ${!updates.catalog?.folder ? html`<p>Configure a firmware folder in Server settings to find available images.</p>` : nothing}
-    ${failed ? html`<p role="alert">Online checks failed for ${failed} device${failed === 1 ? "" : "s"}. Enable Show all devices for details.</p>` : nothing}
-    <div class="firmware-update-controls">
-      <label
-        ><input
-          type="checkbox"
-          .checked=${updates.showAll}
-          @change=${(event: Event) => {
-            updates.showAll = (event.target as HTMLInputElement).checked;
+    <div class="firmware-update-toolbar">
+      <div class="firmware-filter" role="group" aria-label="Show">
+        <axis-button
+          variant=${updates.showAll ? "neutral" : "brand"}
+          appearance=${updates.showAll ? "outlined" : "accent"}
+          .pressed=${!updates.showAll}
+          @click=${() => {
+            updates.showAll = false;
           }}
-        />Show all devices</label
-      >
+          >Needs attention</axis-button
+        >
+        <axis-button
+          variant=${updates.showAll ? "brand" : "neutral"}
+          appearance=${updates.showAll ? "accent" : "outlined"}
+          .pressed=${updates.showAll}
+          @click=${() => {
+            updates.showAll = true;
+          }}
+          >All devices</axis-button
+        >
+      </div>
       <axis-button
         ?disabled=${!updates.connected || updates.pending}
         @click=${updates.refresh}
-        >Refresh updates</axis-button
+        >Refresh</axis-button
       >
       <axis-button
         ?disabled=${!updates.connected || updates.online.pending || updates.online.result?.checking}
         @click=${() => updates.online.check()}
         >Check online</axis-button
       >
-      ${updates.online.result?.checking ? html`<p role="status">Checking online…</p>` : nothing}
-      ${updates.online.error || updates.online.result?.error ? html`<p role="alert">${updates.online.error || updates.online.result?.error}</p>` : nothing}
+    </div>
+    ${updates.online.result?.checking ? html`<p role="status">Checking online…</p>` : nothing}
+    ${updates.online.error || updates.online.result?.error ? html`<p role="alert">${updates.online.error || updates.online.result?.error}</p>` : nothing}
+    ${updates.catalog?.error ? html`<p class="error" role="alert">${updates.catalog.error}</p>` : nothing}
+    ${!updates.catalog?.folder || (updates.online.result && !updates.online.result.folder) ? html`<p>Configure a firmware folder in Server settings to find and download images.</p>` : nothing}
+    ${failed && !updates.showAll ? html`<p role="alert">Online checks failed for ${failed} device${failed === 1 ? "" : "s"}. Show All devices for details.</p>` : nothing}
+    ${
+      updates.groups.length
+        ? updates.groups.map((group) => renderModel(updates, group))
+        : html`<p>
+            No devices need attention. Show All devices to see every registered
+            device.
+          </p>`
+    }
+    <div class="firmware-bulk-bar">
+      <span class="firmware-bulk-count"
+        >${updates.selected.length} selected</span
+      >
       <axis-button
         ?disabled=${disabled}
         @click=${() => updates.selectEligible(true)}
         >Select all eligible</axis-button
       >
       <axis-button
-        ?disabled=${disabled}
+        ?disabled=${disabled || !updates.selected.length}
         @click=${() => updates.selectEligible(false)}
         >Clear selection</axis-button
       >
-    </div>
-    <div class="firmware-update-controls">
-      <label
-        >Update mode
-        <select
-          aria-label="Update mode"
-          .value=${updates.mode}
-          ?disabled=${disabled}
-          @change=${(event: Event) => {
-            updates.mode =
-              (event.target as HTMLSelectElement).value === "parallel"
-                ? "parallel"
-                : "sequential";
-          }}
-        >
-          <option value="sequential">Sequential</option>
-          <option value="parallel">Parallel</option>
-        </select>
-      </label>
+      <select
+        aria-label="Update mode"
+        .value=${updates.mode}
+        ?disabled=${disabled}
+        @change=${(event: Event) => {
+          updates.mode =
+            (event.target as HTMLSelectElement).value === "parallel"
+              ? "parallel"
+              : "sequential";
+        }}
+      >
+        <option value="sequential">One at a time</option>
+        <option value="parallel">In parallel</option>
+      </select>
       ${
         updates.mode === "parallel"
-          ? html`
-              <label
-                ><input
-                  type="checkbox"
-                  .checked=${updates.limit === "all"}
-                  ?disabled=${disabled}
-                  @change=${(event: Event) => {
-                    updates.limit = (event.target as HTMLInputElement).checked
+          ? html`<select
+                aria-label="Simultaneous updates"
+                .value=${updates.limit === "all" ? "all" : "limit"}
+                ?disabled=${disabled}
+                @change=${(event: Event) => {
+                  updates.limit =
+                    (event.target as HTMLSelectElement).value === "all"
                       ? "all"
                       : "2";
-                  }}
-                />All selected devices at once</label
+                }}
               >
+                <option value="limit">At most…</option>
+                <option value="all">All at once</option>
+              </select>
               ${
                 updates.limit !== "all"
-                  ? html`<label
-                      >Maximum simultaneous updates
-                      <input
-                        type="number"
-                        min="1"
-                        max="1000"
-                        .value=${updates.limit}
-                        ?disabled=${disabled}
-                        @input=${(event: Event) => {
-                          updates.limit = (
-                            event.target as HTMLInputElement
-                          ).value;
-                        }}
-                    /></label>`
+                  ? html`<input
+                      class="firmware-bulk-limit"
+                      type="number"
+                      min="1"
+                      max="1000"
+                      aria-label="Maximum simultaneous updates"
+                      .value=${updates.limit}
+                      ?disabled=${disabled}
+                      @input=${(event: Event) => {
+                        updates.limit = (
+                          event.target as HTMLInputElement
+                        ).value;
+                      }}
+                    />`
                   : nothing
-              }
-            `
+              }`
           : nothing
       }
       <axis-button
+        variant="brand"
         ?disabled=${disabled || !updates.selected.length}
         @click=${() => updates.prepare()}
         >Update selected (${updates.selected.length})</axis-button
       >
     </div>
-    ${
-      updates.devices.length
-        ? updates.devices.map((device) => {
-            const serial = device.serial;
-            const image = updates.image(serial);
-            return html`<section
-              class="firmware-update-row"
-              aria-label=${updates.name(serial)}
-            >
-              <h3>${updates.name(serial)}</h3>
-              <p>
-                ${deviceDetails(device, updates.catalog?.devices[serial]?.firmware_version, updates.catalog?.devices[serial]?.model)}
-              </p>
-              ${renderOnlineFirmware(updates.online, serial, updates.connected)}
-              ${renderPublishedReleases(
-                updates.online,
-                serial,
-                updates.catalog?.devices[serial]?.firmware_version ||
-                  updates.online.result?.devices[serial]?.installed ||
-                  "",
-                updates.connected,
-              )}
-              <div class="firmware-update-controls">
-                <label
-                  ><input
-                    type="checkbox"
-                    aria-label=${`Include ${updates.name(serial)}`}
-                    .checked=${updates.choices.get(serial)?.included ?? false}
-                    ?disabled=${disabled || !image}
-                    @change=${(event: Event) => updates.include(serial, (event.target as HTMLInputElement).checked)}
-                  />Include in selected updates</label
-                >
-                <label
-                  >Firmware for ${updates.name(serial)}
-                  <select
-                    .value=${image?.filename ?? ""}
-                    ?disabled=${disabled || !updates.matches(serial).length}
-                    @change=${(event: Event) => updates.select(serial, (event.target as HTMLSelectElement).value)}
-                  >
-                    <option value="">Choose firmware</option>
-                    ${updates.matches(serial).map((match) => html`<option value=${match.image.filename}>${match.image.filename} — ${match.image.version || "unknown version"} (${match.comparison === "newer" ? "newer" : "comparison unknown"})</option>`)}
-                  </select>
-                </label>
-                <axis-button
-                  ?disabled=${disabled || !image}
-                  @click=${() => updates.prepare([serial])}
-                  >Update ${updates.name(serial)}</axis-button
-                >
-              </div>
-              ${!updates.matches(serial).length ? html`<p>No matching local firmware image is available.</p>` : nothing}
-            </section>`;
-          })
-        : html`<p>
-            No devices with newer firmware available. Enable Show all devices to
-            inspect other registered devices.
-          </p>`
-    }
   `;
 }
 
@@ -467,6 +608,6 @@ export function renderFirmwareUpdates(
   ></axis-dialog>`;
 }
 import {
-  renderOnlineFirmware,
+  downloadAction,
   renderPublishedReleases,
 } from "./firmware-online-view";
