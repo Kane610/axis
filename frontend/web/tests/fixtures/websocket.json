@@ -28,6 +28,35 @@
     "error": "",
     "folder": null
   },
+  "firmware/releases": {
+    "device": "SERIAL",
+    "model": "A9161",
+    "url": "https://ftp.axis.com/pub/axis/software/PACS/A9161/",
+    "releases": [
+      { "version": "1.84.4", "published": "01-Jan-2026 00:00" },
+      { "version": "1.80.0", "published": "01-Jan-2025 00:00" }
+    ],
+    "error": ""
+  },
+  "firmware/release-files": {
+    "device": "SERIAL",
+    "version": "1.80.0",
+    "files": [
+      {
+        "name": "A9161_1_80_0.bin",
+        "published": "01-Jan-2025 00:00",
+        "size": 52428800,
+        "image": true
+      },
+      {
+        "name": "A9161_1_80_0_sbom.cdx.json",
+        "published": "01-Jan-2025 00:00",
+        "size": 2196525,
+        "image": false
+      }
+    ],
+    "error": ""
+  },
   "devices/list": [
     {
       "alias": "Front",

@@ -26,6 +26,7 @@ if TYPE_CHECKING:
     from app.web.cache import DeviceViewCache
 
 LOGGER = logging.getLogger(__name__)
+_UNREADABLE = "The firmware repository could not be read. Try again later."
 
 
 @dataclass
@@ -221,6 +222,54 @@ class OnlineFirmwareChecks:
 
         job.task = asyncio.create_task(run())
         return await self.read()
+
+    async def _model(self, device: str) -> tuple[str, str]:
+        record = self.registry.resolve(device)
+        return record.serial, (await self.read())["devices"][record.serial]["model"]
+
+    async def releases(self, device: str) -> dict[str, Any]:
+        """List the published releases for a device's model, newest first.
+
+        Repository failures are reported in ``error`` with an empty list.
+        """
+        serial, model = await self._model(device)
+        result: dict[str, Any] = {
+            "device": serial,
+            "model": model,
+            "url": "",
+            "releases": [],
+            "error": "",
+        }
+        try:
+            result["releases"] = [
+                release.public() for release in await self.service.releases(model)
+            ]
+            result["url"] = await self.service.folder(model)
+        except ValueError as exc:
+            result["error"] = str(exc)
+        except aiohttp.ClientError, TimeoutError, UnicodeError:
+            result["error"] = _UNREADABLE
+        return result
+
+    async def release_files(self, device: str, version: str) -> dict[str, Any]:
+        """List one release's files for a device's model, marking its image."""
+        serial, model = await self._model(device)
+        result: dict[str, Any] = {
+            "device": serial,
+            "version": version,
+            "files": [],
+            "error": "",
+        }
+        try:
+            result["files"] = [
+                file.public()
+                for file in await self.service.release_files(model, version)
+            ]
+        except ValueError as exc:
+            result["error"] = str(exc)
+        except aiohttp.ClientError, TimeoutError, UnicodeError:
+            result["error"] = _UNREADABLE
+        return result
 
     async def start(self, device: str | None = None) -> dict[str, Any]:
         """Queue selected or all registered models without tying work to a socket."""
