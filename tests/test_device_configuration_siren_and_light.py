@@ -7,7 +7,7 @@ from urllib.parse import quote
 import orjson
 import pytest
 
-from axis.errors import Forbidden, PathNotFound, ResponseError
+from axis.errors import ApiError, Forbidden, PathNotFound, ResponseError
 from axis.models.device_configuration.siren_and_light import (
     BeamShape,
     CalibrationStatus,
@@ -316,15 +316,17 @@ async def test_malformed_root_is_rejected(data, axis_device, http_route_mock):
 
 
 async def test_error_envelope_is_reported(axis_device, http_route_mock):
-    """The framework error envelope is raised as ResponseError."""
+    """The framework error envelope is raised as ApiError, a ResponseError."""
     config = axis_device.vapix.device_configuration
     http_route_mock.get("/config/discover/apis").respond(json=CATALOG)
     http_route_mock.get(ROOT).respond(
         json={"status": "error", "error": {"code": 100, "message": "Bad"}}
     )
     await config.refresh_discovery()
-    with pytest.raises(ResponseError, match="100: Bad"):
+    with pytest.raises(ApiError, match="100: Bad") as err:
         await config.siren_and_light_handler.refresh()
+    assert (err.value.code, err.value.message) == (100, "Bad")
+    assert isinstance(err.value, ResponseError)
 
 
 @pytest.mark.parametrize(

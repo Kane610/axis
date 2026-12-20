@@ -18,7 +18,8 @@ class ApiError(ResponseError):
 
     Raised for every request when ``Vapix.raise_api_errors`` is turned on, and
     always by APIs whose callers need the device's reason, such as starts and
-    stops in the Siren and light API.
+    stops in the Siren and light API and every Device Configuration API reply
+    with an error envelope.
     """
 
     def __init__(self, code: int, message: str) -> None:

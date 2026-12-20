@@ -9,7 +9,7 @@ from typing import Any, Literal, Self, TypedDict
 
 import orjson
 
-from ...errors import ResponseError
+from ...errors import ApiError, ResponseError
 from ..api import ApiItem, ApiRequest, ApiResponse, BytesResponse
 
 
@@ -28,7 +28,11 @@ class DeviceConfigurationErrorResponseT(TypedDict):
 
 
 def decode_response(bytes_data: bytes) -> dict[str, Any]:
-    """Decode a Device Configuration response and reject failure envelopes."""
+    """Decode a Device Configuration response and reject failure envelopes.
+
+    Raise ApiError with the device's code and message for an error envelope,
+    and ResponseError for a reply that is not a success envelope.
+    """
     msg = "Invalid device configuration response"
     try:
         result: Any = orjson.loads(bytes_data)
@@ -44,8 +48,7 @@ def decode_response(bytes_data: bytes) -> dict[str, Any]:
             or not isinstance(error.get("message"), str)
         ):
             raise ResponseError(msg)
-        msg = f"Device configuration error {error['code']}: {error['message']}"
-        raise ResponseError(msg)
+        raise ApiError(error["code"], error["message"])
     if result.get("status") != "success":
         raise ResponseError(msg)
     return result
