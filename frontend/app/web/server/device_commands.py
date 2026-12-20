@@ -349,6 +349,70 @@ async def _stop_siren_and_light(record: DeviceRecord, message: Message) -> None:
     )
 
 
+# Each Siren and light configuration action: its shared operation, the message
+# fields it needs, and the fields it may take.
+SIREN_CONFIG_ACTIONS: dict[str, tuple[str, tuple[str, ...], tuple[str, ...]]] = {
+    "add-profile": (
+        "add_siren_light_profile",
+        ("profile",),
+        ("description", "resume_on_startup"),
+    ),
+    "add-profile-function": (
+        "add_siren_light_profile_function",
+        ("profile", "function", "pattern"),
+        ("settings",),
+    ),
+    "change-profile-function": (
+        "change_siren_light_profile_function",
+        ("profile", "function", "setting", "value"),
+        (),
+    ),
+    "change-task": (
+        "change_siren_light_task",
+        ("function", "task_id", "setting", "value"),
+        (),
+    ),
+    "health-check": ("check_siren_light_health", ("function",), ()),
+    "maintenance": ("set_siren_light_maintenance_mode", ("running",), ("seconds",)),
+    "remove-profile": ("remove_siren_light_profile", ("profile",), ()),
+    "remove-profile-function": (
+        "remove_siren_light_profile_function",
+        ("profile", "function"),
+        (),
+    ),
+    "set-default-beam-shape": (
+        "set_siren_light_default_beam_shape",
+        ("function", "beam_shape"),
+        (),
+    ),
+    "start-pattern": (
+        "start_siren_light_pattern",
+        ("function", "pattern"),
+        ("settings", "start_at"),
+    ),
+    "start-profile": ("start_siren_light_profile", ("profile",), ("start_at",)),
+    "stop": (
+        "stop_siren_light_tasks",
+        (),
+        ("function", "task_id", "profile", "stop_all"),
+    ),
+}
+
+
+async def _siren_config(record: DeviceRecord, message: Message) -> object:
+    """Send one confirmed Siren and light configuration action."""
+    entry = SIREN_CONFIG_ACTIONS.get(str(message.get("action")))
+    if entry is None or message.get("confirmed") is not True:
+        msg = "Siren and light changes require a known action and confirmation."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    name, required, optional = entry
+    if any(key not in message for key in required):
+        msg = "The action needs: " + ", ".join(required) + "."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
+    fields = {key: message[key] for key in (*required, *optional) if key in message}
+    return await getattr(operations, name)(record, **fields)
+
+
 async def _set_managed_port(record: DeviceRecord, message: Message) -> None:
     port_id, previous, settings = (
         message.get("port_id"),
@@ -493,6 +557,11 @@ DEVICE_COMMANDS = {
     "device/siren-start": _change(
         _start_siren_and_light,
         "Start outcome is unknown. Refresh the siren status before trying again.",
+    ),
+    "device/siren-config": _change(
+        _siren_config,
+        "Siren and light change outcome is unknown. Refresh the configuration "
+        "before trying again.",
     ),
     "device/siren-stop": _change(
         _stop_siren_and_light,

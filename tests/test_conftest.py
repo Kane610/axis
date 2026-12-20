@@ -26,6 +26,25 @@ from axis.models.device_configuration.mdnssd import (
     SetEnabledRequest,
     SetFriendlyNameRequest,
 )
+from axis.models.device_configuration.siren_and_light import (
+    AddProfileFunctionRequest,
+    AddProfileRequest,
+    GetSirenAndLightRequest,
+    RemoveProfileFunctionRequest,
+    RemoveProfileRequest,
+    RunHealthCheckRequest,
+    SetDefaultBeamShapeRequest,
+    SetProfileFunctionRequest,
+    SetTaskRequest,
+    StartMaintenanceModeRequest,
+    StartPatternRequest,
+    StartProfileRequest,
+    StopMaintenanceModeRequest,
+    StopRequest,
+    _ConfigurationAction,
+    _RemoveRequest,
+    _SetPropertyRequest,
+)
 
 from tests.conftest import (
     MOCK_API_REQUEST_DIRECT_CONTENT_TYPES,
@@ -68,7 +87,7 @@ class _UnsupportedTypeApiRequest(ApiRequest):
 
 
 class _UnsupportedMethodApiRequest(ApiRequest):
-    method = "DELETE"
+    method = "PUT"
     path = "/axis-cgi/mock/unsupported-method.cgi"
     content_type = "application/json"
     response_type = BytesResponse
@@ -399,6 +418,7 @@ class TestMockApiRequestFixture:
         """Every ApiRequest class in axis.models remains mockable by the fixture."""
         failures: list[str] = []
         root = "/config/rest/basic-device-info/v2"
+        siren_root = "/config/rest/siren-and-light/v2"
         dynamic_requests = {
             GetAllowAnonymousRequest: GetAllowAnonymousRequest(root),
             GetBasicDeviceInfoRequest: GetBasicDeviceInfoRequest(root),
@@ -415,6 +435,31 @@ class TestMockApiRequestFixture:
             SetFriendlyNameRequest: SetFriendlyNameRequest(
                 "/config/rest/mdnssd/v2", "Camera"
             ),
+            GetSirenAndLightRequest: GetSirenAndLightRequest(siren_root),
+            StartPatternRequest: StartPatternRequest(siren_root, "Light", "Steady"),
+            StartProfileRequest: StartProfileRequest(siren_root, "Alarm"),
+            StopRequest: StopRequest(siren_root),
+            _ConfigurationAction: _ConfigurationAction(siren_root),
+            _SetPropertyRequest: _SetPropertyRequest(siren_root),
+            _RemoveRequest: _RemoveRequest(siren_root),
+            AddProfileRequest: AddProfileRequest(siren_root, "Alarm"),
+            AddProfileFunctionRequest: AddProfileFunctionRequest(
+                siren_root, "Alarm", "Light", "Steady"
+            ),
+            RemoveProfileRequest: RemoveProfileRequest(siren_root, "Alarm"),
+            RemoveProfileFunctionRequest: RemoveProfileFunctionRequest(
+                siren_root, "Alarm", "Light"
+            ),
+            SetProfileFunctionRequest: SetProfileFunctionRequest(
+                siren_root, "Alarm", "Light", "intensity", 1
+            ),
+            RunHealthCheckRequest: RunHealthCheckRequest(siren_root, "Light"),
+            SetDefaultBeamShapeRequest: SetDefaultBeamShapeRequest(
+                siren_root, "Light", "Wide"
+            ),
+            SetTaskRequest: SetTaskRequest(siren_root, "Light", "1", "intensity", 1),
+            StartMaintenanceModeRequest: StartMaintenanceModeRequest(siren_root),
+            StopMaintenanceModeRequest: StopMaintenanceModeRequest(siren_root),
         }
 
         for request_class in _iter_api_request_classes():

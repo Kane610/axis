@@ -24,6 +24,7 @@ import { renderInterfaceItems } from "./interface-item-views";
 import type { OnlineFirmwareController } from "./firmware-online";
 import { DeviceFirmwareView } from "./device-firmware-view";
 import { DeviceMdnsSdView } from "./device-mdnssd-view";
+import { DeviceSirenConfigView } from "./device-siren-config-view";
 import { DeviceSirenView } from "./device-siren-view";
 import {
   eventTopicLabel,
@@ -100,6 +101,7 @@ export class DeviceViewsView {
     this.host,
   );
   private readonly siren = new DeviceSirenView(this.interfaces);
+  private readonly sirenConfig = new DeviceSirenConfigView(this.interfaces);
   private readonly firmware = new DeviceFirmwareView(
     this.views,
     this.interfaces,
@@ -213,6 +215,22 @@ export class DeviceViewsView {
         ),
       render: ({ device, connected, result }) =>
         this.mdnsSd.renderMdnsSd(device, connected, result),
+    },
+    "device_configuration.siren_and_light": {
+      description:
+        "See what the sirens and lights are doing, start or stop them, and run health checks.",
+      opens: "Opens siren and light controls",
+      notices: () =>
+        outcome(
+          this.interfaces.state.sirenConfigMessage,
+          this.interfaces.state.sirenConfigFailed,
+        ),
+      render: (context) =>
+        this.sirenConfig.renderSirenConfiguration(
+          context.device,
+          this.editable(context, this.interfaces.state.sirenConfigPending),
+          context.result,
+        ),
     },
     event_instances: {
       description: "Read-only event definitions, not live events.",
@@ -358,7 +376,7 @@ export class DeviceViewsView {
         .extraControls=${html`
           <axis-button
             .busy=${pending}
-            ?disabled=${!connected || pending || !name || this.interfaces.state.mdnsPending || this.interfaces.state.mdnsScanPending || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.sirenPending || this.interfaces.state.firmwarePending}
+            ?disabled=${!connected || pending || !name || this.interfaces.state.mdnsPending || this.interfaces.state.mdnsScanPending || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.sirenPending || this.interfaces.state.sirenConfigPending || this.interfaces.state.firmwarePending}
             @click=${() => name && this.interfaces.show(device.serial, name, true)}
             >Refresh interface</axis-button
           >

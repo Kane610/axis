@@ -1,50 +1,50 @@
-var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,ni=Symbol(),Ji=new WeakMap,Ce=class{constructor(e,t,i){if(this._$cssResult$=!0,i!==ni)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=e,this.t=t}get styleSheet(){let e=this.o,t=this.t;if(Je&&e===void 0){let i=t!==void 0&&t.length===1;i&&(e=Ji.get(t)),e===void 0&&((this.o=e=new CSSStyleSheet).replaceSync(this.cssText),i&&Ji.set(t,e))}return e}toString(){return this.cssText}},Yi=a=>new Ce(typeof a=="string"?a:a+"",void 0,ni),C=(a,...e)=>{let t=a.length===1?a[0]:e.reduce((i,s,n)=>i+(r=>{if(r._$cssResult$===!0)return r.cssText;if(typeof r=="number")return r;throw Error("Value passed to 'css' function must be a 'css' function result: "+r+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+a[n+1],a[0]);return new Ce(t,a,ni)},Gi=(a,e)=>{if(Je)a.adoptedStyleSheets=e.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(let t of e){let i=document.createElement("style"),s=Xe.litNonce;s!==void 0&&i.setAttribute("nonce",s),i.textContent=t.cssText,a.appendChild(i)}},ri=Je?a=>a:a=>a instanceof CSSStyleSheet?(e=>{let t="";for(let i of e.cssRules)t+=i.cssText;return Yi(t)})(a):a;var{is:pn,defineProperty:un,getOwnPropertyDescriptor:hn,getOwnPropertyNames:fn,getOwnPropertySymbols:mn,getPrototypeOf:gn}=Object,Ye=globalThis,Zi=Ye.trustedTypes,vn=Zi?Zi.emptyScript:"",wn=Ye.reactiveElementPolyfillSupport,Se=(a,e)=>a,Ae={toAttribute(a,e){switch(e){case Boolean:a=a?vn:null;break;case Object:case Array:a=a==null?a:JSON.stringify(a)}return a},fromAttribute(a,e){let t=a;switch(e){case Boolean:t=a!==null;break;case Number:t=a===null?null:Number(a);break;case Object:case Array:try{t=JSON.parse(a)}catch{t=null}}return t}},Ge=(a,e)=>!pn(a,e),Qi={attribute:!0,type:String,converter:Ae,reflect:!1,useDefault:!1,hasChanged:Ge};Symbol.metadata??=Symbol("metadata"),Ye.litPropertyMetadata??=new WeakMap;var B=class extends HTMLElement{static addInitializer(e){this._$Ei(),(this.l??=[]).push(e)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(e,t=Qi){if(t.state&&(t.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(e)&&((t=Object.create(t)).wrapped=!0),this.elementProperties.set(e,t),!t.noAccessor){let i=Symbol(),s=this.getPropertyDescriptor(e,i,t);s!==void 0&&un(this.prototype,e,s)}}static getPropertyDescriptor(e,t,i){let{get:s,set:n}=hn(this.prototype,e)??{get(){return this[t]},set(r){this[t]=r}};return{get:s,set(r){let l=s?.call(this);n?.call(this,r),this.requestUpdate(e,l,i)},configurable:!0,enumerable:!0}}static getPropertyOptions(e){return this.elementProperties.get(e)??Qi}static _$Ei(){if(this.hasOwnProperty(Se("elementProperties")))return;let e=gn(this);e.finalize(),e.l!==void 0&&(this.l=[...e.l]),this.elementProperties=new Map(e.elementProperties)}static finalize(){if(this.hasOwnProperty(Se("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(Se("properties"))){let t=this.properties,i=[...fn(t),...mn(t)];for(let s of i)this.createProperty(s,t[s])}let e=this[Symbol.metadata];if(e!==null){let t=litPropertyMetadata.get(e);if(t!==void 0)for(let[i,s]of t)this.elementProperties.set(i,s)}this._$Eh=new Map;for(let[t,i]of this.elementProperties){let s=this._$Eu(t,i);s!==void 0&&this._$Eh.set(s,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(e){let t=[];if(Array.isArray(e)){let i=new Set(e.flat(1/0).reverse());for(let s of i)t.unshift(ri(s))}else e!==void 0&&t.push(ri(e));return t}static _$Eu(e,t){let i=t.attribute;return i===!1?void 0:typeof i=="string"?i:typeof e=="string"?e.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(e=>this.enableUpdating=e),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(e=>e(this))}addController(e){(this._$EO??=new Set).add(e),this.renderRoot!==void 0&&this.isConnected&&e.hostConnected?.()}removeController(e){this._$EO?.delete(e)}_$E_(){let e=new Map,t=this.constructor.elementProperties;for(let i of t.keys())this.hasOwnProperty(i)&&(e.set(i,this[i]),delete this[i]);e.size>0&&(this._$Ep=e)}createRenderRoot(){let e=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return Gi(e,this.constructor.elementStyles),e}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(e=>e.hostConnected?.())}enableUpdating(e){}disconnectedCallback(){this._$EO?.forEach(e=>e.hostDisconnected?.())}attributeChangedCallback(e,t,i){this._$AK(e,i)}_$ET(e,t){let i=this.constructor.elementProperties.get(e),s=this.constructor._$Eu(e,i);if(s!==void 0&&i.reflect===!0){let n=(i.converter?.toAttribute!==void 0?i.converter:Ae).toAttribute(t,i.type);this._$Em=e,n==null?this.removeAttribute(s):this.setAttribute(s,n),this._$Em=null}}_$AK(e,t){let i=this.constructor,s=i._$Eh.get(e);if(s!==void 0&&this._$Em!==s){let n=i.getPropertyOptions(s),r=typeof n.converter=="function"?{fromAttribute:n.converter}:n.converter?.fromAttribute!==void 0?n.converter:Ae;this._$Em=s;let l=r.fromAttribute(t,n.type);this[s]=l??this._$Ej?.get(s)??l,this._$Em=null}}requestUpdate(e,t,i,s=!1,n){if(e!==void 0){let r=this.constructor;if(s===!1&&(n=this[e]),i??=r.getPropertyOptions(e),!((i.hasChanged??Ge)(n,t)||i.useDefault&&i.reflect&&n===this._$Ej?.get(e)&&!this.hasAttribute(r._$Eu(e,i))))return;this.C(e,t,i)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(e,t,{useDefault:i,reflect:s,wrapped:n},r){i&&!(this._$Ej??=new Map).has(e)&&(this._$Ej.set(e,r??t??this[e]),n!==!0||r!==void 0)||(this._$AL.has(e)||(this.hasUpdated||i||(t=void 0),this._$AL.set(e,t)),s===!0&&this._$Em!==e&&(this._$Eq??=new Set).add(e))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}let e=this.scheduleUpdate();return e!=null&&await e,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[s,n]of this._$Ep)this[s]=n;this._$Ep=void 0}let i=this.constructor.elementProperties;if(i.size>0)for(let[s,n]of i){let{wrapped:r}=n,l=this[s];r!==!0||this._$AL.has(s)||l===void 0||this.C(s,void 0,n,l)}}let e=!1,t=this._$AL;try{e=this.shouldUpdate(t),e?(this.willUpdate(t),this._$EO?.forEach(i=>i.hostUpdate?.()),this.update(t)):this._$EM()}catch(i){throw e=!1,this._$EM(),i}e&&this._$AE(t)}willUpdate(e){}_$AE(e){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(e)),this.updated(e)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(e){return!0}update(e){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(e){}firstUpdated(e){}};B.elementStyles=[],B.shadowRootOptions={mode:"open"},B[Se("elementProperties")]=new Map,B[Se("finalized")]=new Map,wn?.({ReactiveElement:B}),(Ye.reactiveElementVersions??=[]).push("2.1.2");var li=globalThis,ea=a=>a,Ze=li.trustedTypes,ta=Ze?Ze.createPolicy("lit-html",{createHTML:a=>a}):void 0,ci="$lit$",j=`lit$${Math.random().toFixed(9).slice(2)}$`,di="?"+j,bn=`<${di}>`,ie=document,_e=()=>ie.createComment(""),Ee=a=>a===null||typeof a!="object"&&typeof a!="function",pi=Array.isArray,oa=a=>pi(a)||typeof a?.[Symbol.iterator]=="function",oi=`[ 	
-\f\r]`,ke=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,ia=/-->/g,aa=/>/g,ee=RegExp(`>|${oi}(?:([^\\s"'>=/]+)(${oi}*=${oi}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`,"g"),sa=/'/g,na=/"/g,la=/^(?:script|style|textarea|title)$/i,ui=a=>(e,...t)=>({_$litType$:a,strings:e,values:t}),o=ui(1),ca=ui(2),da=ui(3),O=Symbol.for("lit-noChange"),p=Symbol.for("lit-nothing"),ra=new WeakMap,te=ie.createTreeWalker(ie,129);function pa(a,e){if(!pi(a)||!a.hasOwnProperty("raw"))throw Error("invalid template strings array");return ta!==void 0?ta.createHTML(e):e}var ua=(a,e)=>{let t=a.length-1,i=[],s,n=e===2?"<svg>":e===3?"<math>":"",r=ke;for(let l=0;l<t;l++){let c=a[l],d,u,h=-1,g=0;for(;g<c.length&&(r.lastIndex=g,u=r.exec(c),u!==null);)g=r.lastIndex,r===ke?u[1]==="!--"?r=ia:u[1]!==void 0?r=aa:u[2]!==void 0?(la.test(u[2])&&(s=RegExp("</"+u[2],"g")),r=ee):u[3]!==void 0&&(r=ee):r===ee?u[0]===">"?(r=s??ke,h=-1):u[1]===void 0?h=-2:(h=r.lastIndex-u[2].length,d=u[1],r=u[3]===void 0?ee:u[3]==='"'?na:sa):r===na||r===sa?r=ee:r===ia||r===aa?r=ke:(r=ee,s=void 0);let f=r===ee&&a[l+1].startsWith("/>")?" ":"";n+=r===ke?c+bn:h>=0?(i.push(d),c.slice(0,h)+ci+c.slice(h)+j+f):c+j+(h===-2?l:f)}return[pa(a,n+(a[t]||"<?>")+(e===2?"</svg>":e===3?"</math>":"")),i]},Le=class a{constructor({strings:e,_$litType$:t},i){let s;this.parts=[];let n=0,r=0,l=e.length-1,c=this.parts,[d,u]=ua(e,t);if(this.el=a.createElement(d,i),te.currentNode=this.el.content,t===2||t===3){let h=this.el.content.firstChild;h.replaceWith(...h.childNodes)}for(;(s=te.nextNode())!==null&&c.length<l;){if(s.nodeType===1){if(s.hasAttributes())for(let h of s.getAttributeNames())if(h.endsWith(ci)){let g=u[r++],f=s.getAttribute(h).split(j),m=/([.?@])?(.*)/.exec(g);c.push({type:1,index:n,name:m[2],strings:f,ctor:m[1]==="."?et:m[1]==="?"?tt:m[1]==="@"?it:se}),s.removeAttribute(h)}else h.startsWith(j)&&(c.push({type:6,index:n}),s.removeAttribute(h));if(la.test(s.tagName)){let h=s.textContent.split(j),g=h.length-1;if(g>0){s.textContent=Ze?Ze.emptyScript:"";for(let f=0;f<g;f++)s.append(h[f],_e()),te.nextNode(),c.push({type:2,index:++n});s.append(h[g],_e())}}}else if(s.nodeType===8)if(s.data===di)c.push({type:2,index:n});else{let h=-1;for(;(h=s.data.indexOf(j,h+1))!==-1;)c.push({type:7,index:n}),h+=j.length-1}n++}}static createElement(e,t){let i=ie.createElement("template");return i.innerHTML=e,i}};function ae(a,e,t=a,i){if(e===O)return e;let s=i!==void 0?t._$Co?.[i]:t._$Cl,n=Ee(e)?void 0:e._$litDirective$;return s?.constructor!==n&&(s?._$AO?.(!1),n===void 0?s=void 0:(s=new n(a),s._$AT(a,t,i)),i!==void 0?(t._$Co??=[])[i]=s:t._$Cl=s),s!==void 0&&(e=ae(a,s._$AS(a,e.values),s,i)),e}var Qe=class{constructor(e,t){this._$AV=[],this._$AN=void 0,this._$AD=e,this._$AM=t}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(e){let{el:{content:t},parts:i}=this._$AD,s=(e?.creationScope??ie).importNode(t,!0);te.currentNode=s;let n=te.nextNode(),r=0,l=0,c=i[0];for(;c!==void 0;){if(r===c.index){let d;c.type===2?d=new le(n,n.nextSibling,this,e):c.type===1?d=new c.ctor(n,c.name,c.strings,this,e):c.type===6&&(d=new at(n,this,e)),this._$AV.push(d),c=i[++l]}r!==c?.index&&(n=te.nextNode(),r++)}return te.currentNode=ie,s}p(e){let t=0;for(let i of this._$AV)i!==void 0&&(i.strings!==void 0?(i._$AI(e,i,t),t+=i.strings.length-2):i._$AI(e[t])),t++}},le=class a{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(e,t,i,s){this.type=2,this._$AH=p,this._$AN=void 0,this._$AA=e,this._$AB=t,this._$AM=i,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let e=this._$AA.parentNode,t=this._$AM;return t!==void 0&&e?.nodeType===11&&(e=t.parentNode),e}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(e,t=this){e=ae(this,e,t),Ee(e)?e===p||e==null||e===""?(this._$AH!==p&&this._$AR(),this._$AH=p):e!==this._$AH&&e!==O&&this._(e):e._$litType$!==void 0?this.$(e):e.nodeType!==void 0?this.T(e):oa(e)?this.k(e):this._(e)}O(e){return this._$AA.parentNode.insertBefore(e,this._$AB)}T(e){this._$AH!==e&&(this._$AR(),this._$AH=this.O(e))}_(e){this._$AH!==p&&Ee(this._$AH)?this._$AA.nextSibling.data=e:this.T(ie.createTextNode(e)),this._$AH=e}$(e){let{values:t,_$litType$:i}=e,s=typeof i=="number"?this._$AC(e):(i.el===void 0&&(i.el=Le.createElement(pa(i.h,i.h[0]),this.options)),i);if(this._$AH?._$AD===s)this._$AH.p(t);else{let n=new Qe(s,this),r=n.u(this.options);n.p(t),this.T(r),this._$AH=n}}_$AC(e){let t=ra.get(e.strings);return t===void 0&&ra.set(e.strings,t=new Le(e)),t}k(e){pi(this._$AH)||(this._$AH=[],this._$AR());let t=this._$AH,i,s=0;for(let n of e)s===t.length?t.push(i=new a(this.O(_e()),this.O(_e()),this,this.options)):i=t[s],i._$AI(n),s++;s<t.length&&(this._$AR(i&&i._$AB.nextSibling,s),t.length=s)}_$AR(e=this._$AA.nextSibling,t){for(this._$AP?.(!1,!0,t);e!==this._$AB;){let i=ea(e).nextSibling;ea(e).remove(),e=i}}setConnected(e){this._$AM===void 0&&(this._$Cv=e,this._$AP?.(e))}},se=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(e,t,i,s,n){this.type=1,this._$AH=p,this._$AN=void 0,this.element=e,this.name=t,this._$AM=s,this.options=n,i.length>2||i[0]!==""||i[1]!==""?(this._$AH=Array(i.length-1).fill(new String),this.strings=i):this._$AH=p}_$AI(e,t=this,i,s){let n=this.strings,r=!1;if(n===void 0)e=ae(this,e,t,0),r=!Ee(e)||e!==this._$AH&&e!==O,r&&(this._$AH=e);else{let l=e,c,d;for(e=n[0],c=0;c<n.length-1;c++)d=ae(this,l[i+c],t,c),d===O&&(d=this._$AH[c]),r||=!Ee(d)||d!==this._$AH[c],d===p?e=p:e!==p&&(e+=(d??"")+n[c+1]),this._$AH[c]=d}r&&!s&&this.j(e)}j(e){e===p?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,e??"")}},et=class extends se{constructor(){super(...arguments),this.type=3}j(e){this.element[this.name]=e===p?void 0:e}},tt=class extends se{constructor(){super(...arguments),this.type=4}j(e){this.element.toggleAttribute(this.name,!!e&&e!==p)}},it=class extends se{constructor(e,t,i,s,n){super(e,t,i,s,n),this.type=5}_$AI(e,t=this){if((e=ae(this,e,t,0)??p)===O)return;let i=this._$AH,s=e===p&&i!==p||e.capture!==i.capture||e.once!==i.once||e.passive!==i.passive,n=e!==p&&(i===p||s);s&&this.element.removeEventListener(this.name,this,i),n&&this.element.addEventListener(this.name,this,e),this._$AH=e}handleEvent(e){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,e):this._$AH.handleEvent(e)}},at=class{constructor(e,t,i){this.element=e,this.type=6,this._$AN=void 0,this._$AM=t,this.options=i}get _$AU(){return this._$AM._$AU}_$AI(e){ae(this,e)}},ha={M:ci,P:j,A:di,C:1,L:ua,R:Qe,D:oa,V:ae,I:le,H:se,N:tt,U:it,B:et,F:at},yn=li.litHtmlPolyfillSupport;yn?.(Le,le),(li.litHtmlVersions??=[]).push("3.3.3");var ce=(a,e,t)=>{let i=t?.renderBefore??e,s=i._$litPart$;if(s===void 0){let n=t?.renderBefore??null;i._$litPart$=s=new le(e.insertBefore(_e(),n),n,void 0,t??{})}return s._$AI(a),s};var hi=globalThis,P=class extends B{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let e=super.createRenderRoot();return this.renderOptions.renderBefore??=e.firstChild,e}update(e){let t=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(e),this._$Do=ce(t,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return O}};P._$litElement$=!0,P.finalized=!0,hi.litElementHydrateSupport?.({LitElement:P});var xn=hi.litElementPolyfillSupport;xn?.({LitElement:P});(hi.litElementVersions??=[]).push("4.2.2");var Pe=class extends Error{constructor(t,i,s){super(t);this.deviceCode=i;this.outcomeUnknown=s}},$n="Restart outcome is unknown. Check the device before trying again.",fi="Firmware operation outcome is unknown. Check the device before trying again.",Cn="Application action outcome is unknown. Check the application before trying again.",st="Installation outcome is unknown. Check applications before trying again.",Sn="Policy change outcome is unknown. Check the policy before trying again.",fa="License change outcome is unknown. Check the application before trying again.",An="PIR sensitivity change outcome is unknown. Refresh before trying again.";function kn(a){return!a||typeof a!="object"||!("type"in a)?!1:a.type==="cache-cleared"?!0:(a.type==="device-changed"||a.type==="device-removed")&&"serial"in a&&typeof a.serial=="string"&&a.serial.length>0}var nt=class{constructor(e,t=()=>{},i=()=>{},s=()=>{}){this.onStatus=e;this.onIdentityUpdated=t;this.onFirmwareUpdates=i;this.onCacheChanged=s;this.socket=null;this.connected=!1;this.token="";this.nextId=0;this.pending=new Map;this.eventStream=null}connect(e){this.disconnect(),this.onStatus("connecting"),this.openSocket(e)}openSocket(e){this.token=e;let t=location.protocol==="https:"?"wss":"ws",i=new WebSocket(`${t}://${location.host}/api/websocket`);this.socket=i,i.onopen=()=>{this.socket===i&&i.send(JSON.stringify({token:e}))},i.onmessage=s=>{if(this.socket!==i)return;let n=JSON.parse(s.data);if(n.type==="ready"){if(this.build&&n.build&&n.build!==this.build){location.reload();return}this.build??=n.build,this.connected=!0,this.onStatus("connected");return}if(n.type==="device/identity-updated"){this.onIdentityUpdated();return}if(n.type==="firmware/updates-changed"){this.onFirmwareUpdates(n.result);return}if(n.type==="cache/changed"){kn(n.result)&&this.onCacheChanged(n.result);return}if(n.id===void 0)return;if(n.id===this.eventStream?.id){if(n.type==="events/event")this.eventStream.onEvent(n.result);else if(n.type==="events/ready")this.eventStream.onReady();else if(n.type==="events/reconnecting")this.eventStream.onReconnecting?.();else if(n.type==="events/transport")(n.result==="websocket"||n.result==="rtsp")&&this.eventStream.onTransport?.(n.result);else if(n.type==="events/dropped")typeof n.result=="number"&&this.eventStream.onDropped?.(n.result);else if(n.error){let l=this.eventStream;this.eventStream=null,l.onError(n.error.message)}return}let r=this.pending.get(n.id);if(r){if(n.type==="discovery/device"){n.device&&r.onDiscovered?.(n.device);return}if(n.type==="discovery/warning"){n.message&&r.onWarning?.(n.message);return}clearTimeout(r.timer),this.pending.delete(n.id),n.error?r.reject(new Error(n.error.message)):(n.cache_warning&&r.onWarning?.(n.cache_warning),r.resolve(n.result))}},i.onclose=s=>{if(this.socket===i){if(this.disconnect(),s.code===1008){this.onStatus("denied");return}this.onStatus("reconnecting"),this.reconnectTimer=setTimeout(()=>this.openSocket(e),2e3)}}}disconnect(){clearTimeout(this.reconnectTimer);let e=this.socket;this.socket=null,this.connected=!1,this.eventStream=null,this.token="",e?.close();for(let t of this.pending.values())clearTimeout(t.timer),t.reject(new Error(t.unknownMessage??"Connection lost. Try again once reconnected."));this.pending.clear()}startEvents(e,t){this.stopEvents();let i=this.socket;if(i?.readyState!==WebSocket.OPEN||!this.connected){t.onError("Not connected.");return}let s=++this.nextId;this.eventStream={...t,id:s},i.send(JSON.stringify({id:s,type:"device/events-start",device:e}))}stopEvents(){let e=this.eventStream;this.eventStream=null,e&&this.socket?.readyState===WebSocket.OPEN&&this.connected&&this.socket.send(JSON.stringify({id:++this.nextId,type:"device/events-stop",stream:e.id}))}notifyCache(e){this.socket?.readyState===WebSocket.OPEN&&this.connected&&this.socket.send(JSON.stringify({id:++this.nextId,type:"cache/notify",change:e}))}async installApplication(e,t){return this.uploadFile("/api/application-upload",e,t,{"X-Axis-Filename":encodeURIComponent(t.name)},st)}async upgradeFirmware(e,t,i){return this.uploadFile("/api/firmware-upload",e,t,{"X-Axis-Filename":encodeURIComponent(t.name),"X-Axis-Firmware-Options":encodeURIComponent(JSON.stringify(i))},fi)}async upgradeCatalogFirmware(e,t,i){return this.requestWrite("/api/firmware-catalog-upgrade",{"Content-Type":"application/json"},JSON.stringify({device:e,filename:t.filename,digest:t.digest,options:i,confirmed:!0}),fi)}async uploadLicense(e,t,i){return this.uploadFile("/api/application-license",e,i,{"X-Axis-Package":encodeURIComponent(t.name),"X-Axis-Version":encodeURIComponent(t.version),"X-Axis-Status":encodeURIComponent(t.status),"X-Axis-License-Status":encodeURIComponent(t.license_status)},fa)}async updateApplication(e,t,i){return this.requestWrite("/api/application-update",{"Content-Type":"application/json"},JSON.stringify({device:e,filename:i.package.filename,digest:i.package.digest,version:t.version,status:t.status,vendor:t.vendor,warnings:i.warnings,confirmed:!0}),st)}async replaceApplication(e,t,i,s){if(!i.replacement)throw new Error("Installation review is unavailable.");return this.requestWrite("/api/application-replace",{"Content-Type":"application/json"},JSON.stringify({device:e,filename:i.package.filename,digest:i.package.digest,version:t.version,status:t.status,vendor:t.vendor,warnings:i.warnings,install_warnings:i.replacement.warnings,remove:s,confirmed:!0}),st)}async installCatalogApplication(e,t){return this.requestWrite("/api/application-catalog-install",{"Content-Type":"application/json"},JSON.stringify({device:e,filename:t.package.filename,digest:t.package.digest,warnings:t.warnings,confirmed:!0}),st)}async uploadFile(e,t,i,s,n){return this.requestWrite(e,{"X-Axis-Device":encodeURIComponent(t),...s,"X-Axis-Confirmed":"true","Content-Type":"application/octet-stream"},i,n)}async requestWrite(e,t,i,s){if(!this.connected||!this.token)throw new Error("Not connected.");let n;try{n=await fetch(e,{method:"POST",redirect:"error",headers:{"X-Axis-Token":this.token,...t},body:i})}catch{throw new Error(s)}let r;try{r=await n.json()}catch{throw new Error(s)}if(!n.ok){let l=r?.error?.message;throw new Pe(typeof l=="string"?l:s,typeof r.error?.device_code=="number"?r.error.device_code:null,r.error?.outcome_unknown===!0)}if(r?.result!==null)throw new Error(s)}callWS(e,t,i,s){let n=this.socket;if(n?.readyState!==WebSocket.OPEN||!this.connected)return Promise.reject(new Error("Not connected."));let r=++this.nextId,l=e==="device/restart"?$n:e==="device/firmware-action"?fi:e==="device/mdnssd-setting"?"mDNS-SD change outcome is unknown. Refresh before trying again.":e==="device/mdnssd-discover"?"mDNS-SD discovery outcome is unknown. Check the device before retrying.":e==="device/pir-sensitivity-set"?An:e==="device/port-configuration-set"?"Port configuration outcome is unknown. Refresh before trying again.":e==="device/port-state-set"?"Output change outcome is unknown. Refresh before trying again.":e==="device/managed-port-set"?"I/O port change outcome is unknown. Refresh before trying again.":e==="device/application-action"?Cn:e==="device/application-policy-set"?Sn:e==="device/application-license-remove"?fa:e==="device/siren-start"?"Start outcome is unknown. Refresh the siren status before trying again.":e==="device/siren-stop"?"Stop outcome is unknown. Refresh the siren status before trying again.":void 0;return new Promise((c,d)=>{let u=setTimeout(()=>{this.pending.delete(r),d(new Error(l??"Request timed out."))},65e3);this.pending.set(r,{resolve:h=>c(h),reject:d,timer:u,onDiscovered:i,onWarning:s,unknownMessage:l}),n.send(JSON.stringify({id:r,type:e,...t}))})}};var ma=a=>a.callWS("devices/list",{}),ga=(a,e,t)=>a.callWS("devices/discover",{stream:!0},e,t),va=(a,e)=>a.callWS("devices/save",e),wa=(a,e)=>a.callWS("device/settings",{device:e}),ba=(a,e,t)=>a.callWS("device/configure",{device:e,...t}),ya=(a,e,t)=>a.callWS("device/health",{device:e},void 0,t),xa=(a,e,t)=>a.callWS("device/cache",{device:e},void 0,t),$a=(a,e)=>a.callWS("device/architecture",{device:e}),Ca=(a,e,t)=>a.callWS("device/apis",{device:e},void 0,t),Sa=(a,e,t)=>a.callWS("device/interfaces",{device:e},void 0,t),Aa=(a,e,t)=>a.callWS("device/read",{device:e,name:t}),ka=(a,e,t)=>a.callWS("device/probe",{device:e,...t}),_a=(a,e,t,i,s)=>a.callWS("device/configuration-resource",{device:e,api_id:t,version:i,resource:s}),Ea=(a,e,t,i)=>a.callWS("device/mdnssd-discover",{device:e,services:t,scan_seconds:i,confirmed:!0}),mi=(a,e,t)=>a.callWS("device/siren-start",{device:e,...t,confirmed:!0}),La=(a,e,t)=>a.callWS("device/siren-stop",{device:e,...t,confirmed:!0}),Pa=(a,e)=>a.callWS("device/restart",{device:e,confirmed:!0}),Da=(a,e)=>a.callWS("device/firmware",{device:e}),Ra=(a,e,t,i,s)=>a.callWS("device/firmware-action",{device:e,action:t,previous:i,mode:s,confirmed:!0}),Ma=(a,e,t,i,s)=>a.callWS("device/pir-sensitivity-set",{device:e,sensor_id:t,previous:i,sensitivity:s,confirmed:!0}),Fa=(a,e,t,i,s)=>a.callWS("device/mdnssd-setting",{device:e,field:t,previous:i,value:s,confirmed:!0}),Ia=(a,e,t,i,s,n)=>a.callWS("device/port-configuration-set",{device:e,port_id:t,previous:i,configurable:s,settings:n,confirmed:!0}),gi=(a,e,t,i,s)=>a.callWS("device/managed-port-set",{device:e,port_id:t,previous:i,settings:s,confirmed:!0}),Ta=(a,e)=>a.callWS("device/port-states",{device:e}),za=(a,e,t,i)=>a.callWS("device/port-state-set",{device:e,port_id:t,previous:i,active:!i,confirmed:!0}),rt=(a,e,t)=>a.callWS("device/applications",{device:e},void 0,t),Va=(a,e)=>a.callWS("device/application-support",{device:e}),Ua=(a,e,t)=>a.callWS("device/acap-updates",{device:e},void 0,t),qa=(a,e)=>a.callWS("device/acap-install-candidates",{device:e}),Oa=(a,e,t)=>a.installCatalogApplication(e,t),Na=(a,e,t,i)=>a.updateApplication(e,t,i),Ha=(a,e)=>a.callWS("device/application-sdks",{device:e}),Ba=(a,e,t)=>a.callWS("device/application-policy",{device:e},void 0,t),ja=(a,e,t,i)=>a.callWS("device/application-policy-set",{device:e,previous:t,value:i,confirmed:!0}),Wa=(a,e,t)=>a.callWS("device/application-license-remove",{device:e,package:t.name,version:t.version,status:t.status,license_status:t.license_status,confirmed:!0}),Ka=(a,e,t,i)=>a.uploadLicense(e,t,i),Xa=(a,e,t)=>a.installApplication(e,t),Ja=(a,e,t,i)=>a.callWS("device/application-action",{device:e,action:i,package:t.name,version:t.version,status:t.status,confirmed:!0});function A(a,e,t){for(let i of e){let s=a[i];Object.defineProperty(a,i,{configurable:!0,enumerable:!0,get:()=>s,set:n=>{Object.is(s,n)||(s=n,t())}})}}var $=class{constructor(){this.generation=0}start(){let e=++this.generation;return()=>e===this.generation}watch(){let e=this.generation;return()=>e===this.generation}cancel(){this.generation++}},De=class{constructor(){this.requests=new Map}start(e){let t=this.requests.get(e);return t||(t=new $,this.requests.set(e,t)),t.start()}cancel(e){this.requests.get(e)?.cancel()}cancelAll(){for(let e of this.requests.values())e.cancel()}keys(){return this.requests.keys()}};var ot=class{constructor(e,t,i){this.host=e;this.connection=t;this.cacheCleared=i;this.state={open:!1,group:null,settings:null,loading:!1,pending:!1,error:"",cacheClearConfirming:!1,cacheClearSucceeded:!1,automatic:!0,firmwareDaily:!1,selection:[],folder:"",folderBrowserOpen:!1,folderBrowser:null,folderBrowserPending:!1,folderBrowserError:"",catalog:null,catalogError:"",firmwareCatalog:null,firmwareCatalogError:""};this.settingsRequest=new $;this.folderBrowserRequest=new $;this.catalogRequest=new $;this.firmwareCatalogRequest=new $;this.open=async()=>{let e=this.settingsRequest.start();this.catalogRequest.cancel(),this.closeFolderBrowser(),this.update({open:!0,group:null,settings:null,catalog:null,catalogError:"",error:"",cacheClearConfirming:!1,cacheClearSucceeded:!1,loading:!0,pending:!1});try{let t=await this.connection.callWS("server/settings",{});if(!e()||!this.state.open)return;this.update({settings:t,...this.draft(t)}),t.acap_folder&&this.loadAcapCatalog()}catch(t){e()&&this.state.open&&this.update({error:t.message})}finally{e()&&this.update({loading:!1})}};this.openServerSettingsGroup=e=>{let{settings:t,pending:i}=this.state;!t||i||this.update({group:e,error:"",cacheClearConfirming:!1,cacheClearSucceeded:!1,...this.draft(t),folder:e==="Firmware images"?t.firmware_folder??"":t.acap_folder??""})};this.closeServerSettingsGroup=()=>{if(this.state.pending)return;let e=this.state.group;this.update({group:null,error:""}),this.closeFolderBrowser(),this.host.updateComplete.then(()=>[...this.host.renderRoot.querySelectorAll(".server-setting-trigger")].find(t=>t.textContent?.trim()===e)?.focus())};this.closeFolderBrowser=()=>{this.folderBrowserRequest.cancel(),this.update({folderBrowserOpen:!1,folderBrowser:null,folderBrowserPending:!1,folderBrowserError:""})};this.browseFolders=async e=>{let t=this.folderBrowserRequest.start();this.update({folderBrowserOpen:!0,folderBrowserPending:!0,folderBrowserError:""});try{let i=await this.connection.callWS("server/browse-folders",{path:e});t()&&this.state.open&&this.update({folderBrowser:i})}catch(i){t()&&this.state.open&&this.update({folderBrowserError:i.message})}finally{t()&&this.update({folderBrowserPending:!1})}};this.loadAcapCatalog=async(e=!1)=>{let t=this.catalogRequest.start();this.update({catalogError:""});try{let i=await this.connection.callWS(e?"acap/scan":"acap/catalog",{});t()&&this.state.open&&this.update({catalog:i,catalogError:i.error})}catch(i){t()&&this.state.open&&this.update({catalogError:i.message})}};this.loadFirmwareCatalog=async(e=!1)=>{let t=this.firmwareCatalogRequest.start();this.update({firmwareCatalogError:""});try{let i=await this.connection.callWS(e?"firmware/scan":"firmware/catalog",{});t()&&this.update({firmwareCatalog:i,firmwareCatalogError:i.error})}catch(i){t()&&this.update({firmwareCatalog:null,firmwareCatalogError:i.message})}};this.saveServerSettings=async e=>{e.preventDefault();let{group:t,settings:i,pending:s,folderBrowserOpen:n}=this.state;if(s||n||!i||t!=="Discovery network interfaces"&&t!=="ACAP packages"&&t!=="Firmware images"&&t!=="Online firmware checks")return;if(t==="Discovery network interfaces"&&!this.state.automatic&&!this.state.selection.length){this.update({error:"Select at least one interface, or use automatic discovery."});return}let r=this.settingsRequest.start();t==="ACAP packages"&&this.catalogRequest.cancel(),this.update({pending:!0,error:""});try{let l=await this.connection.callWS("server/configure",{...t==="Discovery network interfaces"?{interfaces:this.state.automatic?null:this.state.selection}:t==="Online firmware checks"?{firmware_daily:this.state.firmwareDaily}:t==="ACAP packages"?{acap_folder:this.state.folder.trim()||null}:{firmware_folder:this.state.folder.trim()||null}});if(!r()||!this.state.open)return;this.update({settings:l,pending:!1}),this.closeServerSettingsGroup(),t==="ACAP packages"&&this.loadAcapCatalog(),t==="Firmware images"&&(this.clearFirmwareCatalog(),this.loadFirmwareCatalog())}catch(l){r()&&this.state.open&&this.update({error:l.message})}finally{r()&&this.update({pending:!1})}};this.clearCachedData=async()=>{if(!this.state.cacheClearConfirming||this.state.pending)return;let e=this.settingsRequest.start();this.update({pending:!0,error:"",cacheClearSucceeded:!1});try{await this.connection.callWS("server/cache-clear",{confirmed:!0}),this.cacheCleared(),e()&&this.state.open&&this.update({cacheClearConfirming:!1,cacheClearSucceeded:!0})}catch(t){e()&&this.state.open&&this.update({error:t.message})}finally{e()&&this.update({pending:!1})}};A(this,["state"],()=>e.requestUpdate())}update(e){this.state={...this.state,...e}}close(){this.settingsRequest.cancel(),this.catalogRequest.cancel(),this.closeFolderBrowser(),this.update({open:!1,group:null,loading:!1,pending:!1})}syncDialog(){this.host.renderRoot.querySelector("axis-dialog.server-settings-group")?.syncOpen(this.state.open&&this.state.group!==null)}draft(e){return{firmwareDaily:e.firmware_daily??!1,folder:e.acap_folder??"",automatic:e.selected===null,selection:e.selected??e.interfaces.filter(t=>t.up&&t.addresses.length).map(t=>t.name)}}clearFirmwareCatalog(){this.firmwareCatalogRequest.cancel(),this.update({firmwareCatalog:null,firmwareCatalogError:""})}};var lt=class{constructor(e){this.host=e;this.state=null;this.warning="";this.scan=async()=>{if(!this.host.canScan()||this.state?.status==="scanning")return;this.host.clearRegistration();let e={status:"scanning",devices:this.state?.devices??[]};this.state=e,this.warning="";try{let t=await ga(this.host.connection,i=>{if(this.state!==e)return;let s=new Map(e.devices.map(n=>[n.host,n]));s.set(i.host,i),e={status:"scanning",devices:[...s.values()]},this.state=e},i=>{this.state===e&&(this.warning=i)});if(this.state===e){let i=new Map(t.map(n=>[n.host,n])),s=e.devices.flatMap(({host:n})=>{let r=i.get(n);return i.delete(n),r?[r]:[]});this.state={status:"complete",devices:[...s,...i.values()]}}}catch(t){this.state===e&&(this.state={status:"error",devices:e.devices,message:t.message})}};A(this,["state","warning"],()=>e.requestUpdate())}interrupt(){this.state&&(this.state={status:"interrupted",devices:this.state.devices})}};function D(a){return a.alias.trim()||a.discovery?.name.trim()||a.model.trim()||a.serial}var ct=class{constructor(e,t,i){this.connection=e;this.downloaded=i;this.result=null;this.error="";this.pending=!1;this.connected=!1;this.latest=new $;this.load=()=>this.request(()=>this.connection.callWS("firmware/online",{}));this.check=e=>this.request(()=>this.connection.callWS("firmware/check-online",e?{device:e}:{}));this.download=(e,t)=>this.request(()=>this.connection.callWS("firmware/download",{device:e,version:t}));A(this,["result","error","pending"],t)}connectionChanged(e){this.connected=e,this.latest.cancel(),clearTimeout(this.timer),this.pending=!1,e&&this.load()}dispose(){this.connectionChanged(!1)}clear(){this.result=null,this.error="",this.connectionChanged(this.connected)}async request(e){if(!this.connected||this.pending)return;let t=this.latest.watch();clearTimeout(this.timer),this.pending=!0,this.error="";try{let i=await e();if(t()){let s=Object.entries(i.devices).some(([n,r])=>r.download?.stage==="downloaded"&&(this.result?.folder!==i.folder||this.result?.devices[n]?.download?.stage!=="downloaded"||this.result?.devices[n]?.download?.filename!==r.download.filename));this.result=i,s&&await this.downloaded?.()}}catch(i){t()&&(this.error=i.message)}finally{t()&&(this.pending=!1,this.connected&&(this.timer=setTimeout(()=>{this.load()},!this.error&&(this.result?.checking||Object.values(this.result?.devices??{}).some(i=>i.download?.stage==="queued"||i.download?.stage==="downloading"))?1e3:6e4)))}}};var de=new Set(["updated","awaiting_commit","failed","unknown","skipped"]);function Ya(a){return a.filter(e=>e.comparison==="newer").map(e=>e.image).sort((e,t)=>{let i=e.version.split(".").map(BigInt),s=t.version.split(".").map(BigInt);for(let n=0;n<Math.max(i.length,s.length);n++){let r=(s[n]??0n)-(i[n]??0n);if(r)return r>0n?1:-1}return e.filename.localeCompare(t.filename)})[0]??null}var dt=class{constructor(e,t){this.host=e;this.connection=t;this.open=!1;this.connected=!1;this.showAll=!1;this.mode="sequential";this.limit="2";this.pending=!1;this.error="";this.progressError="";this.review=null;this.reviewConcurrency=1;this.progress=null;this.choices=new Map;this.latest=new $;this.clockOffset=0;this.uncertain=!1;this.polledAt=0;this.progressRead=null;this.revision=-1;this.selection=!1;this.acknowledged="";this.back=()=>{this.running||(this.acknowledged=this.batchKey,this.selection=!0,this.error="",this.refresh())};this.show=async()=>{this.open=!0,this.uncertain=!0,this.error="",await this.refresh()};this.close=()=>{this.pending||(this.open=!1,this.review=null,this.host.focusTrigger())};this.refresh=async()=>{if(!this.connected||this.pending)return;await Promise.all([this.host.refreshCatalog(),this.loadProgress(),this.online.load()]);let e=this.host.devices().filter(t=>!this.choices.has(t.serial));if(e.length){let t=new Map(this.choices);for(let i of e){let s=Ya(this.matches(i.serial));t.set(i.serial,{image:s,included:s!==null})}this.choices=t}};this.progressChanged=e=>{this.connected&&(this.accept(e),this.schedule())};this.loadProgress=()=>{if(!this.connected)return Promise.resolve();if(this.progressRead)return this.progressRead;let e=this.readProgress().finally(()=>{this.progressRead=null});return this.progressRead=e,e};this.readProgress=async()=>{if(!this.connected)return;let e=this.latest.watch(),t=this.revision;clearTimeout(this.timer);try{let i=await this.connection.callWS("firmware/updates",{});e()&&this.accept(i)}catch(i){e()&&t===this.revision&&(this.progressError=i.message,this.uncertain=!0)}finally{this.polledAt=Date.now(),this.schedule()}};this.prepare=async(e=this.selected)=>{if(this.locked||!e.length)return;let t=this.mode==="sequential"?1:this.limit==="all"?e.length:Number(this.limit);if(!Number.isInteger(t)||t<1){this.error="Choose a positive whole number of parallel updates.";return}let i=this.latest.watch();this.pending=!0,this.error="";try{let s=[];for(let n of e){let r=this.image(n);if(!r)throw new Error("Firmware selection changed. Refresh updates.");let l=await this.connection.callWS("device/firmware",{device:n});if(!i())return;if(l.status.is_committed===!1)throw new Error(`Commit the active firmware on ${this.name(n)} before upgrading.`);let c={active_firmware_version:l.status.active_firmware_version,active_firmware_part:l.status.active_firmware_part,inactive_firmware_version:l.status.inactive_firmware_version,is_committed:l.status.is_committed,pending_commit:l.status.pending_commit,last_upgrade_at:l.status.last_upgrade_at};s.push({device:n,filename:r.filename,digest:r.digest,previous:c})}this.review=s,this.reviewConcurrency=Math.min(t,s.length)}catch(s){i()&&(this.error=s.message)}finally{this.pending=!1}};this.confirm=async()=>{if(!this.review||this.locked)return;let e=this.latest.start();this.pending=!0,this.error="";try{let t=await this.connection.callWS("firmware/updates-start",{devices:this.review,concurrency:this.reviewConcurrency,confirmed:!0});if(!e())return;this.accept(t),this.review=null}catch(t){if(!e())return;this.error=`${t.message} Refresh progress before submitting again; the server may have received the batch.`,this.uncertain=!0,this.review=null}finally{this.pending=!1,this.loadProgress()}};this.skip=async e=>{if(!this.connected||this.pending)return;let t=this.latest.start();this.pending=!0,this.error="";try{let i=await this.connection.callWS("firmware/updates-skip",{job:e});t()&&this.accept(i)}catch(i){t()&&(this.error=i.message)}finally{this.pending=!1}};this.recheck=async()=>{if(!this.connected||this.pending||this.running||this.uncertain)return;this.pending=!0,this.error="";let e=this.latest.start();try{let t=await this.connection.callWS("firmware/updates-recheck",{});e()&&this.accept(t)}catch(t){e()&&(this.error=t.message,this.uncertain=!0)}finally{this.pending=!1,this.schedule()}};this.online=new ct(t,()=>e.requestUpdate(),()=>this.host.refreshCatalog()),A(this,["open","connected","showAll","mode","limit","pending","error","progressError","review","reviewConcurrency","progress","choices","clockOffset","uncertain","polledAt","selection","acknowledged"],()=>e.requestUpdate())}get batchKey(){return this.progress?.jobs.map(e=>e.id).join(",")??""}get batchView(){return!!this.batchKey&&(this.running||!this.selection)}get finished(){return this.progress?.jobs.filter(e=>de.has(e.stage)).length??0}get indicator(){if(!this.connected||this.uncertain)return"unavailable";if(this.running)return"running";let e=this.progress?.jobs??[];if(!e.length||this.acknowledged===this.batchKey)return"idle";let t=e.filter(i=>i.stage!=="skipped");return t.length?t.every(i=>i.stage==="updated")?"completed":t.every(i=>i.stage==="failed")?"failed":"attention":"skipped"}get progressLabel(){let e=this.progress?.jobs.length??0;return this.indicator==="running"?`Updates: ${this.finished} of ${e} finished`:`Updates: ${this.indicator==="idle"?"no unacknowledged results":this.indicator==="unavailable"?"status unavailable":this.indicator==="attention"?"attention needed":this.indicator}`}get canRecheck(){return this.progress?.jobs.some(e=>e.stage==="unknown"||e.stage==="awaiting_commit")??!1}get duration(){let e=this.progress?.jobs??[],t=e.flatMap(s=>s.started_at===null?[]:[s.started_at]),i=e.flatMap(s=>s.finished_at===null?[]:[s.finished_at]);return t.length&&i.length?this.formatElapsed(Math.max(...i)-Math.min(...t)):"00:00"}count(e){return this.progress?.jobs.filter(t=>t.stage===e).length??0}registered(e){return this.host.devices().find(t=>t.serial===e)}get devices(){return this.host.devices().filter(e=>this.showAll||this.online.result?.devices[e.serial]?.comparison==="newer"||this.matches(e.serial).some(t=>t.comparison==="newer"))}get catalog(){return this.host.catalog()}get running(){return this.progress?.jobs.some(e=>!de.has(e.stage)||e.started_at!==null&&e.finished_at===null)??!1}get locked(){return!this.connected||this.pending||this.running||this.uncertain||this.progress===null}get selected(){return this.host.devices().filter(e=>this.choices.get(e.serial)?.included&&this.image(e.serial)!==null).map(e=>e.serial)}matches(e){return this.catalog?.matches[e]??[]}image(e){let t=this.choices.get(e)?.image;return this.matches(e).find(i=>i.image.filename===t?.filename&&i.image.digest===t.digest)?.image??null}name(e){let t=this.host.devices().find(i=>i.serial===e);return t?D(t):e}elapsed(e){return e.started_at===null?"Not started":this.formatElapsed((e.finished_at??Date.now()+this.clockOffset)-e.started_at)}formatElapsed(e){let t=Math.max(0,Math.floor(e/1e3));return`${Math.floor(t/60).toString().padStart(2,"0")}:${(t%60).toString().padStart(2,"0")}`}connectionChanged(e){this.online.connectionChanged(e),this.connected=e,this.uncertain=!0,this.latest.cancel(),clearTimeout(this.timer),this.review=null,this.revision=-1,e&&this.refresh()}dispose(){this.online.dispose(),this.open=!1,this.connected=!1,this.latest.cancel(),clearTimeout(this.timer)}accept(e){if(e.revision<this.revision)return;let t=this.running,i=this.batchKey;this.progress=e,this.revision=e.revision,i!==this.batchKey&&(this.selection=!1,this.acknowledged=""),this.clockOffset=e.server_time-Date.now(),this.progressError="",this.uncertain=!1,t&&!this.running&&this.host.refreshCatalog()}schedule(){clearTimeout(this.timer),this.connected&&(this.open||this.running||this.uncertain)&&(this.timer=setTimeout(()=>{this.loadProgress()},1e3))}select(e,t){let i=this.matches(e).find(s=>s.image.filename===t)?.image??null;this.choices=new Map(this.choices).set(e,{image:i,included:i!==null})}include(e,t){let i=this.choices.get(e);i&&(this.choices=new Map(this.choices).set(e,{...i,included:t}))}selectEligible(e){let t=new Map(this.choices);for(let i of this.host.devices()){let s=Ya(this.matches(i.serial)),n=t.get(i.serial);e?t.set(i.serial,{image:s,included:s!==null}):n&&t.set(i.serial,{...n,included:!1})}this.choices=t}};function W(a){let e=a?.trim().toLowerCase().replace(/\*+$/,"").replace(/[:-]/g,"");return e&&/^[0-9a-f]{12}$/.test(e)?e:void 0}function Ga(a,...e){let[t,...i]=e.map(s=>s?.trim()??"");return[t===a?"":t,...i].filter(Boolean).join(" \xB7 ")}function Re(a,e,t){let i=a.discovery?.macaddress||W(a.serial)?.match(/../g)?.join(":")||a.serial;return Ga(D(a),t||a.model||a.discovery?.model,e||a.discovery?.firmware,a.host,i)}function Za(a){return Ga(a.name||a.host,a.model,a.firmware,a.name?a.host:"",a.macaddress)}function pt(a,e,t){let i=a.result?.devices[e],s=i?.download,n=s?.stage==="queued"||s?.stage==="downloading";return o`<section aria-label="Online firmware">
+var Ze=globalThis,Qe=Ze.ShadowRoot&&(Ze.ShadyCSS===void 0||Ze.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,hi=Symbol(),rn=new WeakMap,Ae=class{constructor(e,t,i){if(this._$cssResult$=!0,i!==hi)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=e,this.t=t}get styleSheet(){let e=this.o,t=this.t;if(Qe&&e===void 0){let i=t!==void 0&&t.length===1;i&&(e=rn.get(t)),e===void 0&&((this.o=e=new CSSStyleSheet).replaceSync(this.cssText),i&&rn.set(t,e))}return e}toString(){return this.cssText}},on=n=>new Ae(typeof n=="string"?n:n+"",void 0,hi),C=(n,...e)=>{let t=n.length===1?n[0]:e.reduce((i,a,s)=>i+(r=>{if(r._$cssResult$===!0)return r.cssText;if(typeof r=="number")return r;throw Error("Value passed to 'css' function must be a 'css' function result: "+r+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(a)+n[s+1],n[0]);return new Ae(t,n,hi)},ln=(n,e)=>{if(Qe)n.adoptedStyleSheets=e.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(let t of e){let i=document.createElement("style"),a=Ze.litNonce;a!==void 0&&i.setAttribute("nonce",a),i.textContent=t.cssText,n.appendChild(i)}},fi=Qe?n=>n:n=>n instanceof CSSStyleSheet?(e=>{let t="";for(let i of e.cssRules)t+=i.cssText;return on(t)})(n):n;var{is:Ss,defineProperty:ks,getOwnPropertyDescriptor:As,getOwnPropertyNames:_s,getOwnPropertySymbols:Es,getPrototypeOf:Ps}=Object,et=globalThis,cn=et.trustedTypes,Ls=cn?cn.emptyScript:"",Ds=et.reactiveElementPolyfillSupport,_e=(n,e)=>n,Ee={toAttribute(n,e){switch(e){case Boolean:n=n?Ls:null;break;case Object:case Array:n=n==null?n:JSON.stringify(n)}return n},fromAttribute(n,e){let t=n;switch(e){case Boolean:t=n!==null;break;case Number:t=n===null?null:Number(n);break;case Object:case Array:try{t=JSON.parse(n)}catch{t=null}}return t}},tt=(n,e)=>!Ss(n,e),dn={attribute:!0,type:String,converter:Ee,reflect:!1,useDefault:!1,hasChanged:tt};Symbol.metadata??=Symbol("metadata"),et.litPropertyMetadata??=new WeakMap;var j=class extends HTMLElement{static addInitializer(e){this._$Ei(),(this.l??=[]).push(e)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(e,t=dn){if(t.state&&(t.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(e)&&((t=Object.create(t)).wrapped=!0),this.elementProperties.set(e,t),!t.noAccessor){let i=Symbol(),a=this.getPropertyDescriptor(e,i,t);a!==void 0&&ks(this.prototype,e,a)}}static getPropertyDescriptor(e,t,i){let{get:a,set:s}=As(this.prototype,e)??{get(){return this[t]},set(r){this[t]=r}};return{get:a,set(r){let c=a?.call(this);s?.call(this,r),this.requestUpdate(e,c,i)},configurable:!0,enumerable:!0}}static getPropertyOptions(e){return this.elementProperties.get(e)??dn}static _$Ei(){if(this.hasOwnProperty(_e("elementProperties")))return;let e=Ps(this);e.finalize(),e.l!==void 0&&(this.l=[...e.l]),this.elementProperties=new Map(e.elementProperties)}static finalize(){if(this.hasOwnProperty(_e("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(_e("properties"))){let t=this.properties,i=[..._s(t),...Es(t)];for(let a of i)this.createProperty(a,t[a])}let e=this[Symbol.metadata];if(e!==null){let t=litPropertyMetadata.get(e);if(t!==void 0)for(let[i,a]of t)this.elementProperties.set(i,a)}this._$Eh=new Map;for(let[t,i]of this.elementProperties){let a=this._$Eu(t,i);a!==void 0&&this._$Eh.set(a,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(e){let t=[];if(Array.isArray(e)){let i=new Set(e.flat(1/0).reverse());for(let a of i)t.unshift(fi(a))}else e!==void 0&&t.push(fi(e));return t}static _$Eu(e,t){let i=t.attribute;return i===!1?void 0:typeof i=="string"?i:typeof e=="string"?e.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(e=>this.enableUpdating=e),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(e=>e(this))}addController(e){(this._$EO??=new Set).add(e),this.renderRoot!==void 0&&this.isConnected&&e.hostConnected?.()}removeController(e){this._$EO?.delete(e)}_$E_(){let e=new Map,t=this.constructor.elementProperties;for(let i of t.keys())this.hasOwnProperty(i)&&(e.set(i,this[i]),delete this[i]);e.size>0&&(this._$Ep=e)}createRenderRoot(){let e=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return ln(e,this.constructor.elementStyles),e}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(e=>e.hostConnected?.())}enableUpdating(e){}disconnectedCallback(){this._$EO?.forEach(e=>e.hostDisconnected?.())}attributeChangedCallback(e,t,i){this._$AK(e,i)}_$ET(e,t){let i=this.constructor.elementProperties.get(e),a=this.constructor._$Eu(e,i);if(a!==void 0&&i.reflect===!0){let s=(i.converter?.toAttribute!==void 0?i.converter:Ee).toAttribute(t,i.type);this._$Em=e,s==null?this.removeAttribute(a):this.setAttribute(a,s),this._$Em=null}}_$AK(e,t){let i=this.constructor,a=i._$Eh.get(e);if(a!==void 0&&this._$Em!==a){let s=i.getPropertyOptions(a),r=typeof s.converter=="function"?{fromAttribute:s.converter}:s.converter?.fromAttribute!==void 0?s.converter:Ee;this._$Em=a;let c=r.fromAttribute(t,s.type);this[a]=c??this._$Ej?.get(a)??c,this._$Em=null}}requestUpdate(e,t,i,a=!1,s){if(e!==void 0){let r=this.constructor;if(a===!1&&(s=this[e]),i??=r.getPropertyOptions(e),!((i.hasChanged??tt)(s,t)||i.useDefault&&i.reflect&&s===this._$Ej?.get(e)&&!this.hasAttribute(r._$Eu(e,i))))return;this.C(e,t,i)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(e,t,{useDefault:i,reflect:a,wrapped:s},r){i&&!(this._$Ej??=new Map).has(e)&&(this._$Ej.set(e,r??t??this[e]),s!==!0||r!==void 0)||(this._$AL.has(e)||(this.hasUpdated||i||(t=void 0),this._$AL.set(e,t)),a===!0&&this._$Em!==e&&(this._$Eq??=new Set).add(e))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}let e=this.scheduleUpdate();return e!=null&&await e,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[a,s]of this._$Ep)this[a]=s;this._$Ep=void 0}let i=this.constructor.elementProperties;if(i.size>0)for(let[a,s]of i){let{wrapped:r}=s,c=this[a];r!==!0||this._$AL.has(a)||c===void 0||this.C(a,void 0,s,c)}}let e=!1,t=this._$AL;try{e=this.shouldUpdate(t),e?(this.willUpdate(t),this._$EO?.forEach(i=>i.hostUpdate?.()),this.update(t)):this._$EM()}catch(i){throw e=!1,this._$EM(),i}e&&this._$AE(t)}willUpdate(e){}_$AE(e){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(e)),this.updated(e)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(e){return!0}update(e){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(e){}firstUpdated(e){}};j.elementStyles=[],j.shadowRootOptions={mode:"open"},j[_e("elementProperties")]=new Map,j[_e("finalized")]=new Map,Ds?.({ReactiveElement:j}),(et.reactiveElementVersions??=[]).push("2.1.2");var mi=globalThis,pn=n=>n,it=mi.trustedTypes,un=it?it.createPolicy("lit-html",{createHTML:n=>n}):void 0,vi="$lit$",W=`lit$${Math.random().toFixed(9).slice(2)}$`,wi="?"+W,Rs=`<${wi}>`,se=document,Le=()=>se.createComment(""),De=n=>n===null||typeof n!="object"&&typeof n!="function",bi=Array.isArray,wn=n=>bi(n)||typeof n?.[Symbol.iterator]=="function",gi=`[ 	
+\f\r]`,Pe=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,hn=/-->/g,fn=/>/g,ne=RegExp(`>|${gi}(?:([^\\s"'>=/]+)(${gi}*=${gi}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`,"g"),gn=/'/g,mn=/"/g,bn=/^(?:script|style|textarea|title)$/i,yi=n=>(e,...t)=>({_$litType$:n,strings:e,values:t}),o=yi(1),yn=yi(2),$n=yi(3),O=Symbol.for("lit-noChange"),p=Symbol.for("lit-nothing"),vn=new WeakMap,ae=se.createTreeWalker(se,129);function xn(n,e){if(!bi(n)||!n.hasOwnProperty("raw"))throw Error("invalid template strings array");return un!==void 0?un.createHTML(e):e}var Cn=(n,e)=>{let t=n.length-1,i=[],a,s=e===2?"<svg>":e===3?"<math>":"",r=Pe;for(let c=0;c<t;c++){let l=n[c],d,u,h=-1,f=0;for(;f<l.length&&(r.lastIndex=f,u=r.exec(l),u!==null);)f=r.lastIndex,r===Pe?u[1]==="!--"?r=hn:u[1]!==void 0?r=fn:u[2]!==void 0?(bn.test(u[2])&&(a=RegExp("</"+u[2],"g")),r=ne):u[3]!==void 0&&(r=ne):r===ne?u[0]===">"?(r=a??Pe,h=-1):u[1]===void 0?h=-2:(h=r.lastIndex-u[2].length,d=u[1],r=u[3]===void 0?ne:u[3]==='"'?mn:gn):r===mn||r===gn?r=ne:r===hn||r===fn?r=Pe:(r=ne,a=void 0);let g=r===ne&&n[c+1].startsWith("/>")?" ":"";s+=r===Pe?l+Rs:h>=0?(i.push(d),l.slice(0,h)+vi+l.slice(h)+W+g):l+W+(h===-2?c:g)}return[xn(n,s+(n[t]||"<?>")+(e===2?"</svg>":e===3?"</math>":"")),i]},Re=class n{constructor({strings:e,_$litType$:t},i){let a;this.parts=[];let s=0,r=0,c=e.length-1,l=this.parts,[d,u]=Cn(e,t);if(this.el=n.createElement(d,i),ae.currentNode=this.el.content,t===2||t===3){let h=this.el.content.firstChild;h.replaceWith(...h.childNodes)}for(;(a=ae.nextNode())!==null&&l.length<c;){if(a.nodeType===1){if(a.hasAttributes())for(let h of a.getAttributeNames())if(h.endsWith(vi)){let f=u[r++],g=a.getAttribute(h).split(W),m=/([.?@])?(.*)/.exec(f);l.push({type:1,index:s,name:m[2],strings:g,ctor:m[1]==="."?at:m[1]==="?"?st:m[1]==="@"?rt:oe}),a.removeAttribute(h)}else h.startsWith(W)&&(l.push({type:6,index:s}),a.removeAttribute(h));if(bn.test(a.tagName)){let h=a.textContent.split(W),f=h.length-1;if(f>0){a.textContent=it?it.emptyScript:"";for(let g=0;g<f;g++)a.append(h[g],Le()),ae.nextNode(),l.push({type:2,index:++s});a.append(h[f],Le())}}}else if(a.nodeType===8)if(a.data===wi)l.push({type:2,index:s});else{let h=-1;for(;(h=a.data.indexOf(W,h+1))!==-1;)l.push({type:7,index:s}),h+=W.length-1}s++}}static createElement(e,t){let i=se.createElement("template");return i.innerHTML=e,i}};function re(n,e,t=n,i){if(e===O)return e;let a=i!==void 0?t._$Co?.[i]:t._$Cl,s=De(e)?void 0:e._$litDirective$;return a?.constructor!==s&&(a?._$AO?.(!1),s===void 0?a=void 0:(a=new s(n),a._$AT(n,t,i)),i!==void 0?(t._$Co??=[])[i]=a:t._$Cl=a),a!==void 0&&(e=re(n,a._$AS(n,e.values),a,i)),e}var nt=class{constructor(e,t){this._$AV=[],this._$AN=void 0,this._$AD=e,this._$AM=t}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(e){let{el:{content:t},parts:i}=this._$AD,a=(e?.creationScope??se).importNode(t,!0);ae.currentNode=a;let s=ae.nextNode(),r=0,c=0,l=i[0];for(;l!==void 0;){if(r===l.index){let d;l.type===2?d=new ue(s,s.nextSibling,this,e):l.type===1?d=new l.ctor(s,l.name,l.strings,this,e):l.type===6&&(d=new ot(s,this,e)),this._$AV.push(d),l=i[++c]}r!==l?.index&&(s=ae.nextNode(),r++)}return ae.currentNode=se,a}p(e){let t=0;for(let i of this._$AV)i!==void 0&&(i.strings!==void 0?(i._$AI(e,i,t),t+=i.strings.length-2):i._$AI(e[t])),t++}},ue=class n{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(e,t,i,a){this.type=2,this._$AH=p,this._$AN=void 0,this._$AA=e,this._$AB=t,this._$AM=i,this.options=a,this._$Cv=a?.isConnected??!0}get parentNode(){let e=this._$AA.parentNode,t=this._$AM;return t!==void 0&&e?.nodeType===11&&(e=t.parentNode),e}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(e,t=this){e=re(this,e,t),De(e)?e===p||e==null||e===""?(this._$AH!==p&&this._$AR(),this._$AH=p):e!==this._$AH&&e!==O&&this._(e):e._$litType$!==void 0?this.$(e):e.nodeType!==void 0?this.T(e):wn(e)?this.k(e):this._(e)}O(e){return this._$AA.parentNode.insertBefore(e,this._$AB)}T(e){this._$AH!==e&&(this._$AR(),this._$AH=this.O(e))}_(e){this._$AH!==p&&De(this._$AH)?this._$AA.nextSibling.data=e:this.T(se.createTextNode(e)),this._$AH=e}$(e){let{values:t,_$litType$:i}=e,a=typeof i=="number"?this._$AC(e):(i.el===void 0&&(i.el=Re.createElement(xn(i.h,i.h[0]),this.options)),i);if(this._$AH?._$AD===a)this._$AH.p(t);else{let s=new nt(a,this),r=s.u(this.options);s.p(t),this.T(r),this._$AH=s}}_$AC(e){let t=vn.get(e.strings);return t===void 0&&vn.set(e.strings,t=new Re(e)),t}k(e){bi(this._$AH)||(this._$AH=[],this._$AR());let t=this._$AH,i,a=0;for(let s of e)a===t.length?t.push(i=new n(this.O(Le()),this.O(Le()),this,this.options)):i=t[a],i._$AI(s),a++;a<t.length&&(this._$AR(i&&i._$AB.nextSibling,a),t.length=a)}_$AR(e=this._$AA.nextSibling,t){for(this._$AP?.(!1,!0,t);e!==this._$AB;){let i=pn(e).nextSibling;pn(e).remove(),e=i}}setConnected(e){this._$AM===void 0&&(this._$Cv=e,this._$AP?.(e))}},oe=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(e,t,i,a,s){this.type=1,this._$AH=p,this._$AN=void 0,this.element=e,this.name=t,this._$AM=a,this.options=s,i.length>2||i[0]!==""||i[1]!==""?(this._$AH=Array(i.length-1).fill(new String),this.strings=i):this._$AH=p}_$AI(e,t=this,i,a){let s=this.strings,r=!1;if(s===void 0)e=re(this,e,t,0),r=!De(e)||e!==this._$AH&&e!==O,r&&(this._$AH=e);else{let c=e,l,d;for(e=s[0],l=0;l<s.length-1;l++)d=re(this,c[i+l],t,l),d===O&&(d=this._$AH[l]),r||=!De(d)||d!==this._$AH[l],d===p?e=p:e!==p&&(e+=(d??"")+s[l+1]),this._$AH[l]=d}r&&!a&&this.j(e)}j(e){e===p?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,e??"")}},at=class extends oe{constructor(){super(...arguments),this.type=3}j(e){this.element[this.name]=e===p?void 0:e}},st=class extends oe{constructor(){super(...arguments),this.type=4}j(e){this.element.toggleAttribute(this.name,!!e&&e!==p)}},rt=class extends oe{constructor(e,t,i,a,s){super(e,t,i,a,s),this.type=5}_$AI(e,t=this){if((e=re(this,e,t,0)??p)===O)return;let i=this._$AH,a=e===p&&i!==p||e.capture!==i.capture||e.once!==i.once||e.passive!==i.passive,s=e!==p&&(i===p||a);a&&this.element.removeEventListener(this.name,this,i),s&&this.element.addEventListener(this.name,this,e),this._$AH=e}handleEvent(e){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,e):this._$AH.handleEvent(e)}},ot=class{constructor(e,t,i){this.element=e,this.type=6,this._$AN=void 0,this._$AM=t,this.options=i}get _$AU(){return this._$AM._$AU}_$AI(e){re(this,e)}},Sn={M:vi,P:W,A:wi,C:1,L:Cn,R:nt,D:wn,V:re,I:ue,H:oe,N:st,U:rt,B:at,F:ot},Fs=mi.litHtmlPolyfillSupport;Fs?.(Re,ue),(mi.litHtmlVersions??=[]).push("3.3.3");var he=(n,e,t)=>{let i=t?.renderBefore??e,a=i._$litPart$;if(a===void 0){let s=t?.renderBefore??null;i._$litPart$=a=new ue(e.insertBefore(Le(),s),s,void 0,t??{})}return a._$AI(n),a};var $i=globalThis,L=class extends j{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let e=super.createRenderRoot();return this.renderOptions.renderBefore??=e.firstChild,e}update(e){let t=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(e),this._$Do=he(t,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return O}};L._$litElement$=!0,L.finalized=!0,$i.litElementHydrateSupport?.({LitElement:L});var Ms=$i.litElementPolyfillSupport;Ms?.({LitElement:L});($i.litElementVersions??=[]).push("4.2.2");var Fe=class extends Error{constructor(t,i,a){super(t);this.deviceCode=i;this.outcomeUnknown=a}},Is="Restart outcome is unknown. Check the device before trying again.",xi="Firmware operation outcome is unknown. Check the device before trying again.",Ts="Application action outcome is unknown. Check the application before trying again.",lt="Installation outcome is unknown. Check applications before trying again.",zs="Policy change outcome is unknown. Check the policy before trying again.",kn="License change outcome is unknown. Check the application before trying again.",Vs="PIR sensitivity change outcome is unknown. Refresh before trying again.";function Us(n){return!n||typeof n!="object"||!("type"in n)?!1:n.type==="cache-cleared"?!0:(n.type==="device-changed"||n.type==="device-removed")&&"serial"in n&&typeof n.serial=="string"&&n.serial.length>0}var ct=class{constructor(e,t=()=>{},i=()=>{},a=()=>{}){this.onStatus=e;this.onIdentityUpdated=t;this.onFirmwareUpdates=i;this.onCacheChanged=a;this.socket=null;this.connected=!1;this.token="";this.nextId=0;this.pending=new Map;this.eventStream=null}connect(e){this.disconnect(),this.onStatus("connecting"),this.openSocket(e)}openSocket(e){this.token=e;let t=location.protocol==="https:"?"wss":"ws",i=new WebSocket(`${t}://${location.host}/api/websocket`);this.socket=i,i.onopen=()=>{this.socket===i&&i.send(JSON.stringify({token:e}))},i.onmessage=a=>{if(this.socket!==i)return;let s=JSON.parse(a.data);if(s.type==="ready"){if(this.build&&s.build&&s.build!==this.build){location.reload();return}this.build??=s.build,this.connected=!0,this.onStatus("connected");return}if(s.type==="device/identity-updated"){this.onIdentityUpdated();return}if(s.type==="firmware/updates-changed"){this.onFirmwareUpdates(s.result);return}if(s.type==="cache/changed"){Us(s.result)&&this.onCacheChanged(s.result);return}if(s.id===void 0)return;if(s.id===this.eventStream?.id){if(s.type==="events/event")this.eventStream.onEvent(s.result);else if(s.type==="events/ready")this.eventStream.onReady();else if(s.type==="events/reconnecting")this.eventStream.onReconnecting?.();else if(s.type==="events/transport")(s.result==="websocket"||s.result==="rtsp")&&this.eventStream.onTransport?.(s.result);else if(s.type==="events/dropped")typeof s.result=="number"&&this.eventStream.onDropped?.(s.result);else if(s.error){let c=this.eventStream;this.eventStream=null,c.onError(s.error.message)}return}let r=this.pending.get(s.id);if(r){if(s.type==="discovery/device"){s.device&&r.onDiscovered?.(s.device);return}if(s.type==="discovery/warning"){s.message&&r.onWarning?.(s.message);return}clearTimeout(r.timer),this.pending.delete(s.id),s.error?r.reject(new Error(s.error.message)):(s.cache_warning&&r.onWarning?.(s.cache_warning),r.resolve(s.result))}},i.onclose=a=>{if(this.socket===i){if(this.disconnect(),a.code===1008){this.onStatus("denied");return}this.onStatus("reconnecting"),this.reconnectTimer=setTimeout(()=>this.openSocket(e),2e3)}}}disconnect(){clearTimeout(this.reconnectTimer);let e=this.socket;this.socket=null,this.connected=!1,this.eventStream=null,this.token="",e?.close();for(let t of this.pending.values())clearTimeout(t.timer),t.reject(new Error(t.unknownMessage??"Connection lost. Try again once reconnected."));this.pending.clear()}startEvents(e,t){this.stopEvents();let i=this.socket;if(i?.readyState!==WebSocket.OPEN||!this.connected){t.onError("Not connected.");return}let a=++this.nextId;this.eventStream={...t,id:a},i.send(JSON.stringify({id:a,type:"device/events-start",device:e}))}stopEvents(){let e=this.eventStream;this.eventStream=null,e&&this.socket?.readyState===WebSocket.OPEN&&this.connected&&this.socket.send(JSON.stringify({id:++this.nextId,type:"device/events-stop",stream:e.id}))}notifyCache(e){this.socket?.readyState===WebSocket.OPEN&&this.connected&&this.socket.send(JSON.stringify({id:++this.nextId,type:"cache/notify",change:e}))}async installApplication(e,t){return this.uploadFile("/api/application-upload",e,t,{"X-Axis-Filename":encodeURIComponent(t.name)},lt)}async upgradeFirmware(e,t,i){return this.uploadFile("/api/firmware-upload",e,t,{"X-Axis-Filename":encodeURIComponent(t.name),"X-Axis-Firmware-Options":encodeURIComponent(JSON.stringify(i))},xi)}async upgradeCatalogFirmware(e,t,i){return this.requestWrite("/api/firmware-catalog-upgrade",{"Content-Type":"application/json"},JSON.stringify({device:e,filename:t.filename,digest:t.digest,options:i,confirmed:!0}),xi)}async uploadLicense(e,t,i){return this.uploadFile("/api/application-license",e,i,{"X-Axis-Package":encodeURIComponent(t.name),"X-Axis-Version":encodeURIComponent(t.version),"X-Axis-Status":encodeURIComponent(t.status),"X-Axis-License-Status":encodeURIComponent(t.license_status)},kn)}async updateApplication(e,t,i){return this.requestWrite("/api/application-update",{"Content-Type":"application/json"},JSON.stringify({device:e,filename:i.package.filename,digest:i.package.digest,version:t.version,status:t.status,vendor:t.vendor,warnings:i.warnings,confirmed:!0}),lt)}async replaceApplication(e,t,i,a){if(!i.replacement)throw new Error("Installation review is unavailable.");return this.requestWrite("/api/application-replace",{"Content-Type":"application/json"},JSON.stringify({device:e,filename:i.package.filename,digest:i.package.digest,version:t.version,status:t.status,vendor:t.vendor,warnings:i.warnings,install_warnings:i.replacement.warnings,remove:a,confirmed:!0}),lt)}async installCatalogApplication(e,t){return this.requestWrite("/api/application-catalog-install",{"Content-Type":"application/json"},JSON.stringify({device:e,filename:t.package.filename,digest:t.package.digest,warnings:t.warnings,confirmed:!0}),lt)}async uploadFile(e,t,i,a,s){return this.requestWrite(e,{"X-Axis-Device":encodeURIComponent(t),...a,"X-Axis-Confirmed":"true","Content-Type":"application/octet-stream"},i,s)}async requestWrite(e,t,i,a){if(!this.connected||!this.token)throw new Error("Not connected.");let s;try{s=await fetch(e,{method:"POST",redirect:"error",headers:{"X-Axis-Token":this.token,...t},body:i})}catch{throw new Error(a)}let r;try{r=await s.json()}catch{throw new Error(a)}if(!s.ok){let c=r?.error?.message;throw new Fe(typeof c=="string"?c:a,typeof r.error?.device_code=="number"?r.error.device_code:null,r.error?.outcome_unknown===!0)}if(r?.result!==null)throw new Error(a)}callWS(e,t,i,a){let s=this.socket;if(s?.readyState!==WebSocket.OPEN||!this.connected)return Promise.reject(new Error("Not connected."));let r=++this.nextId,c=e==="device/restart"?Is:e==="device/firmware-action"?xi:e==="device/mdnssd-setting"?"mDNS-SD change outcome is unknown. Refresh before trying again.":e==="device/mdnssd-discover"?"mDNS-SD discovery outcome is unknown. Check the device before retrying.":e==="device/pir-sensitivity-set"?Vs:e==="device/port-configuration-set"?"Port configuration outcome is unknown. Refresh before trying again.":e==="device/port-state-set"?"Output change outcome is unknown. Refresh before trying again.":e==="device/managed-port-set"?"I/O port change outcome is unknown. Refresh before trying again.":e==="device/application-action"?Ts:e==="device/application-policy-set"?zs:e==="device/application-license-remove"?kn:e==="device/siren-start"?"Start outcome is unknown. Refresh the siren status before trying again.":e==="device/siren-stop"?"Stop outcome is unknown. Refresh the siren status before trying again.":e==="device/siren-config"?"Siren and light change outcome is unknown. Refresh the configuration before trying again.":void 0;return new Promise((l,d)=>{let u=setTimeout(()=>{this.pending.delete(r),d(new Error(c??"Request timed out."))},65e3);this.pending.set(r,{resolve:h=>l(h),reject:d,timer:u,onDiscovered:i,onWarning:a,unknownMessage:c}),s.send(JSON.stringify({id:r,type:e,...t}))})}};var An=n=>n.callWS("devices/list",{}),_n=(n,e,t)=>n.callWS("devices/discover",{stream:!0},e,t),En=(n,e)=>n.callWS("devices/save",e),Pn=(n,e)=>n.callWS("device/settings",{device:e}),Ln=(n,e,t)=>n.callWS("device/configure",{device:e,...t}),Dn=(n,e,t)=>n.callWS("device/health",{device:e},void 0,t),Rn=(n,e,t)=>n.callWS("device/cache",{device:e},void 0,t),Fn=(n,e)=>n.callWS("device/architecture",{device:e}),Mn=(n,e,t)=>n.callWS("device/apis",{device:e},void 0,t),In=(n,e,t)=>n.callWS("device/interfaces",{device:e},void 0,t),Tn=(n,e,t)=>n.callWS("device/read",{device:e,name:t}),zn=(n,e,t)=>n.callWS("device/probe",{device:e,...t}),Vn=(n,e,t,i,a)=>n.callWS("device/configuration-resource",{device:e,api_id:t,version:i,resource:a}),Un=(n,e,t,i)=>n.callWS("device/mdnssd-discover",{device:e,services:t,scan_seconds:i,confirmed:!0}),Ci=(n,e,t)=>n.callWS("device/siren-start",{device:e,...t,confirmed:!0}),Nn=(n,e,t)=>n.callWS("device/siren-stop",{device:e,...t,confirmed:!0}),On=(n,e,t)=>n.callWS("device/siren-config",{device:e,...t,confirmed:!0}),qn=(n,e)=>n.callWS("device/restart",{device:e,confirmed:!0}),Hn=(n,e)=>n.callWS("device/firmware",{device:e}),Bn=(n,e,t,i,a)=>n.callWS("device/firmware-action",{device:e,action:t,previous:i,mode:a,confirmed:!0}),jn=(n,e,t,i,a)=>n.callWS("device/pir-sensitivity-set",{device:e,sensor_id:t,previous:i,sensitivity:a,confirmed:!0}),Wn=(n,e,t,i,a)=>n.callWS("device/mdnssd-setting",{device:e,field:t,previous:i,value:a,confirmed:!0}),Kn=(n,e,t,i,a,s)=>n.callWS("device/port-configuration-set",{device:e,port_id:t,previous:i,configurable:a,settings:s,confirmed:!0}),Si=(n,e,t,i,a)=>n.callWS("device/managed-port-set",{device:e,port_id:t,previous:i,settings:a,confirmed:!0}),Xn=(n,e)=>n.callWS("device/port-states",{device:e}),Yn=(n,e,t,i)=>n.callWS("device/port-state-set",{device:e,port_id:t,previous:i,active:!i,confirmed:!0}),dt=(n,e,t)=>n.callWS("device/applications",{device:e},void 0,t),Jn=(n,e)=>n.callWS("device/application-support",{device:e}),Gn=(n,e,t)=>n.callWS("device/acap-updates",{device:e},void 0,t),Zn=(n,e)=>n.callWS("device/acap-install-candidates",{device:e}),Qn=(n,e,t)=>n.installCatalogApplication(e,t),ea=(n,e,t,i)=>n.updateApplication(e,t,i),ta=(n,e)=>n.callWS("device/application-sdks",{device:e}),ia=(n,e,t)=>n.callWS("device/application-policy",{device:e},void 0,t),na=(n,e,t,i)=>n.callWS("device/application-policy-set",{device:e,previous:t,value:i,confirmed:!0}),aa=(n,e,t)=>n.callWS("device/application-license-remove",{device:e,package:t.name,version:t.version,status:t.status,license_status:t.license_status,confirmed:!0}),sa=(n,e,t,i)=>n.uploadLicense(e,t,i),ra=(n,e,t)=>n.installApplication(e,t),oa=(n,e,t,i)=>n.callWS("device/application-action",{device:e,action:i,package:t.name,version:t.version,status:t.status,confirmed:!0});function k(n,e,t){for(let i of e){let a=n[i];Object.defineProperty(n,i,{configurable:!0,enumerable:!0,get:()=>a,set:s=>{Object.is(a,s)||(a=s,t())}})}}var x=class{constructor(){this.generation=0}start(){let e=++this.generation;return()=>e===this.generation}watch(){let e=this.generation;return()=>e===this.generation}cancel(){this.generation++}},Me=class{constructor(){this.requests=new Map}start(e){let t=this.requests.get(e);return t||(t=new x,this.requests.set(e,t)),t.start()}cancel(e){this.requests.get(e)?.cancel()}cancelAll(){for(let e of this.requests.values())e.cancel()}keys(){return this.requests.keys()}};var pt=class{constructor(e,t,i){this.host=e;this.connection=t;this.cacheCleared=i;this.state={open:!1,group:null,settings:null,loading:!1,pending:!1,error:"",cacheClearConfirming:!1,cacheClearSucceeded:!1,automatic:!0,firmwareDaily:!1,selection:[],folder:"",folderBrowserOpen:!1,folderBrowser:null,folderBrowserPending:!1,folderBrowserError:"",catalog:null,catalogError:"",firmwareCatalog:null,firmwareCatalogError:""};this.settingsRequest=new x;this.folderBrowserRequest=new x;this.catalogRequest=new x;this.firmwareCatalogRequest=new x;this.open=async()=>{let e=this.settingsRequest.start();this.catalogRequest.cancel(),this.closeFolderBrowser(),this.update({open:!0,group:null,settings:null,catalog:null,catalogError:"",error:"",cacheClearConfirming:!1,cacheClearSucceeded:!1,loading:!0,pending:!1});try{let t=await this.connection.callWS("server/settings",{});if(!e()||!this.state.open)return;this.update({settings:t,...this.draft(t)}),t.acap_folder&&this.loadAcapCatalog()}catch(t){e()&&this.state.open&&this.update({error:t.message})}finally{e()&&this.update({loading:!1})}};this.openServerSettingsGroup=e=>{let{settings:t,pending:i}=this.state;!t||i||this.update({group:e,error:"",cacheClearConfirming:!1,cacheClearSucceeded:!1,...this.draft(t),folder:e==="Firmware images"?t.firmware_folder??"":t.acap_folder??""})};this.closeServerSettingsGroup=()=>{if(this.state.pending)return;let e=this.state.group;this.update({group:null,error:""}),this.closeFolderBrowser(),this.host.updateComplete.then(()=>[...this.host.renderRoot.querySelectorAll(".server-setting-trigger")].find(t=>t.textContent?.trim()===e)?.focus())};this.closeFolderBrowser=()=>{this.folderBrowserRequest.cancel(),this.update({folderBrowserOpen:!1,folderBrowser:null,folderBrowserPending:!1,folderBrowserError:""})};this.browseFolders=async e=>{let t=this.folderBrowserRequest.start();this.update({folderBrowserOpen:!0,folderBrowserPending:!0,folderBrowserError:""});try{let i=await this.connection.callWS("server/browse-folders",{path:e});t()&&this.state.open&&this.update({folderBrowser:i})}catch(i){t()&&this.state.open&&this.update({folderBrowserError:i.message})}finally{t()&&this.update({folderBrowserPending:!1})}};this.loadAcapCatalog=async(e=!1)=>{let t=this.catalogRequest.start();this.update({catalogError:""});try{let i=await this.connection.callWS(e?"acap/scan":"acap/catalog",{});t()&&this.state.open&&this.update({catalog:i,catalogError:i.error})}catch(i){t()&&this.state.open&&this.update({catalogError:i.message})}};this.loadFirmwareCatalog=async(e=!1)=>{let t=this.firmwareCatalogRequest.start();this.update({firmwareCatalogError:""});try{let i=await this.connection.callWS(e?"firmware/scan":"firmware/catalog",{});t()&&this.update({firmwareCatalog:i,firmwareCatalogError:i.error})}catch(i){t()&&this.update({firmwareCatalog:null,firmwareCatalogError:i.message})}};this.saveServerSettings=async e=>{e.preventDefault();let{group:t,settings:i,pending:a,folderBrowserOpen:s}=this.state;if(a||s||!i||t!=="Discovery network interfaces"&&t!=="ACAP packages"&&t!=="Firmware images"&&t!=="Online firmware checks")return;if(t==="Discovery network interfaces"&&!this.state.automatic&&!this.state.selection.length){this.update({error:"Select at least one interface, or use automatic discovery."});return}let r=this.settingsRequest.start();t==="ACAP packages"&&this.catalogRequest.cancel(),this.update({pending:!0,error:""});try{let c=await this.connection.callWS("server/configure",{...t==="Discovery network interfaces"?{interfaces:this.state.automatic?null:this.state.selection}:t==="Online firmware checks"?{firmware_daily:this.state.firmwareDaily}:t==="ACAP packages"?{acap_folder:this.state.folder.trim()||null}:{firmware_folder:this.state.folder.trim()||null}});if(!r()||!this.state.open)return;this.update({settings:c,pending:!1}),this.closeServerSettingsGroup(),t==="ACAP packages"&&this.loadAcapCatalog(),t==="Firmware images"&&(this.clearFirmwareCatalog(),this.loadFirmwareCatalog())}catch(c){r()&&this.state.open&&this.update({error:c.message})}finally{r()&&this.update({pending:!1})}};this.clearCachedData=async()=>{if(!this.state.cacheClearConfirming||this.state.pending)return;let e=this.settingsRequest.start();this.update({pending:!0,error:"",cacheClearSucceeded:!1});try{await this.connection.callWS("server/cache-clear",{confirmed:!0}),this.cacheCleared(),e()&&this.state.open&&this.update({cacheClearConfirming:!1,cacheClearSucceeded:!0})}catch(t){e()&&this.state.open&&this.update({error:t.message})}finally{e()&&this.update({pending:!1})}};k(this,["state"],()=>e.requestUpdate())}update(e){this.state={...this.state,...e}}close(){this.settingsRequest.cancel(),this.catalogRequest.cancel(),this.closeFolderBrowser(),this.update({open:!1,group:null,loading:!1,pending:!1})}syncDialog(){this.host.renderRoot.querySelector("axis-dialog.server-settings-group")?.syncOpen(this.state.open&&this.state.group!==null)}draft(e){return{firmwareDaily:e.firmware_daily??!1,folder:e.acap_folder??"",automatic:e.selected===null,selection:e.selected??e.interfaces.filter(t=>t.up&&t.addresses.length).map(t=>t.name)}}clearFirmwareCatalog(){this.firmwareCatalogRequest.cancel(),this.update({firmwareCatalog:null,firmwareCatalogError:""})}};var ut=class{constructor(e){this.host=e;this.state=null;this.warning="";this.scan=async()=>{if(!this.host.canScan()||this.state?.status==="scanning")return;this.host.clearRegistration();let e={status:"scanning",devices:this.state?.devices??[]};this.state=e,this.warning="";try{let t=await _n(this.host.connection,i=>{if(this.state!==e)return;let a=new Map(e.devices.map(s=>[s.host,s]));a.set(i.host,i),e={status:"scanning",devices:[...a.values()]},this.state=e},i=>{this.state===e&&(this.warning=i)});if(this.state===e){let i=new Map(t.map(s=>[s.host,s])),a=e.devices.flatMap(({host:s})=>{let r=i.get(s);return i.delete(s),r?[r]:[]});this.state={status:"complete",devices:[...a,...i.values()]}}}catch(t){this.state===e&&(this.state={status:"error",devices:e.devices,message:t.message})}};k(this,["state","warning"],()=>e.requestUpdate())}interrupt(){this.state&&(this.state={status:"interrupted",devices:this.state.devices})}};function D(n){return n.alias.trim()||n.discovery?.name.trim()||n.model.trim()||n.serial}var ht=class{constructor(e,t,i){this.connection=e;this.downloaded=i;this.result=null;this.error="";this.pending=!1;this.connected=!1;this.latest=new x;this.load=()=>this.request(()=>this.connection.callWS("firmware/online",{}));this.check=e=>this.request(()=>this.connection.callWS("firmware/check-online",e?{device:e}:{}));this.download=(e,t)=>this.request(()=>this.connection.callWS("firmware/download",{device:e,version:t}));k(this,["result","error","pending"],t)}connectionChanged(e){this.connected=e,this.latest.cancel(),clearTimeout(this.timer),this.pending=!1,e&&this.load()}dispose(){this.connectionChanged(!1)}clear(){this.result=null,this.error="",this.connectionChanged(this.connected)}async request(e){if(!this.connected||this.pending)return;let t=this.latest.watch();clearTimeout(this.timer),this.pending=!0,this.error="";try{let i=await e();if(t()){let a=Object.entries(i.devices).some(([s,r])=>r.download?.stage==="downloaded"&&(this.result?.folder!==i.folder||this.result?.devices[s]?.download?.stage!=="downloaded"||this.result?.devices[s]?.download?.filename!==r.download.filename));this.result=i,a&&await this.downloaded?.()}}catch(i){t()&&(this.error=i.message)}finally{t()&&(this.pending=!1,this.connected&&(this.timer=setTimeout(()=>{this.load()},!this.error&&(this.result?.checking||Object.values(this.result?.devices??{}).some(i=>i.download?.stage==="queued"||i.download?.stage==="downloading"))?1e3:6e4)))}}};var fe=new Set(["updated","awaiting_commit","failed","unknown","skipped"]);function la(n){return n.filter(e=>e.comparison==="newer").map(e=>e.image).sort((e,t)=>{let i=e.version.split(".").map(BigInt),a=t.version.split(".").map(BigInt);for(let s=0;s<Math.max(i.length,a.length);s++){let r=(a[s]??0n)-(i[s]??0n);if(r)return r>0n?1:-1}return e.filename.localeCompare(t.filename)})[0]??null}var ft=class{constructor(e,t){this.host=e;this.connection=t;this.open=!1;this.connected=!1;this.showAll=!1;this.mode="sequential";this.limit="2";this.pending=!1;this.error="";this.progressError="";this.review=null;this.reviewConcurrency=1;this.progress=null;this.choices=new Map;this.latest=new x;this.clockOffset=0;this.uncertain=!1;this.polledAt=0;this.progressRead=null;this.revision=-1;this.selection=!1;this.acknowledged="";this.back=()=>{this.running||(this.acknowledged=this.batchKey,this.selection=!0,this.error="",this.refresh())};this.show=async()=>{this.open=!0,this.uncertain=!0,this.error="",await this.refresh()};this.close=()=>{this.pending||(this.open=!1,this.review=null,this.host.focusTrigger())};this.refresh=async()=>{if(!this.connected||this.pending)return;await Promise.all([this.host.refreshCatalog(),this.loadProgress(),this.online.load()]);let e=this.host.devices().filter(t=>!this.choices.has(t.serial));if(e.length){let t=new Map(this.choices);for(let i of e){let a=la(this.matches(i.serial));t.set(i.serial,{image:a,included:a!==null})}this.choices=t}};this.progressChanged=e=>{this.connected&&(this.accept(e),this.schedule())};this.loadProgress=()=>{if(!this.connected)return Promise.resolve();if(this.progressRead)return this.progressRead;let e=this.readProgress().finally(()=>{this.progressRead=null});return this.progressRead=e,e};this.readProgress=async()=>{if(!this.connected)return;let e=this.latest.watch(),t=this.revision;clearTimeout(this.timer);try{let i=await this.connection.callWS("firmware/updates",{});e()&&this.accept(i)}catch(i){e()&&t===this.revision&&(this.progressError=i.message,this.uncertain=!0)}finally{this.polledAt=Date.now(),this.schedule()}};this.prepare=async(e=this.selected)=>{if(this.locked||!e.length)return;let t=this.mode==="sequential"?1:this.limit==="all"?e.length:Number(this.limit);if(!Number.isInteger(t)||t<1){this.error="Choose a positive whole number of parallel updates.";return}let i=this.latest.watch();this.pending=!0,this.error="";try{let a=[];for(let s of e){let r=this.image(s);if(!r)throw new Error("Firmware selection changed. Refresh updates.");let c=await this.connection.callWS("device/firmware",{device:s});if(!i())return;if(c.status.is_committed===!1)throw new Error(`Commit the active firmware on ${this.name(s)} before upgrading.`);let l={active_firmware_version:c.status.active_firmware_version,active_firmware_part:c.status.active_firmware_part,inactive_firmware_version:c.status.inactive_firmware_version,is_committed:c.status.is_committed,pending_commit:c.status.pending_commit,last_upgrade_at:c.status.last_upgrade_at};a.push({device:s,filename:r.filename,digest:r.digest,previous:l})}this.review=a,this.reviewConcurrency=Math.min(t,a.length)}catch(a){i()&&(this.error=a.message)}finally{this.pending=!1}};this.confirm=async()=>{if(!this.review||this.locked)return;let e=this.latest.start();this.pending=!0,this.error="";try{let t=await this.connection.callWS("firmware/updates-start",{devices:this.review,concurrency:this.reviewConcurrency,confirmed:!0});if(!e())return;this.accept(t),this.review=null}catch(t){if(!e())return;this.error=`${t.message} Refresh progress before submitting again; the server may have received the batch.`,this.uncertain=!0,this.review=null}finally{this.pending=!1,this.loadProgress()}};this.skip=async e=>{if(!this.connected||this.pending)return;let t=this.latest.start();this.pending=!0,this.error="";try{let i=await this.connection.callWS("firmware/updates-skip",{job:e});t()&&this.accept(i)}catch(i){t()&&(this.error=i.message)}finally{this.pending=!1}};this.recheck=async()=>{if(!this.connected||this.pending||this.running||this.uncertain)return;this.pending=!0,this.error="";let e=this.latest.start();try{let t=await this.connection.callWS("firmware/updates-recheck",{});e()&&this.accept(t)}catch(t){e()&&(this.error=t.message,this.uncertain=!0)}finally{this.pending=!1,this.schedule()}};this.online=new ht(t,()=>e.requestUpdate(),()=>this.host.refreshCatalog()),k(this,["open","connected","showAll","mode","limit","pending","error","progressError","review","reviewConcurrency","progress","choices","clockOffset","uncertain","polledAt","selection","acknowledged"],()=>e.requestUpdate())}get batchKey(){return this.progress?.jobs.map(e=>e.id).join(",")??""}get batchView(){return!!this.batchKey&&(this.running||!this.selection)}get finished(){return this.progress?.jobs.filter(e=>fe.has(e.stage)).length??0}get indicator(){if(!this.connected||this.uncertain)return"unavailable";if(this.running)return"running";let e=this.progress?.jobs??[];if(!e.length||this.acknowledged===this.batchKey)return"idle";let t=e.filter(i=>i.stage!=="skipped");return t.length?t.every(i=>i.stage==="updated")?"completed":t.every(i=>i.stage==="failed")?"failed":"attention":"skipped"}get progressLabel(){let e=this.progress?.jobs.length??0;return this.indicator==="running"?`Updates: ${this.finished} of ${e} finished`:`Updates: ${this.indicator==="idle"?"no unacknowledged results":this.indicator==="unavailable"?"status unavailable":this.indicator==="attention"?"attention needed":this.indicator}`}get canRecheck(){return this.progress?.jobs.some(e=>e.stage==="unknown"||e.stage==="awaiting_commit")??!1}get duration(){let e=this.progress?.jobs??[],t=e.flatMap(a=>a.started_at===null?[]:[a.started_at]),i=e.flatMap(a=>a.finished_at===null?[]:[a.finished_at]);return t.length&&i.length?this.formatElapsed(Math.max(...i)-Math.min(...t)):"00:00"}count(e){return this.progress?.jobs.filter(t=>t.stage===e).length??0}registered(e){return this.host.devices().find(t=>t.serial===e)}get devices(){return this.host.devices().filter(e=>this.showAll||this.online.result?.devices[e.serial]?.comparison==="newer"||this.matches(e.serial).some(t=>t.comparison==="newer"))}get catalog(){return this.host.catalog()}get running(){return this.progress?.jobs.some(e=>!fe.has(e.stage)||e.started_at!==null&&e.finished_at===null)??!1}get locked(){return!this.connected||this.pending||this.running||this.uncertain||this.progress===null}get selected(){return this.host.devices().filter(e=>this.choices.get(e.serial)?.included&&this.image(e.serial)!==null).map(e=>e.serial)}matches(e){return this.catalog?.matches[e]??[]}image(e){let t=this.choices.get(e)?.image;return this.matches(e).find(i=>i.image.filename===t?.filename&&i.image.digest===t.digest)?.image??null}name(e){let t=this.host.devices().find(i=>i.serial===e);return t?D(t):e}elapsed(e){return e.started_at===null?"Not started":this.formatElapsed((e.finished_at??Date.now()+this.clockOffset)-e.started_at)}formatElapsed(e){let t=Math.max(0,Math.floor(e/1e3));return`${Math.floor(t/60).toString().padStart(2,"0")}:${(t%60).toString().padStart(2,"0")}`}connectionChanged(e){this.online.connectionChanged(e),this.connected=e,this.uncertain=!0,this.latest.cancel(),clearTimeout(this.timer),this.review=null,this.revision=-1,e&&this.refresh()}dispose(){this.online.dispose(),this.open=!1,this.connected=!1,this.latest.cancel(),clearTimeout(this.timer)}accept(e){if(e.revision<this.revision)return;let t=this.running,i=this.batchKey;this.progress=e,this.revision=e.revision,i!==this.batchKey&&(this.selection=!1,this.acknowledged=""),this.clockOffset=e.server_time-Date.now(),this.progressError="",this.uncertain=!1,t&&!this.running&&this.host.refreshCatalog()}schedule(){clearTimeout(this.timer),this.connected&&(this.open||this.running||this.uncertain)&&(this.timer=setTimeout(()=>{this.loadProgress()},1e3))}select(e,t){let i=this.matches(e).find(a=>a.image.filename===t)?.image??null;this.choices=new Map(this.choices).set(e,{image:i,included:i!==null})}include(e,t){let i=this.choices.get(e);i&&(this.choices=new Map(this.choices).set(e,{...i,included:t}))}selectEligible(e){let t=new Map(this.choices);for(let i of this.host.devices()){let a=la(this.matches(i.serial)),s=t.get(i.serial);e?t.set(i.serial,{image:a,included:a!==null}):s&&t.set(i.serial,{...s,included:!1})}this.choices=t}};function K(n){let e=n?.trim().toLowerCase().replace(/\*+$/,"").replace(/[:-]/g,"");return e&&/^[0-9a-f]{12}$/.test(e)?e:void 0}function ca(n,...e){let[t,...i]=e.map(a=>a?.trim()??"");return[t===n?"":t,...i].filter(Boolean).join(" \xB7 ")}function Ie(n,e,t){let i=n.discovery?.macaddress||K(n.serial)?.match(/../g)?.join(":")||n.serial;return ca(D(n),t||n.model||n.discovery?.model,e||n.discovery?.firmware,n.host,i)}function da(n){return ca(n.name||n.host,n.model,n.firmware,n.name?n.host:"",n.macaddress)}function gt(n,e,t){let i=n.result?.devices[e],a=i?.download,s=a?.stage==="queued"||a?.stage==="downloading";return o`<section aria-label="Online firmware">
     <p>
       Latest published: ${i?.version||"Not checked"}
       ${i?.version&&i.comparison==="newer"?" \xB7 Newer available online":i?.version&&i.comparison==="not_newer"?" \xB7 No newer release":""}
     </p>
     ${i?.checked_at!=null?o`<p>Last checked: ${new Date(i.checked_at*1e3).toLocaleString()}${i.error?" (stale)":""}</p>`:p}
     ${i?.error?o`<p role="alert">${i.error}</p>`:p}
-    ${a.error||a.result?.error?o`<p role="alert">${a.error||a.result?.error}</p>`:p}
+    ${n.error||n.result?.error?o`<p role="alert">${n.error||n.result?.error}</p>`:p}
     <axis-button
-      ?disabled=${!t||a.pending||a.result?.checking}
-      @click=${()=>a.check(e)}
+      ?disabled=${!t||n.pending||n.result?.checking}
+      @click=${()=>n.check(e)}
       >Check online</axis-button
     >
     ${i?.url?o`<a href=${i.url} target="_blank" rel="noopener noreferrer">Open release folder</a>`:p}
     ${i?.comparison==="newer"&&i.version?o`
             <axis-button
-              ?disabled=${!t||a.pending||!a.result?.folder||n}
-              @click=${()=>a.download(e,i.version)}
-              >${s?.stage==="failed"?"Retry download":"Download firmware"}</axis-button
+              ?disabled=${!t||n.pending||!n.result?.folder||s}
+              @click=${()=>n.download(e,i.version)}
+              >${a?.stage==="failed"?"Retry download":"Download firmware"}</axis-button
             >
-            ${a.result?.folder?p:o`<p>Choose a firmware folder in Server settings to download.</p>`}
+            ${n.result?.folder?p:o`<p>Choose a firmware folder in Server settings to download.</p>`}
           `:p}
-    ${n?o`<p role="status">
-              ${s.stage==="queued"?"Download queued":"Downloading firmware"}
-              · ${Math.floor(s.received/1048576)}
-              MB${s.total?` / ${Math.ceil(s.total/1048576)} MB`:""}
+    ${s?o`<p role="status">
+              ${a.stage==="queued"?"Download queued":"Downloading firmware"}
+              · ${Math.floor(a.received/1048576)}
+              MB${a.total?` / ${Math.ceil(a.total/1048576)} MB`:""}
             </p>
             <progress
               aria-label="Firmware download"
-              value=${s.total?s.received:p}
-              max=${s.total||1}
+              value=${a.total?a.received:p}
+              max=${a.total||1}
             ></progress>`:p}
-    ${s?.stage==="downloaded"?o`<p role="status">Downloaded · ${s.filename}</p>`:p}
-    ${s?.error?o`<p role="alert">${s.error}</p>`:p}
-    ${a.result?.checking?o`<p role="status">Checking online…</p>`:p}
-  </section>`}var Qa={queued:"Queued",checking:"Checking device",uploading:"Uploading firmware",waiting:"Waiting for device",responding:"Device responding",verifying:"Verifying firmware",updated:"Updated",awaiting_commit:"Awaiting commit",failed:"Update failed",unknown:"Could not verify",skipped:"Skipped"};function vi(a){return o`<span
+    ${a?.stage==="downloaded"?o`<p role="status">Downloaded · ${a.filename}</p>`:p}
+    ${a?.error?o`<p role="alert">${a.error}</p>`:p}
+    ${n.result?.checking?o`<p role="status">Checking online…</p>`:p}
+  </section>`}var pa={queued:"Queued",checking:"Checking device",uploading:"Uploading firmware",waiting:"Waiting for device",responding:"Device responding",verifying:"Verifying firmware",updated:"Updated",awaiting_commit:"Awaiting commit",failed:"Update failed",unknown:"Could not verify",skipped:"Skipped"};function ki(n){return o`<span
     class="firmware-state"
-    data-state=${a}
+    data-state=${n}
     aria-hidden="true"
   >
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
       <circle cx="12" cy="12" r="10"></circle>
-      <path d=${a==="completed"?"m5 12 4 4 10-10":a==="failed"?"m7 7 10 10M17 7 7 17":a==="attention"||a==="unavailable"?"M12 6v7m0 4h.01":a==="skipped"?"M6 12h12":""}></path>
+      <path d=${n==="completed"?"m5 12 4 4 10-10":n==="failed"?"m7 7 10 10M17 7 7 17":n==="attention"||n==="unavailable"?"M12 6v7m0 4h.01":n==="skipped"?"M6 12h12":""}></path>
     </svg>
-  </span>`}var es=C`
+  </span>`}var ua=C`
   .firmware-updates-dialog {
     width: min(64rem, calc(100vw - 2rem));
   }
@@ -125,35 +125,35 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
       animation: none;
     }
   }
-`;function _n(a){let e=a.progress?.jobs??[];return o`
-    <p role="status">${a.finished} of ${e.length} finished</p>
-    ${e.map(t=>{let i=a.registered(t.device),s=de.has(t.stage)?t.stage==="updated"?"completed":t.stage==="failed"?"failed":t.stage==="skipped"?"skipped":"attention":t.stage==="queued"?"idle":"running";return o`<section
+`;function Ns(n){let e=n.progress?.jobs??[];return o`
+    <p role="status">${n.finished} of ${e.length} finished</p>
+    ${e.map(t=>{let i=n.registered(t.device),a=fe.has(t.stage)?t.stage==="updated"?"completed":t.stage==="failed"?"failed":t.stage==="skipped"?"skipped":"attention":t.stage==="queued"?"idle":"running";return o`<section
         class="firmware-update-row"
-        aria-label=${a.name(t.device)}
+        aria-label=${n.name(t.device)}
       >
-        <h3>${a.name(t.device)}</h3>
+        <h3>${n.name(t.device)}</h3>
         <p>
-          ${i?Re(i,t.stage==="updated"||t.stage==="awaiting_commit"?t.version:t.previous_version??void 0,a.catalog?.devices[t.device]?.model):t.device}
+          ${i?Ie(i,t.stage==="updated"||t.stage==="awaiting_commit"?t.version:t.previous_version??void 0,n.catalog?.devices[t.device]?.model):t.device}
         </p>
         <p>
           ${t.previous_version??"Unknown version"} →
           ${t.version||"Unknown version"}
         </p>
         <div class="firmware-update-progress" role="status">
-          ${vi(s)}
-          <span>${Qa[t.stage]}</span>
+          ${ki(a)}
+          <span>${pa[t.stage]}</span>
           <span
             class="firmware-update-timer"
             role="timer"
             aria-live="off"
             aria-label="Elapsed execution time"
-            >${!de.has(t.stage)&&t.started_at!==null?a.elapsed(t):p}</span
+            >${!fe.has(t.stage)&&t.started_at!==null?n.elapsed(t):p}</span
           >
         </div>
         ${t.stage==="queued"?o`<axis-button
-                ?disabled=${!a.connected||a.pending}
-                @click=${()=>a.skip(t.id)}
-                >Exclude queued ${a.name(t.device)}</axis-button
+                ?disabled=${!n.connected||n.pending}
+                @click=${()=>n.skip(t.id)}
+                >Exclude queued ${n.name(t.device)}</axis-button
               >`:p}
         <details>
           <summary>Details</summary>
@@ -161,32 +161,32 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
           ${t.message?o`<p>${t.message}</p>`:p}
           ${t.upload_message?o`<p>${t.upload_message}</p>`:p}
           ${t.responded_at!==null?o`<p>Last response: ${new Date(t.responded_at).toLocaleTimeString()}</p>`:p}
-          ${t.started_at!==null&&de.has(t.stage)?o`<p>Elapsed time: ${a.elapsed(t)}</p>`:p}
+          ${t.started_at!==null&&fe.has(t.stage)?o`<p>Elapsed time: ${n.elapsed(t)}</p>`:p}
         </details>
       </section>`})}
-    ${a.running?e.some(t=>t.stage==="queued")?o`<axis-button
-              ?disabled=${!a.connected||a.pending}
-              @click=${()=>a.skip(null)}
+    ${n.running?e.some(t=>t.stage==="queued")?o`<axis-button
+              ?disabled=${!n.connected||n.pending}
+              @click=${()=>n.skip(null)}
               >Stop remaining queue</axis-button
             >`:p:o`<section
             class="firmware-update-summary"
             aria-label="Update summary"
           >
             <h3>
-              ${a.count("failed")||a.canRecheck?"Updates finished \u2014 attention needed":a.count("updated")?"Updates complete":"Updates finished"}
+              ${n.count("failed")||n.canRecheck?"Updates finished \u2014 attention needed":n.count("updated")?"Updates complete":"Updates finished"}
             </h3>
             <p>
-              ${["updated","awaiting_commit","failed","unknown","skipped"].filter(t=>a.count(t)).map(t=>`${a.count(t)} ${Qa[t].toLowerCase()}`).join(" \xB7 ")}
+              ${["updated","awaiting_commit","failed","unknown","skipped"].filter(t=>n.count(t)).map(t=>`${n.count(t)} ${pa[t].toLowerCase()}`).join(" \xB7 ")}
             </p>
-            <p>Total elapsed time: ${a.duration}</p>
-            ${a.canRecheck?o`<axis-button
-                    ?disabled=${!a.connected||a.pending||a.progressError!==""}
-                    @click=${a.recheck}
+            <p>Total elapsed time: ${n.duration}</p>
+            ${n.canRecheck?o`<axis-button
+                    ?disabled=${!n.connected||n.pending||n.progressError!==""}
+                    @click=${n.recheck}
                     >Check unresolved devices</axis-button
                   >`:p}
             <axis-button
-              ?disabled=${!a.connected||a.pending}
-              @click=${a.back}
+              ?disabled=${!n.connected||n.pending}
+              @click=${n.back}
               >Back to available updates</axis-button
             >
           </section>`}
@@ -194,15 +194,15 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
       Updates continue when you close this window. Keep the local server
       running.
     </p>
-  `}function En(a){return o`<section aria-label="Review firmware updates">
+  `}function Os(n){return o`<section aria-label="Review firmware updates">
     <h3>Confirm firmware updates</h3>
     <p role="alert">
       Devices reboot and may become unavailable. Modern upgrades remove previous
       firmware even if the upgrade fails. No factory reset is requested;
       automatic commit and rollback use device defaults where supported.
     </p>
-    ${a.reviewConcurrency>1?o`<p role="alert">
-            Up to ${a.reviewConcurrency} devices will update
+    ${n.reviewConcurrency>1?o`<p role="alert">
+            Up to ${n.reviewConcurrency} devices will update
             simultaneously and may all become unavailable together.
           </p>`:o`<p>Devices will update sequentially, one at a time.</p>`}
     <p>
@@ -210,52 +210,52 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
       image.
     </p>
     <ul>
-      ${a.review?.map(e=>o`<li>${a.name(e.device)} (${e.device}): ${e.previous.active_firmware_version} → ${e.filename}</li>`)}
+      ${n.review?.map(e=>o`<li>${n.name(e.device)} (${e.device}): ${e.previous.active_firmware_version} → ${e.filename}</li>`)}
     </ul>
-    <axis-button ?disabled=${a.locked} @click=${a.confirm}
-      >Confirm updates (${a.review?.length})</axis-button
+    <axis-button ?disabled=${n.locked} @click=${n.confirm}
+      >Confirm updates (${n.review?.length})</axis-button
     >
     <axis-button
-      ?disabled=${a.pending}
-      @click=${()=>{a.review=null}}
+      ?disabled=${n.pending}
+      @click=${()=>{n.review=null}}
       >Back to selection</axis-button
     >
-  </section>`}function Ln(a){let e=a.locked,t=Object.values(a.online.result?.devices??{}).filter(i=>i.error).length;return o`
+  </section>`}function qs(n){let e=n.locked,t=Object.values(n.online.result?.devices??{}).filter(i=>i.error).length;return o`
     <p>
       Update registered devices from the server firmware folder. Administrator
       credentials are required.
     </p>
-    ${a.catalog?.error?o`<p class="error" role="alert">${a.catalog.error}</p>`:p}
-    ${a.catalog?.folder?p:o`<p>Configure a firmware folder in Server settings to find available images.</p>`}
+    ${n.catalog?.error?o`<p class="error" role="alert">${n.catalog.error}</p>`:p}
+    ${n.catalog?.folder?p:o`<p>Configure a firmware folder in Server settings to find available images.</p>`}
     ${t?o`<p role="alert">Online checks failed for ${t} device${t===1?"":"s"}. Enable Show all devices for details.</p>`:p}
     <div class="firmware-update-controls">
       <label
         ><input
           type="checkbox"
-          .checked=${a.showAll}
-          @change=${i=>{a.showAll=i.target.checked}}
+          .checked=${n.showAll}
+          @change=${i=>{n.showAll=i.target.checked}}
         />Show all devices</label
       >
       <axis-button
-        ?disabled=${!a.connected||a.pending}
-        @click=${a.refresh}
+        ?disabled=${!n.connected||n.pending}
+        @click=${n.refresh}
         >Refresh updates</axis-button
       >
       <axis-button
-        ?disabled=${!a.connected||a.online.pending||a.online.result?.checking}
-        @click=${()=>a.online.check()}
+        ?disabled=${!n.connected||n.online.pending||n.online.result?.checking}
+        @click=${()=>n.online.check()}
         >Check online</axis-button
       >
-      ${a.online.result?.checking?o`<p role="status">Checking online…</p>`:p}
-      ${a.online.error||a.online.result?.error?o`<p role="alert">${a.online.error||a.online.result?.error}</p>`:p}
+      ${n.online.result?.checking?o`<p role="status">Checking online…</p>`:p}
+      ${n.online.error||n.online.result?.error?o`<p role="alert">${n.online.error||n.online.result?.error}</p>`:p}
       <axis-button
         ?disabled=${e}
-        @click=${()=>a.selectEligible(!0)}
+        @click=${()=>n.selectEligible(!0)}
         >Select all eligible</axis-button
       >
       <axis-button
         ?disabled=${e}
-        @click=${()=>a.selectEligible(!1)}
+        @click=${()=>n.selectEligible(!1)}
         >Clear selection</axis-button
       >
     </div>
@@ -264,97 +264,97 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         >Update mode
         <select
           aria-label="Update mode"
-          .value=${a.mode}
+          .value=${n.mode}
           ?disabled=${e}
-          @change=${i=>{a.mode=i.target.value==="parallel"?"parallel":"sequential"}}
+          @change=${i=>{n.mode=i.target.value==="parallel"?"parallel":"sequential"}}
         >
           <option value="sequential">Sequential</option>
           <option value="parallel">Parallel</option>
         </select>
       </label>
-      ${a.mode==="parallel"?o`
+      ${n.mode==="parallel"?o`
               <label
                 ><input
                   type="checkbox"
-                  .checked=${a.limit==="all"}
+                  .checked=${n.limit==="all"}
                   ?disabled=${e}
-                  @change=${i=>{a.limit=i.target.checked?"all":"2"}}
+                  @change=${i=>{n.limit=i.target.checked?"all":"2"}}
                 />All selected devices at once</label
               >
-              ${a.limit!=="all"?o`<label
+              ${n.limit!=="all"?o`<label
                       >Maximum simultaneous updates
                       <input
                         type="number"
                         min="1"
                         max="1000"
-                        .value=${a.limit}
+                        .value=${n.limit}
                         ?disabled=${e}
-                        @input=${i=>{a.limit=i.target.value}}
+                        @input=${i=>{n.limit=i.target.value}}
                     /></label>`:p}
             `:p}
       <axis-button
-        ?disabled=${e||!a.selected.length}
-        @click=${()=>a.prepare()}
-        >Update selected (${a.selected.length})</axis-button
+        ?disabled=${e||!n.selected.length}
+        @click=${()=>n.prepare()}
+        >Update selected (${n.selected.length})</axis-button
       >
     </div>
-    ${a.devices.length?a.devices.map(i=>{let s=i.serial,n=a.image(s);return o`<section
+    ${n.devices.length?n.devices.map(i=>{let a=i.serial,s=n.image(a);return o`<section
               class="firmware-update-row"
-              aria-label=${a.name(s)}
+              aria-label=${n.name(a)}
             >
-              <h3>${a.name(s)}</h3>
+              <h3>${n.name(a)}</h3>
               <p>
-                ${Re(i,a.catalog?.devices[s]?.firmware_version,a.catalog?.devices[s]?.model)}
+                ${Ie(i,n.catalog?.devices[a]?.firmware_version,n.catalog?.devices[a]?.model)}
               </p>
-              ${pt(a.online,s,a.connected)}
+              ${gt(n.online,a,n.connected)}
               <div class="firmware-update-controls">
                 <label
                   ><input
                     type="checkbox"
-                    aria-label=${`Include ${a.name(s)}`}
-                    .checked=${a.choices.get(s)?.included??!1}
-                    ?disabled=${e||!n}
-                    @change=${r=>a.include(s,r.target.checked)}
+                    aria-label=${`Include ${n.name(a)}`}
+                    .checked=${n.choices.get(a)?.included??!1}
+                    ?disabled=${e||!s}
+                    @change=${r=>n.include(a,r.target.checked)}
                   />Include in selected updates</label
                 >
                 <label
-                  >Firmware for ${a.name(s)}
+                  >Firmware for ${n.name(a)}
                   <select
-                    .value=${n?.filename??""}
-                    ?disabled=${e||!a.matches(s).length}
-                    @change=${r=>a.select(s,r.target.value)}
+                    .value=${s?.filename??""}
+                    ?disabled=${e||!n.matches(a).length}
+                    @change=${r=>n.select(a,r.target.value)}
                   >
                     <option value="">Choose firmware</option>
-                    ${a.matches(s).map(r=>o`<option value=${r.image.filename}>${r.image.filename} — ${r.image.version||"unknown version"} (${r.comparison==="newer"?"newer":"comparison unknown"})</option>`)}
+                    ${n.matches(a).map(r=>o`<option value=${r.image.filename}>${r.image.filename} — ${r.image.version||"unknown version"} (${r.comparison==="newer"?"newer":"comparison unknown"})</option>`)}
                   </select>
                 </label>
                 <axis-button
-                  ?disabled=${e||!n}
-                  @click=${()=>a.prepare([s])}
-                  >Update ${a.name(s)}</axis-button
+                  ?disabled=${e||!s}
+                  @click=${()=>n.prepare([a])}
+                  >Update ${n.name(a)}</axis-button
                 >
               </div>
-              ${a.matches(s).length?p:o`<p>No matching local firmware image is available.</p>`}
+              ${n.matches(a).length?p:o`<p>No matching local firmware image is available.</p>`}
             </section>`}):o`<p>
             No devices with newer firmware available. Enable Show all devices to
             inspect other registered devices.
           </p>`}
-  `}function ts(a,e){return o`<axis-dialog
+  `}function ha(n,e){return o`<axis-dialog
     class="firmware-updates"
     .eventContext=${e}
     .dialogClass=${"firmware-updates-dialog"}
     .heading=${"Updates"}
-    .closeDisabled=${a.pending}
-    @axis-close=${a.close}
-    @axis-cancel=${a.close}
-    .content=${a.open?o`
-            ${a.connected?p:o`<p role="alert">Disconnected. Progress may be out of date; reconnect to check the server.</p>`}
-            ${a.error?o`<p class="error" role="alert">${a.error}</p>`:p}
-            ${a.progressError?o`<p class="error" role="alert">Could not refresh update progress: ${a.progressError}</p>`:p}
-            ${a.pending?o`<p role="status">Preparing request…</p>`:p}
-            ${a.batchView?_n(a):a.review?En(a):Ln(a)}
+    .closeDisabled=${n.pending}
+    @axis-close=${n.close}
+    @axis-cancel=${n.close}
+    .content=${n.open?o`
+            ${n.connected?p:o`<p role="alert">Disconnected. Progress may be out of date; reconnect to check the server.</p>`}
+            ${n.error?o`<p class="error" role="alert">${n.error}</p>`:p}
+            ${n.progressError?o`<p class="error" role="alert">Could not refresh update progress: ${n.progressError}</p>`:p}
+            ${n.pending?o`<p role="status">Preparing request…</p>`:p}
+            ${n.batchView?Ns(n):n.review?Os(n):qs(n)}
           `:p}
-  ></axis-dialog>`}var Pn=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;function wi(a){let e=Pn.exec(a);if(!e||e[0]!==a)return null;let t=e[4]?.split(".")??[];return t.some(i=>/^0\d+$/.test(i))?null:{numbers:e.slice(1,4).map(BigInt),prerelease:t}}function is(a){return wi(a)!==null}function ut(a,e){let t=wi(a),i=wi(e);if(!t||!i)return t?-1:i?1:0;for(let s=0;s<3;s++)if(t.numbers[s]!==i.numbers[s])return t.numbers[s]>i.numbers[s]?-1:1;if(!t.prerelease.length||!i.prerelease.length)return t.prerelease.length?1:i.prerelease.length?-1:0;for(let s=0;s<Math.min(t.prerelease.length,i.prerelease.length);s++){let n=t.prerelease[s],r=i.prerelease[s];if(n===r)continue;let l=/^\d+$/.test(n),c=/^\d+$/.test(r);return l!==c?l?1:-1:l?BigInt(n)>BigInt(r)?-1:1:n>r?-1:1}return i.prerelease.length-t.prerelease.length}var ht=class{constructor(e){this.applications=e;this.open=!1;this.file=null;this.error="";this.dragging=!1;this.candidates=null;this.candidatesLoading=!1;this.candidatesError="";this.appsExpanded=!1;this.expandedApp="";this.candidatesExpanded=!1;this.candidate=null;this.detail=null;this.candidatesRequest=new $;this.architecture="";this.sdks="";this.architectureRequest=new $;A(this,["open","file","error","dragging","candidates","candidatesLoading","candidatesError","appsExpanded","expandedApp","candidatesExpanded","candidate","detail","architecture","sdks"],()=>e.host.requestUpdate())}async loadArchitecture(e){let t=this.architectureRequest.start();this.architecture="Loading\u2026";try{let i=await $a(this.applications.host.connection,e);t()&&this.applications.applicationsOpen&&(this.architecture=i)}catch(i){t()&&this.applications.applicationsOpen&&(this.architecture=`Unavailable: ${i.message}`)}}async loadSdks(e){let t=this.applications.applicationInfoRequest.start();this.sdks="Loading\u2026";try{let i=await Ha(this.applications.host.connection,e);t()&&this.open&&(this.sdks=i.length?i.join(", "):"None reported")}catch(i){t()&&this.open&&(this.sdks=`Unavailable: ${i.message}`)}}async loadCandidates(e){this.detail=null;let t=this.candidatesRequest.start();this.candidatesLoading=!0,this.candidates=null,this.candidatesError="",this.candidate=null;try{let i=await this.applications.host.connection.callWS("acap/catalog",{});if(i.error)throw new Error(i.error);let s=i.folder&&i.packages.length?await qa(this.applications.host.connection,e):[];t()&&this.open&&this.applications.host.state.selected===e&&(this.candidates=[...s].sort((n,r)=>ut(n.package.version,r.package.version)),i.errors.length&&(this.candidatesError="Some packages could not be inspected. Check Server settings."))}catch(i){t()&&this.open&&(this.candidatesError=i.message)}finally{t()&&(this.candidatesLoading=!1)}}show(e){this.applications.applicationMessage="",this.error="",this.open=!0,this.appsExpanded=!1,this.expandedApp="",this.candidatesExpanded=!1,this.loadArchitecture(e),this.loadSdks(e),this.loadCandidates(e)}close(e){e?.preventDefault(),e?.stopPropagation(),!this.applications.applicationPending&&(this.detail=null,this.architectureRequest.cancel(),this.applications.applicationInfoRequest.cancel(),this.open=!1,this.file=null,this.candidatesRequest.cancel(),this.candidates=null,this.candidatesLoading=!1,this.candidatesError="",this.candidate=null,this.error="",this.dragging=!1,this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".installation-trigger")?.focus()))}selectFile(e){if(!e||e.length===0||this.applications.applicationPending)return;if(this.file=null,this.candidate=null,this.error="",e.length!==1){this.error="Choose one application package.";return}let t=e[0];if(!t.name.toLowerCase().endsWith(".eap")||t.size===0||t.size>1024*1024*1024){this.error="Choose a non-empty .eap file up to 1024 MB (1 GiB).";return}this.file=t}async apply(e){let t=this.file,i=this.candidate,s=this.applications.applications??[];if(!(!t&&!i||this.applications.applicationPending||this.applications.host.state.status!=="connected")){this.applications.applicationPending=!0,this.applications.applicationMessage="",this.error="";try{i?await Oa(this.applications.host.connection,e.serial,i):t&&await Xa(this.applications.host.connection,e.serial,t),this.open=!1,this.file=null,this.candidate=null,this.candidatesRequest.cancel(),await this.applications.verifyApplicationWrite(e,"Installed",i,s)}catch(n){this.file=null,this.candidate=null,this.applications.applicationFailed=!0,this.applications.applicationMessage=n.message,this.error=n.message,this.applications.applications=null,this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1,this.open||this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".installation-trigger")?.focus())}}}};var ft=class{constructor(e){this.applications=e;this.selection=null;this.open=!1;this.appName="";this.file=null;this.error="";this.dragging=!1;A(this,["selection","open","appName","file","error","dragging"],()=>e.host.requestUpdate())}async apply(e){let t=this.selection;if(!(!t||this.appName!==t.name||!this.applications.applications?.includes(t)||this.applications.applicationPending||this.applications.host.state.status!=="connected")){this.applications.applicationPending=!0,this.applications.applicationMessage="",this.error="";try{await Wa(this.applications.host.connection,e.serial,t),this.selection=null,this.open=!1,this.appName="",this.file=null,this.applications.applicationFailed=!1,this.applications.applicationMessage="License change accepted.",this.applications.invalidateDeviceViews(e.serial),await this.applications.loadApplications(e.serial)}catch(i){this.selection=null,this.appName="",this.file=null,this.error=i.message,this.applications.applicationFailed=!0,this.applications.applicationMessage=i.message,this.applications.applications=null,this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1,this.open||this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".license-trigger")?.focus())}}}close(e){e?.preventDefault(),e?.stopPropagation(),!this.applications.applicationPending&&(this.open=!1,this.selection=null,this.appName="",this.file=null,this.error="",this.dragging=!1,this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".license-trigger")?.focus()))}selectFile(e){if(!e||e.length===0||this.applications.applicationPending)return;if(this.file=null,this.error="",e.length!==1){this.error="Choose one license file.";return}let t=e[0];if(!t.size||t.size>1024*1024){this.error="Choose a non-empty license file up to 1 MiB.";return}this.file=t}async upload(e){let t=this.file,i=this.applications.applications?.find(s=>s.name===this.appName);if(!(!t||!i||this.selection||this.applications.applicationPending||this.applications.host.state.status!=="connected")){this.applications.applicationPending=!0,this.applications.applicationMessage="",this.error="";try{await Ka(this.applications.host.connection,e.serial,i,t),this.open=!1,this.file=null,this.appName="",this.applications.applicationFailed=!1,this.applications.applicationMessage="License change accepted.",this.applications.invalidateDeviceViews(e.serial),await this.applications.loadApplications(e.serial)}catch(s){this.file=null,this.appName="",this.error=s.message,this.applications.applicationFailed=!0,this.applications.applicationMessage=s.message,this.applications.applications=null,this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1,this.open||this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".license-trigger")?.focus())}}}};function I(a,e,t){a.then(()=>{let i=e();(Array.from(i.querySelectorAll(t.selector)).find(n=>n.getAttribute(t.attribute)===t.value)??(t.fallback?i.querySelector(t.fallback):null))?.focus()})}var mt=class{constructor(e){this.applications=e;this.app=null;this.expanded=!1;this.confirmation=null;this.recovery=null;this.recoveryRequest=new $;A(this,["app","expanded","confirmation","recovery"],()=>e.host.requestUpdate())}async apply(e){let t=this.confirmation;if(!(!t||!this.applications.applications?.includes(t.app)||this.applications.applicationsStale||this.applications.applicationSupported!==!0||this.applications.applicationUpdatesLoading||this.applications.applicationUpdatesStale||this.applications.applicationUpdatesError||!this.applications.applicationUpdates.some(i=>i.name===t.app.name&&i.version===t.app.version&&i.status===t.app.status&&i.candidates.includes(t.candidate))||this.applications.applicationPending||this.applications.host.state.status!=="connected")){this.applications.applicationPending=!0,this.applications.applicationMessage="";try{await Na(this.applications.host.connection,e.serial,t.app,t.candidate),this.confirmation=null,this.app=null,await this.applications.verifyApplicationWrite(e,"Updated",t.candidate)}catch(i){this.confirmation=null,this.applications.applicationsStale=!0,this.recovery={...t,message:i.message,eligible:i instanceof Pe&&i.deviceCode===27,status:this.applications.host.state.status==="connected"?"checking":"unavailable",confirming:!1,refreshError:""},this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1}this.recovery&&await this.refreshRecovery(e.serial)}}async refreshRecovery(e){if(!this.recovery||this.applications.host.state.status!=="connected")return;this.applications.applicationsStale=!0;let t=this.recovery={...this.recovery,status:"checking",confirming:!1,refreshError:""},i=this.recoveryRequest.start();this.applications.applicationLoading=!0;try{let s=await rt(this.applications.host.connection,e);if(!i()||this.recovery!==t)return;let n=s.find(r=>r.name===t.app.name);this.applications.applications=s,this.applications.applicationsStale=!1,this.recovery={...t,status:n?n.version===t.app.version&&n.status===t.app.status&&n.vendor===t.app.vendor?"installed":"changed":"missing"}}catch(s){i()&&this.recovery===t&&(this.recovery={...t,status:"unavailable",refreshError:s.message})}finally{i()&&(this.applications.applicationLoading=!1)}}async applyReplacement(e){let t=this.recovery;if(!(!t||!t.confirming||!t.eligible||!t.candidate.replacement||!["installed","missing"].includes(t.status)||this.applications.applicationPending||this.applications.host.state.status!=="connected"||this.applications.applicationsStale)){this.applications.applicationPending=!0;try{await this.applications.host.connection.replaceApplication(e.serial,t.app,t.candidate,t.status==="installed"),this.recovery=null,this.app=null,await this.applications.verifyApplicationWrite(e,"Installed",t.candidate)}catch(i){this.recovery={...t,message:i.message,status:this.applications.host.state.status==="connected"?"checking":"unavailable",confirming:!1,refreshError:""},this.applications.applicationsStale=!0,this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1}this.recovery&&await this.refreshRecovery(e.serial)}}close(e){if(e?.preventDefault(),e?.stopPropagation(),!this.applications.applicationPending){if(e?.type==="cancel"&&this.confirmation){this.backToVersions();return}this.recovery&&!this.applications.applicationsStale&&!this.applications.applications?.some(t=>t.name===this.recovery?.app.name)?this.applications.selectedApplication=null:this.recovery&&!this.applications.applicationsStale&&(this.applications.selectedApplication=this.applications.applications?.find(t=>t.name===this.recovery?.app.name)??null),this.recovery=null,this.app=null,this.confirmation=null,this.expanded=!1}}backToVersions(){let e=this.confirmation?.candidate.package.filename;this.confirmation=null,I(this.applications.host.updateComplete(),()=>this.applications.host.root(),{selector:".update-dialog axis-button[data-package-file]",attribute:"data-package-file",value:e})}};function ne(a){a.refreshRequest.cancel(),a.listRequest.cancel(),a.policyRequest.cancel(),a.updatesRequest.cancel()}function Dn(){return{refreshRequest:new $,listRequest:new $,policyRequest:new $,updatesRequest:new $,supported:null,supportError:"",supportRequest:new $,supportPending:null,applications:null,applicationsStale:!1,listError:"",updates:[],updatesError:"",updatesLoading:!1,updatesStale:!1,policy:null,policyStale:!1,policyError:""}}var Rn=["refresh","supported","supportError","supportPending","cachedSummary","cachedUpdates","applications","applicationsStale","listError","updates","updatesError","updatesLoading","updatesStale","policy","policyStale","policyError"];function bi(a,e){return a?Object.values(a.parts).includes("pending")?"fetching":Object.values(a.parts).includes("failed")?"error":a.parts.support==="fresh"&&(e===!1||Object.values(a.parts).every(t=>t==="fresh"))?"fresh":a.hasData?"cached":"none":"none"}var gt=class{constructor(e){this.changed=e;this.byDevice=new Map;A(this,["byDevice"],e)}record(e){let t=this.byDevice.get(e);return t||(t=Dn(),A(t,Rn,this.changed),this.byDevice.set(e,t)),t}get(e){return this.byDevice.get(e)}has(e){return this.byDevice.has(e)}delete(e){if(!this.byDevice.has(e))return;let t=new Map(this.byDevice);t.delete(e),this.byDevice=t}retain(e){[...this.byDevice.keys()].every(t=>e.has(t))||(this.byDevice=new Map([...this.byDevice].filter(([t])=>e.has(t))))}values(){return this.byDevice.values()}[Symbol.iterator](){return this.byDevice.entries()}hydrate(e,t,i){let s=this.record(e),n=s.refresh,r=[];if(t.applications&&!s.applications&&(s.cachedSummary=t.applications.data,i&&(s.applicationsStale=!0),r.push({part:"list",refreshedAt:t.applications.refreshed_at})),t.policy&&s.policy===null&&(s.policy=t.policy.data,s.policyStale=!0,r.push({part:"policy",refreshedAt:t.policy.refreshed_at})),t.updates&&!s.updates.length&&n?.parts.updates!=="fresh"&&(s.cachedUpdates=t.updates.data,i&&(s.updatesStale=!0),r.push({part:"updates",refreshedAt:t.updates.refreshed_at})),r.length){let l={...n?.parts??{support:"missing",list:"missing",policy:"missing",updates:"missing"}};for(let{part:c}of r)l[c]==="missing"&&(l[c]="stale");s.refresh={parts:l,hasData:!0,refreshedAt:n?.refreshedAt??Math.min(...r.map(({refreshedAt:c})=>c)),persisted:!Object.values(l).includes("pending")}}}status(e){let t=this.record(e);return bi(t.refresh,t.supported)}setPart(e,t,i,s=!1){let n=this.record(e),r=n.refresh;if(!r)return;let l={...r,parts:{...r.parts,[t]:i},hasData:r.hasData||s};(i==="pending"||i==="fresh")&&(l.persisted=!1),bi(r,n.supported)!=="fresh"&&bi(l,n.supported)==="fresh"&&(l.refreshedAt=Date.now()),n.refresh=l}begin(e){let t=this.record(e),i=t.refresh;t.refresh={parts:{support:"pending",list:"pending",policy:"pending",updates:"pending"},hasData:i?.hasData??(t.applications!==null||t.cachedSummary!==void 0||t.policy!==null||t.cachedUpdates!==void 0),refreshedAt:i?.refreshedAt??null,persisted:!1}}stale(e){this.replaceParts(e,t=>t==="fresh"||t==="pending"?"stale":t)}stop(e){this.replaceParts(e,t=>t==="pending"?"stale":t)}staleParts(e,t){this.replaceParts(e,(i,s)=>t.includes(s)?"stale":i)}clearPersisted(e){let t=this.record(e);t.refresh?.persisted&&(t.refresh={...t.refresh,persisted:!1})}replaceParts(e,t){let i=this.record(e),s=i.refresh;if(!s)return;let n={...s.parts};for(let r of Object.keys(n))n[r]=t(n[r],r);i.refresh={...s,parts:n}}};var vt=class{constructor(e){this.host=e;this.records=new gt(()=>this.host.requestUpdate());this.applicationsOpen=!1;this.applicationContextSerial="";this.selectedApplication=null;this.applicationLoading=!1;this.applicationPending=!1;this.applicationConfirmation=null;this.applicationMessage="";this.applicationResult=null;this.applicationFailed=!1;this.policyConfirmation=null;this.applicationInfoRequest=new $;this.license=new ft(this);this.updates=new mt(this);this.installation=new ht(this);A(this,["applicationsOpen","selectedApplication","applicationLoading","applicationPending","applicationConfirmation","applicationMessage","applicationResult","applicationFailed","policyConfirmation"],()=>this.host.requestUpdate())}record(e=this.host.state.selected){return this.records.record(e)}applicationStatus(e){return this.records.status(e)}get applicationSupported(){return this.record().supported}set applicationSupported(e){this.record().supported=e}get applicationSupportError(){return this.record().supportError}set applicationSupportError(e){this.record().supportError=e}get applicationSupportPending(){return this.record().supportPending}set applicationSupportPending(e){this.record().supportPending=e}get applications(){return this.record().applications}set applications(e){this.record().applications=e}get applicationsStale(){return this.record().applicationsStale}set applicationsStale(e){this.record().applicationsStale=e}get applicationListError(){return this.record().listError}set applicationListError(e){this.record().listError=e}get applicationUpdates(){return this.record().updates}set applicationUpdates(e){this.record().updates=e}get applicationUpdatesError(){return this.record().updatesError}set applicationUpdatesError(e){this.record().updatesError=e}get applicationUpdatesLoading(){return this.record().updatesLoading}set applicationUpdatesLoading(e){this.record().updatesLoading=e}get applicationUpdatesStale(){return this.record().updatesStale}set applicationUpdatesStale(e){this.record().updatesStale=e}get applicationPolicy(){return this.record().policy}set applicationPolicy(e){this.record().policy=e}get applicationPolicyStale(){return this.record().policyStale}set applicationPolicyStale(e){this.record().policyStale=e}get applicationPolicyError(){return this.record().policyError}set applicationPolicyError(e){this.record().policyError=e}summary(e){return this.record(e).cachedSummary}savedUpdates(e){return this.record(e).cachedUpdates}refresh(e){return this.records.get(e)?.refresh}clearCachedApplicationViews(e){let t=this.record(e);t.cachedSummary=void 0,t.cachedUpdates=void 0}preventsFileDrop(){return this.installation.open||this.license.open}markStale(e){this.records.stale(e);let t=this.record(e);(t.applications||t.cachedSummary)&&(t.applicationsStale=!0),t.policy!==null&&(t.policyStale=!0),(t.updates.length||t.cachedUpdates)&&(t.updatesStale=!0),this.host.capabilities.delete(e),this.host.state.selected===e&&(this.applicationsStale=this.applications!==null||t.cachedSummary!==void 0,this.applicationPolicyStale=this.applicationPolicy!==null,this.applicationUpdatesStale=!0)}refreshActive(e){if(!(this.host.state.selected!==e||!this.applicationsOpen)){if(this.updates.recovery){this.updates.refreshRecovery(e);return}this.refreshApplications(e)}}forget(e){this.clearCachedApplicationViews(e),this.host.capabilities.delete(e);let t=this.record(e);this.applicationContextSerial===e&&(this.applicationContextSerial="",ne(t),this.updates.recoveryRequest.cancel(),this.applicationLoading=!1,this.applicationUpdatesLoading=!1),this.records.delete(e)}prune(e){this.records.retain(e)}hydrate(e,t,i){i&&this.records.hydrate(e,t,this.applicationContextSerial===e)}dismiss(){if(this.applicationPending)return;let e=this.host.state.selected;this.updates.recoveryRequest.cancel(),e&&this.clearCachedApplicationViews(e);let t=this.records.has(e),i=this.record(e);ne(i),t?this.records.stop(e):i.refresh=void 0,this.applicationLoading=!1,this.applicationsOpen=!1,this.resetApplicationSupport(),this.applications=null,this.applicationContextSerial="",this.applicationsStale=!1,this.applicationListError="",this.selectedApplication=null,this.clearApplicationUpdates(),this.installation.architectureRequest.cancel(),this.applicationInfoRequest.cancel(),this.installation.architecture="",this.installation.sdks="",this.applicationPolicy=null,this.license.selection=null,this.license.open=!1,this.license.appName="",this.license.file=null,this.license.error="",this.license.dragging=!1,this.applicationConfirmation=null,this.installation.open=!1,this.installation.file=null,this.installation.error="",this.installation.dragging=!1,this.applicationMessage=""}disconnect(e){this.updates.recoveryRequest.cancel();for(let[t,i]of this.records)ne(i),i.refresh&&this.records.stale(t);if(e==="reconnecting")for(let t of this.records.values())t.applicationsStale=!0,t.policyStale=!0,t.updatesStale=!0;else for(let t of this.records.values())t.refresh=void 0;this.applicationsStale=this.applications!==null,this.applicationPolicyStale=this.applicationPolicy!==null,this.applicationUpdatesStale=!0,this.resetApplicationSupport(),this.applicationLoading=!1,this.applicationConfirmation=null,this.policyConfirmation=null,this.installation.architectureRequest.cancel(),this.applicationInfoRequest.cancel(),this.updates.recovery?(this.applicationsStale=!0,this.updates.recovery={...this.updates.recovery,status:"unavailable",confirming:!1}):(!this.applicationPending||!this.updates.confirmation)&&this.clearApplicationUpdates(!0),this.installation.candidatesRequest.cancel(),this.installation.detail=null,this.installation.candidatesLoading=!1,this.installation.candidate=null,this.installation.open&&(this.installation.candidatesError="Connection lost. Reconnect to check catalog packages.")}reconnect(){if(!this.applicationsOpen||!this.host.state.selected)return;let e=this.host.state.selected,i=this.record(e).refreshRequest.start();this.records.begin(e);let s=this.ensureApplicationSupport(e),n=this.record(e).supportRequest.watch();s.then(()=>{if(!(!n()||!i())&&(this.finishApplicationSupport(e),!(this.host.state.selected!==e||this.applicationSupported!==!0))){if(this.applicationPending){this.records.stop(e);return}this.loadApplicationInfo(e),this.updates.recovery?this.updates.refreshRecovery(e):this.loadApplications(e),this.installation.open&&(this.installation.loadArchitecture(e),this.installation.loadSdks(e),this.installation.loadCandidates(e))}})}resetApplicationSupport(e=this.host.state.selected){let t=this.record(e);t.supportRequest.cancel(),t.supportPending=null,t.supported=null,t.supportError=""}async ensureApplicationSupport(e){let t=this.record(e);if(t.supported!==null)return;if(t.supportPending?.serial===e)return t.supportPending.promise;let i=t.supportRequest.start();t.supportError="";let s=Va(this.host.connection,e).then(({apis:n,supported:r})=>{if(!i()||this.host.state.selected!==e)return;t.supported=r;let l=n!==null&&!this.host.deviceViews.data(e).apis&&!this.host.deviceViews.refresh(e,"APIs")&&!(this.host.state.deviceView==="APIs"&&this.host.state.loading==="view");n&&l&&(this.host.deviceViews.setRefresh(e,"APIs",{refreshedAt:Date.now(),stale:!1,error:""}),this.host.deviceViews.setData(e,{...this.host.deviceViews.data(e),apis:n}))},n=>{i()&&this.host.state.selected===e&&(t.supportError=n.message)}).finally(()=>{i()&&(t.supportPending=null)});return t.supportPending={serial:e,promise:s},s}finishApplicationSupport(e){if(!this.record(e).refresh||this.host.state.selected!==e)return;let i=this.record(e).supported;i!==!0&&this.records.staleParts(e,["list","policy","updates"]),this.records.setPart(e,"support",i===null?"failed":"fresh",i===!1)}async openApplications(e,t=!1){if(this.applicationPending)return;this.host.loadDeviceCache(e),this.updates.recoveryRequest.cancel(),this.host.state.loading=null,this.applicationsOpen=!0,this.host.clearRestartConfirmation(),this.applicationContextSerial!==e&&(this.applicationContextSerial=e),this.selectedApplication=null,this.host.state.error="",this.applicationMessage="",this.applicationConfirmation=null,this.policyConfirmation=null,this.installation.open=!1,this.installation.file=null,this.installation.error="";let i=this.record(e).refresh;if(!t&&i&&!i.persisted)return;this.records.clearPersisted(e);let s=this.record(e);ne(s);let n=s.refreshRequest.start();this.applicationLoading=!1,this.applicationUpdatesLoading=!1,this.records.begin(e),t&&this.applicationSupported!==!0&&this.resetApplicationSupport(),await this.ensureApplicationSupport(e),!(!n()||this.host.state.selected!==e)&&(this.finishApplicationSupport(e),this.applicationSupported===!0&&(this.loadApplicationInfo(e),await this.loadApplications(e)))}async refreshApplications(e){if(this.applicationPending||this.host.state.selected!==e||!this.applicationsOpen)return;let t=this.record(e);ne(t);let i=t.refreshRequest.start();if(this.applicationConfirmation=null,this.policyConfirmation=null,this.updates.confirmation=null,this.applicationLoading=!0,this.applicationUpdatesLoading=!1,this.records.stale(e),this.records.begin(e),this.resetApplicationSupport(),await this.ensureApplicationSupport(e),!(!i()||this.host.state.selected!==e)){if(this.finishApplicationSupport(e),this.applicationSupported!==!0){this.applicationLoading=!1;return}this.loadApplicationInfo(e),await this.loadApplications(e)}}invalidateDeviceViews(e,t=!1){let i=this.record(e);this.host.broadcastCacheMessage({type:"device-changed",serial:e}),this.applicationResult=null,this.host.deviceViews.clearData(e),this.clearCachedApplicationViews(e),ne(i),this.applicationLoading=!1,this.applicationUpdatesLoading=!1,this.records.stale(e),this.host.capabilities.delete(e),this.host.state.selected===e&&!t&&this.host.setSelectedInterface(null)}invalidateDeviceReadData(e,t){this.host.deviceViews.clearData(e,!0,t)}async loadApplications(e){let t=this.record(e),i=t.listRequest.start(),s=this.applicationPending;t.updatesRequest.cancel(),this.applicationUpdatesLoading=!1,this.records.setPart(e,"list","pending"),this.records.setPart(e,"updates","pending"),this.applicationLoading=!0;try{let n=await this.host.deviceViews.readCached(e,"Applications",r=>rt(this.host.connection,e,r),"list");if(i()&&this.host.state.selected===e&&(!this.applicationPending||s)){let r=this.record(e);return r.applications=n,r.cachedSummary=void 0,r.applicationsStale=!1,r.listError="",this.applicationsStale=!1,this.applicationListError="",this.selectedApplication&&(this.selectedApplication=n.find(l=>l.name===this.selectedApplication?.name)??null),this.records.setPart(e,"list","fresh",!0),this.loadAcapUpdates(e),n}}catch(n){if(i()&&this.host.state.selected===e&&(!this.applicationPending||s)){let r=this.record(e);r.applicationsStale=r.applications!==null||r.cachedSummary!==void 0,r.listError=n.message,this.selectedApplication=null,this.records.setPart(e,"list","failed"),this.records.setPart(e,"updates","stale")}}finally{i()&&(this.applicationLoading=!1)}return null}async verifyApplicationWrite(e,t,i,s=[]){this.applicationFailed=!1,this.applicationMessage="Upload accepted; outcome not yet verified. Checking device applications\u2026",this.invalidateDeviceViews(e.serial);let n=await this.loadApplications(e.serial);if(!n)return;let r=i?n.find(l=>l.name===i.package.name):null;if(i){if(!r||r.version!==i.package.version){this.applicationFailed=!0,this.applicationMessage=`Upload accepted, but the requested version could not be verified. ${r?`The device reports ${r.nice_name||r.name} ${r.version||"unknown version"} \u2014 ${r.status||"Unknown"}.`:"The device does not report this application installed."} Refresh and review device state before trying again.`;return}this.applicationResult=r,this.applicationMessage=`${t} ${r.nice_name||r.name} ${r.version} \u2014 ${r.status||"Unknown"}.`}else{let l=n.filter(c=>!s.some(d=>d.name===c.name&&d.version===c.version));this.applicationResult=l.length===1?l[0]:null,this.applicationMessage=l.length?`Upload accepted. Device now reports: ${l.map(c=>`${c.nice_name||c.name} ${c.version||"unknown version"} \u2014 ${c.status||"Unknown"}`).join("; ")}.`:"Upload accepted. Application list refreshed; verify the uploaded package's version and status below."}}clearApplicationUpdates(e=!1){this.record().updatesRequest.cancel(),e||(this.applicationUpdates=[],this.applicationUpdatesError="",this.applicationUpdatesStale=!1),this.applicationUpdatesLoading=!1,this.updates.app=null,this.updates.expanded=!1,this.updates.confirmation=null,this.updates.recovery=null}async loadAcapUpdates(e){let t=this.record(e),i=t.updatesRequest.start();this.records.setPart(e,"updates","pending"),this.applicationUpdatesLoading=!0;try{let s=await this.host.connection.callWS("acap/catalog",{});if(s.error)throw new Error(s.error);let n=s.folder&&s.packages.length?await this.host.deviceViews.readCached(e,"Applications",r=>Ua(this.host.connection,e,r),"updates"):[];if(i()&&this.host.state.selected===e){let r=n.map(l=>({...l,candidates:[...l.candidates].sort((c,d)=>ut(c.package.version,d.package.version))}));t.updates=r,t.cachedUpdates=void 0,t.updatesStale=!1,t.updatesError="",this.records.setPart(e,"updates","fresh",!0)}}catch(s){i()&&this.host.state.selected===e&&(t.updatesError=s.message,t.updatesStale=!0,this.records.setPart(e,"updates","failed"))}finally{i()&&(this.applicationUpdatesLoading=!1)}}async loadApplicationInfo(e){let i=this.record(e).policyRequest.start();this.records.setPart(e,"policy","pending"),this.applicationPolicy===null&&(this.applicationPolicyError="Loading\u2026");try{let s=await this.host.deviceViews.readCached(e,"Applications",n=>Ba(this.host.connection,e,n),"policy");if(i()&&this.host.state.selected===e){let n=this.record(e);s!==n.policy&&(this.policyConfirmation=null),n.policy=s,n.policyStale=!1,n.policyError="",this.records.setPart(e,"policy","fresh",!0)}}catch(s){if(i()&&this.host.state.selected===e){let n=this.record(e);n.policyStale=!0,this.policyConfirmation=null,n.policyError=`Unavailable: ${s.message}`,this.records.setPart(e,"policy","failed")}}}async applyPolicy(e){let t=this.policyConfirmation;if(!(t===null||this.applicationPolicy!==t||this.applicationPolicyStale||this.applicationsStale||this.applicationSupported!==!0||this.applicationPending||this.host.state.status!=="connected")){this.record(e.serial).policyRequest.cancel(),this.records.setPart(e.serial,"policy","stale"),this.applicationPending=!0,this.policyConfirmation=null;try{await ja(this.host.connection,e.serial,t,!t),this.applicationPolicy=!t,this.applicationPolicyStale=!1,this.applicationPolicyError="",this.records.setPart(e.serial,"policy","fresh",!0)}catch(i){this.applicationPolicy=null,this.applicationPolicyStale=!0,this.applicationPolicyError=i.message,this.records.setPart(e.serial,"policy","failed")}finally{this.host.broadcastCacheMessage({type:"device-changed",serial:e.serial}),this.applicationPending=!1}}}closeApplications(e=!0){this.applicationPending||(this.updates.recoveryRequest.cancel(),this.applicationsOpen=!1,this.updates.app=null,this.updates.expanded=!1,this.updates.confirmation=null,this.updates.recovery=null,this.installation.architectureRequest.cancel(),this.applicationInfoRequest.cancel(),this.installation.architecture="",this.installation.sdks="",this.license.selection=null,this.license.open=!1,this.license.appName="",this.license.file=null,this.license.error="",this.license.dragging=!1,this.selectedApplication=null,this.applicationConfirmation=null,this.installation.open=!1,this.installation.file=null,this.installation.error="",this.installation.dragging=!1,this.applicationMessage="",e&&(this.host.updateComplete().then(()=>(this.host.root().querySelector(".application-trigger")??this.host.root().querySelector(".device-views axis-button.active"))?.focus()),this.host.state.selected&&this.host.state.status==="connected"&&this.host.showDeviceView(this.host.state.selected,this.host.state.deviceView)))}async applyApplicationAction(e,t=this.applicationConfirmation){if(!(!t||!this.applications?.includes(t.app)||this.applicationsStale||this.applicationSupported!==!0||this.host.state.status!=="connected"||this.host.state.selected!==e.serial||this.applicationPending)){this.applicationPending=!0,this.applicationFailed=!1,this.applicationMessage=`${{start:"Starting",stop:"Stopping",restart:"Restarting",remove:"Uninstalling"}[t.action]} ${t.app.nice_name||t.app.name}\u2026`;try{await Ja(this.host.connection,e.serial,t.app,t.action),this.applicationConfirmation=null,this.applicationFailed=!1,this.applicationMessage="Application action accepted; outcome not yet verified. Checking device applications\u2026",this.invalidateDeviceViews(e.serial);let i=await this.loadApplications(e.serial);if(i){let s=i.find(l=>l.name===t.app.name),n=t.action==="stop"?"Stopped":"Running",r=t.action==="remove"?!s:s?.status===n&&s.version===t.app.version&&s.vendor===t.app.vendor;this.applicationFailed=!r,this.applicationMessage=t.action==="remove"&&r?`Uninstalled ${t.app.nice_name||t.app.name}.`:`${r?"Device reports":"Action accepted, but the expected state was not observed:"} ${s?`${s.nice_name||s.name} ${s.version||"unknown version"} \u2014 ${s.status||"Unknown"}.`:"The application is not reported installed."}`}}catch(i){this.applicationConfirmation=null,this.applicationFailed=!0,this.applicationMessage=i.message,this.applicationsStale=!0,this.invalidateDeviceViews(e.serial)}finally{this.applicationPending=!1}}}};function E(a,e){return[...a].sort((t,i)=>e(t).localeCompare(e(i),void 0,{numeric:!0}))}var wt=C`
+  ></axis-dialog>`}var Hs=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;function Ai(n){let e=Hs.exec(n);if(!e||e[0]!==n)return null;let t=e[4]?.split(".")??[];return t.some(i=>/^0\d+$/.test(i))?null:{numbers:e.slice(1,4).map(BigInt),prerelease:t}}function fa(n){return Ai(n)!==null}function mt(n,e){let t=Ai(n),i=Ai(e);if(!t||!i)return t?-1:i?1:0;for(let a=0;a<3;a++)if(t.numbers[a]!==i.numbers[a])return t.numbers[a]>i.numbers[a]?-1:1;if(!t.prerelease.length||!i.prerelease.length)return t.prerelease.length?1:i.prerelease.length?-1:0;for(let a=0;a<Math.min(t.prerelease.length,i.prerelease.length);a++){let s=t.prerelease[a],r=i.prerelease[a];if(s===r)continue;let c=/^\d+$/.test(s),l=/^\d+$/.test(r);return c!==l?c?1:-1:c?BigInt(s)>BigInt(r)?-1:1:s>r?-1:1}return i.prerelease.length-t.prerelease.length}var vt=class{constructor(e){this.applications=e;this.open=!1;this.file=null;this.error="";this.dragging=!1;this.candidates=null;this.candidatesLoading=!1;this.candidatesError="";this.appsExpanded=!1;this.expandedApp="";this.candidatesExpanded=!1;this.candidate=null;this.detail=null;this.candidatesRequest=new x;this.architecture="";this.sdks="";this.architectureRequest=new x;k(this,["open","file","error","dragging","candidates","candidatesLoading","candidatesError","appsExpanded","expandedApp","candidatesExpanded","candidate","detail","architecture","sdks"],()=>e.host.requestUpdate())}async loadArchitecture(e){let t=this.architectureRequest.start();this.architecture="Loading\u2026";try{let i=await Fn(this.applications.host.connection,e);t()&&this.applications.applicationsOpen&&(this.architecture=i)}catch(i){t()&&this.applications.applicationsOpen&&(this.architecture=`Unavailable: ${i.message}`)}}async loadSdks(e){let t=this.applications.applicationInfoRequest.start();this.sdks="Loading\u2026";try{let i=await ta(this.applications.host.connection,e);t()&&this.open&&(this.sdks=i.length?i.join(", "):"None reported")}catch(i){t()&&this.open&&(this.sdks=`Unavailable: ${i.message}`)}}async loadCandidates(e){this.detail=null;let t=this.candidatesRequest.start();this.candidatesLoading=!0,this.candidates=null,this.candidatesError="",this.candidate=null;try{let i=await this.applications.host.connection.callWS("acap/catalog",{});if(i.error)throw new Error(i.error);let a=i.folder&&i.packages.length?await Zn(this.applications.host.connection,e):[];t()&&this.open&&this.applications.host.state.selected===e&&(this.candidates=[...a].sort((s,r)=>mt(s.package.version,r.package.version)),i.errors.length&&(this.candidatesError="Some packages could not be inspected. Check Server settings."))}catch(i){t()&&this.open&&(this.candidatesError=i.message)}finally{t()&&(this.candidatesLoading=!1)}}show(e){this.applications.applicationMessage="",this.error="",this.open=!0,this.appsExpanded=!1,this.expandedApp="",this.candidatesExpanded=!1,this.loadArchitecture(e),this.loadSdks(e),this.loadCandidates(e)}close(e){e?.preventDefault(),e?.stopPropagation(),!this.applications.applicationPending&&(this.detail=null,this.architectureRequest.cancel(),this.applications.applicationInfoRequest.cancel(),this.open=!1,this.file=null,this.candidatesRequest.cancel(),this.candidates=null,this.candidatesLoading=!1,this.candidatesError="",this.candidate=null,this.error="",this.dragging=!1,this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".installation-trigger")?.focus()))}selectFile(e){if(!e||e.length===0||this.applications.applicationPending)return;if(this.file=null,this.candidate=null,this.error="",e.length!==1){this.error="Choose one application package.";return}let t=e[0];if(!t.name.toLowerCase().endsWith(".eap")||t.size===0||t.size>1024*1024*1024){this.error="Choose a non-empty .eap file up to 1024 MB (1 GiB).";return}this.file=t}async apply(e){let t=this.file,i=this.candidate,a=this.applications.applications??[];if(!(!t&&!i||this.applications.applicationPending||this.applications.host.state.status!=="connected")){this.applications.applicationPending=!0,this.applications.applicationMessage="",this.error="";try{i?await Qn(this.applications.host.connection,e.serial,i):t&&await ra(this.applications.host.connection,e.serial,t),this.open=!1,this.file=null,this.candidate=null,this.candidatesRequest.cancel(),await this.applications.verifyApplicationWrite(e,"Installed",i,a)}catch(s){this.file=null,this.candidate=null,this.applications.applicationFailed=!0,this.applications.applicationMessage=s.message,this.error=s.message,this.applications.applications=null,this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1,this.open||this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".installation-trigger")?.focus())}}}};var wt=class{constructor(e){this.applications=e;this.selection=null;this.open=!1;this.appName="";this.file=null;this.error="";this.dragging=!1;k(this,["selection","open","appName","file","error","dragging"],()=>e.host.requestUpdate())}async apply(e){let t=this.selection;if(!(!t||this.appName!==t.name||!this.applications.applications?.includes(t)||this.applications.applicationPending||this.applications.host.state.status!=="connected")){this.applications.applicationPending=!0,this.applications.applicationMessage="",this.error="";try{await aa(this.applications.host.connection,e.serial,t),this.selection=null,this.open=!1,this.appName="",this.file=null,this.applications.applicationFailed=!1,this.applications.applicationMessage="License change accepted.",this.applications.invalidateDeviceViews(e.serial),await this.applications.loadApplications(e.serial)}catch(i){this.selection=null,this.appName="",this.file=null,this.error=i.message,this.applications.applicationFailed=!0,this.applications.applicationMessage=i.message,this.applications.applications=null,this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1,this.open||this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".license-trigger")?.focus())}}}close(e){e?.preventDefault(),e?.stopPropagation(),!this.applications.applicationPending&&(this.open=!1,this.selection=null,this.appName="",this.file=null,this.error="",this.dragging=!1,this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".license-trigger")?.focus()))}selectFile(e){if(!e||e.length===0||this.applications.applicationPending)return;if(this.file=null,this.error="",e.length!==1){this.error="Choose one license file.";return}let t=e[0];if(!t.size||t.size>1024*1024){this.error="Choose a non-empty license file up to 1 MiB.";return}this.file=t}async upload(e){let t=this.file,i=this.applications.applications?.find(a=>a.name===this.appName);if(!(!t||!i||this.selection||this.applications.applicationPending||this.applications.host.state.status!=="connected")){this.applications.applicationPending=!0,this.applications.applicationMessage="",this.error="";try{await sa(this.applications.host.connection,e.serial,i,t),this.open=!1,this.file=null,this.appName="",this.applications.applicationFailed=!1,this.applications.applicationMessage="License change accepted.",this.applications.invalidateDeviceViews(e.serial),await this.applications.loadApplications(e.serial)}catch(a){this.file=null,this.appName="",this.error=a.message,this.applications.applicationFailed=!0,this.applications.applicationMessage=a.message,this.applications.applications=null,this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1,this.open||this.applications.host.updateComplete().then(()=>this.applications.host.root().querySelector(".license-trigger")?.focus())}}}};function I(n,e,t){n.then(()=>{let i=e();(Array.from(i.querySelectorAll(t.selector)).find(s=>s.getAttribute(t.attribute)===t.value)??(t.fallback?i.querySelector(t.fallback):null))?.focus()})}var bt=class{constructor(e){this.applications=e;this.app=null;this.expanded=!1;this.confirmation=null;this.recovery=null;this.recoveryRequest=new x;k(this,["app","expanded","confirmation","recovery"],()=>e.host.requestUpdate())}async apply(e){let t=this.confirmation;if(!(!t||!this.applications.applications?.includes(t.app)||this.applications.applicationsStale||this.applications.applicationSupported!==!0||this.applications.applicationUpdatesLoading||this.applications.applicationUpdatesStale||this.applications.applicationUpdatesError||!this.applications.applicationUpdates.some(i=>i.name===t.app.name&&i.version===t.app.version&&i.status===t.app.status&&i.candidates.includes(t.candidate))||this.applications.applicationPending||this.applications.host.state.status!=="connected")){this.applications.applicationPending=!0,this.applications.applicationMessage="";try{await ea(this.applications.host.connection,e.serial,t.app,t.candidate),this.confirmation=null,this.app=null,await this.applications.verifyApplicationWrite(e,"Updated",t.candidate)}catch(i){this.confirmation=null,this.applications.applicationsStale=!0,this.recovery={...t,message:i.message,eligible:i instanceof Fe&&i.deviceCode===27,status:this.applications.host.state.status==="connected"?"checking":"unavailable",confirming:!1,refreshError:""},this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1}this.recovery&&await this.refreshRecovery(e.serial)}}async refreshRecovery(e){if(!this.recovery||this.applications.host.state.status!=="connected")return;this.applications.applicationsStale=!0;let t=this.recovery={...this.recovery,status:"checking",confirming:!1,refreshError:""},i=this.recoveryRequest.start();this.applications.applicationLoading=!0;try{let a=await dt(this.applications.host.connection,e);if(!i()||this.recovery!==t)return;let s=a.find(r=>r.name===t.app.name);this.applications.applications=a,this.applications.applicationsStale=!1,this.recovery={...t,status:s?s.version===t.app.version&&s.status===t.app.status&&s.vendor===t.app.vendor?"installed":"changed":"missing"}}catch(a){i()&&this.recovery===t&&(this.recovery={...t,status:"unavailable",refreshError:a.message})}finally{i()&&(this.applications.applicationLoading=!1)}}async applyReplacement(e){let t=this.recovery;if(!(!t||!t.confirming||!t.eligible||!t.candidate.replacement||!["installed","missing"].includes(t.status)||this.applications.applicationPending||this.applications.host.state.status!=="connected"||this.applications.applicationsStale)){this.applications.applicationPending=!0;try{await this.applications.host.connection.replaceApplication(e.serial,t.app,t.candidate,t.status==="installed"),this.recovery=null,this.app=null,await this.applications.verifyApplicationWrite(e,"Installed",t.candidate)}catch(i){this.recovery={...t,message:i.message,status:this.applications.host.state.status==="connected"?"checking":"unavailable",confirming:!1,refreshError:""},this.applications.applicationsStale=!0,this.applications.invalidateDeviceViews(e.serial)}finally{this.applications.applicationPending=!1}this.recovery&&await this.refreshRecovery(e.serial)}}close(e){if(e?.preventDefault(),e?.stopPropagation(),!this.applications.applicationPending){if(e?.type==="cancel"&&this.confirmation){this.backToVersions();return}this.recovery&&!this.applications.applicationsStale&&!this.applications.applications?.some(t=>t.name===this.recovery?.app.name)?this.applications.selectedApplication=null:this.recovery&&!this.applications.applicationsStale&&(this.applications.selectedApplication=this.applications.applications?.find(t=>t.name===this.recovery?.app.name)??null),this.recovery=null,this.app=null,this.confirmation=null,this.expanded=!1}}backToVersions(){let e=this.confirmation?.candidate.package.filename;this.confirmation=null,I(this.applications.host.updateComplete(),()=>this.applications.host.root(),{selector:".update-dialog axis-button[data-package-file]",attribute:"data-package-file",value:e})}};function le(n){n.refreshRequest.cancel(),n.listRequest.cancel(),n.policyRequest.cancel(),n.updatesRequest.cancel()}function Bs(){return{refreshRequest:new x,listRequest:new x,policyRequest:new x,updatesRequest:new x,supported:null,supportError:"",supportRequest:new x,supportPending:null,applications:null,applicationsStale:!1,listError:"",updates:[],updatesError:"",updatesLoading:!1,updatesStale:!1,policy:null,policyStale:!1,policyError:""}}var js=["refresh","supported","supportError","supportPending","cachedSummary","cachedUpdates","applications","applicationsStale","listError","updates","updatesError","updatesLoading","updatesStale","policy","policyStale","policyError"];function _i(n,e){return n?Object.values(n.parts).includes("pending")?"fetching":Object.values(n.parts).includes("failed")?"error":n.parts.support==="fresh"&&(e===!1||Object.values(n.parts).every(t=>t==="fresh"))?"fresh":n.hasData?"cached":"none":"none"}var yt=class{constructor(e){this.changed=e;this.byDevice=new Map;k(this,["byDevice"],e)}record(e){let t=this.byDevice.get(e);return t||(t=Bs(),k(t,js,this.changed),this.byDevice.set(e,t)),t}get(e){return this.byDevice.get(e)}has(e){return this.byDevice.has(e)}delete(e){if(!this.byDevice.has(e))return;let t=new Map(this.byDevice);t.delete(e),this.byDevice=t}retain(e){[...this.byDevice.keys()].every(t=>e.has(t))||(this.byDevice=new Map([...this.byDevice].filter(([t])=>e.has(t))))}values(){return this.byDevice.values()}[Symbol.iterator](){return this.byDevice.entries()}hydrate(e,t,i){let a=this.record(e),s=a.refresh,r=[];if(t.applications&&!a.applications&&(a.cachedSummary=t.applications.data,i&&(a.applicationsStale=!0),r.push({part:"list",refreshedAt:t.applications.refreshed_at})),t.policy&&a.policy===null&&(a.policy=t.policy.data,a.policyStale=!0,r.push({part:"policy",refreshedAt:t.policy.refreshed_at})),t.updates&&!a.updates.length&&s?.parts.updates!=="fresh"&&(a.cachedUpdates=t.updates.data,i&&(a.updatesStale=!0),r.push({part:"updates",refreshedAt:t.updates.refreshed_at})),r.length){let c={...s?.parts??{support:"missing",list:"missing",policy:"missing",updates:"missing"}};for(let{part:l}of r)c[l]==="missing"&&(c[l]="stale");a.refresh={parts:c,hasData:!0,refreshedAt:s?.refreshedAt??Math.min(...r.map(({refreshedAt:l})=>l)),persisted:!Object.values(c).includes("pending")}}}status(e){let t=this.record(e);return _i(t.refresh,t.supported)}setPart(e,t,i,a=!1){let s=this.record(e),r=s.refresh;if(!r)return;let c={...r,parts:{...r.parts,[t]:i},hasData:r.hasData||a};(i==="pending"||i==="fresh")&&(c.persisted=!1),_i(r,s.supported)!=="fresh"&&_i(c,s.supported)==="fresh"&&(c.refreshedAt=Date.now()),s.refresh=c}begin(e){let t=this.record(e),i=t.refresh;t.refresh={parts:{support:"pending",list:"pending",policy:"pending",updates:"pending"},hasData:i?.hasData??(t.applications!==null||t.cachedSummary!==void 0||t.policy!==null||t.cachedUpdates!==void 0),refreshedAt:i?.refreshedAt??null,persisted:!1}}stale(e){this.replaceParts(e,t=>t==="fresh"||t==="pending"?"stale":t)}stop(e){this.replaceParts(e,t=>t==="pending"?"stale":t)}staleParts(e,t){this.replaceParts(e,(i,a)=>t.includes(a)?"stale":i)}clearPersisted(e){let t=this.record(e);t.refresh?.persisted&&(t.refresh={...t.refresh,persisted:!1})}replaceParts(e,t){let i=this.record(e),a=i.refresh;if(!a)return;let s={...a.parts};for(let r of Object.keys(s))s[r]=t(s[r],r);i.refresh={...a,parts:s}}};var $t=class{constructor(e){this.host=e;this.records=new yt(()=>this.host.requestUpdate());this.applicationsOpen=!1;this.applicationContextSerial="";this.selectedApplication=null;this.applicationLoading=!1;this.applicationPending=!1;this.applicationConfirmation=null;this.applicationMessage="";this.applicationResult=null;this.applicationFailed=!1;this.policyConfirmation=null;this.applicationInfoRequest=new x;this.license=new wt(this);this.updates=new bt(this);this.installation=new vt(this);k(this,["applicationsOpen","selectedApplication","applicationLoading","applicationPending","applicationConfirmation","applicationMessage","applicationResult","applicationFailed","policyConfirmation"],()=>this.host.requestUpdate())}record(e=this.host.state.selected){return this.records.record(e)}applicationStatus(e){return this.records.status(e)}get applicationSupported(){return this.record().supported}set applicationSupported(e){this.record().supported=e}get applicationSupportError(){return this.record().supportError}set applicationSupportError(e){this.record().supportError=e}get applicationSupportPending(){return this.record().supportPending}set applicationSupportPending(e){this.record().supportPending=e}get applications(){return this.record().applications}set applications(e){this.record().applications=e}get applicationsStale(){return this.record().applicationsStale}set applicationsStale(e){this.record().applicationsStale=e}get applicationListError(){return this.record().listError}set applicationListError(e){this.record().listError=e}get applicationUpdates(){return this.record().updates}set applicationUpdates(e){this.record().updates=e}get applicationUpdatesError(){return this.record().updatesError}set applicationUpdatesError(e){this.record().updatesError=e}get applicationUpdatesLoading(){return this.record().updatesLoading}set applicationUpdatesLoading(e){this.record().updatesLoading=e}get applicationUpdatesStale(){return this.record().updatesStale}set applicationUpdatesStale(e){this.record().updatesStale=e}get applicationPolicy(){return this.record().policy}set applicationPolicy(e){this.record().policy=e}get applicationPolicyStale(){return this.record().policyStale}set applicationPolicyStale(e){this.record().policyStale=e}get applicationPolicyError(){return this.record().policyError}set applicationPolicyError(e){this.record().policyError=e}summary(e){return this.record(e).cachedSummary}savedUpdates(e){return this.record(e).cachedUpdates}refresh(e){return this.records.get(e)?.refresh}clearCachedApplicationViews(e){let t=this.record(e);t.cachedSummary=void 0,t.cachedUpdates=void 0}preventsFileDrop(){return this.installation.open||this.license.open}markStale(e){this.records.stale(e);let t=this.record(e);(t.applications||t.cachedSummary)&&(t.applicationsStale=!0),t.policy!==null&&(t.policyStale=!0),(t.updates.length||t.cachedUpdates)&&(t.updatesStale=!0),this.host.capabilities.delete(e),this.host.state.selected===e&&(this.applicationsStale=this.applications!==null||t.cachedSummary!==void 0,this.applicationPolicyStale=this.applicationPolicy!==null,this.applicationUpdatesStale=!0)}refreshActive(e){if(!(this.host.state.selected!==e||!this.applicationsOpen)){if(this.updates.recovery){this.updates.refreshRecovery(e);return}this.refreshApplications(e)}}forget(e){this.clearCachedApplicationViews(e),this.host.capabilities.delete(e);let t=this.record(e);this.applicationContextSerial===e&&(this.applicationContextSerial="",le(t),this.updates.recoveryRequest.cancel(),this.applicationLoading=!1,this.applicationUpdatesLoading=!1),this.records.delete(e)}prune(e){this.records.retain(e)}hydrate(e,t,i){i&&this.records.hydrate(e,t,this.applicationContextSerial===e)}dismiss(){if(this.applicationPending)return;let e=this.host.state.selected;this.updates.recoveryRequest.cancel(),e&&this.clearCachedApplicationViews(e);let t=this.records.has(e),i=this.record(e);le(i),t?this.records.stop(e):i.refresh=void 0,this.applicationLoading=!1,this.applicationsOpen=!1,this.resetApplicationSupport(),this.applications=null,this.applicationContextSerial="",this.applicationsStale=!1,this.applicationListError="",this.selectedApplication=null,this.clearApplicationUpdates(),this.installation.architectureRequest.cancel(),this.applicationInfoRequest.cancel(),this.installation.architecture="",this.installation.sdks="",this.applicationPolicy=null,this.license.selection=null,this.license.open=!1,this.license.appName="",this.license.file=null,this.license.error="",this.license.dragging=!1,this.applicationConfirmation=null,this.installation.open=!1,this.installation.file=null,this.installation.error="",this.installation.dragging=!1,this.applicationMessage=""}disconnect(e){this.updates.recoveryRequest.cancel();for(let[t,i]of this.records)le(i),i.refresh&&this.records.stale(t);if(e==="reconnecting")for(let t of this.records.values())t.applicationsStale=!0,t.policyStale=!0,t.updatesStale=!0;else for(let t of this.records.values())t.refresh=void 0;this.applicationsStale=this.applications!==null,this.applicationPolicyStale=this.applicationPolicy!==null,this.applicationUpdatesStale=!0,this.resetApplicationSupport(),this.applicationLoading=!1,this.applicationConfirmation=null,this.policyConfirmation=null,this.installation.architectureRequest.cancel(),this.applicationInfoRequest.cancel(),this.updates.recovery?(this.applicationsStale=!0,this.updates.recovery={...this.updates.recovery,status:"unavailable",confirming:!1}):(!this.applicationPending||!this.updates.confirmation)&&this.clearApplicationUpdates(!0),this.installation.candidatesRequest.cancel(),this.installation.detail=null,this.installation.candidatesLoading=!1,this.installation.candidate=null,this.installation.open&&(this.installation.candidatesError="Connection lost. Reconnect to check catalog packages.")}reconnect(){if(!this.applicationsOpen||!this.host.state.selected)return;let e=this.host.state.selected,i=this.record(e).refreshRequest.start();this.records.begin(e);let a=this.ensureApplicationSupport(e),s=this.record(e).supportRequest.watch();a.then(()=>{if(!(!s()||!i())&&(this.finishApplicationSupport(e),!(this.host.state.selected!==e||this.applicationSupported!==!0))){if(this.applicationPending){this.records.stop(e);return}this.loadApplicationInfo(e),this.updates.recovery?this.updates.refreshRecovery(e):this.loadApplications(e),this.installation.open&&(this.installation.loadArchitecture(e),this.installation.loadSdks(e),this.installation.loadCandidates(e))}})}resetApplicationSupport(e=this.host.state.selected){let t=this.record(e);t.supportRequest.cancel(),t.supportPending=null,t.supported=null,t.supportError=""}async ensureApplicationSupport(e){let t=this.record(e);if(t.supported!==null)return;if(t.supportPending?.serial===e)return t.supportPending.promise;let i=t.supportRequest.start();t.supportError="";let a=Jn(this.host.connection,e).then(({apis:s,supported:r})=>{if(!i()||this.host.state.selected!==e)return;t.supported=r;let c=s!==null&&!this.host.deviceViews.data(e).apis&&!this.host.deviceViews.refresh(e,"APIs")&&!(this.host.state.deviceView==="APIs"&&this.host.state.loading==="view");s&&c&&(this.host.deviceViews.setRefresh(e,"APIs",{refreshedAt:Date.now(),stale:!1,error:""}),this.host.deviceViews.setData(e,{...this.host.deviceViews.data(e),apis:s}))},s=>{i()&&this.host.state.selected===e&&(t.supportError=s.message)}).finally(()=>{i()&&(t.supportPending=null)});return t.supportPending={serial:e,promise:a},a}finishApplicationSupport(e){if(!this.record(e).refresh||this.host.state.selected!==e)return;let i=this.record(e).supported;i!==!0&&this.records.staleParts(e,["list","policy","updates"]),this.records.setPart(e,"support",i===null?"failed":"fresh",i===!1)}async openApplications(e,t=!1){if(this.applicationPending)return;this.host.loadDeviceCache(e),this.updates.recoveryRequest.cancel(),this.host.state.loading=null,this.applicationsOpen=!0,this.host.clearRestartConfirmation(),this.applicationContextSerial!==e&&(this.applicationContextSerial=e),this.selectedApplication=null,this.host.state.error="",this.applicationMessage="",this.applicationConfirmation=null,this.policyConfirmation=null,this.installation.open=!1,this.installation.file=null,this.installation.error="";let i=this.record(e).refresh;if(!t&&i&&!i.persisted)return;this.records.clearPersisted(e);let a=this.record(e);le(a);let s=a.refreshRequest.start();this.applicationLoading=!1,this.applicationUpdatesLoading=!1,this.records.begin(e),t&&this.applicationSupported!==!0&&this.resetApplicationSupport(),await this.ensureApplicationSupport(e),!(!s()||this.host.state.selected!==e)&&(this.finishApplicationSupport(e),this.applicationSupported===!0&&(this.loadApplicationInfo(e),await this.loadApplications(e)))}async refreshApplications(e){if(this.applicationPending||this.host.state.selected!==e||!this.applicationsOpen)return;let t=this.record(e);le(t);let i=t.refreshRequest.start();if(this.applicationConfirmation=null,this.policyConfirmation=null,this.updates.confirmation=null,this.applicationLoading=!0,this.applicationUpdatesLoading=!1,this.records.stale(e),this.records.begin(e),this.resetApplicationSupport(),await this.ensureApplicationSupport(e),!(!i()||this.host.state.selected!==e)){if(this.finishApplicationSupport(e),this.applicationSupported!==!0){this.applicationLoading=!1;return}this.loadApplicationInfo(e),await this.loadApplications(e)}}invalidateDeviceViews(e,t=!1){let i=this.record(e);this.host.broadcastCacheMessage({type:"device-changed",serial:e}),this.applicationResult=null,this.host.deviceViews.clearData(e),this.clearCachedApplicationViews(e),le(i),this.applicationLoading=!1,this.applicationUpdatesLoading=!1,this.records.stale(e),this.host.capabilities.delete(e),this.host.state.selected===e&&!t&&this.host.setSelectedInterface(null)}invalidateDeviceReadData(e,t){this.host.deviceViews.clearData(e,!0,t)}async loadApplications(e){let t=this.record(e),i=t.listRequest.start(),a=this.applicationPending;t.updatesRequest.cancel(),this.applicationUpdatesLoading=!1,this.records.setPart(e,"list","pending"),this.records.setPart(e,"updates","pending"),this.applicationLoading=!0;try{let s=await this.host.deviceViews.readCached(e,"Applications",r=>dt(this.host.connection,e,r),"list");if(i()&&this.host.state.selected===e&&(!this.applicationPending||a)){let r=this.record(e);return r.applications=s,r.cachedSummary=void 0,r.applicationsStale=!1,r.listError="",this.applicationsStale=!1,this.applicationListError="",this.selectedApplication&&(this.selectedApplication=s.find(c=>c.name===this.selectedApplication?.name)??null),this.records.setPart(e,"list","fresh",!0),this.loadAcapUpdates(e),s}}catch(s){if(i()&&this.host.state.selected===e&&(!this.applicationPending||a)){let r=this.record(e);r.applicationsStale=r.applications!==null||r.cachedSummary!==void 0,r.listError=s.message,this.selectedApplication=null,this.records.setPart(e,"list","failed"),this.records.setPart(e,"updates","stale")}}finally{i()&&(this.applicationLoading=!1)}return null}async verifyApplicationWrite(e,t,i,a=[]){this.applicationFailed=!1,this.applicationMessage="Upload accepted; outcome not yet verified. Checking device applications\u2026",this.invalidateDeviceViews(e.serial);let s=await this.loadApplications(e.serial);if(!s)return;let r=i?s.find(c=>c.name===i.package.name):null;if(i){if(!r||r.version!==i.package.version){this.applicationFailed=!0,this.applicationMessage=`Upload accepted, but the requested version could not be verified. ${r?`The device reports ${r.nice_name||r.name} ${r.version||"unknown version"} \u2014 ${r.status||"Unknown"}.`:"The device does not report this application installed."} Refresh and review device state before trying again.`;return}this.applicationResult=r,this.applicationMessage=`${t} ${r.nice_name||r.name} ${r.version} \u2014 ${r.status||"Unknown"}.`}else{let c=s.filter(l=>!a.some(d=>d.name===l.name&&d.version===l.version));this.applicationResult=c.length===1?c[0]:null,this.applicationMessage=c.length?`Upload accepted. Device now reports: ${c.map(l=>`${l.nice_name||l.name} ${l.version||"unknown version"} \u2014 ${l.status||"Unknown"}`).join("; ")}.`:"Upload accepted. Application list refreshed; verify the uploaded package's version and status below."}}clearApplicationUpdates(e=!1){this.record().updatesRequest.cancel(),e||(this.applicationUpdates=[],this.applicationUpdatesError="",this.applicationUpdatesStale=!1),this.applicationUpdatesLoading=!1,this.updates.app=null,this.updates.expanded=!1,this.updates.confirmation=null,this.updates.recovery=null}async loadAcapUpdates(e){let t=this.record(e),i=t.updatesRequest.start();this.records.setPart(e,"updates","pending"),this.applicationUpdatesLoading=!0;try{let a=await this.host.connection.callWS("acap/catalog",{});if(a.error)throw new Error(a.error);let s=a.folder&&a.packages.length?await this.host.deviceViews.readCached(e,"Applications",r=>Gn(this.host.connection,e,r),"updates"):[];if(i()&&this.host.state.selected===e){let r=s.map(c=>({...c,candidates:[...c.candidates].sort((l,d)=>mt(l.package.version,d.package.version))}));t.updates=r,t.cachedUpdates=void 0,t.updatesStale=!1,t.updatesError="",this.records.setPart(e,"updates","fresh",!0)}}catch(a){i()&&this.host.state.selected===e&&(t.updatesError=a.message,t.updatesStale=!0,this.records.setPart(e,"updates","failed"))}finally{i()&&(this.applicationUpdatesLoading=!1)}}async loadApplicationInfo(e){let i=this.record(e).policyRequest.start();this.records.setPart(e,"policy","pending"),this.applicationPolicy===null&&(this.applicationPolicyError="Loading\u2026");try{let a=await this.host.deviceViews.readCached(e,"Applications",s=>ia(this.host.connection,e,s),"policy");if(i()&&this.host.state.selected===e){let s=this.record(e);a!==s.policy&&(this.policyConfirmation=null),s.policy=a,s.policyStale=!1,s.policyError="",this.records.setPart(e,"policy","fresh",!0)}}catch(a){if(i()&&this.host.state.selected===e){let s=this.record(e);s.policyStale=!0,this.policyConfirmation=null,s.policyError=`Unavailable: ${a.message}`,this.records.setPart(e,"policy","failed")}}}async applyPolicy(e){let t=this.policyConfirmation;if(!(t===null||this.applicationPolicy!==t||this.applicationPolicyStale||this.applicationsStale||this.applicationSupported!==!0||this.applicationPending||this.host.state.status!=="connected")){this.record(e.serial).policyRequest.cancel(),this.records.setPart(e.serial,"policy","stale"),this.applicationPending=!0,this.policyConfirmation=null;try{await na(this.host.connection,e.serial,t,!t),this.applicationPolicy=!t,this.applicationPolicyStale=!1,this.applicationPolicyError="",this.records.setPart(e.serial,"policy","fresh",!0)}catch(i){this.applicationPolicy=null,this.applicationPolicyStale=!0,this.applicationPolicyError=i.message,this.records.setPart(e.serial,"policy","failed")}finally{this.host.broadcastCacheMessage({type:"device-changed",serial:e.serial}),this.applicationPending=!1}}}closeApplications(e=!0){this.applicationPending||(this.updates.recoveryRequest.cancel(),this.applicationsOpen=!1,this.updates.app=null,this.updates.expanded=!1,this.updates.confirmation=null,this.updates.recovery=null,this.installation.architectureRequest.cancel(),this.applicationInfoRequest.cancel(),this.installation.architecture="",this.installation.sdks="",this.license.selection=null,this.license.open=!1,this.license.appName="",this.license.file=null,this.license.error="",this.license.dragging=!1,this.selectedApplication=null,this.applicationConfirmation=null,this.installation.open=!1,this.installation.file=null,this.installation.error="",this.installation.dragging=!1,this.applicationMessage="",e&&(this.host.updateComplete().then(()=>(this.host.root().querySelector(".application-trigger")??this.host.root().querySelector(".device-views axis-button.active"))?.focus()),this.host.state.selected&&this.host.state.status==="connected"&&this.host.showDeviceView(this.host.state.selected,this.host.state.deviceView)))}async applyApplicationAction(e,t=this.applicationConfirmation){if(!(!t||!this.applications?.includes(t.app)||this.applicationsStale||this.applicationSupported!==!0||this.host.state.status!=="connected"||this.host.state.selected!==e.serial||this.applicationPending)){this.applicationPending=!0,this.applicationFailed=!1,this.applicationMessage=`${{start:"Starting",stop:"Stopping",restart:"Restarting",remove:"Uninstalling"}[t.action]} ${t.app.nice_name||t.app.name}\u2026`;try{await oa(this.host.connection,e.serial,t.app,t.action),this.applicationConfirmation=null,this.applicationFailed=!1,this.applicationMessage="Application action accepted; outcome not yet verified. Checking device applications\u2026",this.invalidateDeviceViews(e.serial);let i=await this.loadApplications(e.serial);if(i){let a=i.find(c=>c.name===t.app.name),s=t.action==="stop"?"Stopped":"Running",r=t.action==="remove"?!a:a?.status===s&&a.version===t.app.version&&a.vendor===t.app.vendor;this.applicationFailed=!r,this.applicationMessage=t.action==="remove"&&r?`Uninstalled ${t.app.nice_name||t.app.name}.`:`${r?"Device reports":"Action accepted, but the expected state was not observed:"} ${a?`${a.nice_name||a.name} ${a.version||"unknown version"} \u2014 ${a.status||"Unknown"}.`:"The application is not reported installed."}`}}catch(i){this.applicationConfirmation=null,this.applicationFailed=!0,this.applicationMessage=i.message,this.applicationsStale=!0,this.invalidateDeviceViews(e.serial)}finally{this.applicationPending=!1}}}};function E(n,e){return[...n].sort((t,i)=>e(t).localeCompare(e(i),void 0,{numeric:!0}))}var xt=C`
   .button-list {
     display: grid;
     gap: var(--axis-space-2);
@@ -373,41 +373,41 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
     justify-content: flex-start;
     text-align: start;
   }
-`,yi=class extends HTMLElement{constructor(){super(...arguments);this.rows=[];this.listLabel="";this.eventHost=null}set eventContext(t){this.eventHost=t,this.renderList()}set items(t){this.rows=t,this.renderList()}set label(t){this.listLabel=t,this.renderList()}connectedCallback(){this.renderList()}renderList(){!this.isConnected||!this.eventHost||ce(o`<ul class="button-list" role="list" aria-label=${this.listLabel}>
+`,Ei=class extends HTMLElement{constructor(){super(...arguments);this.rows=[];this.listLabel="";this.eventHost=null}set eventContext(t){this.eventHost=t,this.renderList()}set items(t){this.rows=t,this.renderList()}set label(t){this.listLabel=t,this.renderList()}connectedCallback(){this.renderList()}renderList(){!this.isConnected||!this.eventHost||he(o`<ul class="button-list" role="list" aria-label=${this.listLabel}>
         ${this.rows}
-      </ul>`,this,{host:this.eventHost})}};customElements.define("axis-button-list",yi);var bt=class{constructor(e){this.host=e}renderAcapFindings(e){let t={incompatible:"Incompatible",unknown:"Unknown",not_checked:"Not checked",review:"Review"};return e.findings.map(i=>o`<p class=${i.kind==="not_checked"?"":"update-warning"}>
+      </ul>`,this,{host:this.eventHost})}};customElements.define("axis-button-list",Ei);var Ct=class{constructor(e){this.host=e}renderAcapFindings(e){let t={incompatible:"Incompatible",unknown:"Unknown",not_checked:"Not checked",review:"Review"};return e.findings.map(i=>o`<p class=${i.kind==="not_checked"?"":"update-warning"}>
           ${t[i.kind]}: ${i.message}
-        </p>`)}renderAcapCandidates(e,t,i,s,n,r,l){return o`
+        </p>`)}renderAcapCandidates(e,t,i,a,s,r,c){return o`
       <axis-button-list
         .eventContext=${this.host.eventContext}
         .label=${"Package versions"}
-        .items=${(t?e:e.slice(0,5)).map(c=>o`<li>
+        .items=${(t?e:e.slice(0,5)).map(l=>o`<li>
               <axis-button
-                data-package-file=${c.package.filename}
+                data-package-file=${l.package.filename}
                 ?disabled=${i}
-                .pressed=${s==="install"?c===l:void 0}
-                @click=${()=>n(c)}
+                .pressed=${a==="install"?l===c:void 0}
+                @click=${()=>s(l)}
               >
                 <span class="application-info">
-                  <span>Version ${c.package.version||"Unknown"}</span>
+                  <span>Version ${l.package.version||"Unknown"}</span>
                   <span class="application-meta"
-                    >${c.package.vendor||"Unknown vendor"} —
+                    >${l.package.vendor||"Unknown vendor"} —
                     Signature:
-                    ${c.package.signature==="present_unverified"?"present, not verified":c.package.signature==="not_detected"?"not detected":"unknown"}</span
+                    ${l.package.signature==="present_unverified"?"present, not verified":l.package.signature==="not_detected"?"not detected":"unknown"}</span
                   >
-                  ${c===l?o`<span class="application-meta">Selected</span>`:p}
-                  ${this.renderCandidateBadges(c,c===e[0])}
+                  ${l===c?o`<span class="application-meta">Selected</span>`:p}
+                  ${this.renderCandidateBadges(l,l===e[0])}
                 </span>
               </axis-button>
             </li>`)}
       ></axis-button-list>
       ${e.length>5?o`<axis-button ?disabled=${i} .expanded=${t} @click=${r}>${t?"Show fewer versions":`Show ${e.length-5} more ${e.length===6?"version":"versions"}`}</axis-button>`:p}
-    `}renderCandidateBadges(e,t=!1){let i=e.findings.some(n=>n.kind==="incompatible"),s=e.findings.some(n=>n.kind==="unknown");return o`
-      ${t&&is(e.package.version)?o`<span class="application-meta">Newest</span>`:p}
+    `}renderCandidateBadges(e,t=!1){let i=e.findings.some(s=>s.kind==="incompatible"),a=e.findings.some(s=>s.kind==="unknown");return o`
+      ${t&&fa(e.package.version)?o`<span class="application-meta">Newest</span>`:p}
       ${e.downgrade?o`<span class="application-meta update-warning">Downgrade</span>`:p}
       ${i?o`<span class="application-meta update-warning">Declared incompatibility</span>`:p}
-      ${s?o`<span class="application-meta update-warning">Verification incomplete</span>`:p}
-      ${e.warnings.length&&!i&&!s&&!e.downgrade?o`<span class="application-meta update-warning">Review needed</span>`:p}
+      ${a?o`<span class="application-meta update-warning">Verification incomplete</span>`:p}
+      ${e.warnings.length&&!i&&!a&&!e.downgrade?o`<span class="application-meta update-warning">Review needed</span>`:p}
     `}renderPackageDetails(e){let t=e.package;return o`
       <dl>
         <dt>Application</dt>
@@ -424,7 +424,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         </dd>
         <dt>Compatible AXIS OS</dt>
         <dd>
-          ${t.os_ranges?.length?t.os_ranges.map(([i,s])=>`${i||"?"}\u2013${s||"?"}`).join(", "):"Unknown"}
+          ${t.os_ranges?.length?t.os_ranges.map(([i,a])=>`${i||"?"}\u2013${a||"?"}`).join(", "):"Unknown"}
         </dd>
       </dl>
       ${this.renderAcapFindings(e)}
@@ -445,7 +445,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
           </dd>
         </dl>
       </details>
-    `}};var yt=class{constructor(e,t,i){this.applications=e;this.host=t;this.candidates=i}render(e,t){let i=new Map;for(let n of this.applications.installation.candidates??[]){let r=n.package.name,l=i.get(r);l?l.push(n):i.set(r,[n])}let s=E([...i.entries()],([,n])=>n[0].package.friendly_name||n[0].package.name);return o`
+    `}};var St=class{constructor(e,t,i){this.applications=e;this.host=t;this.candidates=i}render(e,t){let i=new Map;for(let s of this.applications.installation.candidates??[]){let r=s.package.name,c=i.get(r);c?c.push(s):i.set(r,[s])}let a=E([...i.entries()],([,s])=>s[0].package.friendly_name||s[0].package.name);return o`
       <axis-dialog
         .eventContext=${this.host.eventContext}
         .dialogClass=${"installation-dialog"}
@@ -454,7 +454,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         .covered=${!!(this.applications.installation.detail&&this.applications.installation.open)}
         .preventDrops=${!0}
         @axis-close=${this.applications.installation.close.bind(this.applications.installation)}
-        @axis-cancel=${n=>this.applications.installation.close(n.detail)}
+        @axis-cancel=${s=>this.applications.installation.close(s.detail)}
         .content=${o`
           <p>
             Choose a server package or upload an .eap file up to 1024 MB (1
@@ -483,46 +483,46 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
           <axis-button-list
             .eventContext=${this.host.eventContext}
             .label=${"Suggested applications"}
-            .items=${(this.applications.installation.appsExpanded?s:s.slice(0,5)).map(([n,r])=>{let l=r[0],c=l.package.friendly_name||n,d=c===n?n:`${c} (${n})`;return o`
+            .items=${(this.applications.installation.appsExpanded?a:a.slice(0,5)).map(([s,r])=>{let c=r[0],l=c.package.friendly_name||s,d=l===s?s:`${l} (${s})`;return o`
                 <li>
                   <axis-button
                     ?disabled=${!t||this.applications.applicationPending}
-                    .expanded=${this.applications.installation.expandedApp===n}
-                    variant=${this.applications.installation.expandedApp===n?"brand":"neutral"}
-                    @click=${()=>{this.applications.installation.expandedApp=this.applications.installation.expandedApp===n?"":n,this.applications.installation.candidatesExpanded=!1}}
+                    .expanded=${this.applications.installation.expandedApp===s}
+                    variant=${this.applications.installation.expandedApp===s?"brand":"neutral"}
+                    @click=${()=>{this.applications.installation.expandedApp=this.applications.installation.expandedApp===s?"":s,this.applications.installation.candidatesExpanded=!1}}
                   >
                     <span class="application-info">
                       <span>${d}</span>
                       <span class="application-meta">
-                        ${l.package.vendor||"Unknown vendor"} —
-                        Version ${l.package.version||"Unknown"} —
+                        ${c.package.vendor||"Unknown vendor"} —
+                        Version ${c.package.version||"Unknown"} —
                         Signature:
-                        ${l.package.signature==="present_unverified"?"present, not verified":l.package.signature==="not_detected"?"not detected":"unknown"}
+                        ${c.package.signature==="present_unverified"?"present, not verified":c.package.signature==="not_detected"?"not detected":"unknown"}
                       </span>
                       <span class="application-meta">
                         ${r.length}
                         ${r.length===1?"version":"versions"}
                         available
                       </span>
-                      ${this.candidates.renderCandidateBadges(l)}
+                      ${this.candidates.renderCandidateBadges(c)}
                     </span>
                   </axis-button>
-                  ${this.applications.installation.expandedApp===n?o`<section
+                  ${this.applications.installation.expandedApp===s?o`<section
                           class="install-versions"
                           aria-label=${`Versions of ${d}`}
                         >
-                          <p>Choose a version of ${c}</p>
+                          <p>Choose a version of ${l}</p>
                           ${this.candidates.renderAcapCandidates(r,this.applications.installation.candidatesExpanded,!t||this.applications.applicationPending,"install",u=>{this.applications.installation.detail=u},()=>this.applications.installation.candidatesExpanded=!this.applications.installation.candidatesExpanded,this.applications.installation.candidate)}
                         </section>`:p}
                 </li>
               `})}
           ></axis-button-list>
-          ${s.length>5?o`
+          ${a.length>5?o`
                   <div class="actions">
                     <axis-button
                       ?disabled=${!t||this.applications.applicationPending}
                       @click=${()=>this.applications.installation.appsExpanded=!this.applications.installation.appsExpanded}
-                      >${this.applications.installation.appsExpanded?"Show fewer applications":`Show ${s.length-5} more ${s.length===6?"application":"applications"}`}</axis-button
+                      >${this.applications.installation.appsExpanded?"Show fewer applications":`Show ${a.length-5} more ${a.length===6?"application":"applications"}`}</axis-button
                     >
                   </div>
                 `:p}
@@ -532,9 +532,9 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             role="region"
             aria-label="Application package drop area"
             ?data-dragging=${this.applications.installation.dragging}
-            @dragover=${n=>{n.preventDefault(),!(!t||this.applications.applicationPending)&&n.dataTransfer?.types.includes("Files")&&(n.dataTransfer.dropEffect="copy",this.applications.installation.dragging=!0)}}
-            @dragleave=${n=>{(!(n.relatedTarget instanceof Node)||!n.currentTarget.contains(n.relatedTarget))&&(this.applications.installation.dragging=!1)}}
-            @drop=${n=>{if(n.preventDefault(),this.applications.installation.dragging=!1,!(!t||this.applications.applicationPending)){if(!n.dataTransfer?.files.length){this.applications.installation.file=null,this.applications.installation.candidate=null,this.applications.installation.error="Drop one application package.";return}this.applications.installation.selectFile(n.dataTransfer.files)}}}
+            @dragover=${s=>{s.preventDefault(),!(!t||this.applications.applicationPending)&&s.dataTransfer?.types.includes("Files")&&(s.dataTransfer.dropEffect="copy",this.applications.installation.dragging=!0)}}
+            @dragleave=${s=>{(!(s.relatedTarget instanceof Node)||!s.currentTarget.contains(s.relatedTarget))&&(this.applications.installation.dragging=!1)}}
+            @drop=${s=>{if(s.preventDefault(),this.applications.installation.dragging=!1,!(!t||this.applications.applicationPending)){if(!s.dataTransfer?.files.length){this.applications.installation.file=null,this.applications.installation.candidate=null,this.applications.installation.error="Drop one application package.";return}this.applications.installation.selectFile(s.dataTransfer.files)}}}
           >
             <p>Drag and drop an application package here</p>
             <span>or</span>
@@ -551,7 +551,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
               accept=".eap"
               hidden
               ?disabled=${!t||this.applications.applicationPending}
-              @change=${n=>{let r=n.target;this.applications.installation.selectFile(r.files),r.value=""}}
+              @change=${s=>{let r=s.target;this.applications.installation.selectFile(r.files),r.value=""}}
             />
           </div>
           <section
@@ -579,7 +579,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                     ${this.applications.installation.file?o`<p>Package metadata and compatibility have not been checked locally. The device validates the uploaded package.</p>`:p}
                     <axis-button
                       ?disabled=${!t||this.applications.applicationPending}
-                      @click=${()=>{let n=this.applications.installation.candidate?.package.filename;this.applications.installation.candidate=null,this.applications.installation.file=null,this.applications.installation.error="",I(this.host.updateComplete(),()=>this.host.root(),{selector:".installation-dialog axis-button[data-package-file]",attribute:"data-package-file",value:n,fallback:".installation-dialog .choose-file"})}}
+                      @click=${()=>{let s=this.applications.installation.candidate?.package.filename;this.applications.installation.candidate=null,this.applications.installation.file=null,this.applications.installation.error="",I(this.host.updateComplete(),()=>this.host.root(),{selector:".installation-dialog axis-button[data-package-file]",attribute:"data-package-file",value:s,fallback:".installation-dialog .choose-file"})}}
                       >Change selection</axis-button
                     >
                   `:p}
@@ -619,7 +619,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
       .dialogClass=${"package-dialog"}
       .heading=${`${i?.friendly_name||i?.name||"Package"} \u2014 ${i?.version||"Unknown version"}`}
       @axis-close=${this.closeInstallDetail.bind(this)}
-      @axis-cancel=${s=>this.closeInstallDetail(s.detail)}
+      @axis-cancel=${a=>this.closeInstallDetail(a.detail)}
       .content=${t&&i?o`
               ${this.candidates.renderPackageDetails(t)}
               <axis-button
@@ -629,7 +629,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                 >Select package</axis-button
               >
             `:p}
-    ></axis-dialog>`}};var xt=class{constructor(e,t){this.applications=e;this.host=t}render(e,t){let i=this.applications.applications?.find(s=>s.name===this.applications.license.appName);return o`
+    ></axis-dialog>`}};var kt=class{constructor(e,t){this.applications=e;this.host=t}render(e,t){let i=this.applications.applications?.find(a=>a.name===this.applications.license.appName);return o`
       <axis-dialog
         .eventContext=${this.host.eventContext}
         .dialogClass=${"license-dialog"}
@@ -637,7 +637,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         .closeDisabled=${this.applications.applicationPending}
         .preventDrops=${!0}
         @axis-close=${this.applications.license.close.bind(this.applications.license)}
-        @axis-cancel=${s=>this.applications.license.close(s.detail)}
+        @axis-cancel=${a=>this.applications.license.close(a.detail)}
         .content=${o`
           <p>
             Choose an application and a license file up to 1 MiB. Administrator
@@ -650,10 +650,10 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
               aria-label="Application"
               .value=${this.applications.license.appName}
               ?disabled=${!t||this.applications.applicationPending}
-              @change=${s=>{this.applications.license.appName=s.currentTarget.value,this.applications.license.selection=null}}
+              @change=${a=>{this.applications.license.appName=a.currentTarget.value,this.applications.license.selection=null}}
             >
               <option value="">Select an application</option>
-              ${this.applications.applications?.map(s=>o`<option value=${s.name}>${s.nice_name||s.name} (${s.name})</option>`)}
+              ${this.applications.applications?.map(a=>o`<option value=${a.name}>${a.nice_name||a.name} (${a.name})</option>`)}
             </select>
           </label>
           ${i?o`<p>License status: ${i.license_status}</p>`:p}
@@ -684,9 +684,9 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             role="region"
             aria-label="License file drop area"
             ?data-dragging=${this.applications.license.dragging}
-            @dragover=${s=>{s.preventDefault(),!(!t||this.applications.applicationPending||this.applications.license.selection)&&s.dataTransfer?.types.includes("Files")&&(s.dataTransfer.dropEffect="copy",this.applications.license.dragging=!0)}}
-            @dragleave=${s=>{(!(s.relatedTarget instanceof Node)||!s.currentTarget.contains(s.relatedTarget))&&(this.applications.license.dragging=!1)}}
-            @drop=${s=>{if(s.preventDefault(),this.applications.license.dragging=!1,!(!t||this.applications.applicationPending||this.applications.license.selection)){if(!s.dataTransfer?.files.length){this.applications.license.file=null,this.applications.license.error="Drop one license file.";return}this.applications.license.selectFile(s.dataTransfer.files)}}}
+            @dragover=${a=>{a.preventDefault(),!(!t||this.applications.applicationPending||this.applications.license.selection)&&a.dataTransfer?.types.includes("Files")&&(a.dataTransfer.dropEffect="copy",this.applications.license.dragging=!0)}}
+            @dragleave=${a=>{(!(a.relatedTarget instanceof Node)||!a.currentTarget.contains(a.relatedTarget))&&(this.applications.license.dragging=!1)}}
+            @drop=${a=>{if(a.preventDefault(),this.applications.license.dragging=!1,!(!t||this.applications.applicationPending||this.applications.license.selection)){if(!a.dataTransfer?.files.length){this.applications.license.file=null,this.applications.license.error="Drop one license file.";return}this.applications.license.selectFile(a.dataTransfer.files)}}}
           >
             <p>Drag and drop a license file here</p>
             <span>or</span>
@@ -701,7 +701,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
               accept=".xml"
               hidden
               ?disabled=${!t||this.applications.applicationPending||this.applications.license.selection!==null}
-              @change=${s=>{let n=s.target;this.applications.license.selectFile(n.files),n.value=""}}
+              @change=${a=>{let s=a.target;this.applications.license.selectFile(s.files),s.value=""}}
             />
             ${this.applications.license.file?o`<p>Selected: ${this.applications.license.file.name}</p>`:p}
           </div>
@@ -723,77 +723,77 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
           </div>
         `}
       ></axis-dialog>
-    `}};var $t=class{constructor(e,t,i){this.applications=e;this.host=t;this.candidates=i}render(e,t){let i=this.applications.updates.app,s=this.applications.updates.confirmation,n=this.applications.updates.recovery,r=this.applications.applicationUpdates.find(l=>l.name===i?.name&&l.version===i.version&&l.status===i.status);return o`
+    `}};var At=class{constructor(e,t,i){this.applications=e;this.host=t;this.candidates=i}render(e,t){let i=this.applications.updates.app,a=this.applications.updates.confirmation,s=this.applications.updates.recovery,r=this.applications.applicationUpdates.find(c=>c.name===i?.name&&c.version===i.version&&c.status===i.status);return o`
       <axis-dialog
         .eventContext=${this.host.eventContext}
         .dialogClass=${"update-dialog"}
         .heading=${`Application versions: ${i?.nice_name||i?.name||""}`}
         .closeDisabled=${this.applications.applicationPending}
         @axis-close=${this.applications.updates.close.bind(this.applications.updates)}
-        @axis-cancel=${l=>this.applications.updates.close(l.detail)}
+        @axis-cancel=${c=>this.applications.updates.close(c.detail)}
         .content=${o`
-          ${n?o`
-                  <p role="alert">${n.message}</p>
+          ${s?o`
+                  <p role="alert">${s.message}</p>
                   <p>
-                    Package: ${n.candidate.package.filename}
-                    (${n.candidate.package.version||"unknown version"})
+                    Package: ${s.candidate.package.filename}
+                    (${s.candidate.package.version||"unknown version"})
                   </p>
-                  ${n.status==="checking"?o`<p role="status">
+                  ${s.status==="checking"?o`<p role="status">
                           Checking installed applications…
-                        </p>`:n.status==="unavailable"?o`<p role="alert">
+                        </p>`:s.status==="unavailable"?o`<p role="alert">
                               Could not check installed
-                              applications${n.refreshError?`: ${n.refreshError}`:"."}
+                              applications${s.refreshError?`: ${s.refreshError}`:"."}
                             </p>
                             <axis-button
                               ?disabled=${!t||this.applications.applicationPending}
                               @click=${()=>this.applications.updates.refreshRecovery(e.serial)}
                               >Check applications</axis-button
-                            >`:n.status==="changed"?o`<p role="alert">
+                            >`:s.status==="changed"?o`<p role="alert">
                               The application changed. Close this dialog and
                               review its current state before continuing.
-                            </p>`:n.status==="missing"?o`<p>
+                            </p>`:s.status==="missing"?o`<p>
                                 The application is no longer installed.
                               </p>`:o`<p>The application is still installed.</p>`}
-                  ${n.eligible&&n.candidate.replacement&&(n.status==="installed"||n.status==="missing")?n.confirming?o` <p>
-                              ${n.status==="installed"?`Remove ${n.app.nice_name||n.app.name} ${n.app.version||"unknown version"} and install ${n.candidate.package.version||"unknown version"}? Removal deletes the application's data and settings. The new installation may fail.`:`Install ${n.candidate.package.version||"unknown version"}? The device will make the final compatibility and signature checks.`}
+                  ${s.eligible&&s.candidate.replacement&&(s.status==="installed"||s.status==="missing")?s.confirming?o` <p>
+                              ${s.status==="installed"?`Remove ${s.app.nice_name||s.app.name} ${s.app.version||"unknown version"} and install ${s.candidate.package.version||"unknown version"}? Removal deletes the application's data and settings. The new installation may fail.`:`Install ${s.candidate.package.version||"unknown version"}? The device will make the final compatibility and signature checks.`}
                             </p>
-                            ${this.candidates.renderAcapFindings({...n.candidate,...n.candidate.replacement})}
+                            ${this.candidates.renderAcapFindings({...s.candidate,...s.candidate.replacement})}
                             <div class="actions">
                               <axis-button
-                                variant=${n.status==="installed"?"danger":"brand"}
+                                variant=${s.status==="installed"?"danger":"brand"}
                                 .busy=${this.applications.applicationPending}
                                 ?disabled=${!t||this.applications.applicationPending}
                                 @click=${()=>this.applications.updates.applyReplacement(e)}
                                 >Confirm
-                                ${n.status==="installed"?"remove and install":"install"}</axis-button
+                                ${s.status==="installed"?"remove and install":"install"}</axis-button
                               >
                               <axis-button
                                 ?disabled=${this.applications.applicationPending}
-                                @click=${()=>this.applications.updates.recovery={...n,confirming:!1}}
+                                @click=${()=>this.applications.updates.recovery={...s,confirming:!1}}
                                 >Cancel</axis-button
                               >
                             </div>`:o` <p>
-                              ${n.status==="installed"?"The device rejected this upgrade because the vendor IDs differ. Removing the existing application allows you to try installing this package instead.":"You can install the reviewed package now that the application is absent."}
+                              ${s.status==="installed"?"The device rejected this upgrade because the vendor IDs differ. Removing the existing application allows you to try installing this package instead.":"You can install the reviewed package now that the application is absent."}
                             </p>
                             <axis-button
-                              variant=${n.status==="installed"?"danger":"brand"}
+                              variant=${s.status==="installed"?"danger":"brand"}
                               ?disabled=${!t||this.applications.applicationPending}
-                              @click=${()=>this.applications.updates.recovery={...n,confirming:!0}}
-                              >${n.status==="installed"?"Remove and install":"Install"}</axis-button
+                              @click=${()=>this.applications.updates.recovery={...s,confirming:!0}}
+                              >${s.status==="installed"?"Remove and install":"Install"}</axis-button
                             >`:p}
-                `:s&&i?o`
-                    ${this.candidates.renderPackageDetails(s.candidate)}
+                `:a&&i?o`
+                    ${this.candidates.renderPackageDetails(a.candidate)}
                     <p>
                       Change ${i.nice_name||i.name} from
                       ${i.version||"unknown version"} to
-                      ${s.candidate.package.version||"unknown version"}
-                      using ${s.candidate.package.filename}? An
+                      ${a.candidate.package.version||"unknown version"}
+                      using ${a.candidate.package.filename}? An
                       interrupted or failed upgrade can remove both versions.
                       Signature status:
-                      ${s.candidate.package.signature==="present_unverified"?"present, not verified":s.candidate.package.signature==="not_detected"?"not detected":"unknown"}.
+                      ${a.candidate.package.signature==="present_unverified"?"present, not verified":a.candidate.package.signature==="not_detected"?"not detected":"unknown"}.
                       The device makes the final vendor ID and signature checks.
                     </p>
-                    ${s.candidate.warnings.length?o`<p>Confirming acknowledges these findings; the device may still reject the package.</p>`:p}
+                    ${a.candidate.warnings.length?o`<p>Confirming acknowledges these findings; the device may still reject the package.</p>`:p}
                     <div class="actions">
                       <axis-button
                         variant="brand"
@@ -801,7 +801,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                         ?disabled=${!t||this.applications.applicationPending||this.applications.applicationUpdatesLoading||this.applications.applicationUpdatesStale||!!this.applications.applicationUpdatesError}
                         @click=${()=>this.applications.updates.apply(e)}
                         >Confirm
-                        ${s.candidate.downgrade?"downgrade":"update"}</axis-button
+                        ${a.candidate.downgrade?"downgrade":"update"}</axis-button
                       >
                       <axis-button
                         ?disabled=${this.applications.applicationPending}
@@ -809,19 +809,19 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                         >Back to versions</axis-button
                       >
                     </div>
-                  `:r&&i?this.candidates.renderAcapCandidates(r.candidates,this.applications.updates.expanded,!t||this.applications.applicationPending||this.applications.applicationUpdatesLoading||this.applications.applicationUpdatesStale||!!this.applications.applicationUpdatesError,"update",l=>this.applications.updates.confirmation={app:i,candidate:l},()=>this.applications.updates.expanded=!this.applications.updates.expanded):o`<p>
+                  `:r&&i?this.candidates.renderAcapCandidates(r.candidates,this.applications.updates.expanded,!t||this.applications.applicationPending||this.applications.applicationUpdatesLoading||this.applications.applicationUpdatesStale||!!this.applications.applicationUpdatesError,"update",c=>this.applications.updates.confirmation={app:i,candidate:c},()=>this.applications.updates.expanded=!this.applications.updates.expanded):o`<p>
                       Versions are no longer available. Close and refresh the
                       application list.
                     </p>`}
         `}
       ></axis-dialog>
-    `}};var Ct=class{constructor(e,t){this.applications=e;this.host=t;this.candidates=new bt(t),this.installation=new yt(e,t,this.candidates),this.updates=new $t(e,t,this.candidates),this.license=new xt(e,t)}syncDialogs(){let e=this.host.root(),t=(i,s)=>{let n=e.querySelector(i);n&&(s&&!n.open?n.showModal():!s&&n.open&&n.close())};t(".installation-dialog",this.applications.installation.open),e.querySelector("axis-dialog.package-detail")?.syncOpen(!!(this.applications.installation.detail&&this.applications.installation.open)),t(".application-dialog",this.applications.selectedApplication!==null),t(".update-dialog",this.applications.updates.app!==null),t(".license-dialog",this.applications.license.open)}renderDialogs(e,t){return o`
+    `}};var _t=class{constructor(e,t){this.applications=e;this.host=t;this.candidates=new Ct(t),this.installation=new St(e,t,this.candidates),this.updates=new At(e,t,this.candidates),this.license=new kt(e,t)}syncDialogs(){let e=this.host.root(),t=(i,a)=>{let s=e.querySelector(i);s&&(a&&!s.open?s.showModal():!a&&s.open&&s.close())};t(".installation-dialog",this.applications.installation.open),e.querySelector("axis-dialog.package-detail")?.syncOpen(!!(this.applications.installation.detail&&this.applications.installation.open)),t(".application-dialog",this.applications.selectedApplication!==null),t(".update-dialog",this.applications.updates.app!==null),t(".license-dialog",this.applications.license.open)}renderDialogs(e,t){return o`
       ${this.installation.render(e,t)}
       ${this.installation.renderDetail(t)}
       ${this.renderApplicationDialog(e,t)}
       ${this.updates.render(e,t)}
       ${this.license.render(e,t)}
-    `}applicationUrl(e,t){let i=t.configuration_page;if(!i||i.includes("\\")||!/^\/?local\//.test(i))return null;try{let s=e.port?`:${e.port}`:"",n=new URL(`${e.web_proto}://${e.host}${s}`);if(n.protocol!=="http:"&&n.protocol!=="https:"||n.username||n.password)return null;let r=new URL(i.startsWith("/")?i:`/${i}`,n);return r.origin===n.origin&&r.pathname.startsWith("/local/")?r.href:null}catch{return null}}renderApplications(e,t){let i=this.applications.summary(e.serial),s=this.applications.savedUpdates(e.serial);if(this.applications.applicationSupported===!1||this.applications.applicationSupported===null&&this.applications.applications===null&&this.applications.applicationPolicy===null&&i===void 0)return o`<axis-card>
+    `}applicationUrl(e,t){let i=t.configuration_page;if(!i||i.includes("\\")||!/^\/?local\//.test(i))return null;try{let a=e.port?`:${e.port}`:"",s=new URL(`${e.web_proto}://${e.host}${a}`);if(s.protocol!=="http:"&&s.protocol!=="https:"||s.username||s.password)return null;let r=new URL(i.startsWith("/")?i:`/${i}`,s);return r.origin===s.origin&&r.pathname.startsWith("/local/")?r.href:null}catch{return null}}renderApplications(e,t){let i=this.applications.summary(e.serial),a=this.applications.savedUpdates(e.serial);if(this.applications.applicationSupported===!1||this.applications.applicationSupported===null&&this.applications.applications===null&&this.applications.applicationPolicy===null&&i===void 0)return o`<axis-card>
         <h3>Installed applications</h3>
         ${this.applications.applicationSupportError?o`<p role="alert">
                 ${this.applications.applicationSupportError}
@@ -831,10 +831,10 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                 @click=${()=>this.applications.openApplications(e.serial,!0)}
                 >Retry support check</axis-button
               >`:p}
-      </axis-card>`;let n=!t||this.applications.applicationsStale||this.applications.applicationLoading&&this.applications.applications===null||this.applications.applicationPending||this.applications.policyConfirmation!==null||this.applications.applicationConfirmation!==null||this.applications.updates.app!==null||this.applications.updates.confirmation!==null||this.applications.license.selection!==null||this.applications.installation.open||this.applications.license.open||this.applications.applicationSupported!==!0,r=this.applications.applicationResult,l=r&&this.applications.applications?.find(d=>d.name===r.name&&d.version===r.version&&d.vendor===r.vendor&&d.status==="Stopped"),c=this.applications.applications?E(this.applications.applications,d=>d.nice_name||d.name).map(d=>{let h=this.applications.applicationUpdates.find(m=>m.name===d.name&&m.version===d.version&&m.status===d.status)?.candidates.find(m=>!m.downgrade&&m.warnings.length===0),g=h?.findings.some(m=>m.kind==="not_checked"),f=s?.find(m=>m.name===d.name&&m.version===d.version&&m.status===d.status);return o`
+      </axis-card>`;let s=!t||this.applications.applicationsStale||this.applications.applicationLoading&&this.applications.applications===null||this.applications.applicationPending||this.applications.policyConfirmation!==null||this.applications.applicationConfirmation!==null||this.applications.updates.app!==null||this.applications.updates.confirmation!==null||this.applications.license.selection!==null||this.applications.installation.open||this.applications.license.open||this.applications.applicationSupported!==!0,r=this.applications.applicationResult,c=r&&this.applications.applications?.find(d=>d.name===r.name&&d.version===r.version&&d.vendor===r.vendor&&d.status==="Stopped"),l=this.applications.applications?E(this.applications.applications,d=>d.nice_name||d.name).map(d=>{let h=this.applications.applicationUpdates.find(m=>m.name===d.name&&m.version===d.version&&m.status===d.status)?.candidates.find(m=>!m.downgrade&&m.warnings.length===0),f=h?.findings.some(m=>m.kind==="not_checked"),g=a?.find(m=>m.name===d.name&&m.version===d.version&&m.status===d.status);return o`
             <li>
               <axis-button
-                ?disabled=${n}
+                ?disabled=${s}
                 @click=${()=>{this.applications.applicationMessage="",this.applications.selectedApplication=d}}
               >
                 <span class="application-info">
@@ -845,18 +845,18 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                     ${d.signature_status||"Unknown"}
                   </span>
                   ${h?o`<span
-                          class="application-meta ${g?"update-warning":"application-update"}"
-                          >${g?"Update candidate":"Update available"}:
-                          ${h.package.version}${g?" \u2014 verification incomplete":""}</span
-                        >`:f?.candidate_versions.length?o`<span class="application-meta update-warning"
+                          class="application-meta ${f?"update-warning":"application-update"}"
+                          >${f?"Update candidate":"Update available"}:
+                          ${h.package.version}${f?" \u2014 verification incomplete":""}</span
+                        >`:g?.candidate_versions.length?o`<span class="application-meta update-warning"
                             >Saved update candidates:
-                            ${f.candidate_versions.join(", ")} —
+                            ${g.candidate_versions.join(", ")} —
                             refresh to review</span
                           >`:p}
                 </span>
               </axis-button>
             </li>
-          `}):E(i??[],d=>d.nice_name||d.name).map(d=>{let u=s?.find(h=>h.name===d.name&&h.version===d.version&&h.status===d.status);return o`
+          `}):E(i??[],d=>d.nice_name||d.name).map(d=>{let u=a?.find(h=>h.name===d.name&&h.version===d.version&&h.status===d.status);return o`
             <li>
               <axis-button disabled>
                 <span class="application-info">
@@ -892,13 +892,13 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             <axis-button
               class="installation-trigger"
               variant="brand"
-              ?disabled=${n}
+              ?disabled=${s}
               @click=${()=>this.applications.installation.show(e.serial)}
               >Install application</axis-button
             >
             <axis-button
               class="license-trigger"
-              ?disabled=${n||!this.applications.applications?.length}
+              ?disabled=${s||!this.applications.applications?.length}
               @click=${()=>{this.applications.applicationMessage="",this.applications.license.error="",this.applications.license.open=!0}}
               >Manage licenses</axis-button
             >
@@ -913,7 +913,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
               type="checkbox"
               role="switch"
               .checked=${this.applications.applicationPolicy===!0}
-              ?disabled=${n||this.applications.applicationPolicy===null||this.applications.applicationPolicyStale}
+              ?disabled=${s||this.applications.applicationPolicy===null||this.applications.applicationPolicyStale}
               @change=${d=>{let u=d.currentTarget;u.checked=this.applications.applicationPolicy===!0,this.applications.policyConfirmation=this.applications.applicationPolicy}}
             />
             Allow unsigned applications (AllowUnsigned)
@@ -951,11 +951,11 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                   ${this.applications.applicationMessage}
                   ${this.applications.applicationListError?`Refresh failed: ${this.applications.applicationListError}`:p}
                 </p>
-                ${!this.applications.applicationFailed&&l?o`<axis-button
+                ${!this.applications.applicationFailed&&c?o`<axis-button
                         .busy=${this.applications.applicationPending}
-                        ?disabled=${n}
-                        @click=${()=>{this.applications.selectedApplication=l,this.applications.applyApplicationAction(e,{app:l,action:"start"})}}
-                        >Start ${l.nice_name||l.name}</axis-button
+                        ?disabled=${s}
+                        @click=${()=>{this.applications.selectedApplication=c,this.applications.applyApplicationAction(e,{app:c,action:"start"})}}
+                        >Start ${c.nice_name||c.name}</axis-button
                       >`:p}`:p}
         ${this.applications.applicationsStale||this.applications.applicationListError||this.applications.applicationFailed&&this.applications.applications!==null?o`${this.applications.applicationListError&&!this.applications.applicationMessage?o`<p role="alert">${this.applications.applicationListError}</p>`:p}
                 ${this.applications.applicationsStale?o`<p role="status">Application list may be out of date.</p>`:p}
@@ -979,10 +979,10 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         <axis-button-list
           .eventContext=${this.host.eventContext}
           .label=${"Applications"}
-          .items=${c}
+          .items=${l}
         ></axis-button-list>
       </axis-card>
-    `}closeApplicationDialog(e){e?.preventDefault(),e?.stopPropagation(),!this.applications.applicationPending&&(this.applications.selectedApplication=null,this.applications.applicationConfirmation=null)}renderApplicationDialog(e,t){let i=this.applications.selectedApplication,s=this.applications.applicationConfirmation,n=this.applications.applicationUpdates.find(d=>d.name===i?.name&&d.version===i.version&&d.status===i.status),r=!t||this.applications.applicationsStale||this.applications.applicationSupported!==!0||this.applications.applicationLoading&&this.applications.applications===null||this.applications.applicationPending||this.applications.updates.app!==null,l=i?this.applicationUrl(e,i):null,c=i?.status==="Running"&&!r;return o`
+    `}closeApplicationDialog(e){e?.preventDefault(),e?.stopPropagation(),!this.applications.applicationPending&&(this.applications.selectedApplication=null,this.applications.applicationConfirmation=null)}renderApplicationDialog(e,t){let i=this.applications.selectedApplication,a=this.applications.applicationConfirmation,s=this.applications.applicationUpdates.find(d=>d.name===i?.name&&d.version===i.version&&d.status===i.status),r=!t||this.applications.applicationsStale||this.applications.applicationSupported!==!0||this.applications.applicationLoading&&this.applications.applications===null||this.applications.applicationPending||this.applications.updates.app!==null,c=i?this.applicationUrl(e,i):null,l=i?.status==="Running"&&!r;return o`
       <axis-dialog
         .eventContext=${this.host.eventContext}
         .dialogClass=${"application-dialog"}
@@ -1032,23 +1032,23 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                     ${i.license_expiration_date?o`<dt>License expires</dt>
                             <dd>${i.license_expiration_date}</dd>`:p}
                   </dl>
-                  ${n?o`<axis-button
+                  ${s?o`<axis-button
                           ?disabled=${r||this.applications.applicationUpdatesLoading||this.applications.applicationUpdatesStale||!!this.applications.applicationUpdatesError}
                           @click=${()=>{this.applications.applicationMessage="",this.applications.updates.app=i,this.applications.updates.expanded=!1}}
                           >View versions
-                          (${n.candidates.length})</axis-button
+                          (${s.candidates.length})</axis-button
                         >`:p}
-                  ${s?.app===i?o` <p>
-                            ${s.action==="remove"?`Uninstall ${i.nice_name||i.name} and remove its data?`:`${s.action==="start"?"Start":s.action==="restart"?"Restart":"Stop"} ${i.nice_name||i.name}?`}
+                  ${a?.app===i?o` <p>
+                            ${a.action==="remove"?`Uninstall ${i.nice_name||i.name} and remove its data?`:`${a.action==="start"?"Start":a.action==="restart"?"Restart":"Stop"} ${i.nice_name||i.name}?`}
                           </p>
                           <div class="actions">
                             <axis-button
-                              variant=${s.action==="remove"?"danger":"brand"}
+                              variant=${a.action==="remove"?"danger":"brand"}
                               .busy=${this.applications.applicationPending}
                               ?disabled=${r}
                               @click=${()=>this.applications.applyApplicationAction(e)}
                               >Confirm
-                              ${s.action==="remove"?"uninstall":s.action}</axis-button
+                              ${a.action==="remove"?"uninstall":a.action}</axis-button
                             >
                             <axis-button
                               ?disabled=${this.applications.applicationPending}
@@ -1067,11 +1067,11 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                                   @click=${()=>{this.applications.applicationMessage="",this.applications.applicationConfirmation={app:i,action:"restart"}}}
                                   >Restart</axis-button
                                 >`:p}
-                          ${l?o`<axis-button
-                                  href=${c?l:p}
+                          ${c?o`<axis-button
+                                  href=${l?c:p}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  ?disabled=${!c}
+                                  ?disabled=${!l}
                                   >Open configuration</axis-button
                                 >`:i.configuration_page?o`<span
                                     >Configuration link unavailable</span
@@ -1086,7 +1086,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                 `:p}
         `}
       ></axis-dialog>
-    `}};var as=C`
+    `}};var ga=C`
   .license-dialog select {
     box-sizing: border-box;
     inline-size: 100%;
@@ -1207,40 +1207,40 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
   .application-dialog dl {
     margin-block: var(--axis-space-2);
   }
-`;function ss(a){return o`
+`;function ma(n){return o`
     <axis-dialog
       class="server-settings-group"
-      .eventContext=${a}
+      .eventContext=${n}
       .dialogClass=${"server-settings-group-dialog"}
-      .heading=${a.state.group??"Server settings"}
-      .closeDisabled=${a.state.pending}
-      @axis-close=${a.closeServerSettingsGroup}
-      @axis-cancel=${a.closeServerSettingsGroup}
-      .content=${a.state.group?Mn(a):p}
+      .heading=${n.state.group??"Server settings"}
+      .closeDisabled=${n.state.pending}
+      @axis-close=${n.closeServerSettingsGroup}
+      @axis-cancel=${n.closeServerSettingsGroup}
+      .content=${n.state.group?Ws(n):p}
     ></axis-dialog>
-  `}function ns(a){return o`
-    ${a.state.error&&!a.state.group?o`<p role="alert">${a.state.error}</p>`:p}
-    ${a.state.loading?o`<p role="status">Loading server settings…</p>`:p}
+  `}function va(n){return o`
+    ${n.state.error&&!n.state.group?o`<p role="alert">${n.state.error}</p>`:p}
+    ${n.state.loading?o`<p role="status">Loading server settings…</p>`:p}
     <axis-button-list
-      .eventContext=${a}
+      .eventContext=${n}
       .label=${"Server settings"}
       .items=${E(["Discovery network interfaces","ACAP packages","Firmware images","Online firmware checks","Saved device-view data"],e=>e).map(e=>o`
           <li>
             <axis-button
               class="server-setting-trigger"
-              ?disabled=${!a.state.settings||a.state.pending}
-              @click=${()=>a.openServerSettingsGroup(e)}
+              ?disabled=${!n.state.settings||n.state.pending}
+              @click=${()=>n.openServerSettingsGroup(e)}
               >${e}</axis-button
             >
           </li>
         `)}
     ></axis-button-list>
-  `}function Mn(a){let e=a.state.settings;return o`
+  `}function Ws(n){let e=n.state.settings;return o`
     <axis-card>
-      ${a.state.error?o`<p class="error" role="alert">${a.state.error}</p>`:p}
+      ${n.state.error?o`<p class="error" role="alert">${n.state.error}</p>`:p}
       ${e?o`
-              <form @submit=${a.saveServerSettings}>
-                ${a.state.group==="Online firmware checks"?o`
+              <form @submit=${n.saveServerSettings}>
+                ${n.state.group==="Online firmware checks"?o`
                         <p>
                           Look for published firmware on the public Axis
                           repositories. Images are not downloaded or installed.
@@ -1248,24 +1248,24 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                         <label
                           ><input
                             type="checkbox"
-                            .checked=${a.state.firmwareDaily}
-                            ?disabled=${a.state.pending}
-                            @change=${t=>a.update({firmwareDaily:t.target.checked})}
+                            .checked=${n.state.firmwareDaily}
+                            ?disabled=${n.state.pending}
+                            @change=${t=>n.update({firmwareDaily:t.target.checked})}
                           />Check automatically once daily</label
                         >
                       `:p}
-                ${a.state.group==="Discovery network interfaces"?o`
+                ${n.state.group==="Discovery network interfaces"?o`
                         <p>Changes apply to the next web discovery scan.</p>
                         <fieldset
                           class="server-interfaces"
-                          ?disabled=${a.state.pending}
+                          ?disabled=${n.state.pending}
                         >
                           <label>
                             <input
                               type="radio"
                               name="mode"
-                              .checked=${a.state.automatic}
-                              @change=${()=>a.update({automatic:!0})}
+                              .checked=${n.state.automatic}
+                              @change=${()=>n.update({automatic:!0})}
                             />
                             Use all interfaces automatically
                           </label>
@@ -1273,8 +1273,8 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                             <input
                               type="radio"
                               name="mode"
-                              .checked=${!a.state.automatic}
-                              @change=${()=>a.update({automatic:!1})}
+                              .checked=${!n.state.automatic}
+                              @change=${()=>n.update({automatic:!1})}
                             />
                             Use selected interfaces
                           </label>
@@ -1282,9 +1282,9 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                               <label>
                                 <input
                                   type="checkbox"
-                                  .checked=${a.state.selection.includes(t.name)}
-                                  ?disabled=${a.state.automatic}
-                                  @change=${i=>{let s=i.target.checked;a.update({selection:s?[...a.state.selection,t.name]:a.state.selection.filter(n=>n!==t.name)})}}
+                                  .checked=${n.state.selection.includes(t.name)}
+                                  ?disabled=${n.state.automatic}
+                                  @change=${i=>{let a=i.target.checked;n.update({selection:a?[...n.state.selection,t.name]:n.state.selection.filter(s=>s!==t.name)})}}
                                 />
                                 <span>
                                   ${t.label}${t.label!==t.name?` (${t.name})`:""}
@@ -1297,9 +1297,9 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                             `)}
                         </fieldset>
                       `:p}
-                ${a.state.group==="ACAP packages"||a.state.group==="Firmware images"?o`
+                ${n.state.group==="ACAP packages"||n.state.group==="Firmware images"?o`
                         <h3>
-                          ${a.state.group==="ACAP packages"?"ACAP package folder":"Firmware image folder"}
+                          ${n.state.group==="ACAP packages"?"ACAP package folder":"Firmware image folder"}
                         </h3>
                         <p>
                           Browse or enter an absolute folder path on the server.
@@ -1310,82 +1310,82 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                           Server folder
                           <input
                             type="text"
-                            .value=${a.state.folder}
-                            ?disabled=${a.state.pending}
-                            @input=${t=>{a.update({folder:t.currentTarget.value})}}
+                            .value=${n.state.folder}
+                            ?disabled=${n.state.pending}
+                            @input=${t=>{n.update({folder:t.currentTarget.value})}}
                           />
                         </label>
                         <axis-button
                           type="button"
-                          ?disabled=${a.state.pending||a.state.folderBrowserOpen}
-                          @click=${()=>a.browseFolders(a.state.folder.trim()||null)}
+                          ?disabled=${n.state.pending||n.state.folderBrowserOpen}
+                          @click=${()=>n.browseFolders(n.state.folder.trim()||null)}
                           >Browse folders</axis-button
                         >
-                        ${a.state.folderBrowserOpen?o`
+                        ${n.state.folderBrowserOpen?o`
                                 <section
                                   class="folder-browser"
                                   aria-label="Browse server folders"
                                 >
                                   <h4>Browse server folders</h4>
-                                  ${a.state.folderBrowser?o`<p>Current folder: ${a.state.folderBrowser.path}</p>`:p}
-                                  ${a.state.folderBrowserPending?o`<p role="status">Loading folders…</p>`:p}
-                                  ${a.state.folderBrowserError?o`<p class="error" role="alert">${a.state.folderBrowserError}</p>`:p}
+                                  ${n.state.folderBrowser?o`<p>Current folder: ${n.state.folderBrowser.path}</p>`:p}
+                                  ${n.state.folderBrowserPending?o`<p role="status">Loading folders…</p>`:p}
+                                  ${n.state.folderBrowserError?o`<p class="error" role="alert">${n.state.folderBrowserError}</p>`:p}
                                   <div class="actions">
                                     <axis-button
                                       type="button"
-                                      ?disabled=${a.state.folderBrowserPending}
-                                      @click=${()=>a.browseFolders(null)}
+                                      ?disabled=${n.state.folderBrowserPending}
+                                      @click=${()=>n.browseFolders(null)}
                                       >Home</axis-button
                                     >
                                     <axis-button
                                       type="button"
-                                      ?disabled=${a.state.folderBrowserPending||!a.state.folderBrowser?.parent}
-                                      @click=${()=>a.state.folderBrowser?.parent&&a.browseFolders(a.state.folderBrowser.parent)}
+                                      ?disabled=${n.state.folderBrowserPending||!n.state.folderBrowser?.parent}
+                                      @click=${()=>n.state.folderBrowser?.parent&&n.browseFolders(n.state.folderBrowser.parent)}
                                       >Parent folder</axis-button
                                     >
                                   </div>
                                   <div class="folder-list">
-                                    ${E(a.state.folderBrowser?.directories??[],t=>t.name).map(t=>o`
+                                    ${E(n.state.folderBrowser?.directories??[],t=>t.name).map(t=>o`
                                         <axis-button
                                           type="button"
-                                          ?disabled=${a.state.folderBrowserPending}
-                                          @click=${()=>a.browseFolders(t.path)}
+                                          ?disabled=${n.state.folderBrowserPending}
+                                          @click=${()=>n.browseFolders(t.path)}
                                           >Open ${t.name}</axis-button
                                         >
                                       `)}
                                   </div>
-                                  ${a.state.folderBrowser&&!a.state.folderBrowserPending&&!a.state.folderBrowser.directories.length?o`<p>No subfolders.</p>`:p}
+                                  ${n.state.folderBrowser&&!n.state.folderBrowserPending&&!n.state.folderBrowser.directories.length?o`<p>No subfolders.</p>`:p}
                                   <div class="actions">
                                     <axis-button
                                       type="button"
                                       variant="brand"
-                                      ?disabled=${a.state.folderBrowserPending||!a.state.folderBrowser}
-                                      @click=${()=>{a.state.folderBrowser&&a.update({folder:a.state.folderBrowser.path}),a.closeFolderBrowser()}}
+                                      ?disabled=${n.state.folderBrowserPending||!n.state.folderBrowser}
+                                      @click=${()=>{n.state.folderBrowser&&n.update({folder:n.state.folderBrowser.path}),n.closeFolderBrowser()}}
                                       >Select this folder</axis-button
                                     >
                                     <axis-button
                                       type="button"
-                                      @click=${a.closeFolderBrowser}
+                                      @click=${n.closeFolderBrowser}
                                       >Cancel browsing</axis-button
                                     >
                                   </div>
                                 </section>
                               `:p}
-                        ${a.state.group==="ACAP packages"&&e.acap_folder?o`
+                        ${n.state.group==="ACAP packages"&&e.acap_folder?o`
                                 <p>Catalog for ${e.acap_folder}</p>
                                 <axis-button
                                   type="button"
-                                  ?disabled=${a.state.pending}
-                                  @click=${()=>a.loadAcapCatalog(!0)}
+                                  ?disabled=${n.state.pending}
+                                  @click=${()=>n.loadAcapCatalog(!0)}
                                   >Scan ACAP folder</axis-button
                                 >
-                                ${a.state.catalogError?o`<p role="alert">${a.state.catalogError}</p>`:p}
-                                ${a.state.catalog?.errors.map(t=>o`<p role="alert">${t.filename}: ${t.message}</p>`)}
-                                ${a.state.catalog?o`<p>
-                                          ${a.state.catalog.packages.length}
+                                ${n.state.catalogError?o`<p role="alert">${n.state.catalogError}</p>`:p}
+                                ${n.state.catalog?.errors.map(t=>o`<p role="alert">${t.filename}: ${t.message}</p>`)}
+                                ${n.state.catalog?o`<p>
+                                          ${n.state.catalog.packages.length}
                                           packages found.
                                         </p>
-                                        ${a.state.catalog.packages.map(t=>o`<p>
+                                        ${n.state.catalog.packages.map(t=>o`<p>
                                               ${t.friendly_name||t.name||t.filename}
                                               (${t.name||"Unknown"}),
                                               version
@@ -1398,7 +1398,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                                               ${t.vendor_id||"Unknown"},
                                               SDK ${t.sdk||"Unknown"}, size
                                               ${t.size} bytes, AXIS OS
-                                              ${t.os_ranges.length?t.os_ranges.map(([i,s])=>`${i||"?"}\u2013${s||"?"}`).join(", "):"Unknown"},
+                                              ${t.os_ranges.length?t.os_ranges.map(([i,a])=>`${i||"?"}\u2013${a||"?"}`).join(", "):"Unknown"},
                                               signature
                                               ${t.signature==="present_unverified"?"present, not verified":t.signature==="not_detected"?"not detected":"unknown"}.
                                               The device must verify the
@@ -1406,7 +1406,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                                               installation requirements.
                                             </p>`)}`:p}
                               `:p}
-                        ${a.state.group==="Firmware images"&&e.firmware_folder?o`
+                        ${n.state.group==="Firmware images"&&e.firmware_folder?o`
                                 <p>Catalog for ${e.firmware_folder}</p>
                                 <p>
                                   Matches and image metadata are unverified. The
@@ -1414,30 +1414,30 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                                 </p>
                                 <axis-button
                                   type="button"
-                                  ?disabled=${a.state.pending}
-                                  @click=${()=>a.loadFirmwareCatalog(!0)}
+                                  ?disabled=${n.state.pending}
+                                  @click=${()=>n.loadFirmwareCatalog(!0)}
                                   >Scan firmware folder</axis-button
                                 >
-                                ${a.state.firmwareCatalogError?o`<p role="alert">${a.state.firmwareCatalogError}</p>`:p}
-                                ${a.state.firmwareCatalog?.errors.map(t=>o`<p role="alert">${t.filename}: ${t.message}</p>`)}
-                                ${a.state.firmwareCatalog?o`<p>
-                                          ${a.state.firmwareCatalog.images.length}
+                                ${n.state.firmwareCatalogError?o`<p role="alert">${n.state.firmwareCatalogError}</p>`:p}
+                                ${n.state.firmwareCatalog?.errors.map(t=>o`<p role="alert">${t.filename}: ${t.message}</p>`)}
+                                ${n.state.firmwareCatalog?o`<p>
+                                          ${n.state.firmwareCatalog.images.length}
                                           images found.
                                         </p>
-                                        ${a.state.firmwareCatalog.images.map(t=>o`<p>${t.filename} — version ${t.version||"Unknown"}; metadata source: ${t.source}. Signature not verified.</p>`)} `:p}
+                                        ${n.state.firmwareCatalog.images.map(t=>o`<p>${t.filename} — version ${t.version||"Unknown"}; metadata source: ${t.source}. Signature not verified.</p>`)} `:p}
                               `:p}
                       `:p}
-                ${a.state.group==="Saved device-view data"?o`
+                ${n.state.group==="Saved device-view data"?o`
                         <p>
                           Clear persisted view data for all devices. This does
                           not remove saved devices, credentials, or ACAP package
                           files. Views already open may keep their in-memory
                           content.
                         </p>
-                        ${a.state.cacheClearSucceeded?o`<p role="status">
+                        ${n.state.cacheClearSucceeded?o`<p role="status">
                                 Saved device-view data has been cleared.
                               </p>`:p}
-                        ${a.state.cacheClearConfirming?o`
+                        ${n.state.cacheClearConfirming?o`
                                 <p role="status">
                                   Clear all saved device-view data? This cannot
                                   be undone.
@@ -1446,15 +1446,15 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                                   <axis-button
                                     type="button"
                                     variant="danger"
-                                    .busy=${a.state.pending}
-                                    ?disabled=${a.state.pending}
-                                    @click=${a.clearCachedData}
+                                    .busy=${n.state.pending}
+                                    ?disabled=${n.state.pending}
+                                    @click=${n.clearCachedData}
                                     >Confirm clear cached data</axis-button
                                   >
                                   <axis-button
                                     type="button"
-                                    ?disabled=${a.state.pending}
-                                    @click=${()=>a.update({cacheClearConfirming:!1})}
+                                    ?disabled=${n.state.pending}
+                                    @click=${()=>n.update({cacheClearConfirming:!1})}
                                     >Keep cached data</axis-button
                                   >
                                 </div>
@@ -1462,41 +1462,41 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                                 <axis-button
                                   type="button"
                                   variant="danger"
-                                  ?disabled=${a.state.pending}
-                                  @click=${()=>{a.update({cacheClearSucceeded:!1}),a.update({error:""}),a.update({cacheClearConfirming:!0})}}
+                                  ?disabled=${n.state.pending}
+                                  @click=${()=>{n.update({cacheClearSucceeded:!1}),n.update({error:""}),n.update({cacheClearConfirming:!0})}}
                                   >Clear cached data</axis-button
                                 >
                               `}
                       `:p}
                 <div class="actions">
-                  ${a.state.group!=="Saved device-view data"?o`
+                  ${n.state.group!=="Saved device-view data"?o`
                           <axis-button
                             type="submit"
                             variant="brand"
-                            .busy=${a.state.pending}
-                            ?disabled=${a.state.pending||a.state.folderBrowserOpen}
+                            .busy=${n.state.pending}
+                            ?disabled=${n.state.pending||n.state.folderBrowserOpen}
                             >Save settings</axis-button
                           >
                         `:p}
                   <axis-button
                     type="button"
-                    ?disabled=${a.state.pending}
-                    @click=${a.closeServerSettingsGroup}
-                    >${a.state.group==="Saved device-view data"?"Done":"Cancel"}</axis-button
+                    ?disabled=${n.state.pending}
+                    @click=${n.closeServerSettingsGroup}
+                    >${n.state.group==="Saved device-view data"?"Done":"Cancel"}</axis-button
                   >
                 </div>
               </form>
             `:p}
     </axis-card>
-  `}function pe(a){if(!a||typeof a!="object"||!("status"in a)||!("versions"in a)||!Array.isArray(a.versions)||!a.versions.every(t=>typeof t=="string")||!a.status||typeof a.status!="object")return!1;let e=a.status;return typeof e.active_firmware_version=="string"&&(e.active_firmware_part===null||typeof e.active_firmware_part=="string")&&["inactive_firmware_version","pending_commit","last_upgrade_at"].every(t=>e[t]===null||typeof e[t]=="string")&&(e.is_committed===null||typeof e.is_committed=="boolean")&&(e.time_to_rollback===null||typeof e.time_to_rollback=="number")}var St=class{constructor(e){this.context=e;this.firmwareActionRequest=new $;this.start=async(e,t)=>{let i="firmware_management",{host:s}=this.context;if(await s.showView(e,"Interfaces"),s.state.selected!==e||s.state.deviceView!=="Interfaces")return;await this.context.show(e,i,!0);let{state:n,views:r}=this.context,l=r.data(e).interfaceResults?.get(i);s.state.selected!==e||!n.detailsOpen||n.selected!==i||r.resultStatus(e,i)!=="fresh"||!pe(l)||(t==="upgrade"?l.status.is_committed!==!1&&this.openUpgrade():l.status.active_firmware_part===null?this.context.update({firmwareMessage:"Factory default needs the firmware management API, which this device does not offer.",firmwareFailed:!0}):this.context.update({firmwareConfirm:t,firmwareMessage:""}))};this.openUpgrade=()=>{this.context.update({firmwareUpgradeOpen:!0,firmwareConfirm:null,firmwareMessage:"",firmwareFile:null,firmwareImage:null,firmwareFileError:"",firmwareMode:"none",firmwareCommit:"default",firmwareRollback:"default",firmwareDragging:!1})};this.closeUpgrade=()=>{this.context.state.firmwarePending||(this.context.update({firmwareUpgradeOpen:!1,firmwareConfirm:null,firmwareFile:null,firmwareImage:null,firmwareFileError:"",firmwareDragging:!1}),this.context.host.updateComplete().then(()=>this.context.host.root().querySelector(".firmware-upgrade-trigger")?.focus()))};this.write=async e=>{let t=this.context.state.firmwareConfirm,i=this.context.views.data(e).interfaceResults?.get("firmware_management");if(!t||this.context.state.firmwarePending||!pe(i)||t==="upgrade"&&i.status.is_committed===!1||this.context.views.resultStatus(e,"firmware_management")!=="fresh")return;let s={active_firmware_version:i.status.active_firmware_version,active_firmware_part:i.status.active_firmware_part,inactive_firmware_version:i.status.inactive_firmware_version,is_committed:i.status.is_committed,pending_commit:i.status.pending_commit,last_upgrade_at:i.status.last_upgrade_at},n=this.context.state.firmwareFile,r=this.context.state.firmwareImage,l=this.firmwareActionRequest.watch();if(t==="upgrade"&&(!r&&(!n||!n.name.toLowerCase().endsWith(".bin")||!n.size||n.size>1024*1024*1024)||!/^(default|never|[0-9]+)$/.test(this.context.state.firmwareRollback))){this.context.update({firmwareFileError:"Choose a non-empty .bin file up to 1 GiB and a valid rollback value."});return}this.context.update({firmwarePending:!0,firmwareMessage:""});try{if(t==="upgrade"&&(n||r)){let c={previous:s,factory_default_mode:this.context.state.firmwareMode,auto_commit:this.context.state.firmwareCommit,auto_rollback:this.context.state.firmwareRollback};r?await this.context.connection.upgradeCatalogFirmware(e,r,c):n&&await this.context.connection.upgradeFirmware(e,n,c)}else t!=="upgrade"&&await Ra(this.context.connection,e,t,s,this.context.state.firmwareMode==="hard"?"hard":"soft");l()&&this.context.update({firmwareMessage:"Firmware operation requested. Check the device status after it reconnects.",firmwareFailed:!1})}catch(c){l()&&this.context.update({firmwareMessage:c.message,firmwareFailed:!0})}finally{this.context.host.invalidate(e,!0),this.context.views.invalidateResult(e,"firmware_management"),this.context.update({firmwareConfirm:null,firmwareFile:null,firmwareImage:null,firmwarePending:!1,firmwareUpgradeOpen:!1,firmwareDragging:!1}),await this.context.read(e,"firmware_management"),t==="upgrade"&&this.context.host.updateComplete().then(()=>this.context.host.root().querySelector(".firmware-upgrade-trigger")?.focus())}}}discard(){return this.firmwareActionRequest.cancel(),{firmwareConfirm:null,firmwareFile:null,firmwareImage:null,firmwareFileError:"",firmwareUpgradeOpen:!1,firmwareDragging:!1,firmwareMessage:""}}selectFile(e){if(!e||e.length===0||this.context.state.firmwarePending)return;let t=e[0];if(e.length!==1||!t.name.toLowerCase().endsWith(".bin")||t.size===0||t.size>1024*1024*1024){this.context.update({firmwareFile:null,firmwareImage:null,firmwareFileError:"Choose one non-empty .bin file up to 1024 MB (1 GiB)."});return}this.context.update({firmwareFile:t,firmwareImage:null,firmwareFileError:""})}};function xi(a){if(!a||typeof a!="object"||!("0"in a))return null;let e=a[0];return!e||typeof e!="object"||!("enabled"in e)||!("friendly_name"in e)||typeof e.enabled!="boolean"||typeof e.friendly_name!="string"?null:{enabled:e.enabled,friendly_name:e.friendly_name}}var At=class{constructor(e){this.context=e;this.mdnsScanRequest=new $;this.cancel=()=>{let e=this.context.state.mdnsEdit,t=e&&e.values.enabled!==e.previous.enabled?"enabled":"friendly_name";this.context.update({mdnsEdit:null,mdnsMessage:""}),this.context.host.updateComplete().then(()=>this.context.host.root().querySelector(`[data-mdns-field="${t}"]`)?.focus())}}discard(){return this.mdnsScanRequest.cancel(),{mdnsEdit:null,mdnsMessage:"",mdnsScanServices:"",mdnsScanSeconds:"5",mdnsScanConfirming:!1,mdnsScanError:"",mdnsScanResults:null}}change(e,t,i){let s=this.context.state.mdnsEdit?.serial===e?this.context.state.mdnsEdit:null,n=s?.previous??{...t},r={...s?.values??n,[i.field]:i.value};this.context.update({mdnsEdit:r.enabled===n.enabled&&r.friendly_name===n.friendly_name?null:{serial:e,previous:n,values:r,conflict:!1},mdnsMessage:""})}async save(e){let t=this.context.state.mdnsEdit,i="device_configuration.mdnssd";if(!(!t||t.conflict||t.values[e]===t.previous[e]||this.context.state.mdnsPending)){if(this.context.views.resultStatus(t.serial,i)!=="fresh"){this.context.update({mdnsMessage:"Refresh mDNS-SD settings before saving.",mdnsFailed:!0});return}this.context.update({mdnsPending:!0,mdnsMessage:""});try{await Fa(this.context.connection,t.serial,e,t.previous,t.values[e]),this.context.state.mdnsEdit===t&&this.context.update({mdnsMessage:"mDNS-SD change accepted.",mdnsFailed:!1})}catch(s){this.context.state.mdnsEdit===t&&this.context.update({mdnsMessage:s.message,mdnsFailed:!0})}finally{if(this.context.views.invalidateResult(t.serial,i),await this.context.read(t.serial,i),this.context.state.mdnsEdit===t){let s=e==="enabled"?"friendly_name":"enabled",n=t.values[s]!==t.previous[s],r=xi(this.context.views.data(t.serial).interfaceResults?.get(i));n?r&&this.context.views.resultStatus(t.serial,i)==="fresh"&&r[s]===t.previous[s]?this.context.update({mdnsEdit:{serial:t.serial,previous:{...r},values:{...r,[s]:t.values[s]},conflict:!1}}):this.context.update({mdnsEdit:{...t,values:r?{...r,[s]:t.values[s]}:t.values,conflict:!0},mdnsMessage:`${this.context.state.mdnsFailed?`${this.context.state.mdnsMessage} `:""}Another unsaved change needs review. Discard it and review the current settings before editing again.`,mdnsFailed:!0}):this.context.update({mdnsEdit:null})}this.context.update({mdnsPending:!1})}}}async scan(e){let t=Number(this.context.state.mdnsScanSeconds);if(this.context.state.mdnsScanPending||!this.context.state.mdnsScanConfirming||!/^\d+$/.test(this.context.state.mdnsScanSeconds)||!Number.isInteger(t)||t<1||t>15)return;let i=this.context.state.mdnsScanServices.split(",").map(n=>n.trim()).filter(Boolean),s=this.mdnsScanRequest.start();this.context.update({mdnsScanPending:!0,mdnsScanSerial:e,mdnsScanConfirming:!1,mdnsScanError:"",mdnsScanResults:null});try{let n=await Ea(this.context.connection,e,i,t);s()&&this.context.update({mdnsScanResults:n})}catch(n){s()&&this.context.update({mdnsScanError:n.message})}finally{this.context.update({mdnsScanPending:!1,mdnsScanSerial:null})}}};function Me(a){return String(Number(a.toFixed(2)))}var kt=class{constructor(e){this.context=e}discard(){return{pirEdit:null,pirMessage:""}}edit(e,t,i){this.context.update({pirEdit:{serial:e,id:t,previous:i,value:Me(i)},pirMessage:""}),this.context.host.updateComplete().then(()=>this.context.host.root().querySelector("[data-pir-slider]")?.focus())}cancel(){let e=this.context.state.pirEdit?.id;this.context.update({pirEdit:null,pirMessage:""}),I(this.context.host.updateComplete(),()=>this.context.host.root(),{selector:"[data-pir-edit]",attribute:"data-pir-edit",value:e})}change(e,t=!1){let i=this.context.state.pirEdit;i&&this.context.update({pirEdit:{...i,value:e},pirMessage:t?"Sensitivity rounded to two decimal places.":"",pirFailed:!1})}async save(){let e=this.context.state.pirEdit;if(!e||this.context.state.pirPending)return;let t=Number(e.value);if(!e.value.trim()||!Number.isFinite(t)||t<0||t>1){this.context.update({pirMessage:"Enter a sensitivity from 0 to 1.",pirFailed:!0});return}if(this.context.views.resultStatus(e.serial,"pir_sensor_configuration")!=="fresh"){this.context.update({pirMessage:"Refresh the sensor before saving.",pirFailed:!0});return}this.context.update({pirPending:!0,pirMessage:""});try{await Ma(this.context.connection,e.serial,Number(e.id),e.previous,t),this.context.state.pirEdit===e&&this.context.update({pirEdit:null,pirMessage:"Sensitivity change accepted. The device may round the value.",pirFailed:!1})}catch(i){this.context.state.pirEdit===e&&this.context.update({pirEdit:null,pirMessage:i.message,pirFailed:!0})}finally{this.context.views.invalidateResult(e.serial,"pir_sensor_configuration"),await this.context.read(e.serial,"pir_sensor_configuration"),this.context.update({pirPending:!1})}}};var $i="siren_and_light",Si={pattern:"",intensity:"",duration:"",priority:""},N=a=>!!a&&typeof a=="object"&&!Array.isArray(a),Fe=a=>typeof a=="number"&&Number.isFinite(a)?a:null,Fn=a=>Array.isArray(a)?a.filter(e=>Fe(e)!==null):[];function Ci(a){return N(a)?{possible:Fn(a.possible),default:Fe(a.default)}:{possible:[],default:null}}function rs(a){if(!N(a)||!N(a.capabilities)||!N(a.profiles)||!Array.isArray(a.status))return null;let{capabilities:e}=a,t=String(e.poe_class??""),i=N(e.patterns)?e.patterns:{},s=(Array.isArray(i.siren)?i.siren:[]).filter(N).filter(l=>typeof l.name=="string").map(l=>{let c=N(l.intensity)?Ci(l.intensity[t]):Ci(null),d=Ci(l.priority);return{name:l.name,intensities:c.possible,defaultIntensity:c.default,priorities:d.possible,defaultPriority:d.default}}),n=Object.entries(a.profiles).filter(([,l])=>N(l)).map(([l,c])=>{let d=c;return{name:l,description:typeof d.description=="string"?d.description:"",functions:N(d.signals)?Object.keys(d.signals):[]}}),r=a.status.filter(N).flatMap(l=>{let c=N(l.signal)?l.signal:{};return typeof l.function!="string"||typeof l.id!="number"&&typeof l.id!="string"||typeof c.pattern!="string"?[]:[{function:l.function,id:l.id,pattern:c.pattern,intensity:Fe(c.intensity),priority:Fe(c.priority),durationLeft:Fe(l.duration_left),profile:typeof l.profile=="string"?l.profile:null}]});return{patterns:s,profiles:n,status:r}}function In(a){return a.pattern?a.duration.trim()&&!/^\d+$/.test(a.duration.trim())?"Enter the duration as whole seconds, or leave it empty.":{pattern:a.pattern,...a.intensity?{intensity:Number(a.intensity)}:{},...a.duration.trim()?{duration:Number(a.duration.trim())}:{},...a.priority?{priority:Number(a.priority)}:{}}:"Choose a pattern."}var _t=class{constructor(e){this.context=e;this.start=e=>{let t=In(this.context.state.sirenDraft);return typeof t=="string"?(this.context.update({sirenMessage:t,sirenFailed:!0}),Promise.resolve()):this.write(e,"Started",()=>mi(this.context.connection,e,t))};this.startProfile=(e,t)=>this.write(e,`Started profile ${t}`,()=>mi(this.context.connection,e,{profile:t}));this.stop=(e,t,i)=>this.write(e,i,()=>La(this.context.connection,e,t))}discard(){return{sirenDraft:Si,sirenMessage:"",sirenFailed:!1}}change(e,t){let i={...this.context.state.sirenDraft,[e]:t};e==="pattern"&&Object.assign(i,{intensity:"",priority:""}),this.context.update({sirenDraft:i,sirenMessage:"",sirenFailed:!1})}async write(e,t,i){if(!this.context.state.sirenPending){if(this.context.views.resultStatus(e,$i)!=="fresh"){this.context.update({sirenMessage:"Refresh the status before starting or stopping.",sirenFailed:!0});return}this.context.update({sirenPending:!0,sirenMessage:""});try{await i(),this.context.update({sirenMessage:`${t}.`,sirenFailed:!1})}catch(s){this.context.update({sirenMessage:s.message,sirenFailed:!0})}finally{this.context.views.invalidateResult(e,$i),await this.context.read(e,$i),this.context.update({sirenPending:!1})}}}};var Ie=[{key:"direction",label:"Direction",options:["input","output"]},{key:"usage",label:"Usage"},{key:"input_name",label:"Input name"},{key:"input_trigger",label:"Input trigger condition",options:["open","closed"]},{key:"output_name",label:"Output name"},{key:"output_active",label:"Active output condition",options:["open","closed"]},{key:"output_button",label:"Output button",options:["none","pulse","actinact"]},{key:"output_delay_time",label:"Output delay (seconds)",integer:!0},{key:"output_mode",label:"Output mode",options:["monostable","bistable"]},{key:"output_pulse_time",label:"Output pulse time",integer:!0}],Ai=[{key:"name",label:"Name"},{key:"usage",label:"Usage"},{key:"direction",label:"Direction",options:["input","output"]},{key:"normal_state",label:"Normal circuit state",options:["open","closed"]}];function Lt(a){return Object.fromEntries(Object.entries(a.values).filter(([e,t])=>t!==a.previous[e]))}function ki(a){return Object.entries(Lt(a)).every(([e,t])=>{let i=(a.managedPrevious?Ai:Ie).find(s=>s.key===e);return!!i&&Object.hasOwn(a.previous,e)&&(a.configurable||e!=="direction"&&(a.managedPrevious||e!=="usage"))&&(!i.options||i.options.includes(t))&&(!("integer"in i)||!i.integer||/^-?\d+$/.test(t))})}var Et=class{constructor(e){this.context=e;this.portActionRequest=new $}discard(){return this.portActionRequest.cancel(),{portEdit:null,portMessage:""}}edit(e,t,i,s,n){this.context.update({portEdit:{serial:e,id:t,configurable:i,previous:{...s},values:{...s},managedPrevious:n},portMessage:""}),this.context.host.updateComplete().then(()=>this.context.host.root().querySelector("[data-port-field]")?.focus())}cancel(){let e=this.context.state.portEdit?.id;this.context.update({portEdit:null,portMessage:""}),I(this.context.host.updateComplete(),()=>this.context.host.root(),{selector:"[data-port-edit]",attribute:"data-port-edit",value:e})}change(e,t){let i=this.context.state.portEdit;i&&this.context.update({portEdit:{...i,values:{...i.values,[e]:t}},portMessage:"",portFailed:!1})}async save(){let e=this.context.state.portEdit;if(!e||this.context.state.portPending)return;let t=Lt(e);if(!Object.keys(t).length||!ki(e)){this.context.update({portMessage:"Enter valid port settings.",portFailed:!0});return}let i=e.managedPrevious?"io_port_management":"port_cgi";if(this.context.views.resultStatus(e.serial,i)!=="fresh"){this.context.update({portMessage:"Refresh the port before saving.",portFailed:!0});return}this.context.update({portPending:!0,portMessage:""});try{e.managedPrevious?await gi(this.context.connection,e.serial,e.id,e.managedPrevious,t):await Ia(this.context.connection,e.serial,e.id,e.previous,e.configurable,t),this.context.state.portEdit===e&&this.context.update({portEdit:null,portMessage:"Port configuration change accepted.",portFailed:!1})}catch(s){this.context.state.portEdit===e&&this.context.update({portEdit:null,portMessage:s.message,portFailed:!0})}finally{this.context.views.invalidateResult(e.serial,i),await this.context.read(e.serial,i),this.context.update({portPending:!1})}}async toggle(e,t,i){if(this.context.state.portPending||this.context.state.portEdit||this.context.views.resultStatus(e,"port_cgi")!=="fresh"||this.context.views.data(e).portStates?.[t]!==i)return;let s=this.portActionRequest.start();this.context.update({portPending:!0,portMessage:""});try{await za(this.context.connection,e,t,i),s()&&this.context.update({portMessage:"Output change accepted.",portFailed:!1})}catch(n){s()&&this.context.update({portMessage:n.message,portFailed:!0})}finally{this.context.views.invalidateResult(e,"port_cgi"),await this.context.read(e,"port_cgi"),this.context.update({portPending:!1})}}async toggleManaged(e,t,i){if(this.context.state.portPending||this.context.state.portEdit||this.context.views.resultStatus(e,"io_port_management")!=="fresh"||i.readonly||i.direction!=="output"||!["open","closed"].includes(i.state)||!["open","closed"].includes(i.normal_state))return;let s=this.portActionRequest.start();this.context.update({portPending:!0,portMessage:""});try{await gi(this.context.connection,e,t,i,{state:i.state==="open"?"closed":"open"}),s()&&this.context.update({portMessage:"Output change accepted.",portFailed:!1})}catch(n){s()&&this.context.update({portMessage:n.message,portFailed:!0})}finally{this.context.views.invalidateResult(e,"io_port_management"),await this.context.read(e,"io_port_management"),this.context.update({portPending:!1})}}};function Dt(a){return a==="applications"?"Applications":a==="api_discovery"?"APIs":a==="basic_device_info"?"Health":null}function X(a){return a==="mdnssd"?"mDNS-SD":a==="basic-device-info"?"Basic Device Info":a.split(/[-_.]+/).filter(Boolean).map(e=>e.charAt(0).toUpperCase()+e.slice(1)).join(" ")||a}function Te(a,e){if(a==="basic_device_info")return{title:"Basic Device Info",description:"Device information",source:"CGI"};if(a==="device_configuration.basic_device_info")return{title:"Basic Device Info configuration",description:"Anonymous access (read-only)",source:"Device Configuration"};if(a==="device_configuration.mdnssd")return{title:"mDNS-SD",source:"Device Configuration"};if(a==="device_configuration")return{title:"Device Configuration APIs"};if(e||a.startsWith("device_configuration.")){let t=e||a.slice(21);return{title:X(t)||a,source:"Device Configuration"}}return{title:a}}function os(a){let e=Te(a.name,a.configuration_api_id),t=a.configuration_api_id||a.api_id,i=a.api_version?`v${a.api_version}`:"",s=t?[t,i].filter(Boolean).join(" "):["No API reported",i].filter(Boolean).join(" \xB7 "),n=a.items===null||a.items===void 0?"items unknown":`${a.items} ${a.items===1?"item":"items"}`,r=a.name==="firmware_management"&&!a.supported?"Legacy upgrades available; modern firmware controls are not advertised.":[e.description,e.source,s,n].filter(Boolean).join(" \xB7 "),l=a.availability==="unknown",c=[];return l&&c.push({state:"unknown",text:a.discovery_error==="authentication"?"Availability unknown; authentication required":a.discovery_error==="permission"?"Availability unknown; discovery permission denied":"Availability unknown"}),c.push(a.initialized?{state:"yes",text:"Initialized"}:{state:"no",text:"Not initialized"},l?{state:"unknown",text:"Advertisement unknown"}:a.listed?{state:"yes",text:"Advertised"}:{state:"no",text:"Not advertised"},a.probe_attempted?a.probe_succeeded?{state:"yes",text:"Probe succeeded"}:{state:"failed",text:"Probe failed"}:{state:"no",text:"Not probed"}),{identity:r,facts:c}}var Pt=class{constructor(e,t,i,s=()=>[]){this.connection=e;this.views=t;this.host=i;this.firmwareMatches=s;this.configurationResourceRequest=new $;this.state={selected:null,detailsOpen:!1,eventTopic:null,eventSearch:"",configurationApi:null,configurationApiPage:!1,showDiscoveryApis:!0,showConfigurationApis:!0,configurationSearch:"",configurationRaw:!1,configurationApiRaw:!1,configurationResource:null,restartConfirming:!1,restartPending:!1,restartMessage:"",restartFailed:!1,mdnsEdit:null,mdnsPending:!1,mdnsMessage:"",mdnsFailed:!1,mdnsScanServices:"",mdnsScanSeconds:"5",mdnsScanConfirming:!1,mdnsScanPending:!1,mdnsScanSerial:null,mdnsScanError:"",mdnsScanResults:null,pirEdit:null,pirPending:!1,pirMessage:"",pirFailed:!1,portEdit:null,portPending:!1,portMessage:"",portFailed:!1,sirenDraft:Si,sirenPending:!1,sirenMessage:"",sirenFailed:!1,firmwarePending:!1,firmwareConfirm:null,firmwareMessage:"",firmwareFailed:!1,firmwareFile:null,firmwareImage:null,firmwareFileError:"",firmwareUpgradeOpen:!1,firmwareDragging:!1,firmwareMode:"none",firmwareCommit:"default",firmwareRollback:"default"};this.openEvent=e=>{this.update({eventTopic:e})};this.closeEvent=()=>{let e=this.state.eventTopic;this.update({eventTopic:null}),I(this.host.updateComplete(),()=>this.host.root(),{selector:"axis-button[data-event-topic]",attribute:"data-event-topic",value:e,fallback:"axis-dialog.interface-details axis-button"})};this.openConfigurationApi=e=>{this.configurationResourceRequest.cancel(),this.update({configurationApi:e,configurationApiRaw:!1,configurationResource:null})};this.openConfigurationApiFromPage=e=>{this.openConfigurationApi(e),this.update({configurationApiPage:!0})};this.closeConfigurationApi=()=>{let e=this.state.configurationApi,t=this.state.configurationApiPage;this.configurationResourceRequest.cancel(),this.update({configurationApi:null,configurationApiPage:!1,configurationApiRaw:!1,configurationResource:null}),I(this.host.updateComplete(),()=>this.host.root(),{selector:"axis-button[data-configuration-api]",attribute:"data-configuration-api",value:e,fallback:t?".api-source-filters input":"axis-dialog.interface-details axis-button"})};this.show=async(e,t,i=!1)=>{let s=Dt(t);if(s){let l=s==="Applications"?this.host.openApplications(e):this.host.showView(e,s,i);return this.host.updateComplete().then(()=>this.host.root().querySelector(".device-views axis-button.active")?.focus()),l}let n=i||this.state.detailsOpen&&this.state.selected===t;this.host.state.selected=e,this.host.state.deviceView=this.host.state.deviceView==="APIs"?"APIs":"Interfaces",this.update({selected:t,detailsOpen:!0});let r=this.readKey(t);if(!(!n&&this.views.pending(e,r))){if(!n&&(this.views.data(e).interfaceResults?.has(t)||this.views.resultRefresh(e,t)?.error)){this.host.state.error="";return}this.host.state.error="",await this.read(e,t)}};this.close=()=>{let e=this.state.selected;this.hide(),I(this.host.updateComplete(),()=>this.host.root(),{selector:"axis-button[data-interface]",attribute:"data-interface",value:e})};this.restart=async e=>{if(!(this.state.restartPending||!this.state.restartConfirming)){this.update({restartPending:!0,restartMessage:""}),this.host.state.loading=null;try{await Pa(this.connection,e.serial),this.update({restartMessage:"Restart requested.",restartFailed:!1})}catch(t){this.update({restartMessage:t.message,restartFailed:!0})}finally{this.host.invalidate(e.serial),this.update({selected:null,restartConfirming:!1,restartPending:!1})}}};A(this,["state"],()=>i.requestUpdate()),this.mdns=new At(this),this.pir=new kt(this),this.ports=new Et(this),this.siren=new _t(this),this.firmware=new St(this)}update(e){let t={};(e.detailsOpen===!1||"selected"in e&&e.selected!==this.state.selected)&&(this.configurationResourceRequest.cancel(),t={eventTopic:null,eventSearch:"",configurationApi:null,configurationApiPage:!1,configurationSearch:"",configurationRaw:!1,configurationApiRaw:!1,configurationResource:null,...this.mdns.discard(),...this.pir.discard(),...this.ports.discard(),...this.siren.discard(),...this.firmware.discard()}),this.state={...this.state,...t,...e},this.host.syncLoading()}readKey(e){return`interface:${e}`}hide(){this.update({detailsOpen:!1})}reset(){this.update({selected:null,detailsOpen:!1,restartConfirming:!1,restartMessage:""})}syncDialog(e){let t=!!(e&&this.state.detailsOpen&&this.state.selected&&(this.host.state.deviceView==="Interfaces"||this.host.state.deviceView==="APIs"));this.host.root().querySelector("axis-dialog.interface-details")?.syncOpen(t),this.host.root().querySelector("axis-dialog.event-instance-details")?.syncOpen(t&&this.state.selected==="event_instances"&&this.state.eventTopic!==null),this.host.root().querySelector("axis-dialog.configuration-api-details")?.syncOpen(!!(e&&this.state.configurationApi!==null&&(t&&this.state.selected==="device_configuration"||this.host.state.deviceView==="APIs"&&this.state.configurationApiPage))),this.host.root().querySelector("axis-dialog.firmware-upgrade")?.syncOpen(t&&this.state.selected==="firmware_management"&&this.state.firmwareUpgradeOpen)}refreshConfigurationCatalog(e){return this.read(e,"device_configuration")}async readConfigurationResource(e,t,i,s){let n=this.configurationResourceRequest.start();this.update({configurationResource:{kind:s,pending:!0}});try{let r=await _a(this.connection,e,t,i,s);n()&&this.update({configurationResource:{kind:s,pending:!1,result:r}})}catch(r){n()&&this.update({configurationResource:{kind:s,pending:!1,error:r.message}})}}async read(e,t){let i,s="";await this.views.read(e,this.readKey(t),async()=>{let n=t==="firmware_management"?await Da(this.connection,e):await Aa(this.connection,e,t);if(t==="port_cgi"&&n!==null&&typeof n=="object"&&!Array.isArray(n)&&Object.values(n).some(r=>r!==null&&typeof r=="object"&&"direction"in r&&r.direction==="output"))try{let r=await Ta(this.connection,e);if(r===null||typeof r!="object"||Array.isArray(r)||Object.values(r).some(l=>typeof l!="boolean"))throw new Error("Invalid output state response.");i=r}catch(r){s=r.message}else t==="port_cgi"&&(i={});return n},n=>{let r=new Map(this.views.data(e).interfaceResults);r.set(t,n),this.views.setData(e,{...this.views.data(e),interfaceResults:r,...t==="port_cgi"?{portStates:i,portStateError:s}:{}})},()=>this.host.exists(e))}};function Tn(a){if(!a.trim())return{};try{let e=JSON.parse(a);if(e&&typeof e=="object"&&!Array.isArray(e))return{params:e}}catch{}return"Parameters must be a JSON object, such as {}."}var Rt=class{constructor(e,t){this.connection=e;this.host=t;this.open=!1;this.path="";this.method="getSupportedVersions";this.apiVersion="1.0";this.params="";this.pending=!1;this.error="";this.reply=null;this.request=new $;this.show=()=>{this.open=!0,this.error=""};this.close=e=>{e?.preventDefault(),this.reset(),this.host.updateComplete().then(()=>this.host.root().querySelector(".api-probe-trigger")?.focus())};A(this,["open","path","method","apiVersion","params","pending","error","reply"],()=>t.requestUpdate())}reset(){this.request.cancel(),this.open=!1,this.pending=!1,this.error="",this.reply=null}async send(e){let t=Tn(this.params);if(typeof t=="string"){this.error=t;return}let i=this.request.start();this.pending=!0,this.error="",this.reply=null;try{let s=await ka(this.connection,e,{path:this.path.trim(),method:this.method.trim(),api_version:this.apiVersion.trim(),...t});i()&&(this.reply={value:s})}catch(s){i()&&(this.error=s.message)}finally{i()&&(this.pending=!1)}}};function ls(a,e,t,i){let s=n=>r=>{a[n]=r.currentTarget.value};return o`
+  `}function ge(n){if(!n||typeof n!="object"||!("status"in n)||!("versions"in n)||!Array.isArray(n.versions)||!n.versions.every(t=>typeof t=="string")||!n.status||typeof n.status!="object")return!1;let e=n.status;return typeof e.active_firmware_version=="string"&&(e.active_firmware_part===null||typeof e.active_firmware_part=="string")&&["inactive_firmware_version","pending_commit","last_upgrade_at"].every(t=>e[t]===null||typeof e[t]=="string")&&(e.is_committed===null||typeof e.is_committed=="boolean")&&(e.time_to_rollback===null||typeof e.time_to_rollback=="number")}var Et=class{constructor(e){this.context=e;this.firmwareActionRequest=new x;this.start=async(e,t)=>{let i="firmware_management",{host:a}=this.context;if(await a.showView(e,"Interfaces"),a.state.selected!==e||a.state.deviceView!=="Interfaces")return;await this.context.show(e,i,!0);let{state:s,views:r}=this.context,c=r.data(e).interfaceResults?.get(i);a.state.selected!==e||!s.detailsOpen||s.selected!==i||r.resultStatus(e,i)!=="fresh"||!ge(c)||(t==="upgrade"?c.status.is_committed!==!1&&this.openUpgrade():c.status.active_firmware_part===null?this.context.update({firmwareMessage:"Factory default needs the firmware management API, which this device does not offer.",firmwareFailed:!0}):this.context.update({firmwareConfirm:t,firmwareMessage:""}))};this.openUpgrade=()=>{this.context.update({firmwareUpgradeOpen:!0,firmwareConfirm:null,firmwareMessage:"",firmwareFile:null,firmwareImage:null,firmwareFileError:"",firmwareMode:"none",firmwareCommit:"default",firmwareRollback:"default",firmwareDragging:!1})};this.closeUpgrade=()=>{this.context.state.firmwarePending||(this.context.update({firmwareUpgradeOpen:!1,firmwareConfirm:null,firmwareFile:null,firmwareImage:null,firmwareFileError:"",firmwareDragging:!1}),this.context.host.updateComplete().then(()=>this.context.host.root().querySelector(".firmware-upgrade-trigger")?.focus()))};this.write=async e=>{let t=this.context.state.firmwareConfirm,i=this.context.views.data(e).interfaceResults?.get("firmware_management");if(!t||this.context.state.firmwarePending||!ge(i)||t==="upgrade"&&i.status.is_committed===!1||this.context.views.resultStatus(e,"firmware_management")!=="fresh")return;let a={active_firmware_version:i.status.active_firmware_version,active_firmware_part:i.status.active_firmware_part,inactive_firmware_version:i.status.inactive_firmware_version,is_committed:i.status.is_committed,pending_commit:i.status.pending_commit,last_upgrade_at:i.status.last_upgrade_at},s=this.context.state.firmwareFile,r=this.context.state.firmwareImage,c=this.firmwareActionRequest.watch();if(t==="upgrade"&&(!r&&(!s||!s.name.toLowerCase().endsWith(".bin")||!s.size||s.size>1024*1024*1024)||!/^(default|never|[0-9]+)$/.test(this.context.state.firmwareRollback))){this.context.update({firmwareFileError:"Choose a non-empty .bin file up to 1 GiB and a valid rollback value."});return}this.context.update({firmwarePending:!0,firmwareMessage:""});try{if(t==="upgrade"&&(s||r)){let l={previous:a,factory_default_mode:this.context.state.firmwareMode,auto_commit:this.context.state.firmwareCommit,auto_rollback:this.context.state.firmwareRollback};r?await this.context.connection.upgradeCatalogFirmware(e,r,l):s&&await this.context.connection.upgradeFirmware(e,s,l)}else t!=="upgrade"&&await Bn(this.context.connection,e,t,a,this.context.state.firmwareMode==="hard"?"hard":"soft");c()&&this.context.update({firmwareMessage:"Firmware operation requested. Check the device status after it reconnects.",firmwareFailed:!1})}catch(l){c()&&this.context.update({firmwareMessage:l.message,firmwareFailed:!0})}finally{this.context.host.invalidate(e,!0),this.context.views.invalidateResult(e,"firmware_management"),this.context.update({firmwareConfirm:null,firmwareFile:null,firmwareImage:null,firmwarePending:!1,firmwareUpgradeOpen:!1,firmwareDragging:!1}),await this.context.read(e,"firmware_management"),t==="upgrade"&&this.context.host.updateComplete().then(()=>this.context.host.root().querySelector(".firmware-upgrade-trigger")?.focus())}}}discard(){return this.firmwareActionRequest.cancel(),{firmwareConfirm:null,firmwareFile:null,firmwareImage:null,firmwareFileError:"",firmwareUpgradeOpen:!1,firmwareDragging:!1,firmwareMessage:""}}selectFile(e){if(!e||e.length===0||this.context.state.firmwarePending)return;let t=e[0];if(e.length!==1||!t.name.toLowerCase().endsWith(".bin")||t.size===0||t.size>1024*1024*1024){this.context.update({firmwareFile:null,firmwareImage:null,firmwareFileError:"Choose one non-empty .bin file up to 1024 MB (1 GiB)."});return}this.context.update({firmwareFile:t,firmwareImage:null,firmwareFileError:""})}};function Pi(n){if(!n||typeof n!="object"||!("0"in n))return null;let e=n[0];return!e||typeof e!="object"||!("enabled"in e)||!("friendly_name"in e)||typeof e.enabled!="boolean"||typeof e.friendly_name!="string"?null:{enabled:e.enabled,friendly_name:e.friendly_name}}var Pt=class{constructor(e){this.context=e;this.mdnsScanRequest=new x;this.cancel=()=>{let e=this.context.state.mdnsEdit,t=e&&e.values.enabled!==e.previous.enabled?"enabled":"friendly_name";this.context.update({mdnsEdit:null,mdnsMessage:""}),this.context.host.updateComplete().then(()=>this.context.host.root().querySelector(`[data-mdns-field="${t}"]`)?.focus())}}discard(){return this.mdnsScanRequest.cancel(),{mdnsEdit:null,mdnsMessage:"",mdnsScanServices:"",mdnsScanSeconds:"5",mdnsScanConfirming:!1,mdnsScanError:"",mdnsScanResults:null}}change(e,t,i){let a=this.context.state.mdnsEdit?.serial===e?this.context.state.mdnsEdit:null,s=a?.previous??{...t},r={...a?.values??s,[i.field]:i.value};this.context.update({mdnsEdit:r.enabled===s.enabled&&r.friendly_name===s.friendly_name?null:{serial:e,previous:s,values:r,conflict:!1},mdnsMessage:""})}async save(e){let t=this.context.state.mdnsEdit,i="device_configuration.mdnssd";if(!(!t||t.conflict||t.values[e]===t.previous[e]||this.context.state.mdnsPending)){if(this.context.views.resultStatus(t.serial,i)!=="fresh"){this.context.update({mdnsMessage:"Refresh mDNS-SD settings before saving.",mdnsFailed:!0});return}this.context.update({mdnsPending:!0,mdnsMessage:""});try{await Wn(this.context.connection,t.serial,e,t.previous,t.values[e]),this.context.state.mdnsEdit===t&&this.context.update({mdnsMessage:"mDNS-SD change accepted.",mdnsFailed:!1})}catch(a){this.context.state.mdnsEdit===t&&this.context.update({mdnsMessage:a.message,mdnsFailed:!0})}finally{if(this.context.views.invalidateResult(t.serial,i),await this.context.read(t.serial,i),this.context.state.mdnsEdit===t){let a=e==="enabled"?"friendly_name":"enabled",s=t.values[a]!==t.previous[a],r=Pi(this.context.views.data(t.serial).interfaceResults?.get(i));s?r&&this.context.views.resultStatus(t.serial,i)==="fresh"&&r[a]===t.previous[a]?this.context.update({mdnsEdit:{serial:t.serial,previous:{...r},values:{...r,[a]:t.values[a]},conflict:!1}}):this.context.update({mdnsEdit:{...t,values:r?{...r,[a]:t.values[a]}:t.values,conflict:!0},mdnsMessage:`${this.context.state.mdnsFailed?`${this.context.state.mdnsMessage} `:""}Another unsaved change needs review. Discard it and review the current settings before editing again.`,mdnsFailed:!0}):this.context.update({mdnsEdit:null})}this.context.update({mdnsPending:!1})}}}async scan(e){let t=Number(this.context.state.mdnsScanSeconds);if(this.context.state.mdnsScanPending||!this.context.state.mdnsScanConfirming||!/^\d+$/.test(this.context.state.mdnsScanSeconds)||!Number.isInteger(t)||t<1||t>15)return;let i=this.context.state.mdnsScanServices.split(",").map(s=>s.trim()).filter(Boolean),a=this.mdnsScanRequest.start();this.context.update({mdnsScanPending:!0,mdnsScanSerial:e,mdnsScanConfirming:!1,mdnsScanError:"",mdnsScanResults:null});try{let s=await Un(this.context.connection,e,i,t);a()&&this.context.update({mdnsScanResults:s})}catch(s){a()&&this.context.update({mdnsScanError:s.message})}finally{this.context.update({mdnsScanPending:!1,mdnsScanSerial:null})}}};function Te(n){return String(Number(n.toFixed(2)))}var Lt=class{constructor(e){this.context=e}discard(){return{pirEdit:null,pirMessage:""}}edit(e,t,i){this.context.update({pirEdit:{serial:e,id:t,previous:i,value:Te(i)},pirMessage:""}),this.context.host.updateComplete().then(()=>this.context.host.root().querySelector("[data-pir-slider]")?.focus())}cancel(){let e=this.context.state.pirEdit?.id;this.context.update({pirEdit:null,pirMessage:""}),I(this.context.host.updateComplete(),()=>this.context.host.root(),{selector:"[data-pir-edit]",attribute:"data-pir-edit",value:e})}change(e,t=!1){let i=this.context.state.pirEdit;i&&this.context.update({pirEdit:{...i,value:e},pirMessage:t?"Sensitivity rounded to two decimal places.":"",pirFailed:!1})}async save(){let e=this.context.state.pirEdit;if(!e||this.context.state.pirPending)return;let t=Number(e.value);if(!e.value.trim()||!Number.isFinite(t)||t<0||t>1){this.context.update({pirMessage:"Enter a sensitivity from 0 to 1.",pirFailed:!0});return}if(this.context.views.resultStatus(e.serial,"pir_sensor_configuration")!=="fresh"){this.context.update({pirMessage:"Refresh the sensor before saving.",pirFailed:!0});return}this.context.update({pirPending:!0,pirMessage:""});try{await jn(this.context.connection,e.serial,Number(e.id),e.previous,t),this.context.state.pirEdit===e&&this.context.update({pirEdit:null,pirMessage:"Sensitivity change accepted. The device may round the value.",pirFailed:!1})}catch(i){this.context.state.pirEdit===e&&this.context.update({pirEdit:null,pirMessage:i.message,pirFailed:!0})}finally{this.context.views.invalidateResult(e.serial,"pir_sensor_configuration"),await this.context.read(e.serial,"pir_sensor_configuration"),this.context.update({pirPending:!1})}}};var Li="siren_and_light",Ri={pattern:"",intensity:"",duration:"",priority:""},q=n=>!!n&&typeof n=="object"&&!Array.isArray(n),ze=n=>typeof n=="number"&&Number.isFinite(n)?n:null,Ks=n=>Array.isArray(n)?n.filter(e=>ze(e)!==null):[];function Di(n){return q(n)?{possible:Ks(n.possible),default:ze(n.default)}:{possible:[],default:null}}function wa(n){if(!q(n)||!q(n.capabilities)||!q(n.profiles)||!Array.isArray(n.status))return null;let{capabilities:e}=n,t=String(e.poe_class??""),i=q(e.patterns)?e.patterns:{},a=(Array.isArray(i.siren)?i.siren:[]).filter(q).filter(c=>typeof c.name=="string").map(c=>{let l=q(c.intensity)?Di(c.intensity[t]):Di(null),d=Di(c.priority);return{name:c.name,intensities:l.possible,defaultIntensity:l.default,priorities:d.possible,defaultPriority:d.default}}),s=Object.entries(n.profiles).filter(([,c])=>q(c)).map(([c,l])=>{let d=l;return{name:c,description:typeof d.description=="string"?d.description:"",functions:q(d.signals)?Object.keys(d.signals):[]}}),r=n.status.filter(q).flatMap(c=>{let l=q(c.signal)?c.signal:{};return typeof c.function!="string"||typeof c.id!="number"&&typeof c.id!="string"||typeof l.pattern!="string"?[]:[{function:c.function,id:c.id,pattern:l.pattern,intensity:ze(l.intensity),priority:ze(l.priority),durationLeft:ze(c.duration_left),profile:typeof c.profile=="string"?c.profile:null}]});return{patterns:a,profiles:s,status:r}}function Xs(n){return n.pattern?n.duration.trim()&&!/^\d+$/.test(n.duration.trim())?"Enter the duration as whole seconds, or leave it empty.":{pattern:n.pattern,...n.intensity?{intensity:Number(n.intensity)}:{},...n.duration.trim()?{duration:Number(n.duration.trim())}:{},...n.priority?{priority:Number(n.priority)}:{}}:"Choose a pattern."}var Dt=class{constructor(e){this.context=e;this.start=e=>{let t=Xs(this.context.state.sirenDraft);return typeof t=="string"?(this.context.update({sirenMessage:t,sirenFailed:!0}),Promise.resolve()):this.write(e,"Started",()=>Ci(this.context.connection,e,t))};this.startProfile=(e,t)=>this.write(e,`Started profile ${t}`,()=>Ci(this.context.connection,e,{profile:t}));this.stop=(e,t,i)=>this.write(e,i,()=>Nn(this.context.connection,e,t))}discard(){return{sirenDraft:Ri,sirenMessage:"",sirenFailed:!1}}change(e,t){let i={...this.context.state.sirenDraft,[e]:t};e==="pattern"&&Object.assign(i,{intensity:"",priority:""}),this.context.update({sirenDraft:i,sirenMessage:"",sirenFailed:!1})}async write(e,t,i){if(!this.context.state.sirenPending){if(this.context.views.resultStatus(e,Li)!=="fresh"){this.context.update({sirenMessage:"Refresh the status before starting or stopping.",sirenFailed:!0});return}this.context.update({sirenPending:!0,sirenMessage:""});try{await i(),this.context.update({sirenMessage:`${t}.`,sirenFailed:!1})}catch(a){this.context.update({sirenMessage:a.message,sirenFailed:!0})}finally{this.context.views.invalidateResult(e,Li),await this.context.read(e,Li),this.context.update({sirenPending:!1})}}}};var Fi="device_configuration.siren_and_light",Ft={name:"",description:"",resumeOnStartup:!1},Ve={profile:"",function:"",pattern:"",intensity:"",priority:""},Mi={function:"",pattern:"",intensity:"",priority:"",duration:""},H=n=>!!n&&typeof n=="object"&&!Array.isArray(n),J=n=>typeof n=="number"&&Number.isFinite(n)?n:null,ba=n=>Array.isArray(n)?n.filter(e=>J(e)!==null):[],X=n=>typeof n=="string"?n:null,Rt=n=>H(n)?Object.values(n).filter(H):[];function Ys(n,e){let t=e&&Array.isArray(n.intensities_limited);return{name:n.name,intensities:ba(t?n.intensities_limited:n.intensities),defaultIntensity:J(t?n.default_intensity_limited:n.default_intensity),priorities:ba(n.priorities),defaultPriority:J(n.default_priority)}}function Js(n){let e=X(n.id),t=X(n.pattern);return e===null||t===null?[]:[{id:e,pattern:t,beamShape:X(n.beam_shape),intensity:J(n.intensity),priority:J(n.priority),durationLeft:J(n.duration_left),profile:X(n.profile)}]}function ya(n){let e=H(n)?n[0]:null;if(!H(e)||!H(e.functions)||!H(e.profiles))return null;let t=Rt(e.functions).filter(s=>typeof s.name=="string").map(s=>{let r=![void 0,null,"FULL"].includes(s.power_mode),c=H(s.beam_shape)?s.beam_shape:null;return{name:s.name,functionClass:X(s.function_class)??"",limitedPower:r,healthCheck:s.health_check_supported===!0,beamShape:c?{current:X(c.default),shapes:Array.isArray(c.shapes)?c.shapes.filter(l=>typeof l=="string"):[]}:null,patterns:Rt(s.patterns).filter(l=>typeof l.name=="string").map(l=>Ys(l,r)),tasks:Rt(s.tasks).flatMap(Js)}}),i=Rt(e.profiles).filter(s=>typeof s.name=="string").map(s=>({name:s.name,description:X(s.description)??"",functions:Object.entries(H(s.functions)?s.functions:{}).map(([r,c])=>{let l=H(c)?c:{};return{function:r,pattern:X(l.pattern)??"",intensity:J(l.intensity),priority:J(l.priority),beamShape:X(l.beam_shape_override)}}),resumeOnStartup:s.resume_on_startup===!0})),a=H(e.maintenance_mode)?e.maintenance_mode:{};return{functions:t,profiles:i,maintenance:{supported:a.supported===!0,running:a.running===!0}}}function Gs(n){if(!n.function||!n.pattern)return"Choose a function and pattern.";let e=n.duration.trim();if(e&&!/^[1-9]\d*$/.test(e))return"Enter the duration as whole seconds, or leave it empty.";let t={...n.intensity?{intensity:Number(n.intensity)}:{},...n.priority?{priority:Number(n.priority)}:{},...e?{duration:{unit:"SECONDS",value:Number(e)}}:{}};return{action:"start-pattern",function:n.function,pattern:n.pattern,...Object.keys(t).length?{settings:t}:{}}}function Zs(n){let e=n.name.trim();if(!e)return"Enter a profile name.";let t=n.description.trim();return{action:"add-profile",profile:e,...t?{description:t}:{},resume_on_startup:n.resumeOnStartup}}function Qs(n){if(!n.function||!n.pattern)return"Choose a function and pattern.";let e={...n.intensity?{intensity:Number(n.intensity)}:{},...n.priority?{priority:Number(n.priority)}:{}};return{action:"add-profile-function",profile:n.profile,function:n.function,pattern:n.pattern,...Object.keys(e).length?{settings:e}:{}}}function er(n,e){return H(e)&&"healthy"in e?e.healthy?`${n}: healthy.`:`${n}: the function reports a problem.`:`${n}.`}var Mt=class{constructor(e){this.context=e;this.addProfile=async e=>{let t=this.context.state.sirenConfigProfileDraft,i=Zs(t);if(typeof i=="string"){this.context.update({sirenConfigMessage:i,sirenConfigFailed:!0});return}await this.send(e,i,`Added profile ${t.name.trim()}`),this.context.state.sirenConfigFailed||this.context.update({sirenConfigProfileDraft:Ft})};this.addProfileFunction=async e=>{let t=this.context.state.sirenConfigFunctionDraft,i=Qs(t);if(typeof i=="string"){this.context.update({sirenConfigMessage:i,sirenConfigFailed:!0});return}await this.send(e,i,`Added ${t.function} to profile ${t.profile}`),this.context.state.sirenConfigFailed||this.context.update({sirenConfigFunctionDraft:Ve})};this.start=e=>{let t=Gs(this.context.state.sirenConfigDraft);return typeof t=="string"?(this.context.update({sirenConfigMessage:t,sirenConfigFailed:!0}),Promise.resolve()):this.send(e,t,"Started")};this.send=async(e,t,i)=>{if(!this.context.state.sirenConfigPending){if(this.context.views.resultStatus(e,Fi)!=="fresh"){this.context.update({sirenConfigMessage:"Refresh the configuration before changing it.",sirenConfigFailed:!0});return}this.context.update({sirenConfigPending:!0,sirenConfigMessage:""});try{let a=await On(this.context.connection,e,t);this.context.update({sirenConfigMessage:er(i,a),sirenConfigFailed:!1})}catch(a){this.context.update({sirenConfigMessage:a.message,sirenConfigFailed:!0})}finally{this.context.views.invalidateResult(e,Fi),await this.context.read(e,Fi),this.context.update({sirenConfigPending:!1,sirenConfigSetting:null,sirenConfigRemoving:null})}}}}discard(){return{sirenConfigDraft:Mi,sirenConfigSetting:null,sirenConfigProfileDraft:Ft,sirenConfigFunctionDraft:Ve,sirenConfigRemoving:null,sirenConfigMessage:"",sirenConfigFailed:!1}}change(e,t){let i={...this.context.state.sirenConfigDraft,[e]:t};e==="function"&&Object.assign(i,{pattern:""}),(e==="function"||e==="pattern")&&Object.assign(i,{intensity:"",priority:""}),this.context.update({sirenConfigDraft:i,sirenConfigMessage:"",sirenConfigFailed:!1})}edit(e,t){this.context.update({sirenConfigSetting:{key:e,value:t},sirenConfigMessage:"",sirenConfigFailed:!1})}value(e,t){let i=this.context.state.sirenConfigSetting;return i?.key===e?i.value:t}changeProfile(e,t){this.context.update({sirenConfigProfileDraft:{...this.context.state.sirenConfigProfileDraft,[e]:t},sirenConfigMessage:"",sirenConfigFailed:!1})}openFunctionForm(e){this.context.update({sirenConfigFunctionDraft:{...Ve,profile:e},sirenConfigMessage:"",sirenConfigFailed:!1})}changeFunction(e,t){let i={...this.context.state.sirenConfigFunctionDraft,[e]:t};e==="function"&&Object.assign(i,{pattern:""}),(e==="function"||e==="pattern")&&Object.assign(i,{intensity:"",priority:""}),this.context.update({sirenConfigFunctionDraft:i,sirenConfigMessage:"",sirenConfigFailed:!1})}confirmRemove(e){this.context.update({sirenConfigRemoving:e,sirenConfigMessage:"",sirenConfigFailed:!1})}};var Ue=[{key:"direction",label:"Direction",options:["input","output"]},{key:"usage",label:"Usage"},{key:"input_name",label:"Input name"},{key:"input_trigger",label:"Input trigger condition",options:["open","closed"]},{key:"output_name",label:"Output name"},{key:"output_active",label:"Active output condition",options:["open","closed"]},{key:"output_button",label:"Output button",options:["none","pulse","actinact"]},{key:"output_delay_time",label:"Output delay (seconds)",integer:!0},{key:"output_mode",label:"Output mode",options:["monostable","bistable"]},{key:"output_pulse_time",label:"Output pulse time",integer:!0}],Ii=[{key:"name",label:"Name"},{key:"usage",label:"Usage"},{key:"direction",label:"Direction",options:["input","output"]},{key:"normal_state",label:"Normal circuit state",options:["open","closed"]}];function Tt(n){return Object.fromEntries(Object.entries(n.values).filter(([e,t])=>t!==n.previous[e]))}function Ti(n){return Object.entries(Tt(n)).every(([e,t])=>{let i=(n.managedPrevious?Ii:Ue).find(a=>a.key===e);return!!i&&Object.hasOwn(n.previous,e)&&(n.configurable||e!=="direction"&&(n.managedPrevious||e!=="usage"))&&(!i.options||i.options.includes(t))&&(!("integer"in i)||!i.integer||/^-?\d+$/.test(t))})}var It=class{constructor(e){this.context=e;this.portActionRequest=new x}discard(){return this.portActionRequest.cancel(),{portEdit:null,portMessage:""}}edit(e,t,i,a,s){this.context.update({portEdit:{serial:e,id:t,configurable:i,previous:{...a},values:{...a},managedPrevious:s},portMessage:""}),this.context.host.updateComplete().then(()=>this.context.host.root().querySelector("[data-port-field]")?.focus())}cancel(){let e=this.context.state.portEdit?.id;this.context.update({portEdit:null,portMessage:""}),I(this.context.host.updateComplete(),()=>this.context.host.root(),{selector:"[data-port-edit]",attribute:"data-port-edit",value:e})}change(e,t){let i=this.context.state.portEdit;i&&this.context.update({portEdit:{...i,values:{...i.values,[e]:t}},portMessage:"",portFailed:!1})}async save(){let e=this.context.state.portEdit;if(!e||this.context.state.portPending)return;let t=Tt(e);if(!Object.keys(t).length||!Ti(e)){this.context.update({portMessage:"Enter valid port settings.",portFailed:!0});return}let i=e.managedPrevious?"io_port_management":"port_cgi";if(this.context.views.resultStatus(e.serial,i)!=="fresh"){this.context.update({portMessage:"Refresh the port before saving.",portFailed:!0});return}this.context.update({portPending:!0,portMessage:""});try{e.managedPrevious?await Si(this.context.connection,e.serial,e.id,e.managedPrevious,t):await Kn(this.context.connection,e.serial,e.id,e.previous,e.configurable,t),this.context.state.portEdit===e&&this.context.update({portEdit:null,portMessage:"Port configuration change accepted.",portFailed:!1})}catch(a){this.context.state.portEdit===e&&this.context.update({portEdit:null,portMessage:a.message,portFailed:!0})}finally{this.context.views.invalidateResult(e.serial,i),await this.context.read(e.serial,i),this.context.update({portPending:!1})}}async toggle(e,t,i){if(this.context.state.portPending||this.context.state.portEdit||this.context.views.resultStatus(e,"port_cgi")!=="fresh"||this.context.views.data(e).portStates?.[t]!==i)return;let a=this.portActionRequest.start();this.context.update({portPending:!0,portMessage:""});try{await Yn(this.context.connection,e,t,i),a()&&this.context.update({portMessage:"Output change accepted.",portFailed:!1})}catch(s){a()&&this.context.update({portMessage:s.message,portFailed:!0})}finally{this.context.views.invalidateResult(e,"port_cgi"),await this.context.read(e,"port_cgi"),this.context.update({portPending:!1})}}async toggleManaged(e,t,i){if(this.context.state.portPending||this.context.state.portEdit||this.context.views.resultStatus(e,"io_port_management")!=="fresh"||i.readonly||i.direction!=="output"||!["open","closed"].includes(i.state)||!["open","closed"].includes(i.normal_state))return;let a=this.portActionRequest.start();this.context.update({portPending:!0,portMessage:""});try{await Si(this.context.connection,e,t,i,{state:i.state==="open"?"closed":"open"}),a()&&this.context.update({portMessage:"Output change accepted.",portFailed:!1})}catch(s){a()&&this.context.update({portMessage:s.message,portFailed:!0})}finally{this.context.views.invalidateResult(e,"io_port_management"),await this.context.read(e,"io_port_management"),this.context.update({portPending:!1})}}};function Vt(n){return n==="applications"?"Applications":n==="api_discovery"?"APIs":n==="basic_device_info"?"Health":null}function G(n){return n==="mdnssd"?"mDNS-SD":n==="basic-device-info"?"Basic Device Info":n.split(/[-_.]+/).filter(Boolean).map(e=>e.charAt(0).toUpperCase()+e.slice(1)).join(" ")||n}function Ne(n,e){if(n==="basic_device_info")return{title:"Basic Device Info",description:"Device information",source:"CGI"};if(n==="device_configuration.basic_device_info")return{title:"Basic Device Info configuration",description:"Anonymous access (read-only)",source:"Device Configuration"};if(n==="device_configuration.mdnssd")return{title:"mDNS-SD",source:"Device Configuration"};if(n==="device_configuration.siren_and_light")return{title:"Siren and light configuration",source:"Device Configuration"};if(n==="device_configuration")return{title:"Device Configuration APIs"};if(e||n.startsWith("device_configuration.")){let t=e||n.slice(21);return{title:G(t)||n,source:"Device Configuration"}}return{title:n}}function $a(n){let e=Ne(n.name,n.configuration_api_id),t=n.configuration_api_id||n.api_id,i=n.api_version?`v${n.api_version}`:"",a=t?[t,i].filter(Boolean).join(" "):["No API reported",i].filter(Boolean).join(" \xB7 "),s=n.items===null||n.items===void 0?"items unknown":`${n.items} ${n.items===1?"item":"items"}`,r=n.name==="firmware_management"&&!n.supported?"Legacy upgrades available; modern firmware controls are not advertised.":[e.description,e.source,a,s].filter(Boolean).join(" \xB7 "),c=n.availability==="unknown",l=[];return c&&l.push({state:"unknown",text:n.discovery_error==="authentication"?"Availability unknown; authentication required":n.discovery_error==="permission"?"Availability unknown; discovery permission denied":"Availability unknown"}),l.push(n.initialized?{state:"yes",text:"Initialized"}:{state:"no",text:"Not initialized"},c?{state:"unknown",text:"Advertisement unknown"}:n.listed?{state:"yes",text:"Advertised"}:{state:"no",text:"Not advertised"},n.probe_attempted?n.probe_succeeded?{state:"yes",text:"Probe succeeded"}:{state:"failed",text:"Probe failed"}:{state:"no",text:"Not probed"}),{identity:r,facts:l}}var zt=class{constructor(e,t,i,a=()=>[]){this.connection=e;this.views=t;this.host=i;this.firmwareMatches=a;this.configurationResourceRequest=new x;this.state={selected:null,detailsOpen:!1,eventTopic:null,eventSearch:"",configurationApi:null,configurationApiPage:!1,showDiscoveryApis:!0,showConfigurationApis:!0,configurationSearch:"",configurationRaw:!1,configurationApiRaw:!1,configurationResource:null,restartConfirming:!1,restartPending:!1,restartMessage:"",restartFailed:!1,mdnsEdit:null,mdnsPending:!1,mdnsMessage:"",mdnsFailed:!1,mdnsScanServices:"",mdnsScanSeconds:"5",mdnsScanConfirming:!1,mdnsScanPending:!1,mdnsScanSerial:null,mdnsScanError:"",mdnsScanResults:null,pirEdit:null,pirPending:!1,pirMessage:"",pirFailed:!1,portEdit:null,portPending:!1,portMessage:"",portFailed:!1,sirenDraft:Ri,sirenPending:!1,sirenMessage:"",sirenFailed:!1,sirenConfigDraft:Mi,sirenConfigSetting:null,sirenConfigProfileDraft:Ft,sirenConfigFunctionDraft:Ve,sirenConfigRemoving:null,sirenConfigPending:!1,sirenConfigMessage:"",sirenConfigFailed:!1,firmwarePending:!1,firmwareConfirm:null,firmwareMessage:"",firmwareFailed:!1,firmwareFile:null,firmwareImage:null,firmwareFileError:"",firmwareUpgradeOpen:!1,firmwareDragging:!1,firmwareMode:"none",firmwareCommit:"default",firmwareRollback:"default"};this.openEvent=e=>{this.update({eventTopic:e})};this.closeEvent=()=>{let e=this.state.eventTopic;this.update({eventTopic:null}),I(this.host.updateComplete(),()=>this.host.root(),{selector:"axis-button[data-event-topic]",attribute:"data-event-topic",value:e,fallback:"axis-dialog.interface-details axis-button"})};this.openConfigurationApi=e=>{this.configurationResourceRequest.cancel(),this.update({configurationApi:e,configurationApiRaw:!1,configurationResource:null})};this.openConfigurationApiFromPage=e=>{this.openConfigurationApi(e),this.update({configurationApiPage:!0})};this.closeConfigurationApi=()=>{let e=this.state.configurationApi,t=this.state.configurationApiPage;this.configurationResourceRequest.cancel(),this.update({configurationApi:null,configurationApiPage:!1,configurationApiRaw:!1,configurationResource:null}),I(this.host.updateComplete(),()=>this.host.root(),{selector:"axis-button[data-configuration-api]",attribute:"data-configuration-api",value:e,fallback:t?".api-source-filters input":"axis-dialog.interface-details axis-button"})};this.show=async(e,t,i=!1)=>{let a=Vt(t);if(a){let c=a==="Applications"?this.host.openApplications(e):this.host.showView(e,a,i);return this.host.updateComplete().then(()=>this.host.root().querySelector(".device-views axis-button.active")?.focus()),c}let s=i||this.state.detailsOpen&&this.state.selected===t;this.host.state.selected=e,this.host.state.deviceView=this.host.state.deviceView==="APIs"?"APIs":"Interfaces",this.update({selected:t,detailsOpen:!0});let r=this.readKey(t);if(!(!s&&this.views.pending(e,r))){if(!s&&(this.views.data(e).interfaceResults?.has(t)||this.views.resultRefresh(e,t)?.error)){this.host.state.error="";return}this.host.state.error="",await this.read(e,t)}};this.close=()=>{let e=this.state.selected;this.hide(),I(this.host.updateComplete(),()=>this.host.root(),{selector:"axis-button[data-interface]",attribute:"data-interface",value:e})};this.restart=async e=>{if(!(this.state.restartPending||!this.state.restartConfirming)){this.update({restartPending:!0,restartMessage:""}),this.host.state.loading=null;try{await qn(this.connection,e.serial),this.update({restartMessage:"Restart requested.",restartFailed:!1})}catch(t){this.update({restartMessage:t.message,restartFailed:!0})}finally{this.host.invalidate(e.serial),this.update({selected:null,restartConfirming:!1,restartPending:!1})}}};k(this,["state"],()=>i.requestUpdate()),this.mdns=new Pt(this),this.pir=new Lt(this),this.ports=new It(this),this.siren=new Dt(this),this.sirenConfig=new Mt(this),this.firmware=new Et(this)}update(e){let t={};(e.detailsOpen===!1||"selected"in e&&e.selected!==this.state.selected)&&(this.configurationResourceRequest.cancel(),t={eventTopic:null,eventSearch:"",configurationApi:null,configurationApiPage:!1,configurationSearch:"",configurationRaw:!1,configurationApiRaw:!1,configurationResource:null,...this.mdns.discard(),...this.pir.discard(),...this.ports.discard(),...this.siren.discard(),...this.sirenConfig.discard(),...this.firmware.discard()}),this.state={...this.state,...t,...e},this.host.syncLoading()}readKey(e){return`interface:${e}`}hide(){this.update({detailsOpen:!1})}reset(){this.update({selected:null,detailsOpen:!1,restartConfirming:!1,restartMessage:""})}syncDialog(e){let t=!!(e&&this.state.detailsOpen&&this.state.selected&&(this.host.state.deviceView==="Interfaces"||this.host.state.deviceView==="APIs"));this.host.root().querySelector("axis-dialog.interface-details")?.syncOpen(t),this.host.root().querySelector("axis-dialog.event-instance-details")?.syncOpen(t&&this.state.selected==="event_instances"&&this.state.eventTopic!==null),this.host.root().querySelector("axis-dialog.configuration-api-details")?.syncOpen(!!(e&&this.state.configurationApi!==null&&(t&&this.state.selected==="device_configuration"||this.host.state.deviceView==="APIs"&&this.state.configurationApiPage))),this.host.root().querySelector("axis-dialog.firmware-upgrade")?.syncOpen(t&&this.state.selected==="firmware_management"&&this.state.firmwareUpgradeOpen)}refreshConfigurationCatalog(e){return this.read(e,"device_configuration")}async readConfigurationResource(e,t,i,a){let s=this.configurationResourceRequest.start();this.update({configurationResource:{kind:a,pending:!0}});try{let r=await Vn(this.connection,e,t,i,a);s()&&this.update({configurationResource:{kind:a,pending:!1,result:r}})}catch(r){s()&&this.update({configurationResource:{kind:a,pending:!1,error:r.message}})}}async read(e,t){let i,a="";await this.views.read(e,this.readKey(t),async()=>{let s=t==="firmware_management"?await Hn(this.connection,e):await Tn(this.connection,e,t);if(t==="port_cgi"&&s!==null&&typeof s=="object"&&!Array.isArray(s)&&Object.values(s).some(r=>r!==null&&typeof r=="object"&&"direction"in r&&r.direction==="output"))try{let r=await Xn(this.connection,e);if(r===null||typeof r!="object"||Array.isArray(r)||Object.values(r).some(c=>typeof c!="boolean"))throw new Error("Invalid output state response.");i=r}catch(r){a=r.message}else t==="port_cgi"&&(i={});return s},s=>{let r=new Map(this.views.data(e).interfaceResults);r.set(t,s),this.views.setData(e,{...this.views.data(e),interfaceResults:r,...t==="port_cgi"?{portStates:i,portStateError:a}:{}})},()=>this.host.exists(e))}};function tr(n){if(!n.trim())return{};try{let e=JSON.parse(n);if(e&&typeof e=="object"&&!Array.isArray(e))return{params:e}}catch{}return"Parameters must be a JSON object, such as {}."}var Ut=class{constructor(e,t){this.connection=e;this.host=t;this.open=!1;this.path="";this.method="getSupportedVersions";this.apiVersion="1.0";this.params="";this.pending=!1;this.error="";this.reply=null;this.request=new x;this.show=()=>{this.open=!0,this.error=""};this.close=e=>{e?.preventDefault(),this.reset(),this.host.updateComplete().then(()=>this.host.root().querySelector(".api-probe-trigger")?.focus())};k(this,["open","path","method","apiVersion","params","pending","error","reply"],()=>t.requestUpdate())}reset(){this.request.cancel(),this.open=!1,this.pending=!1,this.error="",this.reply=null}async send(e){let t=tr(this.params);if(typeof t=="string"){this.error=t;return}let i=this.request.start();this.pending=!0,this.error="",this.reply=null;try{let a=await zn(this.connection,e,{path:this.path.trim(),method:this.method.trim(),api_version:this.apiVersion.trim(),...t});i()&&(this.reply={value:a})}catch(a){i()&&(this.error=a.message)}finally{i()&&(this.pending=!1)}}};function xa(n,e,t,i){let a=s=>r=>{n[s]=r.currentTarget.value};return o`
     <axis-dialog
       class="api-probe"
       .eventContext=${i}
       .dialogClass=${"api-probe-dialog"}
       .heading=${"Probe an API"}
       .autofocusClose=${!0}
-      @axis-close=${a.close}
-      @axis-cancel=${n=>a.close(n.detail)}
+      @axis-close=${n.close}
+      @axis-cancel=${s=>n.close(s.detail)}
       .content=${o`
         <p>
           Send one read to a VAPIX JSON API on this device with its saved login,
@@ -1504,8 +1504,8 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
           start with get are sent, so a probe never changes the device.
         </p>
         <form
-          @submit=${n=>{n.preventDefault(),a.pending||a.send(e.serial)}}
-          @keydown=${n=>{n.key!=="Enter"||n.isComposing||!(n.target instanceof HTMLInputElement)||(n.preventDefault(),t&&n.currentTarget instanceof HTMLFormElement&&n.currentTarget.requestSubmit())}}
+          @submit=${s=>{s.preventDefault(),n.pending||n.send(e.serial)}}
+          @keydown=${s=>{s.key!=="Enter"||s.isComposing||!(s.target instanceof HTMLInputElement)||(s.preventDefault(),t&&s.currentTarget instanceof HTMLFormElement&&s.currentTarget.requestSubmit())}}
         >
           <fieldset ?disabled=${!t}>
             <label
@@ -1516,8 +1516,8 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                 placeholder="/axis-cgi/example.cgi"
                 autocomplete="off"
                 spellcheck="false"
-                .value=${a.path}
-                @input=${s("path")}
+                .value=${n.path}
+                @input=${a("path")}
             /></label>
             <label
               >Method
@@ -1526,8 +1526,8 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                 required
                 autocomplete="off"
                 spellcheck="false"
-                .value=${a.method}
-                @input=${s("method")}
+                .value=${n.method}
+                @input=${a("method")}
             /></label>
             <label
               >API version
@@ -1535,8 +1535,8 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                 name="api-version"
                 required
                 autocomplete="off"
-                .value=${a.apiVersion}
-                @input=${s("apiVersion")}
+                .value=${n.apiVersion}
+                @input=${a("apiVersion")}
             /></label>
             <label
               >Parameters (optional JSON object)
@@ -1545,65 +1545,65 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                 rows="3"
                 spellcheck="false"
                 placeholder="{}"
-                .value=${a.params}
-                @input=${s("params")}
+                .value=${n.params}
+                @input=${a("params")}
               ></textarea>
             </label>
             <div class="actions">
               <axis-button
                 type="submit"
                 variant="brand"
-                .busy=${a.pending}
-                ?disabled=${!t||a.pending}
+                .busy=${n.pending}
+                ?disabled=${!t||n.pending}
                 >Send read</axis-button
               >
             </div>
           </fieldset>
         </form>
-        ${a.pending?o`<p role="status">Waiting for the device…</p>`:p}
-        ${a.error?o`<p class="error" role="alert">${a.error}</p>`:p}
-        ${a.reply?o`<h3>Reply</h3>
-                <pre>${JSON.stringify(a.reply.value,null,2)}</pre>`:p}
+        ${n.pending?o`<p role="status">Waiting for the device…</p>`:p}
+        ${n.error?o`<p class="error" role="alert">${n.error}</p>`:p}
+        ${n.reply?o`<h3>Reply</h3>
+                <pre>${JSON.stringify(n.reply.value,null,2)}</pre>`:p}
       `}
     ></axis-dialog>
-  `}function zn(a){if(a&&typeof a=="object"&&!Array.isArray(a)){if("topic_base"in a&&typeof a.topic_base=="string"&&a.topic_base&&a.topic_base!=="unknown")return a.topic_base;if("topic"in a&&typeof a.topic=="string"&&a.topic)return a.topic}return"Unknown topic"}var Vn=1e3;function V(a,e){return a&&typeof a=="object"&&!Array.isArray(a)?a[e]:void 0}function re(a){return typeof a=="string"||typeof a=="number"?String(a):""}function cs(a){return a.charAt(0).toLocaleUpperCase()+a.slice(1)}function Un(a){let e=re(V(a,"source")),t=re(V(a,"id"));return t?`${e?cs(e):"Source"} ${t}`:e?cs(e):"No source"}function qn(a){let e=V(a,"library"),t=V(e,"support");if(t==="unsupported")return{support:t,reading:"Not supported by the library"};if(t==="filtered")return{support:t,reading:"Filtered by the library"};if(t!=="supported")return{support:"",reading:""};let i=V(e,"active");if(typeof i!="boolean")return{support:t,reading:"Library reading hidden"};let s=V(e,"rule")==="topic"?"topic mapping":"from value";return{support:t,reading:`Library: ${i?"active":"inactive"} (${s})`}}function ds(a){switch(a){case"supported":return"Supported: the library passes these events to subscribers whose topic filters match, such as the Home Assistant integration.";case"unsupported":return"Not supported: the library does not recognise this topic and drops its events, so integrations never receive them.";case"filtered":return"Filtered: the library recognises this topic but drops its events on purpose.";default:return""}}var Mt=(a,e=2)=>String(a).padStart(e,"0");function ze(a){let e=new Date(a);return`${Mt(e.getHours())}:${Mt(e.getMinutes())}:${Mt(e.getSeconds())}.${Mt(e.getMilliseconds(),3)}`}var On=a=>typeof requestAnimationFrame=="function"?requestAnimationFrame(()=>a()):setTimeout(a,16),Ft=class{constructor(e,t,i=On){this.connection=e;this.changed=t;this.schedule=i;this.open=!1;this.serial="";this.state="connecting";this.error="";this.entries=[];this.groups=new Set;this.sources=new Map;this.selection=null;this.received=!1;this.transport=null;this.fellBack=!1;this.dropped=0;this.active=!1;this.sequence=0;this.frameRequested=!1;A(this,["open","serial","state","error","selection","transport","fellBack","dropped"],t),A(this,["entries","groups","sources","received"],()=>this.renderNextFrame())}get events(){return this.entries.map(e=>e.event)}newestFirst(e){let t=[];for(let i=this.entries.length-1;i>=0;i--){let s=this.entries[i];(e===null||s.group===e)&&t.push(s)}return t}groupSources(e){return[...this.sources.get(e)??[]]}groupStatus(e){let t=new Set([...this.sources.get(e)?.values()??[]].map(i=>i.latest.support));return t.size===1&&t.has("unsupported")?"Not supported by the library":t.size===1&&t.has("filtered")?"Filtered by the library":t.has("unsupported")||t.has("filtered")?"Some sources are not delivered by the library":""}selectedSource(){let{topic:e=null,source:t=null}=this.selection??{},i=e===null?void 0:this.sources.get(e);if(!i?.size)return null;let s=t===null?void 0:i.get(t);return t!==null&&s?[t,s]:i.entries().next().value??null}sourceHistory(e,t){return this.newestFirst(e).filter(i=>i.source===t)}add(e){let t=zn(e),i=`${re(V(e,"topic"))}\0${re(V(e,"id"))}`,s=V(e,"received_at"),n={sequence:this.sequence++,group:t,source:i,sourceLabel:Un(e),topic:re(V(e,"topic")),received:typeof s=="number"?s:Date.now(),state:re(V(e,"state")),operation:re(V(e,"operation")),...qn(e),text:JSON.stringify(e,null,2),event:e},r=this.entries.length+1-Vn;this.entries=[...r>0?this.entries.slice(r):this.entries,n],this.groups.has(t)||(this.groups=new Set(this.groups).add(t));let l=new Map(this.sources.get(t)),c=l.get(i)?.count??0;l.set(i,{latest:n,count:c+1}),this.sources=new Map(this.sources).set(t,l),this.received=!0}renderNextFrame(){this.frameRequested||(this.frameRequested=!0,this.schedule(()=>{this.frameRequested=!1,this.changed()}))}show(e){if(this.open&&this.serial===e){this.active||this.start();return}this.close(),this.open=!0,this.serial=e,this.start()}start(){this.open&&(this.state="connecting",this.error="",this.received=!1,this.transport=null,this.fellBack=!1,this.dropped=0,this.active=!0,this.connection.startEvents(this.serial,{onEvent:e=>this.add(e),onReady:()=>{this.state="live"},onError:e=>{this.active=!1,this.state="error",this.error=e},onReconnecting:()=>{this.state="connecting",this.received=!1,this.fellBack=!0},onTransport:e=>{this.transport=e},onDropped:e=>{this.dropped=e}}))}droppedMessage(){if(!this.dropped)return"";let e=this.dropped.toLocaleString("en-US"),t=this.dropped===1?"event was":"events were";return`${e} ${t} dropped because events arrived faster than they could be shown.`}status(){if(this.state==="error")return this.error;let e=this.transport==="websocket"?" via WebSocket":this.transport==="rtsp"?this.fellBack?" via RTSP (WebSocket failed)":" via RTSP":"";return this.state==="connecting"?`Connecting to event stream${e}\u2026`:`Live events${e}`}select(e){this.selection={topic:e,source:null}}selectSource(e){this.selection&&(this.selection={...this.selection,source:e})}closeSelection(){this.selection=null}suspend(){this.connection.stopEvents(),this.active=!1,this.received=!1,this.open&&(this.state="connecting")}close(){this.connection.stopEvents(),this.open=!1,this.active=!1,this.serial="",this.entries.length&&(this.entries=[]),this.groups.size&&(this.groups=new Set),this.sources.size&&(this.sources=new Map),this.selection=null,this.error="",this.received=!1}};var It=class{constructor(e){this.host=e}key(e){return`view:${e}`}loadCache(e){return this.host.deviceViews.loadCache(e,t=>xa(this.host.connection,e,t),t=>this.hydrate(e,t),()=>this.host.devices().some(t=>t.serial===e))}hydrate(e,t){let i=this.host.devices().find(n=>n.serial===e);if(!i)return;let s=this.host.deviceViews.hydrate(i,t);this.host.applications.hydrate(e,t,s)}syncLoading(){if(this.host.events.open){this.host.state.loading=null;return}let e=this.key(this.host.state.deviceView),t=!this.host.interfaces.state.detailsOpen||this.host.interfaces.state.selected===null?null:this.host.interfaces.readKey(this.host.interfaces.state.selected),i=this.host.deviceViews.pending(this.host.state.selected,e)?e:t&&this.host.deviceViews.pending(this.host.state.selected,t)?t:null;this.host.state.loading=i===null?null:i===e?"view":"interface"}async read(e,t,i,s){return this.host.state.error="",this.host.deviceViews.read(e,t,i,s,()=>this.host.devices().some(n=>n.serial===e))}async show(e,t,i=!1){if(this.host.applications.applicationPending)return;if(this.host.interfaces.hide(),t==="Events"){this.host.applications.applicationsOpen&&this.host.applications.closeApplications(!1),this.host.state.selected=e,this.host.state.error="",this.host.state.loading=null,this.host.events.show(e);return}if(this.host.events.close(),t==="Applications")return this.host.applications.openApplications(e,i);if(this.host.applications.applicationsOpen&&this.host.applications.closeApplications(!1),this.host.state.selected!==e&&(this.host.state.selected=e,this.host.interfaces.update({selected:null})),this.host.state.deviceView!==t){let c=this.host.root().querySelector(".dialog-content");c&&(c.scrollTop=0)}this.host.state.selected=e,this.host.state.deviceView=t,this.loadCache(e);let s=this.key(t);if(this.syncLoading(),!i&&this.host.deviceViews.pending(e,s)){this.syncLoading();return}let n=this.host.deviceViews.refresh(e,t),r=this.host.deviceViews.data(e),l=t==="Health"?!!r.health:t==="APIs"?!!r.apis:!!r.interfaces;if(!i&&n?.error){this.host.deviceViews.clearPersisted(e,t),this.useCached();return}if(!i&&l&&!n?.persisted){t==="APIs"&&r.apis?.some(c=>c.id==="device-config")&&!r.interfaceResults?.has("device_configuration")&&!this.host.deviceViews.pending(e,"interface:device_configuration")&&!this.host.deviceViews.resultRefresh(e,"device_configuration")?.error&&this.host.interfaces.refreshConfigurationCatalog(e),this.useCached();return}return!i&&l&&n?.persisted&&this.host.deviceViews.clearPersisted(e,t),t==="Health"?this.read(e,s,()=>this.host.deviceViews.readCached(e,"Health",c=>ya(this.host.connection,e,c)),c=>{let u=this.host.deviceViews.data(e).health,h=c.firmware_version.trim(),g=c.serial===e&&!!h&&!["unknown","<unknown>","none","n/a"].includes(h.toLowerCase()),f=this.host.capabilities.get(e),m=!g||f&&f.firmware!==c.firmware_version||u&&(u.serial!==c.serial||u.product!==c.product||u.model!==c.model||u.firmware_version!==c.firmware_version);m&&(g&&u&&(u.serial!==c.serial||u.product!==c.product||u.model!==c.model||u.firmware_version!==c.firmware_version)&&this.host.broadcastCacheMessage({type:"device-changed",serial:e}),this.host.applications.invalidateDeviceReadData(e,s),this.host.capabilities.delete(e),this.host.applications.forget(e),f=void 0,this.host.state.selected===e&&this.host.interfaces.update({selected:null})),g&&!f&&(f={firmware:c.firmware_version},this.host.capabilities.set(e,f)),g&&!m&&f?.firmware===c.firmware_version&&this.host.deviceViews.restoreCapabilities(e),this.host.deviceViews.setData(e,{...this.host.deviceViews.data(e),health:c}),this.host.serverSettings.loadFirmwareCatalog(),this.host.state.selected===e&&this.host.applications.applicationSupported===null&&this.host.applications.ensureApplicationSupport(e)}):t==="APIs"?this.read(e,s,()=>this.host.deviceViews.readCached(e,"APIs",c=>Ca(this.host.connection,e,c)),c=>{this.host.deviceViews.setData(e,{...this.host.deviceViews.data(e),apis:c}),c.some(d=>d.id==="device-config")?this.host.interfaces.refreshConfigurationCatalog(e):this.host.deviceViews.invalidateResult(e,"device_configuration")}):this.read(e,s,()=>this.host.deviceViews.readCached(e,"Interfaces",c=>Sa(this.host.connection,e,c)),c=>{let d=new Set(c.filter(h=>h.supported&&h.name!=="applications").map(h=>h.name)),u=new Map(this.host.deviceViews.data(e).interfaceResults);for(let h of u.keys())d.has(h)||u.delete(h);this.host.deviceViews.retainResults(e,d),this.host.deviceViews.setData(e,{...this.host.deviceViews.data(e),interfaces:c,interfaceResults:u}),i&&this.host.state.selected===e&&this.host.state.deviceView==="Interfaces"&&this.host.interfaces.update({selected:null})})}useCached(){this.host.state.error="",this.syncLoading()}};function qe(a){return a==="Health"?"Device information":a}var Nn=["data","views","withheld","results","pendingReads","warnings"];function _i(a,e,t){a.views={...a.views,[e]:t}}function ps(a,e,t){a.results=new Map(a.results).set(e,t)}function Ve(a,e,t){if(a.pendingReads.has(e)===t)return;let i=new Set(a.pendingReads);t?i.add(e):i.delete(e),a.pendingReads=i}function Ue(a,e,t){if(a.warnings.get(e)===t)return;let i=new Map(a.warnings);t===void 0?i.delete(e):i.set(e,t),a.warnings=i}var Tt=class{constructor(e){this.changed=e;this.devices=new Map;A(this,["devices"],e)}state(e){let t=this.devices.get(e);return t||(t={data:{},views:{},results:new Map,reads:new De,pendingReads:new Set,cacheRequest:new $,cacheLoaded:!1,warnings:new Map,warningRequests:new De},A(t,Nn,this.changed),this.devices.set(e,t)),t}data(e){return this.state(e).data}setData(e,t){this.state(e).data=t}refresh(e,t){return this.state(e).views[t]}setRefresh(e,t,i){_i(this.state(e),t,i)}clearPersisted(e,t){let i=this.state(e).views[t];i?.persisted&&_i(this.state(e),t,{...i,persisted:!1})}resultRefresh(e,t){return this.state(e).results.get(t)}invalidateResult(e,t){let i=this.state(e),s=`interface:${t}`;i.reads.cancel(s),Ve(i,s,!1);let n=i.results.get(t);n&&ps(i,t,{...n,stale:!0})}retainResults(e,t){let i=this.state(e);[...i.results.keys()].some(s=>!t.has(s))&&(i.results=new Map([...i.results].filter(([s])=>t.has(s))));for(let s of i.reads.keys())s.startsWith("interface:")&&!t.has(s.slice(10))&&(i.reads.cancel(s),Ve(i,s,!1))}pending(e,t){return this.state(e).pendingReads.has(t)}status(e,t){if(this.pending(e,`view:${t}`))return"fetching";let i=this.state(e),s=t==="Health"?i.data.health:t==="APIs"?i.data.apis:i.data.interfaces,n=i.views[t];return n?.error?"error":s===void 0?"none":n&&!n.stale?"fresh":"cached"}resultStatus(e,t){if(this.pending(e,`interface:${t}`))return"fetching";let i=this.state(e),s=i.results.get(t);return s?.error?"error":i.data.interfaceResults?.has(t)?s&&!s.stale?"fresh":"cached":"none"}async read(e,t,i,s,n){let r=this.state(e),l=r.reads.start(t);Ve(r,t,!0);let c=()=>this.devices.get(e)===r&&l()&&n(),d=t.startsWith("view:")?t.slice(5):void 0,u=t.startsWith("interface:")?t.slice(10):void 0,h=()=>d?r.views[d]:u===void 0?void 0:r.results.get(u),g=f=>{d?_i(r,d,f):u!==void 0&&ps(r,u,f)};try{let f=await i();c()&&(s(f),g({refreshedAt:Date.now(),stale:!1,error:"",persisted:!1}))}catch(f){c()&&g({refreshedAt:h()?.refreshedAt??null,stale:!0,error:f.message,persisted:!1})}finally{this.devices.get(e)===r&&l()&&Ve(r,t,!1)}}cancel(e,t){for(let[i,s]of this.devices)if(!(e!==void 0&&i!==e))for(let n of s.reads.keys())n!==t&&(s.reads.cancel(n),Ve(s,n,!1),n.startsWith("view:")&&s.warningRequests.cancel(n.slice(5)))}markStale(e){this.cancel(e);for(let[t,i]of this.devices)e!==void 0&&t!==e||(i.views=Object.fromEntries(Object.entries(i.views).map(([s,n])=>[s,{...n,stale:!0}])),i.results=new Map([...i.results].map(([s,n])=>[s,{...n,stale:!0}])),i.withheld=void 0)}clearData(e,t=!1,i){this.cancel(e,i),this.invalidateCache(e);let s=this.state(e);s.data={},s.withheld=void 0,s.views=t&&s.views.Health?{Health:s.views.Health}:{},s.results=new Map}dismiss(e,t){this.cancel(e),this.invalidateCache(e);let i=this.state(e);i.withheld=t?{apis:i.data.apis??i.withheld?.apis,interfaces:i.data.interfaces??i.withheld?.interfaces,apiRefresh:i.data.apis===void 0?i.withheld?.apiRefresh:i.views.APIs,interfaceRefresh:i.data.interfaces===void 0?i.withheld?.interfaceRefresh:i.views.Interfaces}:void 0,i.data={},i.views={},i.results=new Map}restoreCapabilities(e){let t=this.state(e),i=t.withheld;if(!i)return;let s={...t.data},n={...t.views};s.apis===void 0&&i.apis!==void 0&&(s.apis=i.apis,i.apiRefresh&&(n.APIs=i.apiRefresh)),s.interfaces===void 0&&i.interfaces!==void 0&&(s.interfaces=i.interfaces,i.interfaceRefresh&&(n.Interfaces=i.interfaceRefresh)),t.data=s,t.views=n,t.withheld=void 0}remove(e){if(!this.devices.has(e))return;let t=new Map(this.devices);t.delete(e),this.devices=t}clear(){this.devices=new Map}retain(e){[...this.devices.keys()].some(t=>!e.has(t))&&(this.devices=new Map([...this.devices].filter(([t])=>e.has(t))))}invalidateCache(e){let t=this.state(e);t.cacheRequest.cancel(),t.cacheLoad=void 0,t.cacheLoaded=!1,t.warnings.size&&(t.warnings=new Map),t.warningRequests.cancelAll()}warnings(e,t){return[...this.state(e).warnings.entries()].filter(([i])=>i==="cache"||i===t||i.startsWith(`${t}:`)).map(([,i])=>i)}async readCached(e,t,i,s=""){let n=this.state(e),r=s?`${t}:${s}`:t,l=n.warningRequests.start(r),c=()=>this.devices.get(e)===n&&l(),d=!1,u=await i(h=>{d=!0,c()&&Ue(n,r,h)});return!d&&c()&&Ue(n,r,void 0),u}loadCache(e,t,i,s){let n=this.state(e);if(n.cacheLoaded)return Promise.resolve();if(n.cacheLoad)return n.cacheLoad;let r=n.cacheRequest.start(),l=()=>this.devices.get(e)===n&&r()&&s(),c=!1,d=t(u=>{c=!0,l()&&Ue(n,"cache",u)}).then(({views:u})=>{l()&&(n.cacheLoaded=!0,c||Ue(n,"cache",void 0),i(u))}).catch(u=>{l()&&Ue(n,"cache",`Saved view data is unavailable: ${u.message}`)}).finally(()=>{l()&&(n.cacheLoad=void 0)});return n.cacheLoad=d,d}hydrate(e,t){let i=this.state(e.serial),s={...i.data},n={...i.views},r=t.health?.data,l=!s.health||!r||r.serial===e.serial&&r.firmware_version===s.health.firmware_version;return t.health&&!s.health&&(s.health={...t.health.data,target:e},n.Health={refreshedAt:t.health.refreshed_at,stale:!0,error:n.Health?.error??"",persisted:!0}),l&&t.apis&&!s.apis&&(s.apis=t.apis.data,n.APIs={refreshedAt:t.apis.refreshed_at,stale:!0,error:n.APIs?.error??"",persisted:!0}),l&&t.interfaces&&!s.interfaces&&(s.interfaces=t.interfaces.data,n.Interfaces={refreshedAt:t.interfaces.refreshed_at,stale:!0,error:n.Interfaces?.error??"",persisted:!0}),i.data=s,i.views=n,l}};var us=[{key:"admin",label:"Administrator",type:"boolean"},{key:"operator",label:"Operator",type:"boolean"},{key:"viewer",label:"Viewer",type:"boolean"},{key:"ptz",label:"PTZ access",type:"boolean"}],hs={io_port_management:{label:"I/O ports",singular:"Port",empty:"No I/O ports reported.",named:!0,fields:[{key:"direction",label:"Direction",type:"string"},{key:"state",label:"Circuit state",type:"string"},{key:"normal_state",label:"Normal circuit state",type:"string"},{key:"usage",label:"Usage",type:"string"},{key:"configurable",label:"Configurable",type:"boolean"},{key:"readonly",label:"Read-only",type:"boolean"}]},light_control:{label:"Lights",singular:"Light",empty:"No lights reported.",fields:[{key:"light_type",label:"Type",type:"string"},{key:"enabled",label:"Enabled",type:"boolean"},{key:"light_state",label:"Light state",type:"boolean",onOff:!0},{key:"number_of_leds",label:"Number of LEDs",type:"number"},{key:"automatic_intensity_mode",label:"Automatic intensity",type:"boolean"},{key:"automatic_angle_of_illumination_mode",label:"Automatic illumination angle",type:"boolean"},{key:"synchronize_day_night_mode",label:"Synchronize with day/night mode",type:"boolean"},{key:"error",label:"Error reported",type:"boolean"},{key:"error_info",label:"Error details",type:"string"}]},pir_sensor_configuration:{label:"PIR sensors",singular:"Sensor",empty:"No PIR sensors reported.",fields:[{key:"sensitivity",label:"Sensitivity",type:"number"},{key:"configurable",label:"Sensitivity configurable",type:"boolean"}]},port_cgi:{label:"I/O ports",singular:"Port",empty:"No I/O ports reported.",named:!0,fields:[{key:"direction",label:"Direction",type:"string"},{key:"input_trigger",label:"Input trigger condition",type:"string"},{key:"output_active",label:"Active output condition",type:"string"},{key:"configurable",label:"Configurable",type:"boolean"}]},users:{label:"Users",singular:"User",empty:"No users reported.",idAsTitle:!0,fields:us},user_groups:{label:"Current account",singular:"User",empty:"No current account reported.",idAsTitle:!0,keyIsNotId:!0,fields:us}};function Oe(a){return a!==null&&typeof a=="object"&&!Array.isArray(a)}function fs(a,e){return a==null||a===""?"Not reported":typeof a=="boolean"?e.onOff?a?"On":"Off":a?"Yes":"No":String(a)}function ms(a,e,t,i){let s=Object.hasOwn(hs,a)?hs[a]:void 0;if(!s)return null;if(!Oe(e))return o`<pre>${JSON.stringify(e,null,2)}</pre>`;let n=[],r={id:"string"};s.named&&(r.name="string");for(let{key:c,type:d}of s.fields)r[c]=d;for(let[c,d]of Object.entries(e)){if(!Oe(d)||typeof d.id!="string"||!s.keyIsNotId&&d.id!==c||Object.entries(d).some(([u,h])=>u==="port_settings"&&a==="port_cgi"?!Oe(h)||Object.values(h).some(g=>typeof g!="string"):!Object.hasOwn(r,u)||h!==null&&(typeof h!==r[u]||typeof h=="number"&&!Number.isFinite(h))))return o`<pre>${JSON.stringify(e,null,2)}</pre>`;n.push([c,d])}if(!n.length)return o`<p>${s.empty}</p>`;let l=(c,d)=>s.idAsTitle&&typeof d.id=="string"&&d.id?d.id:s.named&&typeof d.name=="string"&&d.name?d.name:`${s.singular} ${c}`;return o`
-    <h3>${s.label}</h3>
-    <ul class="interface-item-list" role="list" aria-label=${s.label}>
-      ${E(n,([c,d])=>l(c,d)).map(([c,d])=>{let u=d.sensitivity,h=o`<dl>
-            ${s.idAsTitle?null:o`<dt>ID</dt>
-                    <dd>${c}</dd>`}
-            ${s.fields.map(f=>o`
-                <dt>${f.label}</dt>
+  `}function ir(n){if(n&&typeof n=="object"&&!Array.isArray(n)){if("topic_base"in n&&typeof n.topic_base=="string"&&n.topic_base&&n.topic_base!=="unknown")return n.topic_base;if("topic"in n&&typeof n.topic=="string"&&n.topic)return n.topic}return"Unknown topic"}var nr=1e3;function V(n,e){return n&&typeof n=="object"&&!Array.isArray(n)?n[e]:void 0}function ce(n){return typeof n=="string"||typeof n=="number"?String(n):""}function Ca(n){return n.charAt(0).toLocaleUpperCase()+n.slice(1)}function ar(n){let e=ce(V(n,"source")),t=ce(V(n,"id"));return t?`${e?Ca(e):"Source"} ${t}`:e?Ca(e):"No source"}function sr(n){let e=V(n,"library"),t=V(e,"support");if(t==="unsupported")return{support:t,reading:"Not supported by the library"};if(t==="filtered")return{support:t,reading:"Filtered by the library"};if(t!=="supported")return{support:"",reading:""};let i=V(e,"active");if(typeof i!="boolean")return{support:t,reading:"Library reading hidden"};let a=V(e,"rule")==="topic"?"topic mapping":"from value";return{support:t,reading:`Library: ${i?"active":"inactive"} (${a})`}}function Sa(n){switch(n){case"supported":return"Supported: the library passes these events to subscribers whose topic filters match, such as the Home Assistant integration.";case"unsupported":return"Not supported: the library does not recognise this topic and drops its events, so integrations never receive them.";case"filtered":return"Filtered: the library recognises this topic but drops its events on purpose.";default:return""}}var Nt=(n,e=2)=>String(n).padStart(e,"0");function Oe(n){let e=new Date(n);return`${Nt(e.getHours())}:${Nt(e.getMinutes())}:${Nt(e.getSeconds())}.${Nt(e.getMilliseconds(),3)}`}var rr=n=>typeof requestAnimationFrame=="function"?requestAnimationFrame(()=>n()):setTimeout(n,16),Ot=class{constructor(e,t,i=rr){this.connection=e;this.changed=t;this.schedule=i;this.open=!1;this.serial="";this.state="connecting";this.error="";this.entries=[];this.groups=new Set;this.sources=new Map;this.selection=null;this.received=!1;this.transport=null;this.fellBack=!1;this.dropped=0;this.active=!1;this.sequence=0;this.frameRequested=!1;k(this,["open","serial","state","error","selection","transport","fellBack","dropped"],t),k(this,["entries","groups","sources","received"],()=>this.renderNextFrame())}get events(){return this.entries.map(e=>e.event)}newestFirst(e){let t=[];for(let i=this.entries.length-1;i>=0;i--){let a=this.entries[i];(e===null||a.group===e)&&t.push(a)}return t}groupSources(e){return[...this.sources.get(e)??[]]}groupStatus(e){let t=new Set([...this.sources.get(e)?.values()??[]].map(i=>i.latest.support));return t.size===1&&t.has("unsupported")?"Not supported by the library":t.size===1&&t.has("filtered")?"Filtered by the library":t.has("unsupported")||t.has("filtered")?"Some sources are not delivered by the library":""}selectedSource(){let{topic:e=null,source:t=null}=this.selection??{},i=e===null?void 0:this.sources.get(e);if(!i?.size)return null;let a=t===null?void 0:i.get(t);return t!==null&&a?[t,a]:i.entries().next().value??null}sourceHistory(e,t){return this.newestFirst(e).filter(i=>i.source===t)}add(e){let t=ir(e),i=`${ce(V(e,"topic"))}\0${ce(V(e,"id"))}`,a=V(e,"received_at"),s={sequence:this.sequence++,group:t,source:i,sourceLabel:ar(e),topic:ce(V(e,"topic")),received:typeof a=="number"?a:Date.now(),state:ce(V(e,"state")),operation:ce(V(e,"operation")),...sr(e),text:JSON.stringify(e,null,2),event:e},r=this.entries.length+1-nr;this.entries=[...r>0?this.entries.slice(r):this.entries,s],this.groups.has(t)||(this.groups=new Set(this.groups).add(t));let c=new Map(this.sources.get(t)),l=c.get(i)?.count??0;c.set(i,{latest:s,count:l+1}),this.sources=new Map(this.sources).set(t,c),this.received=!0}renderNextFrame(){this.frameRequested||(this.frameRequested=!0,this.schedule(()=>{this.frameRequested=!1,this.changed()}))}show(e){if(this.open&&this.serial===e){this.active||this.start();return}this.close(),this.open=!0,this.serial=e,this.start()}start(){this.open&&(this.state="connecting",this.error="",this.received=!1,this.transport=null,this.fellBack=!1,this.dropped=0,this.active=!0,this.connection.startEvents(this.serial,{onEvent:e=>this.add(e),onReady:()=>{this.state="live"},onError:e=>{this.active=!1,this.state="error",this.error=e},onReconnecting:()=>{this.state="connecting",this.received=!1,this.fellBack=!0},onTransport:e=>{this.transport=e},onDropped:e=>{this.dropped=e}}))}droppedMessage(){if(!this.dropped)return"";let e=this.dropped.toLocaleString("en-US"),t=this.dropped===1?"event was":"events were";return`${e} ${t} dropped because events arrived faster than they could be shown.`}status(){if(this.state==="error")return this.error;let e=this.transport==="websocket"?" via WebSocket":this.transport==="rtsp"?this.fellBack?" via RTSP (WebSocket failed)":" via RTSP":"";return this.state==="connecting"?`Connecting to event stream${e}\u2026`:`Live events${e}`}select(e){this.selection={topic:e,source:null}}selectSource(e){this.selection&&(this.selection={...this.selection,source:e})}closeSelection(){this.selection=null}suspend(){this.connection.stopEvents(),this.active=!1,this.received=!1,this.open&&(this.state="connecting")}close(){this.connection.stopEvents(),this.open=!1,this.active=!1,this.serial="",this.entries.length&&(this.entries=[]),this.groups.size&&(this.groups=new Set),this.sources.size&&(this.sources=new Map),this.selection=null,this.error="",this.received=!1}};var qt=class{constructor(e){this.host=e}key(e){return`view:${e}`}loadCache(e){return this.host.deviceViews.loadCache(e,t=>Rn(this.host.connection,e,t),t=>this.hydrate(e,t),()=>this.host.devices().some(t=>t.serial===e))}hydrate(e,t){let i=this.host.devices().find(s=>s.serial===e);if(!i)return;let a=this.host.deviceViews.hydrate(i,t);this.host.applications.hydrate(e,t,a)}syncLoading(){if(this.host.events.open){this.host.state.loading=null;return}let e=this.key(this.host.state.deviceView),t=!this.host.interfaces.state.detailsOpen||this.host.interfaces.state.selected===null?null:this.host.interfaces.readKey(this.host.interfaces.state.selected),i=this.host.deviceViews.pending(this.host.state.selected,e)?e:t&&this.host.deviceViews.pending(this.host.state.selected,t)?t:null;this.host.state.loading=i===null?null:i===e?"view":"interface"}async read(e,t,i,a){return this.host.state.error="",this.host.deviceViews.read(e,t,i,a,()=>this.host.devices().some(s=>s.serial===e))}async show(e,t,i=!1){if(this.host.applications.applicationPending)return;if(this.host.interfaces.hide(),t==="Events"){this.host.applications.applicationsOpen&&this.host.applications.closeApplications(!1),this.host.state.selected=e,this.host.state.error="",this.host.state.loading=null,this.host.events.show(e);return}if(this.host.events.close(),t==="Applications")return this.host.applications.openApplications(e,i);if(this.host.applications.applicationsOpen&&this.host.applications.closeApplications(!1),this.host.state.selected!==e&&(this.host.state.selected=e,this.host.interfaces.update({selected:null})),this.host.state.deviceView!==t){let l=this.host.root().querySelector(".dialog-content");l&&(l.scrollTop=0)}this.host.state.selected=e,this.host.state.deviceView=t,this.loadCache(e);let a=this.key(t);if(this.syncLoading(),!i&&this.host.deviceViews.pending(e,a)){this.syncLoading();return}let s=this.host.deviceViews.refresh(e,t),r=this.host.deviceViews.data(e),c=t==="Health"?!!r.health:t==="APIs"?!!r.apis:!!r.interfaces;if(!i&&s?.error){this.host.deviceViews.clearPersisted(e,t),this.useCached();return}if(!i&&c&&!s?.persisted){t==="APIs"&&r.apis?.some(l=>l.id==="device-config")&&!r.interfaceResults?.has("device_configuration")&&!this.host.deviceViews.pending(e,"interface:device_configuration")&&!this.host.deviceViews.resultRefresh(e,"device_configuration")?.error&&this.host.interfaces.refreshConfigurationCatalog(e),this.useCached();return}return!i&&c&&s?.persisted&&this.host.deviceViews.clearPersisted(e,t),t==="Health"?this.read(e,a,()=>this.host.deviceViews.readCached(e,"Health",l=>Dn(this.host.connection,e,l)),l=>{let u=this.host.deviceViews.data(e).health,h=l.firmware_version.trim(),f=l.serial===e&&!!h&&!["unknown","<unknown>","none","n/a"].includes(h.toLowerCase()),g=this.host.capabilities.get(e),m=!f||g&&g.firmware!==l.firmware_version||u&&(u.serial!==l.serial||u.product!==l.product||u.model!==l.model||u.firmware_version!==l.firmware_version);m&&(f&&u&&(u.serial!==l.serial||u.product!==l.product||u.model!==l.model||u.firmware_version!==l.firmware_version)&&this.host.broadcastCacheMessage({type:"device-changed",serial:e}),this.host.applications.invalidateDeviceReadData(e,a),this.host.capabilities.delete(e),this.host.applications.forget(e),g=void 0,this.host.state.selected===e&&this.host.interfaces.update({selected:null})),f&&!g&&(g={firmware:l.firmware_version},this.host.capabilities.set(e,g)),f&&!m&&g?.firmware===l.firmware_version&&this.host.deviceViews.restoreCapabilities(e),this.host.deviceViews.setData(e,{...this.host.deviceViews.data(e),health:l}),this.host.serverSettings.loadFirmwareCatalog(),this.host.state.selected===e&&this.host.applications.applicationSupported===null&&this.host.applications.ensureApplicationSupport(e)}):t==="APIs"?this.read(e,a,()=>this.host.deviceViews.readCached(e,"APIs",l=>Mn(this.host.connection,e,l)),l=>{this.host.deviceViews.setData(e,{...this.host.deviceViews.data(e),apis:l}),l.some(d=>d.id==="device-config")?this.host.interfaces.refreshConfigurationCatalog(e):this.host.deviceViews.invalidateResult(e,"device_configuration")}):this.read(e,a,()=>this.host.deviceViews.readCached(e,"Interfaces",l=>In(this.host.connection,e,l)),l=>{let d=new Set(l.filter(h=>h.supported&&h.name!=="applications").map(h=>h.name)),u=new Map(this.host.deviceViews.data(e).interfaceResults);for(let h of u.keys())d.has(h)||u.delete(h);this.host.deviceViews.retainResults(e,d),this.host.deviceViews.setData(e,{...this.host.deviceViews.data(e),interfaces:l,interfaceResults:u}),i&&this.host.state.selected===e&&this.host.state.deviceView==="Interfaces"&&this.host.interfaces.update({selected:null})})}useCached(){this.host.state.error="",this.syncLoading()}};function Be(n){return n==="Health"?"Device information":n}var or=["data","views","withheld","results","pendingReads","warnings"];function zi(n,e,t){n.views={...n.views,[e]:t}}function ka(n,e,t){n.results=new Map(n.results).set(e,t)}function qe(n,e,t){if(n.pendingReads.has(e)===t)return;let i=new Set(n.pendingReads);t?i.add(e):i.delete(e),n.pendingReads=i}function He(n,e,t){if(n.warnings.get(e)===t)return;let i=new Map(n.warnings);t===void 0?i.delete(e):i.set(e,t),n.warnings=i}var Ht=class{constructor(e){this.changed=e;this.devices=new Map;k(this,["devices"],e)}state(e){let t=this.devices.get(e);return t||(t={data:{},views:{},results:new Map,reads:new Me,pendingReads:new Set,cacheRequest:new x,cacheLoaded:!1,warnings:new Map,warningRequests:new Me},k(t,or,this.changed),this.devices.set(e,t)),t}data(e){return this.state(e).data}setData(e,t){this.state(e).data=t}refresh(e,t){return this.state(e).views[t]}setRefresh(e,t,i){zi(this.state(e),t,i)}clearPersisted(e,t){let i=this.state(e).views[t];i?.persisted&&zi(this.state(e),t,{...i,persisted:!1})}resultRefresh(e,t){return this.state(e).results.get(t)}invalidateResult(e,t){let i=this.state(e),a=`interface:${t}`;i.reads.cancel(a),qe(i,a,!1);let s=i.results.get(t);s&&ka(i,t,{...s,stale:!0})}retainResults(e,t){let i=this.state(e);[...i.results.keys()].some(a=>!t.has(a))&&(i.results=new Map([...i.results].filter(([a])=>t.has(a))));for(let a of i.reads.keys())a.startsWith("interface:")&&!t.has(a.slice(10))&&(i.reads.cancel(a),qe(i,a,!1))}pending(e,t){return this.state(e).pendingReads.has(t)}status(e,t){if(this.pending(e,`view:${t}`))return"fetching";let i=this.state(e),a=t==="Health"?i.data.health:t==="APIs"?i.data.apis:i.data.interfaces,s=i.views[t];return s?.error?"error":a===void 0?"none":s&&!s.stale?"fresh":"cached"}resultStatus(e,t){if(this.pending(e,`interface:${t}`))return"fetching";let i=this.state(e),a=i.results.get(t);return a?.error?"error":i.data.interfaceResults?.has(t)?a&&!a.stale?"fresh":"cached":"none"}async read(e,t,i,a,s){let r=this.state(e),c=r.reads.start(t);qe(r,t,!0);let l=()=>this.devices.get(e)===r&&c()&&s(),d=t.startsWith("view:")?t.slice(5):void 0,u=t.startsWith("interface:")?t.slice(10):void 0,h=()=>d?r.views[d]:u===void 0?void 0:r.results.get(u),f=g=>{d?zi(r,d,g):u!==void 0&&ka(r,u,g)};try{let g=await i();l()&&(a(g),f({refreshedAt:Date.now(),stale:!1,error:"",persisted:!1}))}catch(g){l()&&f({refreshedAt:h()?.refreshedAt??null,stale:!0,error:g.message,persisted:!1})}finally{this.devices.get(e)===r&&c()&&qe(r,t,!1)}}cancel(e,t){for(let[i,a]of this.devices)if(!(e!==void 0&&i!==e))for(let s of a.reads.keys())s!==t&&(a.reads.cancel(s),qe(a,s,!1),s.startsWith("view:")&&a.warningRequests.cancel(s.slice(5)))}markStale(e){this.cancel(e);for(let[t,i]of this.devices)e!==void 0&&t!==e||(i.views=Object.fromEntries(Object.entries(i.views).map(([a,s])=>[a,{...s,stale:!0}])),i.results=new Map([...i.results].map(([a,s])=>[a,{...s,stale:!0}])),i.withheld=void 0)}clearData(e,t=!1,i){this.cancel(e,i),this.invalidateCache(e);let a=this.state(e);a.data={},a.withheld=void 0,a.views=t&&a.views.Health?{Health:a.views.Health}:{},a.results=new Map}dismiss(e,t){this.cancel(e),this.invalidateCache(e);let i=this.state(e);i.withheld=t?{apis:i.data.apis??i.withheld?.apis,interfaces:i.data.interfaces??i.withheld?.interfaces,apiRefresh:i.data.apis===void 0?i.withheld?.apiRefresh:i.views.APIs,interfaceRefresh:i.data.interfaces===void 0?i.withheld?.interfaceRefresh:i.views.Interfaces}:void 0,i.data={},i.views={},i.results=new Map}restoreCapabilities(e){let t=this.state(e),i=t.withheld;if(!i)return;let a={...t.data},s={...t.views};a.apis===void 0&&i.apis!==void 0&&(a.apis=i.apis,i.apiRefresh&&(s.APIs=i.apiRefresh)),a.interfaces===void 0&&i.interfaces!==void 0&&(a.interfaces=i.interfaces,i.interfaceRefresh&&(s.Interfaces=i.interfaceRefresh)),t.data=a,t.views=s,t.withheld=void 0}remove(e){if(!this.devices.has(e))return;let t=new Map(this.devices);t.delete(e),this.devices=t}clear(){this.devices=new Map}retain(e){[...this.devices.keys()].some(t=>!e.has(t))&&(this.devices=new Map([...this.devices].filter(([t])=>e.has(t))))}invalidateCache(e){let t=this.state(e);t.cacheRequest.cancel(),t.cacheLoad=void 0,t.cacheLoaded=!1,t.warnings.size&&(t.warnings=new Map),t.warningRequests.cancelAll()}warnings(e,t){return[...this.state(e).warnings.entries()].filter(([i])=>i==="cache"||i===t||i.startsWith(`${t}:`)).map(([,i])=>i)}async readCached(e,t,i,a=""){let s=this.state(e),r=a?`${t}:${a}`:t,c=s.warningRequests.start(r),l=()=>this.devices.get(e)===s&&c(),d=!1,u=await i(h=>{d=!0,l()&&He(s,r,h)});return!d&&l()&&He(s,r,void 0),u}loadCache(e,t,i,a){let s=this.state(e);if(s.cacheLoaded)return Promise.resolve();if(s.cacheLoad)return s.cacheLoad;let r=s.cacheRequest.start(),c=()=>this.devices.get(e)===s&&r()&&a(),l=!1,d=t(u=>{l=!0,c()&&He(s,"cache",u)}).then(({views:u})=>{c()&&(s.cacheLoaded=!0,l||He(s,"cache",void 0),i(u))}).catch(u=>{c()&&He(s,"cache",`Saved view data is unavailable: ${u.message}`)}).finally(()=>{c()&&(s.cacheLoad=void 0)});return s.cacheLoad=d,d}hydrate(e,t){let i=this.state(e.serial),a={...i.data},s={...i.views},r=t.health?.data,c=!a.health||!r||r.serial===e.serial&&r.firmware_version===a.health.firmware_version;return t.health&&!a.health&&(a.health={...t.health.data,target:e},s.Health={refreshedAt:t.health.refreshed_at,stale:!0,error:s.Health?.error??"",persisted:!0}),c&&t.apis&&!a.apis&&(a.apis=t.apis.data,s.APIs={refreshedAt:t.apis.refreshed_at,stale:!0,error:s.APIs?.error??"",persisted:!0}),c&&t.interfaces&&!a.interfaces&&(a.interfaces=t.interfaces.data,s.Interfaces={refreshedAt:t.interfaces.refreshed_at,stale:!0,error:s.Interfaces?.error??"",persisted:!0}),i.data=a,i.views=s,c}};var Aa=[{key:"admin",label:"Administrator",type:"boolean"},{key:"operator",label:"Operator",type:"boolean"},{key:"viewer",label:"Viewer",type:"boolean"},{key:"ptz",label:"PTZ access",type:"boolean"}],_a={io_port_management:{label:"I/O ports",singular:"Port",empty:"No I/O ports reported.",named:!0,fields:[{key:"direction",label:"Direction",type:"string"},{key:"state",label:"Circuit state",type:"string"},{key:"normal_state",label:"Normal circuit state",type:"string"},{key:"usage",label:"Usage",type:"string"},{key:"configurable",label:"Configurable",type:"boolean"},{key:"readonly",label:"Read-only",type:"boolean"}]},light_control:{label:"Lights",singular:"Light",empty:"No lights reported.",fields:[{key:"light_type",label:"Type",type:"string"},{key:"enabled",label:"Enabled",type:"boolean"},{key:"light_state",label:"Light state",type:"boolean",onOff:!0},{key:"number_of_leds",label:"Number of LEDs",type:"number"},{key:"automatic_intensity_mode",label:"Automatic intensity",type:"boolean"},{key:"automatic_angle_of_illumination_mode",label:"Automatic illumination angle",type:"boolean"},{key:"synchronize_day_night_mode",label:"Synchronize with day/night mode",type:"boolean"},{key:"error",label:"Error reported",type:"boolean"},{key:"error_info",label:"Error details",type:"string"}]},pir_sensor_configuration:{label:"PIR sensors",singular:"Sensor",empty:"No PIR sensors reported.",fields:[{key:"sensitivity",label:"Sensitivity",type:"number"},{key:"configurable",label:"Sensitivity configurable",type:"boolean"}]},port_cgi:{label:"I/O ports",singular:"Port",empty:"No I/O ports reported.",named:!0,fields:[{key:"direction",label:"Direction",type:"string"},{key:"input_trigger",label:"Input trigger condition",type:"string"},{key:"output_active",label:"Active output condition",type:"string"},{key:"configurable",label:"Configurable",type:"boolean"}]},users:{label:"Users",singular:"User",empty:"No users reported.",idAsTitle:!0,fields:Aa},user_groups:{label:"Current account",singular:"User",empty:"No current account reported.",idAsTitle:!0,keyIsNotId:!0,fields:Aa}};function je(n){return n!==null&&typeof n=="object"&&!Array.isArray(n)}function Ea(n,e){return n==null||n===""?"Not reported":typeof n=="boolean"?e.onOff?n?"On":"Off":n?"Yes":"No":String(n)}function Pa(n,e,t,i){let a=Object.hasOwn(_a,n)?_a[n]:void 0;if(!a)return null;if(!je(e))return o`<pre>${JSON.stringify(e,null,2)}</pre>`;let s=[],r={id:"string"};a.named&&(r.name="string");for(let{key:l,type:d}of a.fields)r[l]=d;for(let[l,d]of Object.entries(e)){if(!je(d)||typeof d.id!="string"||!a.keyIsNotId&&d.id!==l||Object.entries(d).some(([u,h])=>u==="port_settings"&&n==="port_cgi"?!je(h)||Object.values(h).some(f=>typeof f!="string"):!Object.hasOwn(r,u)||h!==null&&(typeof h!==r[u]||typeof h=="number"&&!Number.isFinite(h))))return o`<pre>${JSON.stringify(e,null,2)}</pre>`;s.push([l,d])}if(!s.length)return o`<p>${a.empty}</p>`;let c=(l,d)=>a.idAsTitle&&typeof d.id=="string"&&d.id?d.id:a.named&&typeof d.name=="string"&&d.name?d.name:`${a.singular} ${l}`;return o`
+    <h3>${a.label}</h3>
+    <ul class="interface-item-list" role="list" aria-label=${a.label}>
+      ${E(s,([l,d])=>c(l,d)).map(([l,d])=>{let u=d.sensitivity,h=o`<dl>
+            ${a.idAsTitle?null:o`<dt>ID</dt>
+                    <dd>${l}</dd>`}
+            ${a.fields.map(g=>o`
+                <dt>${g.label}</dt>
                 <dd>
-                  ${a==="pir_sensor_configuration"&&f.key==="sensitivity"&&typeof u=="number"?Me(u):fs(d[f.key],f)}
+                  ${n==="pir_sensor_configuration"&&g.key==="sensitivity"&&typeof u=="number"?Te(u):Ea(d[g.key],g)}
                 </dd>
               `)}
-            ${a==="port_cgi"&&Oe(d.port_settings)?Ie.filter(f=>!["direction","input_trigger","output_active"].includes(f.key)&&Object.hasOwn(d.port_settings,f.key)).map(f=>o`<dt>${f.label}</dt>
+            ${n==="port_cgi"&&je(d.port_settings)?Ue.filter(g=>!["direction","input_trigger","output_active"].includes(g.key)&&Object.hasOwn(d.port_settings,g.key)).map(g=>o`<dt>${g.label}</dt>
                           <dd>
-                            ${fs(d.port_settings[f.key],{...f,type:"string"})}
+                            ${Ea(d.port_settings[g.key],{...g,type:"string"})}
                           </dd>`):null}
-          </dl>`,g=a==="io_port_management"&&typeof d.direction=="string"&&typeof d.name=="string"&&typeof d.normal_state=="string"&&typeof d.state=="string"&&typeof d.usage=="string"&&typeof d.configurable=="boolean"&&typeof d.readonly=="boolean"?{direction:d.direction,name:d.name,normal_state:d.normal_state,state:d.state,usage:d.usage,configurable:d.configurable,readonly:d.readonly}:void 0;if(i&&(g||a==="port_cgi"&&typeof d.configurable=="boolean"&&(d.port_settings===void 0||Oe(d.port_settings))&&Object.entries(d.port_settings??{}).every(([f,m])=>Ie.some(w=>w.key===f)&&typeof m=="string")&&/^(0|[1-9]\d*)$/.test(c))){let f=g?{name:g.name,usage:g.usage,direction:g.direction,normal_state:g.normal_state}:d.port_settings??{},m=(g?Ai:Ie).filter(({key:b})=>Object.hasOwn(f,b)&&(g||d.configurable||b!=="direction"&&b!=="usage")),w=d.direction==="output",x=g?["open","closed"].includes(g.state)&&["open","closed"].includes(g.normal_state)?g.state!==g.normal_state:void 0:i.states?.[c],k=i.enabled&&!g?.readonly;if(!m.length&&!w)return o`<li>
-                <h4>${l(c,d)}</h4>
+          </dl>`,f=n==="io_port_management"&&typeof d.direction=="string"&&typeof d.name=="string"&&typeof d.normal_state=="string"&&typeof d.state=="string"&&typeof d.usage=="string"&&typeof d.configurable=="boolean"&&typeof d.readonly=="boolean"?{direction:d.direction,name:d.name,normal_state:d.normal_state,state:d.state,usage:d.usage,configurable:d.configurable,readonly:d.readonly}:void 0;if(i&&(f||n==="port_cgi"&&typeof d.configurable=="boolean"&&(d.port_settings===void 0||je(d.port_settings))&&Object.entries(d.port_settings??{}).every(([g,m])=>Ue.some(w=>w.key===g)&&typeof m=="string")&&/^(0|[1-9]\d*)$/.test(l))){let g=f?{name:f.name,usage:f.usage,direction:f.direction,normal_state:f.normal_state}:d.port_settings??{},m=(f?Ii:Ue).filter(({key:b})=>Object.hasOwn(g,b)&&(f||d.configurable||b!=="direction"&&b!=="usage")),w=d.direction==="output",$=f?["open","closed"].includes(f.state)&&["open","closed"].includes(f.normal_state)?f.state!==f.normal_state:void 0:i.states?.[l],A=i.enabled&&!f?.readonly;if(!m.length&&!w)return o`<li>
+                <h4>${c(l,d)}</h4>
                 ${h}
-              </li>`;let _=i.edit?.id===c?i.edit:null,M=_?ki(_):!0;return o`<li class="pir-item">
+              </li>`;let _=i.edit?.id===l?i.edit:null,F=_?Ti(_):!0;return o`<li class="pir-item">
               <div class="pir-values">
                 <div class="pir-header">
-                  <h4>${l(c,d)}</h4>
+                  <h4>${c(l,d)}</h4>
                   <div class="port-actions">
                     ${w?o`<label class="port-toggle">
                             <input
                               type="checkbox"
                               role="switch"
-                              .checked=${x===!0}
-                              ?disabled=${!k||!!i.edit||typeof x!="boolean"}
-                              @change=${b=>{let F=b.currentTarget,$e=x;F.checked=$e===!0,typeof $e=="boolean"&&(g?i.toggleManaged(c,g):i.toggle(c,$e))}}
+                              .checked=${$===!0}
+                              ?disabled=${!A||!!i.edit||typeof $!="boolean"}
+                              @change=${b=>{let M=b.currentTarget,ke=$;M.checked=ke===!0,typeof ke=="boolean"&&(f?i.toggleManaged(l,f):i.toggle(l,ke))}}
                             />
-                            ${typeof x=="boolean"?"Output active":"Output state unavailable"}
+                            ${typeof $=="boolean"?"Output active":"Output state unavailable"}
                           </label>`:null}
                     ${!_&&m.length?o`<axis-button
-                            data-port-edit=${c}
-                            ?disabled=${!k||!!i.edit}
-                            @click=${()=>i.start(c,d.configurable===!0,f,g)}
+                            data-port-edit=${l}
+                            ?disabled=${!A||!!i.edit}
+                            @click=${()=>i.start(l,d.configurable===!0,g,f)}
                             >Edit configuration</axis-button
                           >`:null}
                   </div>
@@ -1612,16 +1612,16 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
               </div>
               ${_?o`<section
                       class="pir-controls"
-                      aria-label=${`Port ${c} configuration controls`}
+                      aria-label=${`Port ${l} configuration controls`}
                     >
                       <h4>Configure port</h4>
-                      ${g?o`<p>Changing direction or normal circuit state cancels a running sequence. Changing an output's normal state may also change its circuit.</p>`:null}
+                      ${f?o`<p>Changing direction or normal circuit state cancels a running sequence. Changing an output's normal state may also change its circuit.</p>`:null}
                       ${m.map(b=>b.options?o`<label
                               >${b.label}
                               <select
                                 data-port-field
-                                ?disabled=${!k||g&&b.key==="direction"&&!g.configurable}
-                                @change=${F=>i.change(b.key,F.target.value)}
+                                ?disabled=${!A||f&&b.key==="direction"&&!f.configurable}
+                                @change=${M=>i.change(b.key,M.target.value)}
                               >
                                 ${b.options.includes(_.values[b.key])?null:o`<option
                                         value=${_.values[b.key]}
@@ -1629,7 +1629,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                                       >
                                         ${_.values[b.key]}
                                       </option>`}
-                                ${b.options.map(F=>o`<option value=${F} ?selected=${F===_.values[b.key]}>${F}</option>`)}
+                                ${b.options.map(M=>o`<option value=${M} ?selected=${M===_.values[b.key]}>${M}</option>`)}
                               </select>
                             </label>`:o`<label
                               >${b.label}
@@ -1638,39 +1638,39 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                                 type="text"
                                 inputmode=${"integer"in b&&b.integer?"numeric":"text"}
                                 .value=${_.values[b.key]}
-                                ?disabled=${!k}
+                                ?disabled=${!A}
                                 aria-invalid=${"integer"in b&&b.integer&&!/^-?\d+$/.test(_.values[b.key])}
-                                @input=${F=>i.change(b.key,F.target.value)}
+                                @input=${M=>i.change(b.key,M.target.value)}
                               />
                             </label>`)}
-                      ${M?null:o`<p class="error" role="alert">Enter valid port settings.</p>`}
+                      ${F?null:o`<p class="error" role="alert">Enter valid port settings.</p>`}
                       <div class="pir-actions">
                         <axis-button
-                          ?disabled=${!k||!M||!Object.keys(Lt(_)).length}
+                          ?disabled=${!A||!F||!Object.keys(Tt(_)).length}
                           @click=${i.save}
                           >Save configuration</axis-button
                         >
-                        <axis-button ?disabled=${!k} @click=${i.cancel}
+                        <axis-button ?disabled=${!A} @click=${i.cancel}
                           >Cancel</axis-button
                         >
                       </div>
                     </section>`:null}
-            </li>`}if(a==="pir_sensor_configuration"&&t&&d.configurable===!0&&typeof u=="number"&&u>=0&&u<=1&&Number.isSafeInteger(Number(c))&&String(Number(c))===c){let f=t.edit?.id===c?t.edit:null,m=Number(f?.value),w=!!f?.value.trim()&&Number.isFinite(m)&&m>=0&&m<=1;return o`<li class="pir-item">
+            </li>`}if(n==="pir_sensor_configuration"&&t&&d.configurable===!0&&typeof u=="number"&&u>=0&&u<=1&&Number.isSafeInteger(Number(l))&&String(Number(l))===l){let g=t.edit?.id===l?t.edit:null,m=Number(g?.value),w=!!g?.value.trim()&&Number.isFinite(m)&&m>=0&&m<=1;return o`<li class="pir-item">
               <div class="pir-values">
                 <div class="pir-header">
-                  <h4>${l(c,d)}</h4>
-                  ${f?null:o`<axis-button
-                          data-pir-edit=${c}
+                  <h4>${c(l,d)}</h4>
+                  ${g?null:o`<axis-button
+                          data-pir-edit=${l}
                           ?disabled=${!t.enabled||!!t.edit}
-                          @click=${()=>t.start(c,u)}
+                          @click=${()=>t.start(l,u)}
                           >Edit sensitivity</axis-button
                         >`}
                 </div>
                 ${h}
               </div>
-              ${f?o`<section
+              ${g?o`<section
                       class="pir-controls"
-                      aria-label=${`Sensor ${c} sensitivity controls`}
+                      aria-label=${`Sensor ${l} sensitivity controls`}
                     >
                       <h4>Configure sensitivity</h4>
                       <label>
@@ -1681,10 +1681,10 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                           min="0"
                           max="1"
                           step="0.01"
-                          aria-label=${`Sensor ${c} sensitivity`}
-                          .value=${w?f.value:String(f.previous)}
+                          aria-label=${`Sensor ${l} sensitivity`}
+                          .value=${w?g.value:String(g.previous)}
                           ?disabled=${!t.enabled}
-                          @input=${x=>t.change(x.target.value)}
+                          @input=${$=>t.change($.target.value)}
                         />
                       </label>
                       <label class="pir-control-value">
@@ -1692,16 +1692,16 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                         <input
                           type="text"
                           inputmode="decimal"
-                          .value=${f.value}
+                          .value=${g.value}
                           ?disabled=${!t.enabled}
                           aria-invalid=${!w}
-                          @input=${x=>{let k=x.target,_=/^[+-]?\d*\.\d{3,}(?:e[+-]?\d+)?$/i.test(k.value)&&Number.isFinite(Number(k.value));_&&(k.value=Me(Number(k.value))),t.change(k.value,_)}}
+                          @input=${$=>{let A=$.target,_=/^[+-]?\d*\.\d{3,}(?:e[+-]?\d+)?$/i.test(A.value)&&Number.isFinite(Number(A.value));_&&(A.value=Te(Number(A.value))),t.change(A.value,_)}}
                         />
                       </label>
                       ${w?null:o`<p class="error" role="alert">Enter a sensitivity from 0 to 1.</p>`}
                       <div class="pir-actions">
                         <axis-button
-                          ?disabled=${!t.enabled||!w||m===Number(Me(f.previous))}
+                          ?disabled=${!t.enabled||!w||m===Number(Te(g.previous))}
                           @click=${t.save}
                           >Save sensitivity</axis-button
                         >
@@ -1713,74 +1713,74 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                       </div>
                     </section>`:null}
             </li>`}return o`<li>
-            <h4>${l(c,d)}</h4>
+            <h4>${c(l,d)}</h4>
             ${h}
           </li>`})}
     </ul>
-  `}var zt=class{constructor(e,t,i){this.views=e;this.interfaces=t;this.host=i}renderFirmware(e,t,i){if(!pe(i))return o`<p class="error" role="alert">
+  `}var Bt=class{constructor(e,t,i){this.views=e;this.interfaces=t;this.host=i}renderFirmware(e,t,i){if(!ge(i))return o`<p class="error" role="alert">
         Invalid firmware status response.
-      </p>`;let s=this.interfaces.state,n=i.status,r=n.active_firmware_part===null,l=t&&!s.firmwarePending&&this.views.resultStatus(e.serial,"firmware_management")==="fresh",c=(d,u,h)=>o`<axis-button
-        ?disabled=${!l||!h}
+      </p>`;let a=this.interfaces.state,s=i.status,r=s.active_firmware_part===null,c=t&&!a.firmwarePending&&this.views.resultStatus(e.serial,"firmware_management")==="fresh",l=(d,u,h)=>o`<axis-button
+        ?disabled=${!c||!h}
         @click=${()=>this.interfaces.update({firmwareConfirm:u,firmwareMessage:""})}
         >${d}</axis-button
       >`;return o`
       <dl>
         <dt>Active firmware</dt>
-        <dd>${n.active_firmware_version}</dd>
+        <dd>${s.active_firmware_version}</dd>
         ${r?p:o`
                 <dt>Active part</dt>
-                <dd>${n.active_firmware_part}</dd>
+                <dd>${s.active_firmware_part}</dd>
                 <dt>Previous firmware</dt>
-                <dd>${n.inactive_firmware_version??"Not reported"}</dd>
+                <dd>${s.inactive_firmware_version??"Not reported"}</dd>
                 <dt>Committed</dt>
                 <dd>
-                  ${n.is_committed===null?"Not reported":n.is_committed?"Yes":"No"}
+                  ${s.is_committed===null?"Not reported":s.is_committed?"Yes":"No"}
                 </dd>
                 <dt>Pending commit</dt>
-                <dd>${n.pending_commit??"Not reported"}</dd>
+                <dd>${s.pending_commit??"Not reported"}</dd>
                 <dt>Rollback time at last read</dt>
                 <dd>
-                  ${n.time_to_rollback===null?"Not reported":`${n.time_to_rollback} seconds`}
+                  ${s.time_to_rollback===null?"Not reported":`${s.time_to_rollback} seconds`}
                 </dd>
                 <dt>Last upgrade</dt>
-                <dd>${n.last_upgrade_at??"Not reported"}</dd>
+                <dd>${s.last_upgrade_at??"Not reported"}</dd>
                 <dt>Supported API versions</dt>
                 <dd>${i.versions.join(", ")||"None reported"}</dd>
               `}
       </dl>
-      ${pt(this.host.online,e.serial,t)}
+      ${gt(this.host.online,e.serial,t)}
       <p>
         Firmware actions require administrator access. Refresh status before
         making changes.
       </p>
       ${r?p:o`<div class="actions">
-              ${c("Commit firmware","commit",n.is_committed===!1)}
-              ${c("Rollback firmware","rollback",n.inactive_firmware_version!==null)}
-              ${c("Purge previous firmware","purge",n.inactive_firmware_version!==null&&n.is_committed===!0)}
-              ${c("Stop automatic rollback","stop_auto",n.time_to_rollback!==null)}
-              ${c("Factory default","factory_default",!0)}
+              ${l("Commit firmware","commit",s.is_committed===!1)}
+              ${l("Rollback firmware","rollback",s.inactive_firmware_version!==null)}
+              ${l("Purge previous firmware","purge",s.inactive_firmware_version!==null&&s.is_committed===!0)}
+              ${l("Stop automatic rollback","stop_auto",s.time_to_rollback!==null)}
+              ${l("Factory default","factory_default",!0)}
             </div>`}
       <axis-button
         class="firmware-upgrade-trigger"
-        ?disabled=${!l||n.is_committed===!1}
+        ?disabled=${!c||s.is_committed===!1}
         @click=${this.interfaces.firmware.openUpgrade}
         >Upgrade firmware</axis-button
       >
-      ${n.is_committed===!1?o`<p>Commit the active firmware before upgrading.</p>`:p}
-      ${s.firmwareConfirm&&s.firmwareConfirm!=="upgrade"?o`
+      ${s.is_committed===!1?o`<p>Commit the active firmware before upgrading.</p>`:p}
+      ${a.firmwareConfirm&&a.firmwareConfirm!=="upgrade"?o`
               <p role="alert">
-                Confirm ${s.firmwareConfirm.replace("_"," ")} for
+                Confirm ${a.firmwareConfirm.replace("_"," ")} for
                 ${D(e)} (${e.serial}).
-                ${s.firmwareConfirm==="rollback"?"The device reboots and restores the previous configuration; application data is not rolled back.":""}
-                ${s.firmwareConfirm==="purge"?"The previous firmware is removed and rollback will no longer be possible.":""}
-                ${s.firmwareConfirm==="stop_auto"?"Stopping the timer does not commit the firmware.":""}
-                ${s.firmwareConfirm==="factory_default"?"The device reboots and removes or resets applications. Hard reset also resets the network address.":""}
+                ${a.firmwareConfirm==="rollback"?"The device reboots and restores the previous configuration; application data is not rolled back.":""}
+                ${a.firmwareConfirm==="purge"?"The previous firmware is removed and rollback will no longer be possible.":""}
+                ${a.firmwareConfirm==="stop_auto"?"Stopping the timer does not commit the firmware.":""}
+                ${a.firmwareConfirm==="factory_default"?"The device reboots and removes or resets applications. Hard reset also resets the network address.":""}
               </p>
-              ${s.firmwareConfirm==="factory_default"?o`<label
+              ${a.firmwareConfirm==="factory_default"?o`<label
                       >Reset mode
                       <select
-                        .value=${s.firmwareMode==="hard"?"hard":"soft"}
-                        ?disabled=${s.firmwarePending}
+                        .value=${a.firmwareMode==="hard"?"hard":"soft"}
+                        ?disabled=${a.firmwarePending}
                         @change=${d=>this.interfaces.update({firmwareMode:d.currentTarget.value==="hard"?"hard":"soft"})}
                       >
                         <option value="soft">Soft</option>
@@ -1789,18 +1789,18 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                     >`:p}
               <axis-button
                 variant="brand"
-                .busy=${s.firmwarePending}
-                ?disabled=${!l}
+                .busy=${a.firmwarePending}
+                ?disabled=${!c}
                 @click=${()=>this.interfaces.firmware.write(e.serial)}
                 >Confirm</axis-button
               >
               <axis-button
-                ?disabled=${s.firmwarePending}
+                ?disabled=${a.firmwarePending}
                 @click=${()=>this.interfaces.update({firmwareConfirm:null})}
                 >Cancel</axis-button
               >
             `:p}
-    `}renderFirmwareUpgrade(e,t){let i=this.interfaces.state,s=this.views.data(e.serial).interfaceResults?.get("firmware_management"),n=pe(s)&&s.status.active_firmware_part===null,r=t&&!i.firmwarePending&&pe(s)&&s.status.is_committed!==!1&&this.views.resultStatus(e.serial,"firmware_management")==="fresh";return o`
+    `}renderFirmwareUpgrade(e,t){let i=this.interfaces.state,a=this.views.data(e.serial).interfaceResults?.get("firmware_management"),s=ge(a)&&a.status.active_firmware_part===null,r=t&&!i.firmwarePending&&ge(a)&&a.status.is_committed!==!1&&this.views.resultStatus(e.serial,"firmware_management")==="fresh";return o`
       <axis-dialog
         class="firmware-upgrade"
         .eventContext=${this.host.eventContext}
@@ -1817,7 +1817,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             credentials are required.
           </p>
           <p role="alert">
-            ${n?"The device reboots after upgrading. A hard reset also resets network settings and applications.":o`Starting an upgrade removes the previous firmware even if
+            ${s?"The device reboots after upgrading. A hard reset also resets network settings and applications.":o`Starting an upgrade removes the previous firmware even if
                   the upgrade fails. The device reboots. Downgrades require a
                   hard factory default. Soft and hard resets remove or reset
                   applications; a hard reset also resets network settings.`}
@@ -1829,12 +1829,12 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             metadata. Signatures and compatibility are not verified; the device
             must validate the image.
           </p>
-          ${this.interfaces.firmwareMatches(e.serial).length?this.interfaces.firmwareMatches(e.serial).map(({image:l,reason:c,comparison:d})=>o`
+          ${this.interfaces.firmwareMatches(e.serial).length?this.interfaces.firmwareMatches(e.serial).map(({image:c,reason:l,comparison:d})=>o`
                       <axis-button
                         ?disabled=${!r}
-                        @click=${()=>this.interfaces.update({firmwareImage:l,firmwareFile:null,firmwareFileError:""})}
-                        >Select ${l.filename} —
-                        ${l.version||"unknown version"} (${c} hint;
+                        @click=${()=>this.interfaces.update({firmwareImage:c,firmwareFile:null,firmwareFileError:""})}
+                        >Select ${c.filename} —
+                        ${c.version||"unknown version"} (${l} hint;
                         ${d==="newer"?"newer than last known":"version comparison unknown"})</axis-button
                       >
                     `):o`<p>
@@ -1847,16 +1847,16 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             role="region"
             aria-label="Firmware file drop area"
             ?data-dragging=${i.firmwareDragging}
-            @dragover=${l=>{l.preventDefault(),r&&l.dataTransfer?.types.includes("Files")&&(l.dataTransfer.dropEffect="copy",this.interfaces.update({firmwareDragging:!0}))}}
-            @dragleave=${l=>{(!(l.relatedTarget instanceof Node)||!l.currentTarget.contains(l.relatedTarget))&&this.interfaces.update({firmwareDragging:!1})}}
-            @drop=${l=>{if(l.preventDefault(),this.interfaces.update({firmwareDragging:!1}),!!r){if(!l.dataTransfer?.files.length){this.interfaces.update({firmwareFile:null,firmwareImage:null,firmwareFileError:"Drop one firmware file."});return}this.interfaces.firmware.selectFile(l.dataTransfer.files)}}}
+            @dragover=${c=>{c.preventDefault(),r&&c.dataTransfer?.types.includes("Files")&&(c.dataTransfer.dropEffect="copy",this.interfaces.update({firmwareDragging:!0}))}}
+            @dragleave=${c=>{(!(c.relatedTarget instanceof Node)||!c.currentTarget.contains(c.relatedTarget))&&this.interfaces.update({firmwareDragging:!1})}}
+            @drop=${c=>{if(c.preventDefault(),this.interfaces.update({firmwareDragging:!1}),!!r){if(!c.dataTransfer?.files.length){this.interfaces.update({firmwareFile:null,firmwareImage:null,firmwareFileError:"Drop one firmware file."});return}this.interfaces.firmware.selectFile(c.dataTransfer.files)}}}
           >
             <p>Drag and drop a firmware file here</p>
             <span>or</span>
             <axis-button
               class="firmware-choose-file"
               ?disabled=${!r}
-              @click=${l=>l.currentTarget.closest("axis-dialog")?.querySelector(".firmware-file")?.click()}
+              @click=${c=>c.currentTarget.closest("axis-dialog")?.querySelector(".firmware-file")?.click()}
               >Choose file</axis-button
             >
             <input
@@ -1865,7 +1865,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
               accept=".bin"
               hidden
               ?disabled=${!r}
-              @change=${l=>{let c=l.currentTarget;this.interfaces.firmware.selectFile(c.files),c.value=""}}
+              @change=${c=>{let l=c.currentTarget;this.interfaces.firmware.selectFile(l.files),l.value=""}}
             />
           </div>
           <section class="firmware-selection" aria-label="Selected firmware">
@@ -1890,19 +1890,19 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             <select
               ?disabled=${!r}
               .value=${i.firmwareMode}
-              @change=${l=>{let c=l.currentTarget.value;(c==="none"||c==="soft"||c==="hard")&&this.interfaces.update({firmwareMode:c})}}
+              @change=${c=>{let l=c.currentTarget.value;(l==="none"||l==="soft"||l==="hard")&&this.interfaces.update({firmwareMode:l})}}
             >
               <option value="none">Preserve settings</option>
-              <option value="soft" ?disabled=${n}>Soft reset</option>
+              <option value="soft" ?disabled=${s}>Soft reset</option>
               <option value="hard">Hard reset</option>
             </select>
           </label>
-          ${n?p:o`<label
+          ${s?p:o`<label
                     >Automatic commit
                     <select
                       ?disabled=${!r}
                       .value=${i.firmwareCommit}
-                      @change=${l=>{let c=l.currentTarget.value;(c==="default"||c==="never"||c==="boot"||c==="started")&&this.interfaces.update({firmwareCommit:c})}}
+                      @change=${c=>{let l=c.currentTarget.value;(l==="default"||l==="never"||l==="boot"||l==="started")&&this.interfaces.update({firmwareCommit:l})}}
                     >
                       <option value="default">Default</option>
                       <option value="never">Never</option>
@@ -1916,7 +1916,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                       type="text"
                       .value=${i.firmwareRollback}
                       ?disabled=${!r}
-                      @input=${l=>this.interfaces.update({firmwareRollback:l.currentTarget.value,firmwareFileError:""})}
+                      @input=${c=>this.interfaces.update({firmwareRollback:c.currentTarget.value,firmwareFileError:""})}
                     />
                   </label>`}
           ${i.firmwareFileError?o`<p class="error" role="alert">${i.firmwareFileError}</p>`:p}
@@ -1937,7 +1937,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
           </div>
         `}
       ></axis-dialog>
-    `}};var Vt=class{constructor(e,t,i){this.views=e;this.interfaces=t;this.host=i}renderMdnsSd(e,t,i){let s=xi(i);if(!s)return o`<pre>${JSON.stringify(i,null,2)}</pre>`;let n=this.interfaces.state,r=n.mdnsEdit?.serial===e.serial?n.mdnsEdit:null,l=r&&!n.mdnsPending&&(s.enabled!==r.previous.enabled||s.friendly_name!==r.previous.friendly_name),c=t&&!n.mdnsPending&&!n.mdnsScanPending&&!n.mdnsScanConfirming&&!r?.conflict&&!l&&this.views.resultStatus(e.serial,"device_configuration.mdnssd")==="fresh",d=Number(n.mdnsScanSeconds),u=/^\d+$/.test(n.mdnsScanSeconds)&&d>=1&&d<=15;return o`
+    `}};var jt=class{constructor(e,t,i){this.views=e;this.interfaces=t;this.host=i}renderMdnsSd(e,t,i){let a=Pi(i);if(!a)return o`<pre>${JSON.stringify(i,null,2)}</pre>`;let s=this.interfaces.state,r=s.mdnsEdit?.serial===e.serial?s.mdnsEdit:null,c=r&&!s.mdnsPending&&(a.enabled!==r.previous.enabled||a.friendly_name!==r.previous.friendly_name),l=t&&!s.mdnsPending&&!s.mdnsScanPending&&!s.mdnsScanConfirming&&!r?.conflict&&!c&&this.views.resultStatus(e.serial,"device_configuration.mdnssd")==="fresh",d=Number(s.mdnsScanSeconds),u=/^\d+$/.test(s.mdnsScanSeconds)&&d>=1&&d<=15;return o`
       <p>
         Settings from the last interface read. Changes are not sent until saved.
       </p>
@@ -1945,15 +1945,15 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         <input
           type="checkbox"
           data-mdns-field="enabled"
-          .checked=${r&&r.values.enabled!==r.previous.enabled?r.values.enabled:s.enabled}
-          ?disabled=${!c}
-          @change=${h=>this.interfaces.mdns.change(e.serial,s,{field:"enabled",value:h.target.checked})}
+          .checked=${r&&r.values.enabled!==r.previous.enabled?r.values.enabled:a.enabled}
+          ?disabled=${!l}
+          @change=${h=>this.interfaces.mdns.change(e.serial,a,{field:"enabled",value:h.target.checked})}
         />
         Enable mDNS-SD
       </label>
       ${r&&r.values.enabled!==r.previous.enabled?o` ${r.values.enabled?p:o`<p>Disabling mDNS-SD may make this device harder to discover on the network.</p>`}
               <axis-button
-                ?disabled=${!c}
+                ?disabled=${!l}
                 @click=${()=>this.interfaces.mdns.save("enabled")}
                 >Save enabled state</axis-button
               >`:p}
@@ -1962,22 +1962,22 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         <input
           type="text"
           data-mdns-field="friendly_name"
-          .value=${r&&r.values.friendly_name!==r.previous.friendly_name?r.values.friendly_name:s.friendly_name}
-          ?disabled=${!c}
-          @input=${h=>this.interfaces.mdns.change(e.serial,s,{field:"friendly_name",value:h.target.value})}
+          .value=${r&&r.values.friendly_name!==r.previous.friendly_name?r.values.friendly_name:a.friendly_name}
+          ?disabled=${!l}
+          @input=${h=>this.interfaces.mdns.change(e.serial,a,{field:"friendly_name",value:h.target.value})}
         />
       </label>
       ${r&&r.values.friendly_name!==r.previous.friendly_name?o`<axis-button
-              ?disabled=${!c}
+              ?disabled=${!l}
               @click=${()=>this.interfaces.mdns.save("friendly_name")}
               >Save friendly name</axis-button
             >`:p}
       ${r?o`<axis-button
-              ?disabled=${n.mdnsPending}
+              ?disabled=${s.mdnsPending}
               @click=${this.interfaces.mdns.cancel}
               >Discard changes</axis-button
             >`:p}
-      ${l&&!r?.conflict?o`<p class="error" role="alert">
+      ${c&&!r?.conflict?o`<p class="error" role="alert">
               Settings changed since editing. Discard changes and review the
               latest values before trying again.
             </p>`:p}
@@ -1991,8 +1991,8 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
           <input
             type="text"
             placeholder="_axis-video._tcp"
-            .value=${n.mdnsScanServices}
-            ?disabled=${n.mdnsScanPending||n.mdnsScanConfirming}
+            .value=${s.mdnsScanServices}
+            ?disabled=${s.mdnsScanPending||s.mdnsScanConfirming}
             @input=${h=>this.interfaces.update({mdnsScanServices:h.target.value})}
           />
         </label>
@@ -2004,19 +2004,19 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             min="1"
             max="15"
             step="1"
-            .value=${n.mdnsScanSeconds}
-            ?disabled=${n.mdnsScanPending||n.mdnsScanConfirming}
+            .value=${s.mdnsScanSeconds}
+            ?disabled=${s.mdnsScanPending||s.mdnsScanConfirming}
             @input=${h=>this.interfaces.update({mdnsScanSeconds:h.target.value})}
           />
         </label>
         ${u?p:o`<p>Enter a whole number from 1 to 15 seconds.</p>`}
-        ${n.mdnsScanConfirming?o`<p>
+        ${s.mdnsScanConfirming?o`<p>
                   Confirm a ${d}-second scan for
-                  ${n.mdnsScanServices.trim()||"an empty service list"}.
+                  ${s.mdnsScanServices.trim()||"an empty service list"}.
                 </p>
                 <div class="actions">
                   <axis-button
-                    ?disabled=${!t||n.mdnsScanPending}
+                    ?disabled=${!t||s.mdnsScanPending}
                     @click=${()=>this.interfaces.mdns.scan(e.serial)}
                     >Confirm scan</axis-button
                   >
@@ -2025,16 +2025,16 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                     >Cancel scan</axis-button
                   >
                 </div>`:o`<axis-button
-                ?disabled=${!t||n.mdnsPending||n.mdnsScanPending||!!r||!u}
+                ?disabled=${!t||s.mdnsPending||s.mdnsScanPending||!!r||!u}
                 @click=${()=>this.interfaces.update({mdnsScanConfirming:!0,mdnsScanError:""})}
                 >Review scan</axis-button
               >`}
-        ${n.mdnsScanPending?o`<p role="status">
-                ${n.mdnsScanSerial===e.serial?"The device is scanning\u2026":"A scan on another device is still running\u2026"}
+        ${s.mdnsScanPending?o`<p role="status">
+                ${s.mdnsScanSerial===e.serial?"The device is scanning\u2026":"A scan on another device is still running\u2026"}
               </p>`:p}
-        ${n.mdnsScanError?o`<p class="error" role="alert">${n.mdnsScanError}</p>`:p}
-        ${n.mdnsScanResults?n.mdnsScanResults.length?o`<ul>
-                  ${n.mdnsScanResults.map(h=>o`<li>
+        ${s.mdnsScanError?o`<p class="error" role="alert">${s.mdnsScanError}</p>`:p}
+        ${s.mdnsScanResults?s.mdnsScanResults.length?o`<ul>
+                  ${s.mdnsScanResults.map(h=>o`<li>
                         <h4>
                           ${h.friendly_name||h.hostname||"Unnamed device"}
                         </h4>
@@ -2052,75 +2052,407 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                         </dl>
                         <h5>Services</h5>
                         ${h.device_services.length?o`<ul>
-                                ${h.device_services.map(g=>o`<li>
+                                ${h.device_services.map(f=>o`<li>
                                       <dl>
                                         <dt>Name</dt>
-                                        <dd>${g.name}</dd>
+                                        <dd>${f.name}</dd>
                                         <dt>Port</dt>
-                                        <dd>${g.port}</dd>
+                                        <dd>${f.port}</dd>
                                         <dt>TXT</dt>
-                                        <dd>${g.txt}</dd>
+                                        <dd>${f.txt}</dd>
                                       </dl>
                                     </li>`)}
                               </ul>`:o`<p>No services reported.</p>`}
                       </li>`)}
                 </ul>`:o`<p>No devices found.</p>`:p}
       </section>
-    `}};var Hn={light:"Light",siren:"Siren"},Ei=a=>Hn[a]??a,Ut=class{constructor(e){this.interfaces=e}renderSirenAndLight(e,t,i){let s=rs(i);if(!s)return o`<pre>${JSON.stringify(i,null,2)}</pre>`;let n=this.interfaces.siren;return o`
+    `}};var Wt=class{constructor(e){this.interfaces=e}renderSirenConfiguration(e,t,i){let a=ya(i);if(!a)return o`<pre>${JSON.stringify(i,null,2)}</pre>`;let s=this.interfaces.sirenConfig,r=a.functions.flatMap(c=>c.tasks.map(l=>({function:c,task:l})));return o`
       <h3>Running now</h3>
       <p>As of the last read; Refresh interface reads it again.</p>
-      ${s.status.length?o`<ul
+      ${r.length?o`<ul
               class="interface-item-list"
               role="list"
               aria-label="Running now"
             >
-              ${s.status.map(r=>this.operation(e,t,r))}
+              ${r.map(({function:c,task:l})=>this.task(e,t,c,l))}
             </ul>`:o`<p>Nothing is running.</p>`}
       <div class="actions">
         <axis-button
           ?disabled=${!t}
-          @click=${()=>{n.stop(e.serial,{all:!0},"Stopped every siren and light")}}
+          @click=${()=>{s.send(e.serial,{action:"stop",stop_all:!0},"Stopped every task")}}
           >Stop all</axis-button
         >
       </div>
-      ${this.startForm(e,t,s.patterns)}
+      ${this.startForm(e,t,a.functions)}
+      <h3>Functions</h3>
+      <ul class="interface-item-list" role="list" aria-label="Functions">
+        ${a.functions.map(c=>this.function(e,t,c))}
+      </ul>
+      ${a.maintenance.supported?o`<h3>Maintenance mode</h3>
+              <p>
+                ${a.maintenance.running?"Maintenance mode is on.":"Maintenance mode is off."}
+              </p>
+              <div class="actions">
+                <axis-button
+                  ?disabled=${!t}
+                  @click=${()=>{s.send(e.serial,{action:"maintenance",running:!a.maintenance.running},a.maintenance.running?"Stopped maintenance mode":"Started maintenance mode")}}
+                  >${a.maintenance.running?"Stop maintenance mode":"Start maintenance mode"}</axis-button
+                >
+              </div>`:p}
       <h3>Profiles</h3>
-      ${s.profiles.length?o`<ul
+      ${a.profiles.length?o`<ul
               class="interface-item-list"
               role="list"
               aria-label="Profiles"
             >
-              ${s.profiles.map(r=>o`<li>
+              ${a.profiles.map(c=>this.profile(e,t,c,a.functions))}
+            </ul>`:o`<p>No profiles are stored on the device.</p>`}
+      ${this.profileForm(e,t)}
+    `}setting(e,t,i){let a=this.interfaces.sirenConfig,s=a.value(i.key,i.current),r=i.current===""||i.options.some(([c])=>c===i.current)?i.options:[[i.current,i.current],...i.options];return o`<div class="siren-start">
+      <label
+        >${i.label}
+        <select
+          ?disabled=${!t}
+          @change=${c=>a.edit(i.key,c.currentTarget.value)}
+        >
+          ${i.empty!==void 0||i.current===""?o`<option value="" ?selected=${s===""}>
+                  ${i.empty??"Not reported"}
+                </option>`:p}
+          ${r.map(([c,l])=>o`<option value=${c} ?selected=${c===s}>${l}</option>`)}
+        </select>
+      </label>
+      <div class="actions">
+        <axis-button
+          ?disabled=${!t||s===i.current||s===""&&i.empty===void 0}
+          aria-label=${`Change ${i.label.toLowerCase()} of ${i.target}`}
+          @click=${()=>{a.send(e.serial,i.change(s),`Changed ${i.label.toLowerCase()} of ${i.target}`)}}
+          >Change</axis-button
+        >
+      </div>
+    </div>`}task(e,t,i,a){let s=i.name,r=`${s} task ${a.id}`,l=i.patterns.find(d=>d.name===a.pattern)?.intensities??[];return o`<li>
+      <h4>${a.pattern}</h4>
+      <dl>
+        <dt>Function</dt>
+        <dd>${s}</dd>
+        <dt>Task ID</dt>
+        <dd>${a.id}</dd>
+        <dt>Intensity</dt>
+        <dd>${a.intensity??"Not reported"}</dd>
+        <dt>Priority</dt>
+        <dd>${a.priority??"Not reported"}</dd>
+        <dt>Left</dt>
+        <dd>${a.durationLeft??"Not reported"}</dd>
+        <dt>Profile</dt>
+        <dd>${a.profile??"None"}</dd>
+      </dl>
+      ${l.length?this.setting(e,t,{key:`task:${s}:${a.id}:intensity`,label:"Intensity",target:r,current:a.intensity===null?"":String(a.intensity),options:l.map(d=>[String(d),String(d)]),change:d=>({action:"change-task",function:s,task_id:a.id,setting:"intensity",value:Number(d)})}):p}
+      ${i.beamShape?.shapes.length?this.setting(e,t,{key:`task:${s}:${a.id}:beam`,label:"Beam shape",target:r,current:a.beamShape??"",options:i.beamShape.shapes.map(d=>[d,d]),change:d=>({action:"change-task",function:s,task_id:a.id,setting:"beam_shape",value:d})}):p}
+      <div class="actions">
+        <axis-button
+          ?disabled=${!t}
+          aria-label=${`Stop ${r}`}
+          @click=${()=>{this.interfaces.sirenConfig.send(e.serial,{action:"stop",function:s,task_id:a.id},`Stopped ${r}`)}}
+          >Stop</axis-button
+        >
+      </div>
+    </li>`}function(e,t,i){let a=this.interfaces.sirenConfig;return o`<li>
+      <h4>${i.name}</h4>
+      <dl>
+        <dt>Kind</dt>
+        <dd>${i.functionClass||"Not reported"}</dd>
+        <dt>Power</dt>
+        <dd>${i.limitedPower?"Limited; fewer intensities":"Full"}</dd>
+        <dt>Patterns</dt>
+        <dd>${i.patterns.length}</dd>
+      </dl>
+      ${i.beamShape?.shapes.length?this.setting(e,t,{key:`beam:${i.name}`,label:"Default beam shape",target:i.name,current:i.beamShape.current??"",options:i.beamShape.shapes.map(s=>[s,s]),change:s=>({action:"set-default-beam-shape",function:i.name,beam_shape:s})}):p}
+      <div class="actions">
+        <axis-button
+          ?disabled=${!t}
+          aria-label=${`Stop all on ${i.name}`}
+          @click=${()=>{a.send(e.serial,{action:"stop",function:i.name},`Stopped ${i.name}`)}}
+          >Stop</axis-button
+        >
+        ${i.healthCheck?o`<axis-button
+                ?disabled=${!t}
+                aria-label=${`Run the health check of ${i.name}`}
+                title="The check may sound or light up the function."
+                @click=${()=>{a.send(e.serial,{action:"health-check",function:i.name},`${i.name} health check`)}}
+                >Health check</axis-button
+              >`:p}
+      </div>
+    </li>`}remove(e,t,i,a,s){let r=this.interfaces.sirenConfig;return this.interfaces.state.sirenConfigRemoving!==i?o`<axis-button
+        variant="danger"
+        ?disabled=${!t}
+        aria-label=${`Remove ${a}`}
+        @click=${()=>r.confirmRemove(i)}
+        >Remove</axis-button
+      >`:o`<p>Remove ${a} from the device?</p>
+      <axis-button
+        variant="danger"
+        ?disabled=${!t}
+        aria-label=${`Remove ${a}`}
+        @click=${()=>{r.send(e.serial,s,`Removed ${a}`)}}
+        >Remove</axis-button
+      >
+      <axis-button @click=${()=>r.confirmRemove(null)}
+        >Cancel</axis-button
+      >`}profile(e,t,i,a){let s=this.interfaces.sirenConfig,r=this.interfaces.state.sirenConfigFunctionDraft.profile===i.name,c=a.filter(l=>l.patterns.length&&!i.functions.some(d=>d.function===l.name));return o`<li>
+      <h4>${i.name}</h4>
+      <dl>
+        <dt>Description</dt>
+        <dd>${i.description||"Not reported"}</dd>
+        <dt>Starts with the device</dt>
+        <dd>${i.resumeOnStartup?"Yes":"No"}</dd>
+      </dl>
+      ${i.functions.length?o`<ul
+              class="interface-item-list"
+              role="list"
+              aria-label=${`Functions in ${i.name}`}
+            >
+              ${i.functions.map(l=>this.profileFunction(e,t,i.name,l,a))}
+            </ul>`:o`<p>The profile uses no functions yet.</p>`}
+      ${r?this.functionForm(e,t,i.name,c):p}
+      <div class="actions">
+        <axis-button
+          ?disabled=${!t}
+          aria-label=${`Start profile ${i.name}`}
+          @click=${()=>{s.send(e.serial,{action:"start-profile",profile:i.name},`Started profile ${i.name}`)}}
+          >Start</axis-button
+        >
+        <axis-button
+          ?disabled=${!t}
+          aria-label=${`Stop profile ${i.name}`}
+          @click=${()=>{s.send(e.serial,{action:"stop",profile:i.name},`Stopped profile ${i.name}`)}}
+          >Stop</axis-button
+        >
+        ${c.length?o`<axis-button
+                ?disabled=${!t}
+                ?expanded=${r}
+                aria-label=${`Add a function to ${i.name}`}
+                @click=${()=>s.openFunctionForm(r?"":i.name)}
+                >Add function</axis-button
+              >`:p}
+        ${this.remove(e,t,`profile:${i.name}`,`profile ${i.name}`,{action:"remove-profile",profile:i.name})}
+      </div>
+    </li>`}profileFunction(e,t,i,a,s){let r=s.find(d=>d.name===a.function),c=r?.patterns.find(d=>d.name===a.pattern)?.intensities??[],l=`${a.function} in ${i}`;return o`<li>
+      <h5>${a.function}: ${a.pattern||"Not reported"}</h5>
+      <dl>
+        <dt>Priority</dt>
+        <dd>${a.priority??"Pattern default"}</dd>
+      </dl>
+      ${c.length?this.setting(e,t,{key:`profile:${i}:${a.function}:intensity`,label:"Intensity",target:l,current:a.intensity===null?"":String(a.intensity),options:c.map(d=>[String(d),String(d)]),change:d=>({action:"change-profile-function",profile:i,function:a.function,setting:"intensity",value:Number(d)})}):p}
+      ${r?.beamShape?.shapes.length?this.setting(e,t,{key:`profile:${i}:${a.function}:beam`,label:"Beam shape",target:l,current:a.beamShape??"",empty:"The light's default",options:r.beamShape.shapes.map(d=>[d,d]),change:d=>({action:"change-profile-function",profile:i,function:a.function,setting:"beam_shape_override",value:d||null})}):p}
+      <div class="actions">
+        ${this.remove(e,t,`function:${i}:${a.function}`,`${a.function} from profile ${i}`,{action:"remove-profile-function",profile:i,function:a.function})}
+      </div>
+    </li>`}functionForm(e,t,i,a){let s=this.interfaces.state.sirenConfigFunctionDraft,r=this.interfaces.sirenConfig,c=a.find(f=>f.name===s.function),l=c?.patterns.find(f=>f.name===s.pattern),d=(f,g,m)=>o`<option value=${f} ?selected=${f===m}>
+        ${g}
+      </option>`,u=f=>f===null?"Default":`Default (${f})`,h=f=>g=>r.changeFunction(f,g.currentTarget.value);return o`<div
+      class="siren-start"
+      role="group"
+      aria-label=${`Add a function to ${i}`}
+    >
+      <label
+        >Function
+        <select ?disabled=${!t} @change=${h("function")}>
+          ${d("","Choose a function",s.function)}
+          ${a.map(f=>d(f.name,f.name,s.function))}
+        </select>
+      </label>
+      <label
+        >Pattern
+        <select ?disabled=${!t||!c} @change=${h("pattern")}>
+          ${d("","Choose a pattern",s.pattern)}
+          ${(c?.patterns??[]).map(f=>d(f.name,f.name,s.pattern))}
+        </select>
+      </label>
+      <label
+        >Intensity
+        <select
+          ?disabled=${!t||!l?.intensities.length}
+          @change=${h("intensity")}
+        >
+          ${d("",u(l?.defaultIntensity??null),s.intensity)}
+          ${(l?.intensities??[]).map(f=>d(String(f),String(f),s.intensity))}
+        </select>
+      </label>
+      <label
+        >Priority
+        <select
+          ?disabled=${!t||!l?.priorities.length}
+          @change=${h("priority")}
+        >
+          ${d("",u(l?.defaultPriority??null),s.priority)}
+          ${(l?.priorities??[]).map(f=>d(String(f),String(f),s.priority))}
+        </select>
+      </label>
+      <div class="actions">
+        <axis-button
+          variant="brand"
+          ?disabled=${!t||!s.pattern}
+          @click=${()=>{r.addProfileFunction(e.serial)}}
+          >Add</axis-button
+        >
+        <axis-button @click=${()=>r.openFunctionForm("")}
+          >Cancel</axis-button
+        >
+      </div>
+    </div>`}profileForm(e,t){let i=this.interfaces.state.sirenConfigProfileDraft,a=this.interfaces.sirenConfig;return o`<h3>Add a profile</h3>
+      <div class="siren-start" role="group" aria-label="Add a profile">
+        <label
+          >Name
+          <input
+            .value=${i.name}
+            maxlength="50"
+            ?disabled=${!t}
+            @input=${s=>a.changeProfile("name",s.currentTarget.value)}
+          />
+        </label>
+        <label
+          >Description (optional)
+          <input
+            .value=${i.description}
+            maxlength="250"
+            ?disabled=${!t}
+            @input=${s=>a.changeProfile("description",s.currentTarget.value)}
+          />
+        </label>
+        <label class="siren-check"
+          ><input
+            type="checkbox"
+            .checked=${i.resumeOnStartup}
+            ?disabled=${!t}
+            @change=${s=>a.changeProfile("resumeOnStartup",s.currentTarget.checked)}
+          />
+          Start the profile again when the device starts</label
+        >
+        <p>A new profile is empty; add its functions afterwards.</p>
+        <div class="actions">
+          <axis-button
+            variant="brand"
+            ?disabled=${!t||!i.name.trim()}
+            @click=${()=>{a.addProfile(e.serial)}}
+            >Add profile</axis-button
+          >
+        </div>
+      </div>`}startForm(e,t,i){let a=i.filter(f=>f.patterns.length);if(!a.length)return p;let s=this.interfaces.state.sirenConfigDraft,r=this.interfaces.sirenConfig,c=a.find(f=>f.name===s.function),l=c?.patterns.find(f=>f.name===s.pattern),d=(f,g,m)=>o`<option value=${f} ?selected=${f===m}>
+        ${g}
+      </option>`,u=f=>f===null?"Default":`Default (${f})`,h=f=>g=>r.change(f,g.currentTarget.value);return o`
+      <h3>Start a pattern</h3>
+      <div class="siren-start" role="group" aria-label="Start a pattern">
+        <label
+          >Function
+          <select ?disabled=${!t} @change=${h("function")}>
+            ${d("","Choose a function",s.function)}
+            ${a.map(f=>d(f.name,f.name,s.function))}
+          </select>
+        </label>
+        <label
+          >Pattern
+          <select ?disabled=${!t||!c} @change=${h("pattern")}>
+            ${d("","Choose a pattern",s.pattern)}
+            ${(c?.patterns??[]).map(f=>d(f.name,f.name,s.pattern))}
+          </select>
+        </label>
+        <label
+          >Intensity
+          <select
+            ?disabled=${!t||!l?.intensities.length}
+            @change=${h("intensity")}
+          >
+            ${d("",u(l?.defaultIntensity??null),s.intensity)}
+            ${(l?.intensities??[]).map(f=>d(String(f),String(f),s.intensity))}
+          </select>
+        </label>
+        <label
+          >Priority
+          <select
+            ?disabled=${!t||!l?.priorities.length}
+            @change=${h("priority")}
+          >
+            ${d("",u(l?.defaultPriority??null),s.priority)}
+            ${(l?.priorities??[]).map(f=>d(String(f),String(f),s.priority))}
+          </select>
+        </label>
+        <label
+          >Duration in seconds (empty uses the default)
+          <input
+            type="number"
+            min="1"
+            step="1"
+            inputmode="numeric"
+            .value=${s.duration}
+            ?disabled=${!t}
+            @input=${f=>r.change("duration",f.currentTarget.value)}
+          />
+        </label>
+        <p>
+          Intensity levels are those the function offers at its current power.
+        </p>
+        <div class="actions">
+          <axis-button
+            ?disabled=${!t||!s.pattern}
+            @click=${()=>{r.start(e.serial)}}
+            >Start</axis-button
+          >
+        </div>
+      </div>
+    `}};var lr={light:"Light",siren:"Siren"},Vi=n=>lr[n]??n,Kt=class{constructor(e){this.interfaces=e}renderSirenAndLight(e,t,i){let a=wa(i);if(!a)return o`<pre>${JSON.stringify(i,null,2)}</pre>`;let s=this.interfaces.siren;return o`
+      <h3>Running now</h3>
+      <p>As of the last read; Refresh interface reads it again.</p>
+      ${a.status.length?o`<ul
+              class="interface-item-list"
+              role="list"
+              aria-label="Running now"
+            >
+              ${a.status.map(r=>this.operation(e,t,r))}
+            </ul>`:o`<p>Nothing is running.</p>`}
+      <div class="actions">
+        <axis-button
+          ?disabled=${!t}
+          @click=${()=>{s.stop(e.serial,{all:!0},"Stopped every siren and light")}}
+          >Stop all</axis-button
+        >
+      </div>
+      ${this.startForm(e,t,a.patterns)}
+      <h3>Profiles</h3>
+      ${a.profiles.length?o`<ul
+              class="interface-item-list"
+              role="list"
+              aria-label="Profiles"
+            >
+              ${a.profiles.map(r=>o`<li>
                     <h4>${r.name}</h4>
                     <dl>
                       <dt>Description</dt>
                       <dd>${r.description||"Not reported"}</dd>
                       <dt>Uses</dt>
                       <dd>
-                        ${r.functions.map(Ei).join(", ")||"Not reported"}
+                        ${r.functions.map(Vi).join(", ")||"Not reported"}
                       </dd>
                     </dl>
                     <div class="actions">
                       <axis-button
                         ?disabled=${!t}
                         aria-label=${`Start profile ${r.name}`}
-                        @click=${()=>{n.startProfile(e.serial,r.name)}}
+                        @click=${()=>{s.startProfile(e.serial,r.name)}}
                         >Start</axis-button
                       >
                       <axis-button
                         ?disabled=${!t}
                         aria-label=${`Stop profile ${r.name}`}
-                        @click=${()=>{n.stop(e.serial,{profile:r.name},`Stopped profile ${r.name}`)}}
+                        @click=${()=>{s.stop(e.serial,{profile:r.name},`Stopped profile ${r.name}`)}}
                         >Stop</axis-button
                       >
                     </div>
                   </li>`)}
             </ul>`:o`<p>No profiles are stored on the device.</p>`}
-    `}operation(e,t,i){let s=`${Ei(i.function)} ${i.id}`,n=i.function==="light"?{light_id:i.id}:i.function==="siren"?{siren_id:i.id}:null;return o`<li>
+    `}operation(e,t,i){let a=`${Vi(i.function)} ${i.id}`,s=i.function==="light"?{light_id:i.id}:i.function==="siren"?{siren_id:i.id}:null;return o`<li>
       <h4>${i.pattern}</h4>
       <dl>
         <dt>Function</dt>
-        <dd>${Ei(i.function)}</dd>
+        <dd>${Vi(i.function)}</dd>
         <dt>Operation ID</dt>
         <dd>${i.id}</dd>
         <dt>Intensity</dt>
@@ -2132,15 +2464,15 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         <dt>Profile</dt>
         <dd>${i.profile??"None"}</dd>
       </dl>
-      ${n?o`<div class="actions">
+      ${s?o`<div class="actions">
               <axis-button
                 ?disabled=${!t}
-                aria-label=${`Stop ${s}`}
-                @click=${()=>{this.interfaces.siren.stop(e.serial,n,`Stopped ${s}`)}}
+                aria-label=${`Stop ${a}`}
+                @click=${()=>{this.interfaces.siren.stop(e.serial,s,`Stopped ${a}`)}}
                 >Stop</axis-button
               >
             </div>`:p}
-    </li>`}startForm(e,t,i){if(!i.length)return p;let n=this.interfaces.state.sirenDraft,r=this.interfaces.siren,l=i.find(u=>u.name===n.pattern),c=(u,h,g)=>o`<option value=${u} ?selected=${u===g}>
+    </li>`}startForm(e,t,i){if(!i.length)return p;let s=this.interfaces.state.sirenDraft,r=this.interfaces.siren,c=i.find(u=>u.name===s.pattern),l=(u,h,f)=>o`<option value=${u} ?selected=${u===f}>
         ${h}
       </option>`,d=u=>u===null?"Device default":`Device default (${u})`;return o`
       <h3>Sound the siren</h3>
@@ -2151,28 +2483,28 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             ?disabled=${!t}
             @change=${u=>r.change("pattern",u.currentTarget.value)}
           >
-            ${c("","Choose a pattern",n.pattern)}
-            ${i.map(u=>c(u.name,u.name,n.pattern))}
+            ${l("","Choose a pattern",s.pattern)}
+            ${i.map(u=>l(u.name,u.name,s.pattern))}
           </select>
         </label>
         <label
           >Intensity
           <select
-            ?disabled=${!t||!l?.intensities.length}
+            ?disabled=${!t||!c?.intensities.length}
             @change=${u=>r.change("intensity",u.currentTarget.value)}
           >
-            ${c("",d(l?.defaultIntensity??null),n.intensity)}
-            ${(l?.intensities??[]).map(u=>c(String(u),String(u),n.intensity))}
+            ${l("",d(c?.defaultIntensity??null),s.intensity)}
+            ${(c?.intensities??[]).map(u=>l(String(u),String(u),s.intensity))}
           </select>
         </label>
         <label
           >Priority
           <select
-            ?disabled=${!t||!l?.priorities.length}
+            ?disabled=${!t||!c?.priorities.length}
             @change=${u=>r.change("priority",u.currentTarget.value)}
           >
-            ${c("",d(l?.defaultPriority??null),n.priority)}
-            ${(l?.priorities??[]).map(u=>c(String(u),String(u),n.priority))}
+            ${l("",d(c?.defaultPriority??null),s.priority)}
+            ${(c?.priorities??[]).map(u=>l(String(u),String(u),s.priority))}
           </select>
         </label>
         <label
@@ -2182,7 +2514,7 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
             min="0"
             step="1"
             inputmode="numeric"
-            .value=${n.duration}
+            .value=${s.duration}
             ?disabled=${!t}
             @input=${u=>r.change("duration",u.currentTarget.value)}
           />
@@ -2193,65 +2525,65 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
         </p>
         <div class="actions">
           <axis-button
-            ?disabled=${!t||!n.pattern}
+            ?disabled=${!t||!s.pattern}
             @click=${()=>{r.start(e.serial)}}
             >Start</axis-button
           >
         </div>
       </div>
-    `}};function H(a){let e=a.indexOf("tnsaxis:"),t=a.indexOf("tns1:"),i=r=>r.replace(/\b(?:tnsaxis|tns1):/g,"").replace(/([A-Z]+)([A-Z][a-z])/g,"$1 $2").replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/\//g," ").replace(/\s+/g," ").trim(),s=i(e>=0?a.slice(e+8):t>=0?a.slice(t+5):a),n=e>=0&&t>=0?i(a.slice(t+5,e>t?e:void 0)):"";return{title:s||a,subtitle:n}}function ws(a,e,t,i,s,n){if(!a||typeof a!="object"||Array.isArray(a))return o`<pre>${JSON.stringify(a,null,2)}</pre>`;let r=Object.entries(a);if(!r.length)return o`<p>No event instances reported.</p>`;let l=s.trim().toLocaleLowerCase(),c=r.filter(([d,u])=>{let{title:h,subtitle:g}=H(d),f=gs(u);return[d,h,g,f].some(m=>m.toLocaleLowerCase().includes(l))});return o`
+    `}};function B(n){let e=n.indexOf("tnsaxis:"),t=n.indexOf("tns1:"),i=r=>r.replace(/\b(?:tnsaxis|tns1):/g,"").replace(/([A-Z]+)([A-Z][a-z])/g,"$1 $2").replace(/([a-z0-9])([A-Z])/g,"$1 $2").replace(/\//g," ").replace(/\s+/g," ").trim(),a=i(e>=0?n.slice(e+8):t>=0?n.slice(t+5):n),s=e>=0&&t>=0?i(n.slice(t+5,e>t?e:void 0)):"";return{title:a||n,subtitle:s}}function Ra(n,e,t,i,a,s){if(!n||typeof n!="object"||Array.isArray(n))return o`<pre>${JSON.stringify(n,null,2)}</pre>`;let r=Object.entries(n);if(!r.length)return o`<p>No event instances reported.</p>`;let c=a.trim().toLocaleLowerCase(),l=r.filter(([d,u])=>{let{title:h,subtitle:f}=B(d),g=La(u);return[d,h,f,g].some(m=>m.toLocaleLowerCase().includes(c))});return o`
     <p>Select a topic to see its event definition.</p>
     <label class="event-search">
       Search events
       <input
         type="search"
-        .value=${s}
-        @input=${d=>n(d.target.value)}
+        .value=${a}
+        @input=${d=>s(d.target.value)}
       />
     </label>
-    ${c.length===0?o`<p>No matching event topics.</p>`:p}
+    ${l.length===0?o`<p>No matching event topics.</p>`:p}
     <axis-button-list
       .eventContext=${i}
       .label=${"Event topics"}
-      .items=${E(c,([d])=>H(d).title).map(([d,u])=>{let{title:h,subtitle:g}=H(d),f=gs(u);return o`<li>
+      .items=${E(l,([d])=>B(d).title).map(([d,u])=>{let{title:h,subtitle:f}=B(d),g=La(u);return o`<li>
           <axis-button
             data-event-topic=${d}
             .pressed=${t===d}
             @click=${()=>e(d)}
             ><span class="application-info">
               <span>${h}</span>
-              ${g?o`<span class="application-meta">${g}</span>`:p}
               ${f?o`<span class="application-meta">${f}</span>`:p}
+              ${g?o`<span class="application-meta">${g}</span>`:p}
             </span></axis-button
           >
         </li>`})}
     ></axis-button-list>
-  `}function Ne(a){return!!a&&typeof a=="object"&&!Array.isArray(a)&&"api_id"in a&&typeof a.api_id=="string"&&"major_version"in a&&typeof a.major_version=="string"}function bs(a,e,t,i,s,n,r,l){let c=a&&typeof a=="object"&&!Array.isArray(a)?a:null,d=c?Object.entries(c):[],u=d.flatMap(([f,m])=>Ne(m)?[{id:f,api:m}]:[]),h=i.trim().toLocaleLowerCase(),g=u.filter(({api:f})=>[f.api_id,X(f.api_id),f.major_version,f.version,f.state].some(m=>typeof m=="string"&&m.toLocaleLowerCase().includes(h)));return o`
+  `}function We(n){return!!n&&typeof n=="object"&&!Array.isArray(n)&&"api_id"in n&&typeof n.api_id=="string"&&"major_version"in n&&typeof n.major_version=="string"}function Fa(n,e,t,i,a,s,r,c){let l=n&&typeof n=="object"&&!Array.isArray(n)?n:null,d=l?Object.entries(l):[],u=d.flatMap(([g,m])=>We(m)?[{id:g,api:m}]:[]),h=i.trim().toLocaleLowerCase(),f=u.filter(({api:g})=>[g.api_id,G(g.api_id),g.major_version,g.version,g.state].some(m=>typeof m=="string"&&m.toLocaleLowerCase().includes(h)));return o`
     <p>Select an API to see its discovery details.</p>
     ${u.length?o`<label class="configuration-search">
             Search APIs
             <input
               type="search"
               .value=${i}
-              @input=${f=>r(f.target.value)}
+              @input=${g=>r(g.target.value)}
             />
           </label>`:p}
-    ${!c||u.length!==d.length?o`<p>
+    ${!l||u.length!==d.length?o`<p>
             Some API data could not be displayed; inspect the raw data.
           </p>`:p}
-    ${c&&!d.length?o`<p>No Device Configuration APIs reported.</p>`:p}
-    ${u.length&&!g.length?o`<p>No matching APIs.</p>`:p}
-    ${g.length?o`<axis-button-list
-            .eventContext=${l}
+    ${l&&!d.length?o`<p>No Device Configuration APIs reported.</p>`:p}
+    ${u.length&&!f.length?o`<p>No matching APIs.</p>`:p}
+    ${f.length?o`<axis-button-list
+            .eventContext=${c}
             .label=${"Device Configuration APIs"}
-            .items=${E(g,({api:f})=>X(f.api_id)).map(({id:f,api:m})=>o`<li>
+            .items=${E(f,({api:g})=>G(g.api_id)).map(({id:g,api:m})=>o`<li>
                   <axis-button
-                    data-configuration-api=${f}
-                    .pressed=${e===f}
-                    @click=${()=>s(f)}
+                    data-configuration-api=${g}
+                    .pressed=${e===g}
+                    @click=${()=>a(g)}
                   >
                     <span class="application-info">
-                      <span>${X(m.api_id)}</span>
+                      <span>${G(m.api_id)}</span>
                       <span class="application-meta">
                         ${m.major_version}${typeof m.version=="string"&&m.version?` \xB7 ${m.version}`:""}${typeof m.state=="string"&&m.state?` \xB7 ${m.state}`:""}
                       </span>
@@ -2260,40 +2592,40 @@ var Xe=globalThis,Je=Xe.ShadowRoot&&(Xe.ShadyCSS===void 0||Xe.ShadyCSS.nativeSha
                 </li>`)}
           ></axis-button-list>`:p}
     <div class="actions">
-      <axis-button .expanded=${t} @click=${n}
+      <axis-button .expanded=${t} @click=${s}
         >${t?"Hide raw data":"Show raw data"}</axis-button
       >
     </div>
     ${t?o`<p>Raw library result; sensitive fields may be omitted.</p>
-            <pre>${JSON.stringify(a,null,2)}</pre>`:p}
-  `}function ys(a,e,t,i,s,n){let r=[["API ID","api_id"],["Major version","major_version"],["Version","version"],["State","state"],["REST API","rest_api","rest_api"],["Documentation","doc","doc"],["Model","model","model"],["OpenAPI","rest_openapi","rest_openapi"]];return o`
+            <pre>${JSON.stringify(n,null,2)}</pre>`:p}
+  `}function Ma(n,e,t,i,a,s){let r=[["API ID","api_id"],["Major version","major_version"],["Version","version"],["State","state"],["REST API","rest_api","rest_api"],["Documentation","doc","doc"],["Model","model","model"],["OpenAPI","rest_openapi","rest_openapi"]];return o`
     <p>
       Discovery details from the last catalog read. Fetching checks the device's
       current advertised paths.
     </p>
     <dl>
-      ${r.map(([l,c,d])=>o`<dt>${l}</dt>
+      ${r.map(([c,l,d])=>o`<dt>${c}</dt>
             <dd>
-              ${typeof a[c]=="string"&&a[c]?a[c]:"Not reported"}
-              ${d&&typeof a[c]=="string"&&a[c]?o`<div>
+              ${typeof n[l]=="string"&&n[l]?n[l]:"Not reported"}
+              ${d&&typeof n[l]=="string"&&n[l]?o`<div>
                       <axis-button
                         ?disabled=${!i}
-                        .busy=${s?.pending&&s.kind===d}
-                        @click=${()=>n(d)}
-                        >Fetch ${l}</axis-button
+                        .busy=${a?.pending&&a.kind===d}
+                        @click=${()=>s(d)}
+                        >Fetch ${c}</axis-button
                       >
                     </div>`:p}
             </dd>`)}
     </dl>
-    ${s?o`<section aria-label="Fetched resource">
-            <h3>${r.find(([,,l])=>l===s.kind)?.[0]}</h3>
-            ${s.pending?o`<p role="status">Reading from device…</p>`:s.error?o`<p class="error" role="alert">${s.error}</p>`:o`
-                      ${s.kind==="rest_api"?o`<p>
+    ${a?o`<section aria-label="Fetched resource">
+            <h3>${r.find(([,,c])=>c===a.kind)?.[0]}</h3>
+            ${a.pending?o`<p role="status">Reading from device…</p>`:a.error?o`<p class="error" role="alert">${a.error}</p>`:o`
+                      ${a.kind==="rest_api"?o`<p>
                               Last fetched REST data; sensitive fields may be
                               omitted.
                             </p>`:p}
                       <pre>
-${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
+${typeof a.result=="string"?a.result:JSON.stringify(a.result,null,2)}</pre>
                     `}
           </section>`:p}
     <div class="actions">
@@ -2302,31 +2634,31 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
       >
     </div>
     ${e?o`<p>Raw library result; sensitive fields may be omitted.</p>
-            <pre>${JSON.stringify(a,null,2)}</pre>`:p}
-  `}function gs(a){return a&&typeof a=="object"&&"name"in a&&typeof a.name=="string"?a.name:""}function vs(a,e){return e==null?o`<section>
-      <h3>${a}</h3>
+            <pre>${JSON.stringify(n,null,2)}</pre>`:p}
+  `}function La(n){return n&&typeof n=="object"&&"name"in n&&typeof n.name=="string"?n.name:""}function Da(n,e){return e==null?o`<section>
+      <h3>${n}</h3>
       <p>Not reported.</p>
     </section>`:typeof e!="object"||!("items"in e)||!Array.isArray(e.items)?o`<section>
-      <h3>${a}</h3>
+      <h3>${n}</h3>
       <p>Unexpected format; see the raw event definition.</p>
     </section>`:e.items.length?o`
     <section>
-      <h3>${a}</h3>
+      <h3>${n}</h3>
       <ul class="event-items">
         ${e.items.map(t=>{if(!t||typeof t!="object"||Array.isArray(t))return o`<li>
               Unexpected item format; see the raw event definition.
-            </li>`;let i=Object.fromEntries(Object.entries(t)),s=r=>typeof r=="string"&&r?r:"Not reported",n=i.values;return o`<li>
-            <strong>${s(i.nice_name||i.name)}</strong>
+            </li>`;let i=Object.fromEntries(Object.entries(t)),a=r=>typeof r=="string"&&r?r:"Not reported",s=i.values;return o`<li>
+            <strong>${a(i.nice_name||i.name)}</strong>
             <dl>
               <dt>Name</dt>
-              <dd>${s(i.name)}</dd>
+              <dd>${a(i.name)}</dd>
               <dt>Type</dt>
-              <dd>${s(i.value_type)}</dd>
+              <dd>${a(i.value_type)}</dd>
               <dt>Values</dt>
               <dd>
-                ${Array.isArray(n)&&n.every(r=>typeof r=="string")?n.length?o`<ul>
-                          ${n.map(r=>o`<li>${r}</li>`)}
-                        </ul>`:"None reported":n==null?"Not reported":"Unexpected format; see the raw event definition."}
+                ${Array.isArray(s)&&s.every(r=>typeof r=="string")?s.length?o`<ul>
+                          ${s.map(r=>o`<li>${r}</li>`)}
+                        </ul>`:"None reported":s==null?"Not reported":"Unexpected format; see the raw event definition."}
               </dd>
               <dt>Property state</dt>
               <dd>
@@ -2337,9 +2669,9 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
       </ul>
     </section>
   `:o`<section>
-      <h3>${a}</h3>
+      <h3>${n}</h3>
       <p>None reported.</p>
-    </section>`}function xs(a){if(!a||typeof a!="object"||Array.isArray(a))return o`<pre>${JSON.stringify(a,null,2)}</pre>`;let e=Object.fromEntries(Object.entries(a)),t=s=>typeof s=="string"&&s?s:"Not reported",i=s=>typeof s=="boolean"?s?"Yes":"No":"Not reported";return o`
+    </section>`}function Ia(n){if(!n||typeof n!="object"||Array.isArray(n))return o`<pre>${JSON.stringify(n,null,2)}</pre>`;let e=Object.fromEntries(Object.entries(n)),t=a=>typeof a=="string"&&a?a:"Not reported",i=a=>typeof a=="boolean"?a?"Yes":"No":"Not reported";return o`
     <div class="event-badges" aria-label="Event status">
       <span class="event-badge">Available: ${i(e.is_available)}</span>
       <span class="event-badge">Stateful: ${i(e.stateful)}</span>
@@ -2355,51 +2687,51 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
       <dt>Application data</dt>
       <dd>${i(e.is_application_data)}</dd>
     </dl>
-    ${vs("Sources",e.source)}
-    ${vs("Data",e.data)}
+    ${Da("Sources",e.source)}
+    ${Da("Data",e.data)}
     <details>
       <summary>Raw event definition</summary>
-      <pre>${JSON.stringify(a,null,2)}</pre>
+      <pre>${JSON.stringify(n,null,2)}</pre>
     </details>
-  `}function $s(a){if(!a||typeof a!="object"||Array.isArray(a))return o`<pre>${JSON.stringify(a,null,2)}</pre>`;let e=Object.entries(a);if(e.some(([n,r])=>{let l=n.startsWith("Sensor.");if(!l&&!/^(Heater|Fan)\./.test(n)||!r||typeof r!="object"||Array.isArray(r))return!0;let c=l?{id:"string",name:"string",celsius:"number",fahrenheit:"number"}:{id:"string",status:"string",status_raw:"string",intensity:"number",time_until_stop:"number"};return Object.entries(r).some(([d,u])=>!Object.hasOwn(c,d)||u!==null&&typeof u!==c[d])}))return o`<pre>${JSON.stringify(a,null,2)}</pre>`;if(!e.length)return o`<p>No temperature devices reported.</p>`;let t=[["Sensor","Sensors"],["Heater","Heaters"],["Fan","Fans"]],i=n=>typeof n=="string"&&n?n:"Not reported",s=(n,r)=>typeof n=="number"&&Number.isFinite(n)?`${n} ${r}`:"Not reported";return o`${t.map(([n,r])=>{let l=E(e.filter(([c])=>c.startsWith(`${n}.`)),([c,d])=>n==="Sensor"&&d&&typeof d=="object"&&"name"in d&&typeof d.name=="string"&&d.name?d.name:c);return l.length?o`
+  `}function Ta(n){if(!n||typeof n!="object"||Array.isArray(n))return o`<pre>${JSON.stringify(n,null,2)}</pre>`;let e=Object.entries(n);if(e.some(([s,r])=>{let c=s.startsWith("Sensor.");if(!c&&!/^(Heater|Fan)\./.test(s)||!r||typeof r!="object"||Array.isArray(r))return!0;let l=c?{id:"string",name:"string",celsius:"number",fahrenheit:"number"}:{id:"string",status:"string",status_raw:"string",intensity:"number",time_until_stop:"number"};return Object.entries(r).some(([d,u])=>!Object.hasOwn(l,d)||u!==null&&typeof u!==l[d])}))return o`<pre>${JSON.stringify(n,null,2)}</pre>`;if(!e.length)return o`<p>No temperature devices reported.</p>`;let t=[["Sensor","Sensors"],["Heater","Heaters"],["Fan","Fans"]],i=s=>typeof s=="string"&&s?s:"Not reported",a=(s,r)=>typeof s=="number"&&Number.isFinite(s)?`${s} ${r}`:"Not reported";return o`${t.map(([s,r])=>{let c=E(e.filter(([l])=>l.startsWith(`${s}.`)),([l,d])=>s==="Sensor"&&d&&typeof d=="object"&&"name"in d&&typeof d.name=="string"&&d.name?d.name:l);return c.length?o`
       <section>
         <h3>${r}</h3>
         <ul class="interface-item-list" role="list" aria-label=${r}>
-          ${l.map(([c,d])=>{let u=d;return o`<li>
+          ${c.map(([l,d])=>{let u=d;return o`<li>
               <h4>
-                ${n==="Sensor"&&u.name?i(u.name):c}
+                ${s==="Sensor"&&u.name?i(u.name):l}
               </h4>
               <dl>
-                ${n==="Sensor"?o`
+                ${s==="Sensor"?o`
                         <dt>ID</dt>
-                        <dd>${c}</dd>
+                        <dd>${l}</dd>
                         <dt>Celsius</dt>
-                        <dd>${s(u.celsius,"\xB0C")}</dd>
+                        <dd>${a(u.celsius,"\xB0C")}</dd>
                         <dt>Fahrenheit</dt>
-                        <dd>${s(u.fahrenheit,"\xB0F")}</dd>
+                        <dd>${a(u.fahrenheit,"\xB0F")}</dd>
                       `:o`
                         <dt>Status</dt>
                         <dd>${i(u.status_raw||u.status)}</dd>
                         <dt>Time until stop after manual activation</dt>
-                        <dd>${s(u.time_until_stop,"seconds")}</dd>
+                        <dd>${a(u.time_until_stop,"seconds")}</dd>
                       `}
               </dl>
             </li>`})}
         </ul>
       </section>
-    `:p})}`}function Cs(a){try{let e=new URL(a);if((e.protocol==="https:"||e.protocol==="http:")&&!e.username&&!e.password)return e}catch{return null}return null}function ue(a,e){return a?o`<p
+    `:p})}`}function za(n){try{let e=new URL(n);if((e.protocol==="https:"||e.protocol==="http:")&&!e.username&&!e.password)return e}catch{return null}return null}function de(n,e){return n?o`<p
         class=${e?"error":""}
         role=${e?"alert":"status"}
       >
-        ${a}
-      </p>`:p}var Bn={yes:"\u2713",no:"\u2013",failed:"\u2717",unknown:"?"},he={description:"Read-only device interface data.",opens:"Opens read-only details"},qt=class{constructor(e,t,i){this.views=e;this.interfaces=t;this.host=i;this.mdnsSd=new Vt(this.views,this.interfaces,this.host);this.siren=new Ut(this.interfaces);this.firmware=new zt(this.views,this.interfaces,this.host);this.renderItems=({name:e,result:t},i={})=>ms(e,t,i.pir,i.ports)??o`<pre>${JSON.stringify(t,null,2)}</pre>`;this.portDefinition={description:"Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes.",opens:"Opens read-only details",notices:()=>ue(this.interfaces.state.portMessage,this.interfaces.state.portFailed),render:e=>this.renderItems(e,{ports:this.portControls(e)})};this.definitions={device_configuration:{...he,covered:()=>this.interfaces.state.configurationApi!==null,render:({result:e})=>bs(e,this.interfaces.state.configurationApi,this.interfaces.state.configurationRaw,this.interfaces.state.configurationSearch,this.interfaces.openConfigurationApi,()=>this.interfaces.update({configurationRaw:!this.interfaces.state.configurationRaw}),t=>this.interfaces.update({configurationSearch:t}),this.host.eventContext)},"device_configuration.mdnssd":{description:"View and configure mDNS-SD settings.",opens:"Opens mDNS-SD settings",notices:()=>ue(this.interfaces.state.mdnsMessage,this.interfaces.state.mdnsFailed),render:({device:e,connected:t,result:i})=>this.mdnsSd.renderMdnsSd(e,t,i)},event_instances:{description:"Read-only event definitions, not live events.",opens:"Opens read-only details",covered:()=>this.interfaces.state.eventTopic!==null,render:({result:e})=>ws(e,this.interfaces.openEvent,this.interfaces.state.eventTopic,this.host.eventContext,this.interfaces.state.eventSearch,t=>this.interfaces.update({eventSearch:t}))},firmware_management:{description:"Read and manage the device firmware.",opens:"Opens firmware upgrades",notices:()=>ue(this.interfaces.state.firmwareMessage,this.interfaces.state.firmwareFailed),covered:()=>this.interfaces.state.firmwareUpgradeOpen,render:({device:e,connected:t,result:i})=>this.firmware.renderFirmware(e,t,i)},io_port_management:{...this.portDefinition,opens:"Opens port controls"},pir_sensor_configuration:{description:"View and configure PIR sensor sensitivity.",opens:"Opens read-only details",notices:()=>ue(this.interfaces.state.pirMessage,this.interfaces.state.pirFailed),render:e=>this.renderItems(e,{pir:{enabled:this.editable(e,this.interfaces.state.pirPending),edit:this.interfaces.state.pirEdit?.serial===e.device.serial?this.interfaces.state.pirEdit:null,start:(t,i)=>this.interfaces.pir.edit(e.device.serial,t,i),change:(t,i)=>this.interfaces.pir.change(t,i),save:()=>{this.interfaces.pir.save()},cancel:()=>this.interfaces.pir.cancel()}})},port_cgi:{...this.portDefinition,notices:e=>{let t=this.views.data(e.serial).portStateError;return o`${t?o`<p class="error" role="alert">
+        ${n}
+      </p>`:p}var cr={yes:"\u2713",no:"\u2013",failed:"\u2717",unknown:"?"},me={description:"Read-only device interface data.",opens:"Opens read-only details"},Xt=class{constructor(e,t,i){this.views=e;this.interfaces=t;this.host=i;this.mdnsSd=new jt(this.views,this.interfaces,this.host);this.siren=new Kt(this.interfaces);this.sirenConfig=new Wt(this.interfaces);this.firmware=new Bt(this.views,this.interfaces,this.host);this.renderItems=({name:e,result:t},i={})=>Pa(e,t,i.pir,i.ports)??o`<pre>${JSON.stringify(t,null,2)}</pre>`;this.portDefinition={description:"Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes.",opens:"Opens read-only details",notices:()=>de(this.interfaces.state.portMessage,this.interfaces.state.portFailed),render:e=>this.renderItems(e,{ports:this.portControls(e)})};this.definitions={device_configuration:{...me,covered:()=>this.interfaces.state.configurationApi!==null,render:({result:e})=>Fa(e,this.interfaces.state.configurationApi,this.interfaces.state.configurationRaw,this.interfaces.state.configurationSearch,this.interfaces.openConfigurationApi,()=>this.interfaces.update({configurationRaw:!this.interfaces.state.configurationRaw}),t=>this.interfaces.update({configurationSearch:t}),this.host.eventContext)},"device_configuration.mdnssd":{description:"View and configure mDNS-SD settings.",opens:"Opens mDNS-SD settings",notices:()=>de(this.interfaces.state.mdnsMessage,this.interfaces.state.mdnsFailed),render:({device:e,connected:t,result:i})=>this.mdnsSd.renderMdnsSd(e,t,i)},"device_configuration.siren_and_light":{description:"See what the sirens and lights are doing, start or stop them, and run health checks.",opens:"Opens siren and light controls",notices:()=>de(this.interfaces.state.sirenConfigMessage,this.interfaces.state.sirenConfigFailed),render:e=>this.sirenConfig.renderSirenConfiguration(e.device,this.editable(e,this.interfaces.state.sirenConfigPending),e.result)},event_instances:{description:"Read-only event definitions, not live events.",opens:"Opens read-only details",covered:()=>this.interfaces.state.eventTopic!==null,render:({result:e})=>Ra(e,this.interfaces.openEvent,this.interfaces.state.eventTopic,this.host.eventContext,this.interfaces.state.eventSearch,t=>this.interfaces.update({eventSearch:t}))},firmware_management:{description:"Read and manage the device firmware.",opens:"Opens firmware upgrades",notices:()=>de(this.interfaces.state.firmwareMessage,this.interfaces.state.firmwareFailed),covered:()=>this.interfaces.state.firmwareUpgradeOpen,render:({device:e,connected:t,result:i})=>this.firmware.renderFirmware(e,t,i)},io_port_management:{...this.portDefinition,opens:"Opens port controls"},pir_sensor_configuration:{description:"View and configure PIR sensor sensitivity.",opens:"Opens read-only details",notices:()=>de(this.interfaces.state.pirMessage,this.interfaces.state.pirFailed),render:e=>this.renderItems(e,{pir:{enabled:this.editable(e,this.interfaces.state.pirPending),edit:this.interfaces.state.pirEdit?.serial===e.device.serial?this.interfaces.state.pirEdit:null,start:(t,i)=>this.interfaces.pir.edit(e.device.serial,t,i),change:(t,i)=>this.interfaces.pir.change(t,i),save:()=>{this.interfaces.pir.save()},cancel:()=>this.interfaces.pir.cancel()}})},port_cgi:{...this.portDefinition,notices:e=>{let t=this.views.data(e.serial).portStateError;return o`${t?o`<p class="error" role="alert">
                 Could not read output states: ${t}
-              </p>`:p}${this.portDefinition.notices?.(e)}`}},siren_and_light:{description:"See what the sirens and lights are doing, and start or stop them.",opens:"Opens siren and light controls",notices:()=>ue(this.interfaces.state.sirenMessage,this.interfaces.state.sirenFailed),render:e=>this.siren.renderSirenAndLight(e.device,this.editable(e,this.interfaces.state.sirenPending),e.result)},temperature_control:{...he,render:({result:e})=>$s(e)}}}definition(e){return Object.hasOwn(this.definitions,e)?this.definitions[e]:he}editable({device:e,connected:t,pending:i,name:s},n){return t&&!i&&!n&&this.views.resultStatus(e.serial,s)==="fresh"}portControls(e){let{device:t}=e;return{states:this.views.data(t.serial).portStates,enabled:this.editable(e,this.interfaces.state.portPending),edit:this.interfaces.state.portEdit?.serial===t.serial?this.interfaces.state.portEdit:null,start:(i,s,n,r)=>this.interfaces.ports.edit(t.serial,i,s,n,r),change:(i,s)=>this.interfaces.ports.change(i,s),save:()=>{this.interfaces.ports.save()},cancel:()=>this.interfaces.ports.cancel(),toggle:(i,s)=>{this.interfaces.ports.toggle(t.serial,i,s)},toggleManaged:(i,s)=>{this.interfaces.ports.toggleManaged(t.serial,i,s)}}}renderInterfaceDialog(e,t){let i=this.interfaces.state.selected,s=this.views.data(e.serial).interfaces?.find(M=>M.name===i),n=i?Te(i,s?.configuration_api_id).title:"",r=i?this.views.pending(e.serial,this.interfaces.readKey(i)):!1,l=i?this.views.resultRefresh(e.serial,i)?.error:"",c=this.views.data(e.serial).interfaceResults,d=this.interfaces.state.eventTopic,u=c?.get("event_instances"),h=d!==null&&u!==null&&typeof u=="object"&&!Array.isArray(u)&&Object.hasOwn(u,d),g=h?Object.entries(u).find(([M])=>M===d)?.[1]:void 0,f=d!==null?H(d):null,m=this.interfaces.state.configurationApi,w=c?.get("device_configuration"),x=m!==null&&w&&typeof w=="object"&&!Array.isArray(w)?Object.entries(w).find(([M])=>M===m)?.[1]:void 0,k=Ne(x)?x:null,_=i?this.definition(i):he;return o`
+              </p>`:p}${this.portDefinition.notices?.(e)}`}},siren_and_light:{description:"See what the sirens and lights are doing, and start or stop them.",opens:"Opens siren and light controls",notices:()=>de(this.interfaces.state.sirenMessage,this.interfaces.state.sirenFailed),render:e=>this.siren.renderSirenAndLight(e.device,this.editable(e,this.interfaces.state.sirenPending),e.result)},temperature_control:{...me,render:({result:e})=>Ta(e)}}}definition(e){return Object.hasOwn(this.definitions,e)?this.definitions[e]:me}editable({device:e,connected:t,pending:i,name:a},s){return t&&!i&&!s&&this.views.resultStatus(e.serial,a)==="fresh"}portControls(e){let{device:t}=e;return{states:this.views.data(t.serial).portStates,enabled:this.editable(e,this.interfaces.state.portPending),edit:this.interfaces.state.portEdit?.serial===t.serial?this.interfaces.state.portEdit:null,start:(i,a,s,r)=>this.interfaces.ports.edit(t.serial,i,a,s,r),change:(i,a)=>this.interfaces.ports.change(i,a),save:()=>{this.interfaces.ports.save()},cancel:()=>this.interfaces.ports.cancel(),toggle:(i,a)=>{this.interfaces.ports.toggle(t.serial,i,a)},toggleManaged:(i,a)=>{this.interfaces.ports.toggleManaged(t.serial,i,a)}}}renderInterfaceDialog(e,t){let i=this.interfaces.state.selected,a=this.views.data(e.serial).interfaces?.find(F=>F.name===i),s=i?Ne(i,a?.configuration_api_id).title:"",r=i?this.views.pending(e.serial,this.interfaces.readKey(i)):!1,c=i?this.views.resultRefresh(e.serial,i)?.error:"",l=this.views.data(e.serial).interfaceResults,d=this.interfaces.state.eventTopic,u=l?.get("event_instances"),h=d!==null&&u!==null&&typeof u=="object"&&!Array.isArray(u)&&Object.hasOwn(u,d),f=h?Object.entries(u).find(([F])=>F===d)?.[1]:void 0,g=d!==null?B(d):null,m=this.interfaces.state.configurationApi,w=l?.get("device_configuration"),$=m!==null&&w&&typeof w=="object"&&!Array.isArray(w)?Object.entries(w).find(([F])=>F===m)?.[1]:void 0,A=We($)?$:null,_=i?this.definition(i):me;return o`
       <axis-dialog
         class="interface-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"interface-details-dialog"}
-        .heading=${i?`Interface: ${n}`:"Interface details"}
+        .heading=${i?`Interface: ${s}`:"Interface details"}
         .covered=${_.covered?.()??!1}
         .autofocusClose=${!0}
         .closeDisabled=${this.interfaces.state.firmwarePending}
@@ -2408,7 +2740,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
         .extraControls=${o`
           <axis-button
             .busy=${r}
-            ?disabled=${!t||r||!i||this.interfaces.state.mdnsPending||this.interfaces.state.mdnsScanPending||this.interfaces.state.pirPending||this.interfaces.state.portPending||this.interfaces.state.sirenPending||this.interfaces.state.firmwarePending}
+            ?disabled=${!t||r||!i||this.interfaces.state.mdnsPending||this.interfaces.state.mdnsScanPending||this.interfaces.state.pirPending||this.interfaces.state.portPending||this.interfaces.state.sirenPending||this.interfaces.state.sirenConfigPending||this.interfaces.state.firmwarePending}
             @click=${()=>i&&this.interfaces.show(e.serial,i,!0)}
             >Refresh interface</axis-button
           >
@@ -2416,40 +2748,40 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
         .content=${o`
           <p>${_.description}</p>
           ${_.notices?.(e)??p}
-          ${r&&!(i&&c?.has(i))?o`<p role="status">Reading interface…</p>`:p}
-          ${l?o`<p class="error" role="alert">${l}</p>
+          ${r&&!(i&&l?.has(i))?o`<p role="status">Reading interface…</p>`:p}
+          ${c?o`<p class="error" role="alert">${c}</p>
                   <axis-button
                     ?disabled=${!t||r}
                     @click=${()=>i&&this.interfaces.show(e.serial,i,!0)}
-                    >Retry ${n}</axis-button
+                    >Retry ${s}</axis-button
                   >`:p}
-          ${i&&c?.has(i)?(_.render??this.renderItems)({device:e,connected:t,pending:r,name:i,result:c.get(i)}):p}
+          ${i&&l?.has(i)?(_.render??this.renderItems)({device:e,connected:t,pending:r,name:i,result:l.get(i)}):p}
         `}
       ></axis-dialog>
       <axis-dialog
         class="configuration-api-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"configuration-api-details-dialog"}
-        .heading=${k?`API: ${X(k.api_id)} (${k.major_version})`:"API details"}
+        .heading=${A?`API: ${G(A.api_id)} (${A.major_version})`:"API details"}
         .autofocusClose=${!0}
         @axis-close=${this.interfaces.closeConfigurationApi}
         @axis-cancel=${this.interfaces.closeConfigurationApi}
-        .content=${k?ys(k,this.interfaces.state.configurationApiRaw,()=>this.interfaces.update({configurationApiRaw:!this.interfaces.state.configurationApiRaw}),t,this.interfaces.state.configurationResource,M=>{this.interfaces.readConfigurationResource(e.serial,k.api_id,k.major_version,M)}):o`<p>This API is no longer reported.</p>`}
+        .content=${A?Ma(A,this.interfaces.state.configurationApiRaw,()=>this.interfaces.update({configurationApiRaw:!this.interfaces.state.configurationApiRaw}),t,this.interfaces.state.configurationResource,F=>{this.interfaces.readConfigurationResource(e.serial,A.api_id,A.major_version,F)}):o`<p>This API is no longer reported.</p>`}
       ></axis-dialog>
       ${this.firmware.renderFirmwareUpgrade(e,t)}
       <axis-dialog
         class="event-instance-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"event-instance-details-dialog"}
-        .heading=${f?`Event: ${f.title}`:"Event details"}
-        .extraHeader=${f?.subtitle?o`<p class="application-meta">${f.subtitle}</p>`:p}
+        .heading=${g?`Event: ${g.title}`:"Event details"}
+        .extraHeader=${g?.subtitle?o`<p class="application-meta">${g.subtitle}</p>`:p}
         .autofocusClose=${!0}
         @axis-close=${this.interfaces.closeEvent}
         @axis-cancel=${this.interfaces.closeEvent}
         .content=${h?o`<p>Read-only event definition, not a live event.</p>
-                ${xs(g)}`:o`<p>This event is no longer reported.</p>`}
+                ${Ia(f)}`:o`<p>This event is no longer reported.</p>`}
       ></axis-dialog>
-    `}renderDeviceActions(e,t){let i=this.interfaces.state,s=!t||i.restartPending||i.firmwarePending;return o`<axis-card class="device-actions">
+    `}renderDeviceActions(e,t){let i=this.interfaces.state,a=!t||i.restartPending||i.firmwarePending;return o`<axis-card class="device-actions">
       <h3>Device actions</h3>
       ${i.restartConfirming?o`<p>Restart ${D(e)} (${e.serial})?</p>
               <div class="actions">
@@ -2467,17 +2799,17 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                 >
               </div>`:o`<div class="actions">
               <axis-button
-                ?disabled=${s}
+                ?disabled=${a}
                 @click=${()=>this.interfaces.update({restartMessage:"",restartConfirming:!0})}
                 >Restart device</axis-button
               >
               <axis-button
-                ?disabled=${s}
+                ?disabled=${a}
                 @click=${()=>{this.interfaces.firmware.start(e.serial,"upgrade")}}
                 >Upgrade firmware…</axis-button
               >
               <axis-button
-                ?disabled=${s}
+                ?disabled=${a}
                 @click=${()=>{this.interfaces.firmware.start(e.serial,"factory_default")}}
                 >Factory default…</axis-button
               >
@@ -2498,20 +2830,20 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
           .loading=${this.host.state.loading==="view"}
         ></axis-device-health>
         ${this.renderDeviceActions(e,t)}
-      `}let{apis:i,interfaces:s}=this.views.data(e.serial),n=i?.some(m=>m.id==="device-config"),r=this.views.data(e.serial).interfaceResults?.get("device_configuration"),l=n&&r&&typeof r=="object"&&!Array.isArray(r)?Object.entries(r):[],c=this.views.resultRefresh(e.serial,"device_configuration")?.error,d=[...this.interfaces.state.showDiscoveryApis?(i??[]).map(m=>({source:"discovery",name:m.name||m.id,api:m})):[],...this.interfaces.state.showConfigurationApis?l.flatMap(([m,w])=>Ne(w)?[{source:"configuration",name:X(w.api_id),id:m,api:w}]:[]):[]],u=E(s??[],m=>Te(m.name,m.configuration_api_id).title),h=u.filter(m=>m.supported||m.availability==="unknown"||m.name==="firmware_management"),g=u.filter(m=>!m.supported&&m.availability!=="unknown"&&m.name!=="firmware_management"),f=m=>{let w=Te(m.name,m.configuration_api_id),x=Dt(m.name),k=m.availability==="unknown",{identity:_,facts:M}=os(m),b=x?`Opens ${qe(x)}`:this.definition(m.name).opens;return o`<li>
+      `}let{apis:i,interfaces:a}=this.views.data(e.serial),s=i?.some(m=>m.id==="device-config"),r=this.views.data(e.serial).interfaceResults?.get("device_configuration"),c=s&&r&&typeof r=="object"&&!Array.isArray(r)?Object.entries(r):[],l=this.views.resultRefresh(e.serial,"device_configuration")?.error,d=[...this.interfaces.state.showDiscoveryApis?(i??[]).map(m=>({source:"discovery",name:m.name||m.id,api:m})):[],...this.interfaces.state.showConfigurationApis?c.flatMap(([m,w])=>We(w)?[{source:"configuration",name:G(w.api_id),id:m,api:w}]:[]):[]],u=E(a??[],m=>Ne(m.name,m.configuration_api_id).title),h=u.filter(m=>m.supported||m.availability==="unknown"||m.name==="firmware_management"),f=u.filter(m=>!m.supported&&m.availability!=="unknown"&&m.name!=="firmware_management"),g=m=>{let w=Ne(m.name,m.configuration_api_id),$=Vt(m.name),A=m.availability==="unknown",{identity:_,facts:F}=$a(m),b=$?`Opens ${Be($)}`:this.definition(m.name).opens;return o`<li>
         <axis-button
           data-interface=${m.name}
-          title=${b===he.opens?b:p}
+          title=${b===me.opens?b:p}
           class=${m.name==="applications"?"application-trigger":m.name==="api_discovery"?"api-trigger":""}
           .pressed=${this.interfaces.state.selected===m.name}
           .busy=${this.views.pending(e.serial,this.interfaces.readKey(m.name))}
-          ?disabled=${!t||!m.supported&&!k&&m.name!=="firmware_management"||this.interfaces.state.restartPending}
+          ?disabled=${!t||!m.supported&&!A&&m.name!=="firmware_management"||this.interfaces.state.restartPending}
           @click=${()=>this.interfaces.show(e.serial,m.name)}
         >
           <span class="application-info">
             <span class="view-label">
               ${w.title}
-              ${x?p:o`<axis-view-status
+              ${$?p:o`<axis-view-status
                       aria-hidden="true"
                       .state=${this.views.resultStatus(e.serial,m.name)}
                       .refreshedAt=${this.views.resultRefresh(e.serial,m.name)?.refreshedAt??null}
@@ -2519,12 +2851,12 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
             </span>
             <span class="application-meta">${_}</span>
             <span class="application-meta"
-              >${M.map((F,$e)=>o`${$e?" \xB7 ":""}<span aria-hidden="true"
-                      >${Bn[F.state]}</span
+              >${F.map((M,ke)=>o`${ke?" \xB7 ":""}<span aria-hidden="true"
+                      >${cr[M.state]}</span
                     >
-                    ${F.text}`)}</span
+                    ${M.text}`)}</span
             >
-            ${b===he.opens?p:o`<span class="application-meta">${b}</span>`}
+            ${b===me.opens?p:o`<span class="application-meta">${b}</span>`}
           </span>
         </axis-button>
       </li>`};return o`
@@ -2570,16 +2902,16 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                 >`:p}
         ${this.host.state.deviceView==="APIs"&&i?.length===0?o`<p>No APIs reported by the device.</p>`:p}
         ${this.host.state.deviceView==="APIs"&&!this.interfaces.state.showDiscoveryApis&&!this.interfaces.state.showConfigurationApis?o`<p>Enable a source to see its APIs.</p>`:p}
-        ${this.host.state.deviceView==="APIs"&&n&&c?o`<p class="error" role="alert">
-                  Device Configuration discovery failed: ${c}
+        ${this.host.state.deviceView==="APIs"&&s&&l?o`<p class="error" role="alert">
+                  Device Configuration discovery failed: ${l}
                 </p>
                 <axis-button
                   ?disabled=${!t||this.views.pending(e.serial,this.interfaces.readKey("device_configuration"))}
                   @click=${()=>this.interfaces.refreshConfigurationCatalog(e.serial)}
                   >Retry Device Configuration</axis-button
                 >`:p}
-        ${this.host.state.deviceView==="APIs"&&n&&this.views.pending(e.serial,this.interfaces.readKey("device_configuration"))?o`<p role="status">Reading Device Configuration APIs…</p>`:p}
-        ${this.host.state.deviceView==="APIs"&&n&&r!==void 0&&(!r||typeof r!="object"||Array.isArray(r)||l.some(([,m])=>!Ne(m)))?o`<p>
+        ${this.host.state.deviceView==="APIs"&&s&&this.views.pending(e.serial,this.interfaces.readKey("device_configuration"))?o`<p role="status">Reading Device Configuration APIs…</p>`:p}
+        ${this.host.state.deviceView==="APIs"&&s&&r!==void 0&&(!r||typeof r!="object"||Array.isArray(r)||c.some(([,m])=>!We(m)))?o`<p>
                 Some Device Configuration API data could not be displayed. Open
                 Device Configuration APIs in Interfaces to inspect the raw data.
               </p>`:p}
@@ -2591,29 +2923,29 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                   @click=${()=>this.host.showView(e.serial,"Interfaces",!0)}
                   >Retry interfaces</axis-button
                 >`:p}
-        ${this.host.state.deviceView==="Interfaces"&&s?.length===0?o`<p>No interfaces reported by the device.</p>`:p}
+        ${this.host.state.deviceView==="Interfaces"&&a?.length===0?o`<p>No interfaces reported by the device.</p>`:p}
         ${this.host.state.deviceView==="Interfaces"&&h.length?o`<axis-button-list
                 .eventContext=${this.host.eventContext}
                 .label=${"Interfaces"}
-                .items=${h.map(f)}
+                .items=${h.map(g)}
               ></axis-button-list>`:p}
-        ${this.host.state.deviceView==="Interfaces"&&g.length?o`<details class="unsupported-interfaces">
+        ${this.host.state.deviceView==="Interfaces"&&f.length?o`<details class="unsupported-interfaces">
                 <summary>
-                  Unsupported interfaces (${g.length})
+                  Unsupported interfaces (${f.length})
                 </summary>
                 <axis-button-list
                   .eventContext=${this.host.eventContext}
                   .label=${"Unsupported interfaces"}
-                  .items=${g.map(f)}
+                  .items=${f.map(g)}
                 ></axis-button-list>
               </details>`:p}
         ${this.host.state.deviceView==="APIs"&&i?o`<axis-button-list
                 .eventContext=${this.host.eventContext}
                 .label=${"APIs"}
-                .items=${E(d,m=>m.name).map(m=>{if(m.source==="configuration"){let{api:b,id:F}=m;return o`<li>
+                .items=${E(d,m=>m.name).map(m=>{if(m.source==="configuration"){let{api:b,id:M}=m;return o`<li>
                       <axis-button
-                        data-configuration-api=${F}
-                        @click=${()=>this.interfaces.openConfigurationApiFromPage(F)}
+                        data-configuration-api=${M}
+                        @click=${()=>this.interfaces.openConfigurationApiFromPage(M)}
                       >
                         <span class="application-info">
                           <span>${m.name}</span>
@@ -2628,25 +2960,25 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                           >
                         </span>
                       </axis-button>
-                    </li>`}let{api:w}=m,x=w.interface_name||(w.id?s?.find(b=>b.api_id===w.id&&b.supported)?.name:void 0),k=x?Dt(x):null,_=Cs(w.doc_link),M=x?k?`Opens ${qe(k)}`:x==="io_port_management"?`Opens port controls: ${x}`:`Opens read-only details: ${x}`:_?w.doc_link:"Documentation unavailable";return o`<li>
+                    </li>`}let{api:w}=m,$=w.interface_name||(w.id?a?.find(b=>b.api_id===w.id&&b.supported)?.name:void 0),A=$?Vt($):null,_=za(w.doc_link),F=$?A?`Opens ${Be(A)}`:$==="io_port_management"?`Opens port controls: ${$}`:`Opens read-only details: ${$}`:_?w.doc_link:"Documentation unavailable";return o`<li>
                     <axis-button
-                      data-interface=${x??p}
-                      aria-label=${x?w.name||w.id:p}
-                      title=${x?M:p}
-                      href=${!x&&_?_.href:p}
-                      target=${!x&&_?"_blank":p}
-                      rel=${!x&&_?"noopener noreferrer":p}
-                      .busy=${!!(x&&this.views.pending(e.serial,this.interfaces.readKey(x)))}
-                      ?disabled=${x?!t||this.interfaces.state.restartPending:!_}
-                      @click=${()=>x&&this.interfaces.show(e.serial,x)}
+                      data-interface=${$??p}
+                      aria-label=${$?w.name||w.id:p}
+                      title=${$?F:p}
+                      href=${!$&&_?_.href:p}
+                      target=${!$&&_?"_blank":p}
+                      rel=${!$&&_?"noopener noreferrer":p}
+                      .busy=${!!($&&this.views.pending(e.serial,this.interfaces.readKey($)))}
+                      ?disabled=${$?!t||this.interfaces.state.restartPending:!_}
+                      @click=${()=>$&&this.interfaces.show(e.serial,$)}
                     >
                       <span class="application-info">
                         <span class="view-label">
                           ${w.name||w.id}
-                          ${x&&!k?o`<axis-view-status
+                          ${$&&!A?o`<axis-view-status
                                   aria-hidden="true"
-                                  .state=${this.views.resultStatus(e.serial,x)}
-                                  .refreshedAt=${this.views.resultRefresh(e.serial,x)?.refreshedAt??null}
+                                  .state=${this.views.resultStatus(e.serial,$)}
+                                  .refreshedAt=${this.views.resultRefresh(e.serial,$)?.refreshedAt??null}
                                 ></axis-view-status>`:p}
                         </span>
                         <span class="application-meta">
@@ -2654,13 +2986,13 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                           ${w.version||"Unknown"} — Status:
                           ${w.status||"Unknown"}
                         </span>
-                        <span class="application-meta"> ${M} </span>
+                        <span class="application-meta"> ${F} </span>
                       </span>
                     </axis-button>
                   </li>`})}
               ></axis-button-list>`:p}
       </axis-card>
-    `}};var Ss=C`
+    `}};var Va=C`
   .device-actions {
     display: block;
     margin-block-start: var(--axis-space-4);
@@ -2802,6 +3134,11 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
     gap: var(--axis-space-1);
     min-inline-size: 0;
   }
+  .siren-start label.siren-check {
+    display: flex;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
   .pir-controls input:not([type="range"]),
   .pir-controls select,
   .siren-start input,
@@ -2852,7 +3189,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
     align-items: center;
     gap: var(--axis-space-1);
   }
-`;var As=C`
+`;var Ua=C`
   .live-events {
     list-style: none;
     margin: 0;
@@ -3139,7 +3476,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
     overflow: hidden;
     white-space: nowrap;
   }
-`;var Ot={ATTRIBUTE:1,CHILD:2,PROPERTY:3,BOOLEAN_ATTRIBUTE:4,EVENT:5,ELEMENT:6},fe=a=>(...e)=>({_$litDirective$:a,values:e}),J=class{constructor(e){}get _$AU(){return this._$AM._$AU}_$AT(e,t,i){this._$Ct=e,this._$AM=t,this._$Ci=i}_$AS(e,t){return this.update(e,t)}update(e,t){return this.render(...t)}};var{I:jn}=ha,ks=a=>a;var Es=(a,e)=>e===void 0?a?._$litType$!==void 0:a?._$litType$===e;var _s=()=>document.createComment(""),me=(a,e,t)=>{let i=a._$AA.parentNode,s=e===void 0?a._$AB:e._$AA;if(t===void 0){let n=i.insertBefore(_s(),s),r=i.insertBefore(_s(),s);t=new jn(n,r,a,a.options)}else{let n=t._$AB.nextSibling,r=t._$AM,l=r!==a;if(l){let c;t._$AQ?.(a),t._$AM=a,t._$AP!==void 0&&(c=a._$AU)!==r._$AU&&t._$AP(c)}if(n!==s||l){let c=t._$AA;for(;c!==n;){let d=ks(c).nextSibling;ks(i).insertBefore(c,s),c=d}}}return t},Y=(a,e,t=a)=>(a._$AI(e,t),a),Wn={},Nt=(a,e=Wn)=>a._$AH=e,Ls=a=>a._$AH,Ht=a=>{a._$AR(),a._$AA.remove()};var Ps=(a,e,t)=>{let i=new Map;for(let s=e;s<=t;s++)i.set(a[s],s);return i},Li=fe(class extends J{constructor(a){if(super(a),a.type!==Ot.CHILD)throw Error("repeat() can only be used in text expressions")}dt(a,e,t){let i;t===void 0?t=e:e!==void 0&&(i=e);let s=[],n=[],r=0;for(let l of a)s[r]=i?i(l,r):r,n[r]=t(l,r),r++;return{values:n,keys:s}}render(a,e,t){return this.dt(a,e,t).values}update(a,[e,t,i]){let s=Ls(a),{values:n,keys:r}=this.dt(e,t,i);if(!Array.isArray(s))return this.ut=r,n;let l=this.ut??=[],c=[],d,u,h=0,g=s.length-1,f=0,m=n.length-1;for(;h<=g&&f<=m;)if(s[h]===null)h++;else if(s[g]===null)g--;else if(l[h]===r[f])c[f]=Y(s[h],n[f]),h++,f++;else if(l[g]===r[m])c[m]=Y(s[g],n[m]),g--,m--;else if(l[h]===r[m])c[m]=Y(s[h],n[m]),me(a,c[m+1],s[h]),h++,m--;else if(l[g]===r[f])c[f]=Y(s[g],n[f]),me(a,s[h],s[g]),g--,f++;else if(d===void 0&&(d=Ps(r,f,m),u=Ps(l,h,g)),d.has(l[h]))if(d.has(l[g])){let w=u.get(r[f]),x=w!==void 0?s[w]:null;if(x===null){let k=me(a,s[h]);Y(k,n[f]),c[f]=k}else c[f]=Y(x,n[f]),me(a,s[h],x),s[w]=null;f++}else Ht(s[g]),g--;else Ht(s[h]),h++;for(;f<=m;){let w=me(a,c[m+1]);Y(w,n[f]),c[f++]=w}for(;h<=g;){let w=s[h++];w!==null&&Ht(w)}return this.ut=r,Nt(a,c),O}});var Bt=class{constructor(e,t){this.events=e;this.host=t;this.closeEventLog=()=>{let e=this.events.selection;this.events.closeSelection(),e&&I(this.host.updateComplete(),()=>this.host.root(),{selector:"[data-live-event-topic]",attribute:"data-live-event-topic",value:e.topic,fallback:e.topic===null?"[data-event-all]":void 0})}}renderEvents(){return o`
+`;var Yt={ATTRIBUTE:1,CHILD:2,PROPERTY:3,BOOLEAN_ATTRIBUTE:4,EVENT:5,ELEMENT:6},ve=n=>(...e)=>({_$litDirective$:n,values:e}),Z=class{constructor(e){}get _$AU(){return this._$AM._$AU}_$AT(e,t,i){this._$Ct=e,this._$AM=t,this._$Ci=i}_$AS(e,t){return this.update(e,t)}update(e,t){return this.render(...t)}};var{I:dr}=Sn,Na=n=>n;var qa=(n,e)=>e===void 0?n?._$litType$!==void 0:n?._$litType$===e;var Oa=()=>document.createComment(""),we=(n,e,t)=>{let i=n._$AA.parentNode,a=e===void 0?n._$AB:e._$AA;if(t===void 0){let s=i.insertBefore(Oa(),a),r=i.insertBefore(Oa(),a);t=new dr(s,r,n,n.options)}else{let s=t._$AB.nextSibling,r=t._$AM,c=r!==n;if(c){let l;t._$AQ?.(n),t._$AM=n,t._$AP!==void 0&&(l=n._$AU)!==r._$AU&&t._$AP(l)}if(s!==a||c){let l=t._$AA;for(;l!==s;){let d=Na(l).nextSibling;Na(i).insertBefore(l,a),l=d}}}return t},Q=(n,e,t=n)=>(n._$AI(e,t),n),pr={},Jt=(n,e=pr)=>n._$AH=e,Ha=n=>n._$AH,Gt=n=>{n._$AR(),n._$AA.remove()};var Ba=(n,e,t)=>{let i=new Map;for(let a=e;a<=t;a++)i.set(n[a],a);return i},Ui=ve(class extends Z{constructor(n){if(super(n),n.type!==Yt.CHILD)throw Error("repeat() can only be used in text expressions")}dt(n,e,t){let i;t===void 0?t=e:e!==void 0&&(i=e);let a=[],s=[],r=0;for(let c of n)a[r]=i?i(c,r):r,s[r]=t(c,r),r++;return{values:s,keys:a}}render(n,e,t){return this.dt(n,e,t).values}update(n,[e,t,i]){let a=Ha(n),{values:s,keys:r}=this.dt(e,t,i);if(!Array.isArray(a))return this.ut=r,s;let c=this.ut??=[],l=[],d,u,h=0,f=a.length-1,g=0,m=s.length-1;for(;h<=f&&g<=m;)if(a[h]===null)h++;else if(a[f]===null)f--;else if(c[h]===r[g])l[g]=Q(a[h],s[g]),h++,g++;else if(c[f]===r[m])l[m]=Q(a[f],s[m]),f--,m--;else if(c[h]===r[m])l[m]=Q(a[h],s[m]),we(n,l[m+1],a[h]),h++,m--;else if(c[f]===r[g])l[g]=Q(a[f],s[g]),we(n,a[h],a[f]),f--,g++;else if(d===void 0&&(d=Ba(r,g,m),u=Ba(c,h,f)),d.has(c[h]))if(d.has(c[f])){let w=u.get(r[g]),$=w!==void 0?a[w]:null;if($===null){let A=we(n,a[h]);Q(A,s[g]),l[g]=A}else l[g]=Q($,s[g]),we(n,a[h],$),a[w]=null;g++}else Gt(a[f]),f--;else Gt(a[h]),h++;for(;g<=m;){let w=we(n,l[m+1]);Q(w,s[g]),l[g++]=w}for(;h<=f;){let w=a[h++];w!==null&&Gt(w)}return this.ut=r,Jt(n,l),O}});var Zt=class{constructor(e,t){this.events=e;this.host=t;this.closeEventLog=()=>{let e=this.events.selection;this.events.closeSelection(),e&&I(this.host.updateComplete(),()=>this.host.root(),{selector:"[data-live-event-topic]",attribute:"data-live-event-topic",value:e.topic,fallback:e.topic===null?"[data-event-all]":void 0})}}renderEvents(){return o`
       <section>
         <h3>Events</h3>
         <p role=${this.events.state==="error"?"alert":"status"}>
@@ -3164,29 +3501,29 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                 @click=${()=>this.events.select(null)}
                 >View all events</axis-button
               >
-            </li>`,...E([...this.events.groups],e=>H(e).title).map(e=>{let{title:t,subtitle:i}=H(e),s=this.events.groupSources(e),n=s.reduce((c,[,{latest:d}])=>!c||d.sequence>c.sequence?d:c,null),r=s.reduce((c,[,d])=>c+d.count,0),l=this.events.groupStatus(e);return o`<li>
+            </li>`,...E([...this.events.groups],e=>B(e).title).map(e=>{let{title:t,subtitle:i}=B(e),a=this.events.groupSources(e),s=a.reduce((l,[,{latest:d}])=>!l||d.sequence>l.sequence?d:l,null),r=a.reduce((l,[,d])=>l+d.count,0),c=this.events.groupStatus(e);return o`<li>
                 <axis-button
                   data-live-event-topic=${e}
                   @click=${()=>this.events.select(e)}
                 >
                   <span class="application-info"
                     ><span>${t}</span
-                    >${i?o`<span class="application-meta">${i}</span>`:p}${n?o`<span class="application-meta"
+                    >${i?o`<span class="application-meta">${i}</span>`:p}${s?o`<span class="application-meta"
                             >${r.toLocaleString("en-US")}
                             ${r===1?"event":"events"}, last at
-                            ${ze(n.received)}</span
-                          >`:p}${l?o`<span class="application-meta event-unsupported"
-                            >${l}</span
+                            ${Oe(s.received)}</span
+                          >`:p}${c?o`<span class="application-meta event-unsupported"
+                            >${c}</span
                           >`:p}</span
                   >
                 </axis-button>
               </li>`})]}
         ></axis-button-list>
       </section>
-    `}renderEventRow(e,t){let i=[t?H(e.group).title:"",e.sourceLabel,e.state?`state "${e.state}"`:"",e.operation,e.reading].filter(Boolean);return o`<li>
+    `}renderEventRow(e,t){let i=[t?B(e.group).title:"",e.sourceLabel,e.state?`state "${e.state}"`:"",e.operation,e.reading].filter(Boolean);return o`<li>
       <details>
         <summary>
-          <time>${ze(e.received)}</time> ${i.join(" \xB7 ")}
+          <time>${Oe(e.received)}</time> ${i.join(" \xB7 ")}
         </summary>
         <pre>${e.text}</pre>
       </details>
@@ -3195,7 +3532,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
         class="event-log"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"event-log-dialog"}
-        .heading=${t===null?"All events":H(t).title}
+        .heading=${t===null?"All events":B(t).title}
         .autofocusClose=${!0}
         @axis-close=${this.closeEventLog}
         @axis-cancel=${this.closeEventLog}
@@ -3204,20 +3541,20 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
     `}renderAllEvents(){let e=this.events.newestFirst(null);return o`
       ${e.length===0?o`<p>No events received yet.</p>`:p}
       <ol class="live-events">
-        ${Li(e,t=>t.sequence,t=>this.renderEventRow(t,!0))}
+        ${Ui(e,t=>t.sequence,t=>this.renderEventRow(t,!0))}
       </ol>
-    `}renderTopicEvents(e){let t=this.events.groupSources(e),i=this.events.selectedSource();if(!i)return o`<p>No events received yet.</p>`;let[s,{latest:n}]=i,r=this.events.sourceHistory(e,s).filter(c=>c.sequence!==n.sequence),l=ds(n.support);return o`
+    `}renderTopicEvents(e){let t=this.events.groupSources(e),i=this.events.selectedSource();if(!i)return o`<p>No events received yet.</p>`;let[a,{latest:s}]=i,r=this.events.sourceHistory(e,a).filter(l=>l.sequence!==s.sequence),c=Sa(s.support);return o`
       <div class="event-sources">
         <axis-button-list
           .eventContext=${this.host.eventContext}
           .label=${"Event sources"}
-          .items=${t.map(([c,{latest:d,count:u}])=>o`<li>
+          .items=${t.map(([l,{latest:d,count:u}])=>o`<li>
                 <axis-button
                   data-event-source=${d.sourceLabel}
-                  variant=${c===s?"brand":"neutral"}
-                  appearance=${c===s?"accent":"outlined"}
-                  .pressed=${c===s}
-                  @click=${()=>this.events.selectSource(c)}
+                  variant=${l===a?"brand":"neutral"}
+                  appearance=${l===a?"accent":"outlined"}
+                  .pressed=${l===a}
+                  @click=${()=>this.events.selectSource(l)}
                   ><span class="application-info">
                     <span>${d.sourceLabel}</span>
                     ${d.reading?o`<span class="application-meta">${d.reading}</span>`:p}
@@ -3225,7 +3562,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                       >${[d.state?`state "${d.state}"`:"",d.operation].filter(Boolean).join(" \xB7 ")}</span
                     >
                     <span class="application-meta"
-                      >${ze(d.received)} ·
+                      >${Oe(d.received)} ·
                       ${u.toLocaleString("en-US")}
                       ${u===1?"event":"events"}</span
                     >
@@ -3234,20 +3571,20 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
               </li>`)}
         ></axis-button-list>
       </div>
-      ${l?o`<p class="event-support">${l}</p>`:p}
-      <p>Topic: <code>${n.topic||e}</code></p>
+      ${c?o`<p class="event-support">${c}</p>`:p}
+      <p>Topic: <code>${s.topic||e}</code></p>
       <section class="event-raw" aria-label="Latest event">
-        <h3>Latest event from ${n.sourceLabel}</h3>
-        <p>Received at <time>${ze(n.received)}</time></p>
-        <pre>${n.text}</pre>
+        <h3>Latest event from ${s.sourceLabel}</h3>
+        <p>Received at <time>${Oe(s.received)}</time></p>
+        <pre>${s.text}</pre>
       </section>
       ${r.length?o`<section aria-label="Earlier events">
-              <h3>Earlier events from ${n.sourceLabel}</h3>
+              <h3>Earlier events from ${s.sourceLabel}</h3>
               <ol class="live-events">
-                ${Li(r,c=>c.sequence,c=>this.renderEventRow(c,!1))}
+                ${Ui(r,l=>l.sequence,l=>this.renderEventRow(l,!1))}
               </ol>
             </section>`:p}
-    `}};var Kt=a=>a==="https"?443:80;function Kn(a,e){let t=Number(a.get("port")),i=String(a.get("web_proto")??"");return e?.web_proto===i&&e.port===t?t:t===Kt(i)?0:t}function jt(a,e){let t=i=>String(a.get(i)??"");return{host:t("host"),port:Kn(a,e),username:t("username"),password:t("password"),web_proto:t("web_proto"),verify_ssl:a.has("verify_ssl")}}var Wt=class{constructor(e){this.host=e;this.registration=null;this.saving=!1;this.saveError="";this.settings=null;this.settingsPending=!1;this.settingsError="";this.connectionEdited=!1;this.connectionTest=null;this.portDrafts=new WeakMap;A(this,["registration","saving","saveError","settings","settingsPending","settingsError","connectionEdited","connectionTest"],()=>e.requestUpdate())}openRegistration(e){this.host.events.close(),this.connectionTest=null,this.registration=e,this.saveError="",this.host.state.selected=""}registrationBlock(e){let t=this.host.discovery();if(t?.status==="scanning")return"Wait for discovery to finish before testing the connection.";let i=W(e.macaddress)??e.macaddress;return t?.status==="complete"&&t.devices.some(n=>n.host===e.host&&(W(n.macaddress)??n.macaddress)===i)?"":"This device was not confirmed. Close this form and run discovery again."}async submitRegistration(e){e.preventDefault();let t=e.currentTarget;t instanceof HTMLFormElement&&await this.saveRegistration(new FormData(t),()=>{let i=t.querySelector('input[name="password"]');i&&(i.value="")})}async saveRegistration(e,t=()=>{}){let i=this.registration;if(!i||this.registrationBlock(i)||this.saving||this.connectionTest?.pending)return;let s=jt(e);if(this.connectionVerified(s)){t(),this.connectionTest=null,this.saving=!0,this.saveError="";try{let n=await va(this.host.connection,{...s,host:i.host,alias:String(e.get("alias")??"")});if(this.registration!==i)return;this.registration=null,this.saving=!1,this.host.state.selected=n,this.host.state.deviceView="Health";let r=this.host.root().querySelector(".dialog-content");r&&(r.scrollTop=0),await this.host.refreshDevices()}catch(n){this.registration===i&&(this.saveError=n.message)}finally{this.registration===i&&(this.saving=!1)}}}async openSettings(e){let t=this.host.events;t.selection&&t.closeSelection(),t.suspend(),this.connectionTest=null,this.connectionEdited=!1;let i={serial:e};this.settingsError="",this.settings=i;try{let s=await wa(this.host.connection,e);if(this.settings!==i)return;this.settings={serial:e,value:s},await this.host.updateComplete(),this.host.root().querySelector(".settings-form input")?.focus()}catch(s){this.settings===i&&(this.settingsError=s.message)}}async closeSettings(){this.settings=null,this.connectionTest=null,this.host.events.open&&this.host.state.status==="connected"&&this.host.events.start(),await this.host.updateComplete(),this.host.root().querySelector(".settings-trigger")?.focus()}async submitSettings(e){e.preventDefault();let t=e.currentTarget;t instanceof HTMLFormElement&&await this.saveSettings(new FormData(t))}async saveSettings(e){let t=this.settings;if(!t?.value||this.settingsPending||this.connectionTest?.pending)return;let i=jt(e,t.value.device);if(!(this.needsConnectionTest(i,t.value)&&!this.connectionVerified(i))){this.settingsError="",this.settingsPending=!0;try{let s=await ba(this.host.connection,t.serial,{...i,alias:String(e.get("alias")??"")});if(this.settings!==t)return;this.host.replaceDevice(t.serial,s.device),this.settingsPending=!1,this.closeSettings(),s.connection_changed&&this.host.connectionChanged(t.serial)}catch(s){this.settings===t&&(this.settingsError=s.message)}finally{this.settings===t&&(this.settingsPending=!1)}}}async testConnection(e){let t=e.currentTarget,i=t instanceof HTMLElement?t.closest("form"):null;!i||this.connectionTest?.pending||!i.reportValidity()||await this.runConnectionTest(new FormData(i))}async runConnectionTest(e){if(this.connectionTest?.pending)return;let t=this.registration,i=this.settings?.value?.device;if(!t&&!i||t&&this.registrationBlock(t))return;let s=jt(e,i),n={pending:!0};this.connectionTest=n,this.settingsError="",this.saveError="";try{let r=i?await this.host.connection.callWS("device/test-connection",{...s,device:i.serial}):await this.host.connection.callWS("devices/test-connection",s);this.connectionTest===n&&(this.connectionTest={pending:!1,draft:s,message:`Connection successful (serial: ${r}).`})}catch(r){this.connectionTest===n&&(this.connectionTest={pending:!1,failed:!0,message:r.message})}}connectionVerified(e){let t=this.connectionTest?.draft;return t!==void 0&&JSON.stringify(t)===JSON.stringify(e)}needsConnectionTest(e,t){let{device:i,username:s}=t;return e.host.trim()!==i.host||e.port!==i.port||e.web_proto!==i.web_proto||e.verify_ssl!==i.verify_ssl||e.username.trim()!==s||e.password!==""}updateConnectionTest(e){this.connectionTest?.pending||!(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)||e.target.name==="alias"||!(e.currentTarget instanceof HTMLFormElement)||e.type==="input"&&e.target instanceof HTMLSelectElement||this.connectionFieldsChanged(new FormData(e.currentTarget))}connectionFieldsChanged(e){this.connectionTest=null,this.saveError="",this.settingsError="";let t=this.settings?.value;t&&(this.connectionEdited=this.needsConnectionTest(jt(e,t.device),t))}switchPortProtocol(e,t){let i=e.currentTarget;if(!(i instanceof HTMLSelectElement))return;let s=i.form?.elements.namedItem("port");if(!(s instanceof HTMLInputElement))return;let n=this.portDrafts.get(i)??{protocol:t,ports:new Map};n.ports.set(n.protocol,s.value),n.protocol=i.value,s.value=n.ports.get(n.protocol)??String(Kt(n.protocol)),this.portDrafts.set(i,n)}};var Ds=fe(class extends J{constructor(){super(...arguments),this.key=p}render(a,e){return this.key=a,e}update(a,[e,t]){return e!==this.key&&(Nt(a),this.key=e),t}});var Xt=class{constructor(e,t){this.controller=e;this.host=t}renderSettings(){let e=this.controller.settings?.value;return o`
+    `}};var ti=n=>n==="https"?443:80;function ur(n,e){let t=Number(n.get("port")),i=String(n.get("web_proto")??"");return e?.web_proto===i&&e.port===t?t:t===ti(i)?0:t}function Qt(n,e){let t=i=>String(n.get(i)??"");return{host:t("host"),port:ur(n,e),username:t("username"),password:t("password"),web_proto:t("web_proto"),verify_ssl:n.has("verify_ssl")}}var ei=class{constructor(e){this.host=e;this.registration=null;this.saving=!1;this.saveError="";this.settings=null;this.settingsPending=!1;this.settingsError="";this.connectionEdited=!1;this.connectionTest=null;this.portDrafts=new WeakMap;k(this,["registration","saving","saveError","settings","settingsPending","settingsError","connectionEdited","connectionTest"],()=>e.requestUpdate())}openRegistration(e){this.host.events.close(),this.connectionTest=null,this.registration=e,this.saveError="",this.host.state.selected=""}registrationBlock(e){let t=this.host.discovery();if(t?.status==="scanning")return"Wait for discovery to finish before testing the connection.";let i=K(e.macaddress)??e.macaddress;return t?.status==="complete"&&t.devices.some(s=>s.host===e.host&&(K(s.macaddress)??s.macaddress)===i)?"":"This device was not confirmed. Close this form and run discovery again."}async submitRegistration(e){e.preventDefault();let t=e.currentTarget;t instanceof HTMLFormElement&&await this.saveRegistration(new FormData(t),()=>{let i=t.querySelector('input[name="password"]');i&&(i.value="")})}async saveRegistration(e,t=()=>{}){let i=this.registration;if(!i||this.registrationBlock(i)||this.saving||this.connectionTest?.pending)return;let a=Qt(e);if(this.connectionVerified(a)){t(),this.connectionTest=null,this.saving=!0,this.saveError="";try{let s=await En(this.host.connection,{...a,host:i.host,alias:String(e.get("alias")??"")});if(this.registration!==i)return;this.registration=null,this.saving=!1,this.host.state.selected=s,this.host.state.deviceView="Health";let r=this.host.root().querySelector(".dialog-content");r&&(r.scrollTop=0),await this.host.refreshDevices()}catch(s){this.registration===i&&(this.saveError=s.message)}finally{this.registration===i&&(this.saving=!1)}}}async openSettings(e){let t=this.host.events;t.selection&&t.closeSelection(),t.suspend(),this.connectionTest=null,this.connectionEdited=!1;let i={serial:e};this.settingsError="",this.settings=i;try{let a=await Pn(this.host.connection,e);if(this.settings!==i)return;this.settings={serial:e,value:a},await this.host.updateComplete(),this.host.root().querySelector(".settings-form input")?.focus()}catch(a){this.settings===i&&(this.settingsError=a.message)}}async closeSettings(){this.settings=null,this.connectionTest=null,this.host.events.open&&this.host.state.status==="connected"&&this.host.events.start(),await this.host.updateComplete(),this.host.root().querySelector(".settings-trigger")?.focus()}async submitSettings(e){e.preventDefault();let t=e.currentTarget;t instanceof HTMLFormElement&&await this.saveSettings(new FormData(t))}async saveSettings(e){let t=this.settings;if(!t?.value||this.settingsPending||this.connectionTest?.pending)return;let i=Qt(e,t.value.device);if(!(this.needsConnectionTest(i,t.value)&&!this.connectionVerified(i))){this.settingsError="",this.settingsPending=!0;try{let a=await Ln(this.host.connection,t.serial,{...i,alias:String(e.get("alias")??"")});if(this.settings!==t)return;this.host.replaceDevice(t.serial,a.device),this.settingsPending=!1,this.closeSettings(),a.connection_changed&&this.host.connectionChanged(t.serial)}catch(a){this.settings===t&&(this.settingsError=a.message)}finally{this.settings===t&&(this.settingsPending=!1)}}}async testConnection(e){let t=e.currentTarget,i=t instanceof HTMLElement?t.closest("form"):null;!i||this.connectionTest?.pending||!i.reportValidity()||await this.runConnectionTest(new FormData(i))}async runConnectionTest(e){if(this.connectionTest?.pending)return;let t=this.registration,i=this.settings?.value?.device;if(!t&&!i||t&&this.registrationBlock(t))return;let a=Qt(e,i),s={pending:!0};this.connectionTest=s,this.settingsError="",this.saveError="";try{let r=i?await this.host.connection.callWS("device/test-connection",{...a,device:i.serial}):await this.host.connection.callWS("devices/test-connection",a);this.connectionTest===s&&(this.connectionTest={pending:!1,draft:a,message:`Connection successful (serial: ${r}).`})}catch(r){this.connectionTest===s&&(this.connectionTest={pending:!1,failed:!0,message:r.message})}}connectionVerified(e){let t=this.connectionTest?.draft;return t!==void 0&&JSON.stringify(t)===JSON.stringify(e)}needsConnectionTest(e,t){let{device:i,username:a}=t;return e.host.trim()!==i.host||e.port!==i.port||e.web_proto!==i.web_proto||e.verify_ssl!==i.verify_ssl||e.username.trim()!==a||e.password!==""}updateConnectionTest(e){this.connectionTest?.pending||!(e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)||e.target.name==="alias"||!(e.currentTarget instanceof HTMLFormElement)||e.type==="input"&&e.target instanceof HTMLSelectElement||this.connectionFieldsChanged(new FormData(e.currentTarget))}connectionFieldsChanged(e){this.connectionTest=null,this.saveError="",this.settingsError="";let t=this.settings?.value;t&&(this.connectionEdited=this.needsConnectionTest(Qt(e,t.device),t))}switchPortProtocol(e,t){let i=e.currentTarget;if(!(i instanceof HTMLSelectElement))return;let a=i.form?.elements.namedItem("port");if(!(a instanceof HTMLInputElement))return;let s=this.portDrafts.get(i)??{protocol:t,ports:new Map};s.ports.set(s.protocol,a.value),s.protocol=i.value,a.value=s.ports.get(s.protocol)??String(ti(s.protocol)),this.portDrafts.set(i,s)}};var ja=ve(class extends Z{constructor(){super(...arguments),this.key=p}render(n,e){return this.key=n,e}update(n,[e,t]){return e!==this.key&&(Jt(n),this.key=e),t}});var ii=class{constructor(e,t){this.controller=e;this.host=t}renderSettings(){let e=this.controller.settings?.value;return o`
       <axis-card>
         <h3>Device settings</h3>
         <p>These settings affect how Axis connects, not the device itself.</p>
@@ -3259,7 +3596,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                   Back
                 </button>`:o`<p role="status">Loading settings…</p>`}
       </axis-card>
-    `}renderRegistration(e){let t=this.controller.registrationBlock(e);return Ds(e.host,o`
+    `}renderRegistration(e){let t=this.controller.registrationBlock(e);return ja(e.host,o`
         <axis-card>
           <h3>Save discovered device</h3>
           <p>
@@ -3267,16 +3604,16 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
           </p>
           ${this.renderSettingsForm(e,t)}
         </axis-card>
-      `)}renderSettingsForm(e,t=""){let i=!("device"in e),s=i?this.controller.saving:this.controller.settingsPending,n=this.controller.connectionTest?.pending??!1,r=i?"Save device":"Save settings",l=this.controller.connectionTest,c=(i||this.controller.connectionEdited)&&!l?.draft,d=i?this.controller.saveError:this.controller.settingsError,u=i?e.name.trim()||e.host:D({...e.device,alias:""}),h=i?"https":e.device.web_proto,g=(i?0:e.device.port)||Kt(h);return o`
+      `)}renderSettingsForm(e,t=""){let i=!("device"in e),a=i?this.controller.saving:this.controller.settingsPending,s=this.controller.connectionTest?.pending??!1,r=i?"Save device":"Save settings",c=this.controller.connectionTest,l=(i||this.controller.connectionEdited)&&!c?.draft,d=i?this.controller.saveError:this.controller.settingsError,u=i?e.name.trim()||e.host:D({...e.device,alias:""}),h=i?"https":e.device.web_proto,f=(i?0:e.device.port)||ti(h);return o`
       <form
         class="settings-form"
         method="post"
-        @submit=${f=>i?this.controller.submitRegistration(f):this.controller.submitSettings(f)}
-        @input=${f=>this.controller.updateConnectionTest(f)}
-        @change=${f=>this.controller.updateConnectionTest(f)}
-        @keydown=${f=>{f.key!=="Enter"||f.isComposing||!(f.target instanceof HTMLInputElement)||f.target.type==="checkbox"||(f.preventDefault(),!s&&!n&&!t&&!c&&f.currentTarget instanceof HTMLFormElement&&f.currentTarget.requestSubmit())}}
+        @submit=${g=>i?this.controller.submitRegistration(g):this.controller.submitSettings(g)}
+        @input=${g=>this.controller.updateConnectionTest(g)}
+        @change=${g=>this.controller.updateConnectionTest(g)}
+        @keydown=${g=>{g.key!=="Enter"||g.isComposing||!(g.target instanceof HTMLInputElement)||g.target.type==="checkbox"||(g.preventDefault(),!a&&!s&&!t&&!l&&g.currentTarget instanceof HTMLFormElement&&g.currentTarget.requestSubmit())}}
       >
-        <fieldset ?disabled=${s||n}>
+        <fieldset ?disabled=${a||s}>
           <legend>General</legend>
           <label>
             Alias
@@ -3287,7 +3624,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
             />
           </label>
         </fieldset>
-        <fieldset ?disabled=${s||n}>
+        <fieldset ?disabled=${a||s}>
           <legend>Connection</legend>
           <label>
             Address
@@ -3305,7 +3642,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
               type="number"
               min="1"
               max="65535"
-              .value=${String(g)}
+              .value=${String(f)}
               required
             />
           </label>
@@ -3329,13 +3666,13 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
             />
           </label>
         </fieldset>
-        <fieldset ?disabled=${s||n}>
+        <fieldset ?disabled=${a||s}>
           <legend>Advanced</legend>
           <label>
             Protocol
             <select
               name="web_proto"
-              @change=${f=>this.controller.switchPortProtocol(f,h)}
+              @change=${g=>this.controller.switchPortProtocol(g,h)}
             >
               <option value="https" ?selected=${h==="https"}>
                 HTTPS
@@ -3366,38 +3703,38 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
           <axis-button
             type="submit"
             variant=${d?"danger":"brand"}
-            .busy=${s}
-            ?disabled=${s||n||c||!!t}
-            title=${t||d||(c?"Test the connection before saving.":"")}
+            .busy=${a}
+            ?disabled=${a||s||l||!!t}
+            title=${t||d||(l?"Test the connection before saving.":"")}
           >
             ${r}
           </axis-button>
           <axis-button
             type="button"
-            variant=${l?.failed?"danger":l?.draft?"success":"neutral"}
-            .busy=${n}
-            ?disabled=${s||n||!!t}
-            title=${t||l?.message||""}
-            @click=${f=>this.controller.testConnection(f)}
+            variant=${c?.failed?"danger":c?.draft?"success":"neutral"}
+            .busy=${s}
+            ?disabled=${a||s||!!t}
+            title=${t||c?.message||""}
+            @click=${g=>this.controller.testConnection(g)}
           >
             Test connection
           </axis-button>
           <axis-button
             type="button"
-            ?disabled=${s}
-            @click=${f=>i?this.host.dismissDevice(f):this.controller.closeSettings()}
+            ?disabled=${a}
+            @click=${g=>i?this.host.dismissDevice(g):this.controller.closeSettings()}
           >
             Cancel
           </axis-button>
         </div>
         <div class="form-status" role="status">
-          ${t||(l?.draft?l.message:"")}
+          ${t||(c?.draft?c.message:"")}
         </div>
         <div class="form-status" role="alert">
-          ${d||(l?.failed?l.message:"")}
+          ${d||(c?.failed?c.message:"")}
         </div>
       </form>
-    `}};var Xn=C`
+    `}};var hr=C`
   :root {
     color-scheme: light dark;
     --axis-color-background: light-dark(#f5f7fa, #11151c);
@@ -3480,7 +3817,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
   html:has(axis-app[modal-open]) {
     overflow-y: hidden;
   }
-`,Rs=document.createElement("style");Rs.textContent=Xn.cssText;document.head.append(Rs);var ge=C`
+`,Wa=document.createElement("style");Wa.textContent=hr.cssText;document.head.append(Wa);var be=C`
   :host {
     display: block;
     min-inline-size: 0;
@@ -3517,8 +3854,8 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
     padding: var(--axis-space-4);
     border-radius: var(--axis-radius-control);
   }
-`;var G=a=>(e,t)=>{t!==void 0?t.addInitializer(()=>{customElements.define(a,e)}):customElements.define(a,e)};var Jn={attribute:!0,type:String,converter:Ae,reflect:!1,hasChanged:Ge},Yn=(a=Jn,e,t)=>{let{kind:i,metadata:s}=t,n=globalThis.litPropertyMetadata.get(s);if(n===void 0&&globalThis.litPropertyMetadata.set(s,n=new Map),i==="setter"&&((a=Object.create(a)).wrapped=!0),n.set(t.name,a),i==="accessor"){let{name:r}=t;return{set(l){let c=e.get.call(this);e.set.call(this,l),this.requestUpdate(r,c,a,!0,l)},init(l){return l!==void 0&&this.C(r,void 0,a,l),l}}}if(i==="setter"){let{name:r}=t;return function(l){let c=this[r];e.call(this,l),this.requestUpdate(r,c,a,!0,l)}}throw Error("Unsupported decorator location: "+i)};function v(a){return(e,t)=>typeof t=="object"?Yn(a,e,t):((i,s,n)=>{let r=s.hasOwnProperty(n);return s.constructor.createProperty(n,i),r?Object.getOwnPropertyDescriptor(s,n):void 0})(a,e,t)}function He(a){return v({...a,state:!0,attribute:!1})}var oe=(a,e,t)=>(t.configurable=!0,t.enumerable=!0,Reflect.decorate&&typeof e!="object"&&Object.defineProperty(a,e,t),t);function Pi(a,e){return(t,i,s)=>{let n=r=>r.renderRoot?.querySelector(a)??null;if(e){let{get:r,set:l}=typeof i=="object"?t:s??(()=>{let c=Symbol();return{get(){return this[c]},set(d){this[c]=d}}})();return oe(t,i,{get(){let c=r.call(this);return c===void 0&&(c=n(this),(c!==null||this.hasUpdated)&&l.call(this,c)),c}})}return oe(t,i,{get(){return n(this)}})}}var Be=fe(class extends J{constructor(a){if(super(a),a.type!==Ot.ATTRIBUTE||a.name!=="class"||a.strings?.length>2)throw Error("`classMap()` can only be used in the `class` attribute and must be the only part in the attribute.")}render(a){return" "+Object.keys(a).filter(e=>a[e]).join(" ")+" "}update(a,[e]){if(this.st===void 0){this.st=new Set,a.strings!==void 0&&(this.nt=new Set(a.strings.join(" ").split(/\s/).filter(i=>i!=="")));for(let i in e)e[i]&&!this.nt?.has(i)&&this.st.add(i);return this.render(e)}let t=a.element.classList;for(let i of this.st)i in e||(t.remove(i),this.st.delete(i));for(let i in e){let s=!!e[i];s===this.st.has(i)||this.nt?.has(i)||(s?(t.add(i),this.st.add(i)):(t.remove(i),this.st.delete(i)))}return O}});var U=a=>a??p;var Fs=Symbol.for(""),Gn=a=>{if(a?.r===Fs)return a?._$litStatic$};var Di=(a,...e)=>({_$litStatic$:e.reduce((t,i,s)=>t+(n=>{if(n._$litStatic$!==void 0)return n._$litStatic$;throw Error(`Value passed to 'literal' function must be a 'literal' result: ${n}. Use 'unsafeStatic' to pass non-literal values, but
-            take care to ensure page security.`)})(i)+a[s+1],a[0]),r:Fs}),Ms=new Map,Ri=a=>(e,...t)=>{let i=t.length,s,n,r=[],l=[],c,d=0,u=!1;for(;d<i;){for(c=e[d];d<i&&(n=t[d],(s=Gn(n))!==void 0);)c+=s+e[++d],u=!0;d!==i&&l.push(n),r.push(c),d++}if(d===i&&r.push(e[i]),u){let h=r.join("$$lit$$");(e=Ms.get(h))===void 0&&(r.raw=r,Ms.set(h,e=r)),t=l}return a(e,...t)},Jt=Ri(o),np=Ri(ca),rp=Ri(da);var ve=class extends Event{constructor(){super("wa-invalid",{bubbles:!0,cancelable:!1,composed:!0})}};var Is={small:"s",medium:"m",large:"l"};var Ts=new Set;function zs(a,e){e in Is&&!Ts.has(`${a}:${e}`)&&(Ts.add(`${a}:${e}`),console.warn(`[${a}] size="${e}" is deprecated. Use size="${Is[e]}" instead. The long-form value will be removed in the next major version.`))}var we=class{constructor(e,...t){this.slotNames=[],this.handleSlotChange=i=>{let s=i.target;(this.slotNames.includes("[default]")&&!s.name||s.name&&this.slotNames.includes(s.name))&&this.host.requestUpdate()},(this.host=e).addController(this),this.slotNames=t}hasDefaultSlot(){return this.host.childNodes?[...this.host.childNodes].some(e=>{if(e.nodeType===Node.TEXT_NODE&&e.textContent.trim()!=="")return!0;if(e.nodeType===Node.ELEMENT_NODE){let t=e;if(t.tagName.toLowerCase()==="wa-visually-hidden")return!1;if(!t.hasAttribute("slot"))return!0}return!1}):!1}hasNamedSlot(e){return this.host.querySelector?.(`:scope > [slot="${e}"]`)!==null}test(e,t){return t&&this.host.didSSR&&!this.host.hasUpdated?!!this.host[t]:e==="[default]"?this.hasDefaultSlot():this.hasNamedSlot(e)}hostConnected(){let e=this.host.shadowRoot;e&&"addEventListener"in e&&e.addEventListener("slotchange",this.handleSlotChange)}hostDisconnected(){let e=this.host.shadowRoot;e&&"removeEventListener"in e&&e.removeEventListener("slotchange",this.handleSlotChange)}};var Vs=()=>({checkValidity(a){let e=a.input,t={message:"",isValid:!0,invalidKeys:[]};if(!e)return t;let i=!0;if("checkValidity"in e&&(i=e.checkValidity()),i)return t;if(t.isValid=!1,"validationMessage"in e&&(t.message=e.validationMessage),!("validity"in e))return t.invalidKeys.push("customError"),t;for(let s in e.validity){if(s==="valid")continue;let n=s;e.validity[n]&&t.invalidKeys.push(n)}return t}});function Z(a,e){let t={waitUntilFirstUpdate:!1,...e};return(i,s)=>{let{update:n}=i,r=Array.isArray(a)?a:[a];i.update=function(l){r.forEach(c=>{let d=c;if(l.has(d)){let u=l.get(d),h=this[d];u!==h&&(!t.waitUntilFirstUpdate||this.hasUpdated)&&this[s](u,h)}}),n.call(this,l)}}}var Us=()=>({observedAttributes:["custom-error"],checkValidity(a){let e={message:"",isValid:!0,invalidKeys:[]};return a.customError&&(e.message=a.customError,e.isValid=!1,e.invalidKeys=["customError"]),e}});var qs=C`:host {
+`;var ee=n=>(e,t)=>{t!==void 0?t.addInitializer(()=>{customElements.define(n,e)}):customElements.define(n,e)};var fr={attribute:!0,type:String,converter:Ee,reflect:!1,hasChanged:tt},gr=(n=fr,e,t)=>{let{kind:i,metadata:a}=t,s=globalThis.litPropertyMetadata.get(a);if(s===void 0&&globalThis.litPropertyMetadata.set(a,s=new Map),i==="setter"&&((n=Object.create(n)).wrapped=!0),s.set(t.name,n),i==="accessor"){let{name:r}=t;return{set(c){let l=e.get.call(this);e.set.call(this,c),this.requestUpdate(r,l,n,!0,c)},init(c){return c!==void 0&&this.C(r,void 0,n,c),c}}}if(i==="setter"){let{name:r}=t;return function(c){let l=this[r];e.call(this,c),this.requestUpdate(r,l,n,!0,c)}}throw Error("Unsupported decorator location: "+i)};function v(n){return(e,t)=>typeof t=="object"?gr(n,e,t):((i,a,s)=>{let r=a.hasOwnProperty(s);return a.constructor.createProperty(s,i),r?Object.getOwnPropertyDescriptor(a,s):void 0})(n,e,t)}function Ke(n){return v({...n,state:!0,attribute:!1})}var pe=(n,e,t)=>(t.configurable=!0,t.enumerable=!0,Reflect.decorate&&typeof e!="object"&&Object.defineProperty(n,e,t),t);function Ni(n,e){return(t,i,a)=>{let s=r=>r.renderRoot?.querySelector(n)??null;if(e){let{get:r,set:c}=typeof i=="object"?t:a??(()=>{let l=Symbol();return{get(){return this[l]},set(d){this[l]=d}}})();return pe(t,i,{get(){let l=r.call(this);return l===void 0&&(l=s(this),(l!==null||this.hasUpdated)&&c.call(this,l)),l}})}return pe(t,i,{get(){return s(this)}})}}var Xe=ve(class extends Z{constructor(n){if(super(n),n.type!==Yt.ATTRIBUTE||n.name!=="class"||n.strings?.length>2)throw Error("`classMap()` can only be used in the `class` attribute and must be the only part in the attribute.")}render(n){return" "+Object.keys(n).filter(e=>n[e]).join(" ")+" "}update(n,[e]){if(this.st===void 0){this.st=new Set,n.strings!==void 0&&(this.nt=new Set(n.strings.join(" ").split(/\s/).filter(i=>i!=="")));for(let i in e)e[i]&&!this.nt?.has(i)&&this.st.add(i);return this.render(e)}let t=n.element.classList;for(let i of this.st)i in e||(t.remove(i),this.st.delete(i));for(let i in e){let a=!!e[i];a===this.st.has(i)||this.nt?.has(i)||(a?(t.add(i),this.st.add(i)):(t.remove(i),this.st.delete(i)))}return O}});var U=n=>n??p;var Xa=Symbol.for(""),mr=n=>{if(n?.r===Xa)return n?._$litStatic$};var Oi=(n,...e)=>({_$litStatic$:e.reduce((t,i,a)=>t+(s=>{if(s._$litStatic$!==void 0)return s._$litStatic$;throw Error(`Value passed to 'literal' function must be a 'literal' result: ${s}. Use 'unsafeStatic' to pass non-literal values, but
+            take care to ensure page security.`)})(i)+n[a+1],n[0]),r:Xa}),Ka=new Map,qi=n=>(e,...t)=>{let i=t.length,a,s,r=[],c=[],l,d=0,u=!1;for(;d<i;){for(l=e[d];d<i&&(s=t[d],(a=mr(s))!==void 0);)l+=a+e[++d],u=!0;d!==i&&c.push(s),r.push(l),d++}if(d===i&&r.push(e[i]),u){let h=r.join("$$lit$$");(e=Ka.get(h))===void 0&&(r.raw=r,Ka.set(h,e=r)),t=c}return n(e,...t)},ni=qi(o),Dp=qi(yn),Rp=qi($n);var ye=class extends Event{constructor(){super("wa-invalid",{bubbles:!0,cancelable:!1,composed:!0})}};var Ya={small:"s",medium:"m",large:"l"};var Ja=new Set;function Ga(n,e){e in Ya&&!Ja.has(`${n}:${e}`)&&(Ja.add(`${n}:${e}`),console.warn(`[${n}] size="${e}" is deprecated. Use size="${Ya[e]}" instead. The long-form value will be removed in the next major version.`))}var $e=class{constructor(e,...t){this.slotNames=[],this.handleSlotChange=i=>{let a=i.target;(this.slotNames.includes("[default]")&&!a.name||a.name&&this.slotNames.includes(a.name))&&this.host.requestUpdate()},(this.host=e).addController(this),this.slotNames=t}hasDefaultSlot(){return this.host.childNodes?[...this.host.childNodes].some(e=>{if(e.nodeType===Node.TEXT_NODE&&e.textContent.trim()!=="")return!0;if(e.nodeType===Node.ELEMENT_NODE){let t=e;if(t.tagName.toLowerCase()==="wa-visually-hidden")return!1;if(!t.hasAttribute("slot"))return!0}return!1}):!1}hasNamedSlot(e){return this.host.querySelector?.(`:scope > [slot="${e}"]`)!==null}test(e,t){return t&&this.host.didSSR&&!this.host.hasUpdated?!!this.host[t]:e==="[default]"?this.hasDefaultSlot():this.hasNamedSlot(e)}hostConnected(){let e=this.host.shadowRoot;e&&"addEventListener"in e&&e.addEventListener("slotchange",this.handleSlotChange)}hostDisconnected(){let e=this.host.shadowRoot;e&&"removeEventListener"in e&&e.removeEventListener("slotchange",this.handleSlotChange)}};var Za=()=>({checkValidity(n){let e=n.input,t={message:"",isValid:!0,invalidKeys:[]};if(!e)return t;let i=!0;if("checkValidity"in e&&(i=e.checkValidity()),i)return t;if(t.isValid=!1,"validationMessage"in e&&(t.message=e.validationMessage),!("validity"in e))return t.invalidKeys.push("customError"),t;for(let a in e.validity){if(a==="valid")continue;let s=a;e.validity[s]&&t.invalidKeys.push(s)}return t}});function te(n,e){let t={waitUntilFirstUpdate:!1,...e};return(i,a)=>{let{update:s}=i,r=Array.isArray(n)?n:[n];i.update=function(c){r.forEach(l=>{let d=l;if(c.has(d)){let u=c.get(d),h=this[d];u!==h&&(!t.waitUntilFirstUpdate||this.hasUpdated)&&this[a](u,h)}}),s.call(this,c)}}}var Qa=()=>({observedAttributes:["custom-error"],checkValidity(n){let e={message:"",isValid:!0,invalidKeys:[]};return n.customError&&(e.message=n.customError,e.isValid=!1,e.invalidKeys=["customError"]),e}});var es=C`:host {
   box-sizing: border-box;
 }
 :host *,
@@ -3530,7 +3867,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
 :host([hidden]) {
   display: none !important;
 }
-`;var Yt=class extends Set{constructor(e,t=null){super(),this._existing=null,this._el=e,this._existing=t}add(e){super.add(e);let t=this._existing;if(t)try{t.add(e)}catch{t.add(`--${e}`)}else this._el.setAttribute(`state-${e}`,"");return this}delete(e){super.delete(e);let t=this._existing;return t?(t.delete(e),t.delete(`--${e}`)):this._el.removeAttribute(`state-${e}`),!0}has(e){return super.has(e)}clear(){for(let e of this)this.delete(e)}};if(typeof CSSStyleSheet<"u"){let a=CSSStyleSheet.prototype.replaceSync;Object.defineProperty(CSSStyleSheet.prototype,"replaceSync",{value:function(e){e=e.replace(/:state\(([^)]+)\)/g,":is(:state($1), :--$1, [state-$1])"),a.call(this,e)}})}var Zn=Object.defineProperty,Qn=Object.getOwnPropertyDescriptor,Ns=a=>{throw TypeError(a)},Mi=(a,e,t,i)=>{for(var s=i>1?void 0:i?Qn(e,t):e,n=a.length-1,r;n>=0;n--)(r=a[n])&&(s=(i?r(e,t,s):r(s))||s);return i&&s&&Zn(e,t,s),s},Hs=(a,e,t)=>e.has(a)||Ns("Cannot "+t),er=(a,e,t)=>(Hs(a,e,"read from private field"),t?t.call(a):e.get(a)),tr=(a,e,t)=>e.has(a)?Ns("Cannot add the same private member more than once"):e instanceof WeakSet?e.add(a):e.set(a,t),ir=(a,e,t,i)=>(Hs(a,e,"write to private field"),i?i.call(a,t):e.set(a,t),t),ar=/;\s+$/;function sr(a){return a.replace(/[A-Z]/g,e=>`-${e.toLowerCase()}`)}function Os(a){let{property:e,value:t,element:i}=a;if(t){let s=i.getAttribute("style")||"";s&&(s.match(ar)||(s+=";"),s+=" ");let n=`${e}: ${t}`;return s.includes(n)?void 0:`${s}${n};`}return null}var Gt,z=class extends P{constructor(){super(),tr(this,Gt,!1),this.initialReflectedProperties=new Map,this.didSSR=!!this.shadowRoot,this.customStates={set:(t,i)=>{if(this.internals?.states)try{i?this.internals.states.add(t):this.internals.states.delete(t)}catch(s){if(String(s).includes("must start with '--'"))console.error("Your browser implements an outdated version of CustomStateSet. Consider using a polyfill");else throw s}},has:t=>{if(!this.internals?.states)return!1;try{return this.internals.states.has(t)}catch{return!1}}};try{this.internals=this.attachInternals()}catch{console.error("Element internals are not supported in your browser. Consider using a polyfill")}this.customStates.set("wa-defined",!0);let e=this.constructor;for(let[t,i]of e.elementProperties)i.default==="inherit"&&i.initial!==void 0&&typeof t=="string"&&this.customStates.set(`initial-${t}-${i.initial}`,!0)}static get styles(){let e=Array.isArray(this.css)?this.css:this.css?[this.css]:[];return[qs,...e]}attachInternals(){let e=super.attachInternals();return Object.defineProperty(e,"states",{value:new Yt(this,e.states)}),e}connectedCallback(){super.connectedCallback(),this.didSSR||this.shadowRoot?.prepend(document.createComment(` Web Awesome: https://webawesome.com/docs/components/${this.localName.replace("wa-","")} `)),this.didSSR&&this.updateComplete.then(()=>{this.shadowRoot?.prepend(document.createComment(` Web Awesome: https://webawesome.com/docs/components/${this.localName.replace("wa-","")} `))})}attributeChangedCallback(e,t,i){er(this,Gt)||(this.constructor.elementProperties.forEach((s,n)=>{s.reflect&&this[n]!=null&&this.initialReflectedProperties.set(n,this[n])}),ir(this,Gt,!0)),super.attributeChangedCallback(e,t,i)}willUpdate(e){super.willUpdate(e),this.initialReflectedProperties.forEach((t,i)=>{e.has(i)&&this[i]==null&&(this[i]=t)})}firstUpdated(e){super.firstUpdated(e),this.didSSR&&this.shadowRoot?.querySelectorAll("slot").forEach(t=>{t.dispatchEvent(new Event("slotchange",{bubbles:!0,composed:!1,cancelable:!1}))})}update(e){try{super.update(e)}catch(t){if(this.didSSR&&!this.hasUpdated){let i=new Event("lit-hydration-error",{bubbles:!0,composed:!0,cancelable:!1});i.error=t,this.dispatchEvent(i)}throw t}}setStyle(e,t){if(!this.style){let i=Os({property:sr(e),value:t,element:this});i&&this.setAttribute("style",i);return}this.style[e]=t}setStyleProperty(e,t){if(!this.style){let i=Os({property:e,value:t,element:this});i&&this.setAttribute("style",i);return}this.style.setProperty(e,t)}relayNativeEvent(e,t){e.stopImmediatePropagation(),this.dispatchEvent(new e.constructor(e.type,{...e,...t}))}};Gt=new WeakMap;Mi([v()],z.prototype,"dir",2);Mi([v()],z.prototype,"lang",2);Mi([v({type:Boolean,reflect:!0,attribute:"did-ssr"})],z.prototype,"didSSR",2);var nr=Object.defineProperty,rr=Object.getOwnPropertyDescriptor,be=(a,e,t,i)=>{for(var s=i>1?void 0:i?rr(e,t):e,n=a.length-1,r;n>=0;n--)(r=a[n])&&(s=(i?r(e,t,s):r(s))||s);return i&&s&&nr(e,t,s),s},q=class extends z{constructor(){super(),this.name=null,this.disabled=!1,this.required=!1,this.assumeInteractionOn=["input"],this.validators=[],this.valueHasChanged=!1,this.hasInteracted=!1,this.customError=null,this.emittedEvents=[],this.emitInvalid=e=>{e.target===this&&(this.hasInteracted=!0,this.dispatchEvent(new ve))},this.handleInteraction=e=>{let t=this.emittedEvents;t.includes(e.type)||t.push(e.type),t.length===this.assumeInteractionOn?.length&&(this.hasInteracted=!0)},"addEventListener"in this&&this.addEventListener("invalid",this.emitInvalid)}static get validators(){return[Us()]}static get observedAttributes(){let e=new Set(super.observedAttributes||[]);for(let t of this.validators)if(t.observedAttributes)for(let i of t.observedAttributes)e.add(i);return[...e]}connectedCallback(){super.connectedCallback(),this.didSSR&&!this.hasUpdated?this.updateComplete.then(()=>{this.updateValidity()}):this.updateValidity(),this.assumeInteractionOn.forEach(e=>{this.addEventListener?.(e,this.handleInteraction)})}firstUpdated(...e){super.firstUpdated(...e),this.updateValidity()}willUpdate(e){if(!!1&&e.has("customError")&&(this.customError||(this.customError=null),this.setCustomValidity(this.customError||"")),e.has("value")||e.has("disabled")||e.has("defaultValue")){let t=this.value;this.updateFormValue(t)}e.has("disabled")&&(this.customStates.set("disabled",this.disabled),(this.hasAttribute("disabled")||!!1&&!this.matches(":disabled"))&&this.toggleAttribute("disabled",this.disabled)),super.willUpdate(e),this.didSSR&&!this.hasUpdated?this.updateComplete.then(()=>this.updateValidity()):this.updateValidity()}updateFormValue(e){if(Array.isArray(e)){if(this.name){let t=new FormData;for(let i of e)t.append(this.name,i);this.setValue(t,t)}}else this.setValue(e,e)}get labels(){return this.internals.labels}getForm(){return this.internals.form}set form(e){e?this.setAttribute("form",e):this.removeAttribute("form")}get form(){return this.internals.form}get validity(){return this.internals.validity}get willValidate(){return this.internals.willValidate}get validationMessage(){return this.internals.validationMessage}checkValidity(){return this.updateValidity(),this.internals.checkValidity()}reportValidity(){return this.updateValidity(),this.hasInteracted=!0,this.internals.reportValidity()}get validationTarget(){return this.input||void 0}setValidity(...e){let t=e[0],i=e[1],s=e[2];s||(s=this.validationTarget),this.internals.setValidity(t,i,s||void 0),this.requestUpdate("validity"),this.setCustomStates()}setCustomStates(){let e=!!this.required,t=this.internals.validity.valid,i=this.hasInteracted;this.customStates.set("required",e),this.customStates.set("optional",!e),this.customStates.set("invalid",!t),this.customStates.set("valid",t),this.customStates.set("user-invalid",!t&&i),this.customStates.set("user-valid",t&&i)}setCustomValidity(e){if(!e){this.customError=null,this.setValidity({});return}this.customError=e,this.setValidity({customError:!0},e,this.validationTarget)}formResetCallback(){this.resetValidity(),this.hasInteracted=!1,this.valueHasChanged=!1,this.emittedEvents=[],this.updateValidity()}formDisabledCallback(e){this.disabled=e,this.updateValidity()}formStateRestoreCallback(e,t){this.didSSR&&!this.hasUpdated?this.updateComplete.then(()=>{this.value=e,t==="restore"&&this.resetValidity(),this.updateValidity()}):(this.value=e,t==="restore"&&this.resetValidity(),this.updateValidity())}setValue(...e){let[t,i]=e;this.internals.setFormValue(t,i)}get allValidators(){let e=this.constructor.validators||[],t=this.validators||[];return[...e,...t]}resetValidity(){this.setCustomValidity(""),this.setValidity({})}updateValidity(){if(this.disabled||this.hasAttribute("disabled")||!this.willValidate){this.resetValidity();return}let e=this.allValidators;if(!e?.length)return;let t={customError:!!this.customError},i=this.validationTarget||this.input||void 0,s="";for(let n of e){let{isValid:r,message:l,invalidKeys:c}=n.checkValidity(this);r||(s||(s=l),c?.length>=0&&c.forEach(d=>t[d]=!0))}s||(s=this.validationMessage),this.setValidity(t,s,i)}};q.formAssociated=!0;be([v({reflect:!0})],q.prototype,"name",2);be([v({type:Boolean})],q.prototype,"disabled",2);be([v({state:!0,attribute:!1})],q.prototype,"valueHasChanged",2);be([v({state:!0,attribute:!1})],q.prototype,"hasInteracted",2);be([v({attribute:"custom-error",reflect:!0})],q.prototype,"customError",2);be([v({attribute:!1,state:!0,type:Object})],q.prototype,"validity",1);var Zt=C`:host([size="xs"]) {
+`;var ai=class extends Set{constructor(e,t=null){super(),this._existing=null,this._el=e,this._existing=t}add(e){super.add(e);let t=this._existing;if(t)try{t.add(e)}catch{t.add(`--${e}`)}else this._el.setAttribute(`state-${e}`,"");return this}delete(e){super.delete(e);let t=this._existing;return t?(t.delete(e),t.delete(`--${e}`)):this._el.removeAttribute(`state-${e}`),!0}has(e){return super.has(e)}clear(){for(let e of this)this.delete(e)}};if(typeof CSSStyleSheet<"u"){let n=CSSStyleSheet.prototype.replaceSync;Object.defineProperty(CSSStyleSheet.prototype,"replaceSync",{value:function(e){e=e.replace(/:state\(([^)]+)\)/g,":is(:state($1), :--$1, [state-$1])"),n.call(this,e)}})}var vr=Object.defineProperty,wr=Object.getOwnPropertyDescriptor,is=n=>{throw TypeError(n)},Hi=(n,e,t,i)=>{for(var a=i>1?void 0:i?wr(e,t):e,s=n.length-1,r;s>=0;s--)(r=n[s])&&(a=(i?r(e,t,a):r(a))||a);return i&&a&&vr(e,t,a),a},ns=(n,e,t)=>e.has(n)||is("Cannot "+t),br=(n,e,t)=>(ns(n,e,"read from private field"),t?t.call(n):e.get(n)),yr=(n,e,t)=>e.has(n)?is("Cannot add the same private member more than once"):e instanceof WeakSet?e.add(n):e.set(n,t),$r=(n,e,t,i)=>(ns(n,e,"write to private field"),i?i.call(n,t):e.set(n,t),t),xr=/;\s+$/;function Cr(n){return n.replace(/[A-Z]/g,e=>`-${e.toLowerCase()}`)}function ts(n){let{property:e,value:t,element:i}=n;if(t){let a=i.getAttribute("style")||"";a&&(a.match(xr)||(a+=";"),a+=" ");let s=`${e}: ${t}`;return a.includes(s)?void 0:`${a}${s};`}return null}var si,z=class extends L{constructor(){super(),yr(this,si,!1),this.initialReflectedProperties=new Map,this.didSSR=!!this.shadowRoot,this.customStates={set:(t,i)=>{if(this.internals?.states)try{i?this.internals.states.add(t):this.internals.states.delete(t)}catch(a){if(String(a).includes("must start with '--'"))console.error("Your browser implements an outdated version of CustomStateSet. Consider using a polyfill");else throw a}},has:t=>{if(!this.internals?.states)return!1;try{return this.internals.states.has(t)}catch{return!1}}};try{this.internals=this.attachInternals()}catch{console.error("Element internals are not supported in your browser. Consider using a polyfill")}this.customStates.set("wa-defined",!0);let e=this.constructor;for(let[t,i]of e.elementProperties)i.default==="inherit"&&i.initial!==void 0&&typeof t=="string"&&this.customStates.set(`initial-${t}-${i.initial}`,!0)}static get styles(){let e=Array.isArray(this.css)?this.css:this.css?[this.css]:[];return[es,...e]}attachInternals(){let e=super.attachInternals();return Object.defineProperty(e,"states",{value:new ai(this,e.states)}),e}connectedCallback(){super.connectedCallback(),this.didSSR||this.shadowRoot?.prepend(document.createComment(` Web Awesome: https://webawesome.com/docs/components/${this.localName.replace("wa-","")} `)),this.didSSR&&this.updateComplete.then(()=>{this.shadowRoot?.prepend(document.createComment(` Web Awesome: https://webawesome.com/docs/components/${this.localName.replace("wa-","")} `))})}attributeChangedCallback(e,t,i){br(this,si)||(this.constructor.elementProperties.forEach((a,s)=>{a.reflect&&this[s]!=null&&this.initialReflectedProperties.set(s,this[s])}),$r(this,si,!0)),super.attributeChangedCallback(e,t,i)}willUpdate(e){super.willUpdate(e),this.initialReflectedProperties.forEach((t,i)=>{e.has(i)&&this[i]==null&&(this[i]=t)})}firstUpdated(e){super.firstUpdated(e),this.didSSR&&this.shadowRoot?.querySelectorAll("slot").forEach(t=>{t.dispatchEvent(new Event("slotchange",{bubbles:!0,composed:!1,cancelable:!1}))})}update(e){try{super.update(e)}catch(t){if(this.didSSR&&!this.hasUpdated){let i=new Event("lit-hydration-error",{bubbles:!0,composed:!0,cancelable:!1});i.error=t,this.dispatchEvent(i)}throw t}}setStyle(e,t){if(!this.style){let i=ts({property:Cr(e),value:t,element:this});i&&this.setAttribute("style",i);return}this.style[e]=t}setStyleProperty(e,t){if(!this.style){let i=ts({property:e,value:t,element:this});i&&this.setAttribute("style",i);return}this.style.setProperty(e,t)}relayNativeEvent(e,t){e.stopImmediatePropagation(),this.dispatchEvent(new e.constructor(e.type,{...e,...t}))}};si=new WeakMap;Hi([v()],z.prototype,"dir",2);Hi([v()],z.prototype,"lang",2);Hi([v({type:Boolean,reflect:!0,attribute:"did-ssr"})],z.prototype,"didSSR",2);var Sr=Object.defineProperty,kr=Object.getOwnPropertyDescriptor,xe=(n,e,t,i)=>{for(var a=i>1?void 0:i?kr(e,t):e,s=n.length-1,r;s>=0;s--)(r=n[s])&&(a=(i?r(e,t,a):r(a))||a);return i&&a&&Sr(e,t,a),a},N=class extends z{constructor(){super(),this.name=null,this.disabled=!1,this.required=!1,this.assumeInteractionOn=["input"],this.validators=[],this.valueHasChanged=!1,this.hasInteracted=!1,this.customError=null,this.emittedEvents=[],this.emitInvalid=e=>{e.target===this&&(this.hasInteracted=!0,this.dispatchEvent(new ye))},this.handleInteraction=e=>{let t=this.emittedEvents;t.includes(e.type)||t.push(e.type),t.length===this.assumeInteractionOn?.length&&(this.hasInteracted=!0)},"addEventListener"in this&&this.addEventListener("invalid",this.emitInvalid)}static get validators(){return[Qa()]}static get observedAttributes(){let e=new Set(super.observedAttributes||[]);for(let t of this.validators)if(t.observedAttributes)for(let i of t.observedAttributes)e.add(i);return[...e]}connectedCallback(){super.connectedCallback(),this.didSSR&&!this.hasUpdated?this.updateComplete.then(()=>{this.updateValidity()}):this.updateValidity(),this.assumeInteractionOn.forEach(e=>{this.addEventListener?.(e,this.handleInteraction)})}firstUpdated(...e){super.firstUpdated(...e),this.updateValidity()}willUpdate(e){if(!!1&&e.has("customError")&&(this.customError||(this.customError=null),this.setCustomValidity(this.customError||"")),e.has("value")||e.has("disabled")||e.has("defaultValue")){let t=this.value;this.updateFormValue(t)}e.has("disabled")&&(this.customStates.set("disabled",this.disabled),(this.hasAttribute("disabled")||!!1&&!this.matches(":disabled"))&&this.toggleAttribute("disabled",this.disabled)),super.willUpdate(e),this.didSSR&&!this.hasUpdated?this.updateComplete.then(()=>this.updateValidity()):this.updateValidity()}updateFormValue(e){if(Array.isArray(e)){if(this.name){let t=new FormData;for(let i of e)t.append(this.name,i);this.setValue(t,t)}}else this.setValue(e,e)}get labels(){return this.internals.labels}getForm(){return this.internals.form}set form(e){e?this.setAttribute("form",e):this.removeAttribute("form")}get form(){return this.internals.form}get validity(){return this.internals.validity}get willValidate(){return this.internals.willValidate}get validationMessage(){return this.internals.validationMessage}checkValidity(){return this.updateValidity(),this.internals.checkValidity()}reportValidity(){return this.updateValidity(),this.hasInteracted=!0,this.internals.reportValidity()}get validationTarget(){return this.input||void 0}setValidity(...e){let t=e[0],i=e[1],a=e[2];a||(a=this.validationTarget),this.internals.setValidity(t,i,a||void 0),this.requestUpdate("validity"),this.setCustomStates()}setCustomStates(){let e=!!this.required,t=this.internals.validity.valid,i=this.hasInteracted;this.customStates.set("required",e),this.customStates.set("optional",!e),this.customStates.set("invalid",!t),this.customStates.set("valid",t),this.customStates.set("user-invalid",!t&&i),this.customStates.set("user-valid",t&&i)}setCustomValidity(e){if(!e){this.customError=null,this.setValidity({});return}this.customError=e,this.setValidity({customError:!0},e,this.validationTarget)}formResetCallback(){this.resetValidity(),this.hasInteracted=!1,this.valueHasChanged=!1,this.emittedEvents=[],this.updateValidity()}formDisabledCallback(e){this.disabled=e,this.updateValidity()}formStateRestoreCallback(e,t){this.didSSR&&!this.hasUpdated?this.updateComplete.then(()=>{this.value=e,t==="restore"&&this.resetValidity(),this.updateValidity()}):(this.value=e,t==="restore"&&this.resetValidity(),this.updateValidity())}setValue(...e){let[t,i]=e;this.internals.setFormValue(t,i)}get allValidators(){let e=this.constructor.validators||[],t=this.validators||[];return[...e,...t]}resetValidity(){this.setCustomValidity(""),this.setValidity({})}updateValidity(){if(this.disabled||this.hasAttribute("disabled")||!this.willValidate){this.resetValidity();return}let e=this.allValidators;if(!e?.length)return;let t={customError:!!this.customError},i=this.validationTarget||this.input||void 0,a="";for(let s of e){let{isValid:r,message:c,invalidKeys:l}=s.checkValidity(this);r||(a||(a=c),l?.length>=0&&l.forEach(d=>t[d]=!0))}a||(a=this.validationMessage),this.setValidity(t,a,i)}};N.formAssociated=!0;xe([v({reflect:!0})],N.prototype,"name",2);xe([v({type:Boolean})],N.prototype,"disabled",2);xe([v({state:!0,attribute:!1})],N.prototype,"valueHasChanged",2);xe([v({state:!0,attribute:!1})],N.prototype,"hasInteracted",2);xe([v({attribute:"custom-error",reflect:!0})],N.prototype,"customError",2);xe([v({attribute:!1,state:!0,type:Object})],N.prototype,"validity",1);var ri=C`:host([size="xs"]) {
   font-size: var(--wa-font-size-xs);
 }
 :host([size="s"]),
@@ -3548,7 +3885,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
 :host([size="xl"]) {
   font-size: var(--wa-font-size-xl);
 }
-`;var Bs=C`:where(:root),
+`;var as=C`:where(:root),
 .wa-neutral,
 :host([variant="neutral"]) {
   --wa-color-fill-loud: var(--wa-color-neutral-fill-loud);
@@ -3609,7 +3946,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
   --wa-color-on-normal: var(--wa-color-danger-on-normal);
   --wa-color-on-quiet: var(--wa-color-danger-on-quiet);
 }
-`;var Fi=new Set,ye=new Map,K,Ii="ltr",Ti="en",js=typeof MutationObserver<"u"&&typeof document<"u"&&typeof document.documentElement<"u";if(js){let a=new MutationObserver(Ws);Ii=document.documentElement.dir||"ltr",Ti=document.documentElement.lang||navigator.language,a.observe(document.documentElement,{attributes:!0,attributeFilter:["dir","lang"]})}function We(...a){a.map(e=>{let t=e.$code.toLowerCase();ye.has(t)?ye.set(t,Object.assign(Object.assign({},ye.get(t)),e)):ye.set(t,e),K||(K=e)}),Ws()}function Ws(){js&&(Ii=document.documentElement.dir||"ltr",Ti=document.documentElement.lang||navigator.language),[...Fi.keys()].map(a=>{typeof a.requestUpdate=="function"&&a.requestUpdate()})}var Qt=class{constructor(e){this.host=e,this.host.addController(this)}hostConnected(){Fi.add(this.host)}hostDisconnected(){Fi.delete(this.host)}dir(){return`${this.host.dir||Ii}`.toLowerCase()}lang(){let e=`${this.host.lang||Ti}`.toLowerCase().replace(/_/g,"-");try{return new Intl.Locale(e),e}catch{return K?K.$code.toLowerCase():"en"}}getTranslationData(e){var t,i;let s;try{s=new Intl.Locale(e.replace(/_/g,"-"))}catch{return{locale:void 0,language:"",region:"",primary:void 0,secondary:void 0}}let n=s.language.toLowerCase(),r=(i=(t=s.region)===null||t===void 0?void 0:t.toLowerCase())!==null&&i!==void 0?i:"",l=ye.get(`${n}-${r}`),c=ye.get(n);return{locale:s,language:n,region:r,primary:l,secondary:c}}exists(e,t){var i;let{primary:s,secondary:n}=this.getTranslationData((i=t.lang)!==null&&i!==void 0?i:this.lang());return t=Object.assign({includeFallback:!1},t),!!(s&&s[e]||n&&n[e]||t.includeFallback&&K&&K[e])}term(e,...t){let{primary:i,secondary:s}=this.getTranslationData(this.lang()),n;if(i&&i[e])n=i[e];else if(s&&s[e])n=s[e];else if(K&&K[e])n=K[e];else return console.error(`No translation found for: ${String(e)}`),String(e);return typeof n=="function"?n(...t):n}date(e,t){return e=new Date(e),new Intl.DateTimeFormat(this.lang(),t).format(e)}number(e,t){return e=Number(e),isNaN(e)?"":new Intl.NumberFormat(this.lang(),t).format(e)}relativeTime(e,t,i){return new Intl.RelativeTimeFormat(this.lang(),i).format(e,t)}};var Ks={$code:"en",$name:"English",$dir:"ltr",allTagsRemoved:"All tags removed",am:"AM",autosizeColumn:"Autosize column",captions:"Captions",carousel:"Carousel",chooseDate:"Choose date",chooseDecade:"Choose decade",chooseMonth:"Choose month",chooseTime:"Choose time",chooseYear:"Choose year",clearEntry:"Clear entry",clearFilter:"Clear filter",clearSort:"Clear sort",close:"Close",closeCalendar:"Close calendar",closeTimeInput:"Close time picker",collapseRow:"Collapse row",columnMenu:"Column options",columnMovedToPosition:(a,e,t)=>`${a} moved to position ${e} of ${t}`,columns:"Columns",compactPageXOfY:(a,e)=>`${a} of ${e}`,completed:"Completed",copied:"Copied",copy:"Copy",createOption:a=>`Create "${a}"`,currentlyPlaying:"currently playing",currentValue:"Current value",date:"Date",datePickerKeyboardHelp:"Use arrow keys to change values; press Alt+Down Arrow to open the calendar.",day:"Day",dayPeriod:"AM/PM",decrement:"Decrement",deselectAllRows:"Deselect all rows",disabled:"Disabled",dropFileHere:"Drop file here or click to browse",dropFilesHere:"Drop files here or click to browse",empty:"Empty",endDate:"End date",enterFullscreen:"Enter fullscreen",error:"Error",exitFullscreen:"Exit fullscreen",expandRow:"Expand row",filterByColumn:a=>`Filter by ${a}`,filterFrom:"From",filterMax:"Max",filterMin:"Min",filterTo:"To",firstPage:"First page",goToSlide:(a,e)=>`Go to slide ${a} of ${e}`,hideColumn:"Hide column",hidePassword:"Hide password",hour:"Hour",incompleteDate:"Enter a valid date.",increment:"Increment",jumpBackwardX:a=>`Jump back ${a} pages`,jumpForwardX:a=>`Jump forward ${a} pages`,lastPage:"Last page",loading:"Loading",locked:"Locked",minute:"Minute",month:"Month",moreOptions:"More Options",mute:"Mute",nextDecade:"Next decade",nextMonth:"Next month",nextPage:"Next page",nextSlide:"Next slide",nextVideo:"Next Video",nextYear:"Next year",noData:"No data",noOptions:"No options",noResults:"No matching results",notCompleted:"Not completed",now:"Now",numCharacters:a=>a===1?"1 character":`${a} characters`,numCharactersRemaining:a=>a===1?"1 character remaining":`${a} characters remaining`,numOptionsAvailable:a=>a===0?"No options available":a===1?"1 option available":`${a} options available`,numOptionsSelected:a=>a===0?"No options selected":a===1?"1 option selected":`${a} options selected`,numRowsCopied:a=>a===1?"1 row copied":`${a} rows copied`,numRowsSelected:a=>a===1?"1 row selected":`${a} rows selected`,optionPosition:(a,e,t)=>`${a}, ${e} of ${t}`,optionsLoadError:"Options could not be loaded",pageXOfY:(a,e)=>`Page ${a} of ${e}`,pagination:"Pagination",pause:"Pause",pauseAnimation:"Pause animation",pictureInPicture:"Picture in picture",pinLeft:"Pin left",pinRight:"Pin right",play:"Play",playAnimation:"Play animation",playbackSpeed:"Playback speed",playlist:"Playlist",pm:"PM",previousDecade:"Previous decade",previousMonth:"Previous month",previousPage:"Previous page",previousSlide:"Previous slide",previousVideo:"Previous video",previousYear:"Previous year",progress:"Progress",rangeTooLong:a=>a===1?"Select a range no longer than 1 day":`Select a range no longer than ${a} days`,rangeTooShort:a=>a===1?"Select a range at least 1 day long":`Select a range at least ${a} days long`,readonly:"Read-only",remove:"Remove",resetColumns:"Reset columns",resize:"Resize",resizeColumn:"Resize column",rowsPerPage:"Rows per page",scrollableRegion:"Scrollable region",scrollToEnd:"Scroll to end",scrollToStart:"Scroll to start",search:"Search",second:"Second",seek:"Seek",seekProgress:(a,e)=>`${a} of ${e}`,selectAColorFromTheScreen:"Select a color from the screen",selectAllRows:"Select all rows",selected:"Selected",selectedDateLabel:a=>`Selected: ${a}`,selectedRangeLabel:a=>`Selected range: ${a}`,selectGroup:"Select group",selectionCleared:"Selection cleared",selectRow:"Select row",showingNofMRows:(a,e)=>`Showing ${a} of ${e} rows`,showingXtoYofZ:(a,e,t)=>`${a}\u2013${e} of ${t}`,showPassword:"Show password",slideNum:a=>`Slide ${a}`,sortAscending:"Sort ascending",sortColumn:"Sort column",sortDescending:"Sort descending",startDate:"Start date",steps:"Steps",stepXOfY:(a,e)=>`Step ${a} of ${e}`,tagAdded:a=>`${a} added`,tagAlreadyAdded:a=>`${a} is already added`,tagInputKeyboardHelp:"Press Backspace or Delete to remove this tag.",tagRemoved:a=>`${a} removed`,time:"Time",timeInputKeyboardHelp:"Use arrow keys to change values; press Alt+Down Arrow to open the time picker.",today:"Today",toggleColorFormat:"Toggle color format",tooFewTags:a=>a===1?"Add at least 1 tag":`Add at least ${a} tags`,tooManyTags:a=>a===1?"Add no more than 1 tag":`Add no more than ${a} tags`,unmute:"Unmute",unpin:"Unpin",unpinColumn:"Unpin column",videoPlayer:"Video player",volume:"Volume",year:"Year",zoomIn:"Zoom in",zoomOut:"Zoom out"};We(Ks);var Xs=Ks;var xe=class extends Qt{lang(){return this.host.didSSR&&!this.host.hasUpdated?this.host.lang||"en":super.lang()}};We(Xs);var ei=class extends Event{constructor(){super("wa-error",{bubbles:!0,cancelable:!1,composed:!0})}};var ti=class extends Event{constructor(){super("wa-load",{bubbles:!0,cancelable:!1,composed:!0})}};var Js=C`:host {
+`;var Bi=new Set,Ce=new Map,Y,ji="ltr",Wi="en",ss=typeof MutationObserver<"u"&&typeof document<"u"&&typeof document.documentElement<"u";if(ss){let n=new MutationObserver(rs);ji=document.documentElement.dir||"ltr",Wi=document.documentElement.lang||navigator.language,n.observe(document.documentElement,{attributes:!0,attributeFilter:["dir","lang"]})}function Je(...n){n.map(e=>{let t=e.$code.toLowerCase();Ce.has(t)?Ce.set(t,Object.assign(Object.assign({},Ce.get(t)),e)):Ce.set(t,e),Y||(Y=e)}),rs()}function rs(){ss&&(ji=document.documentElement.dir||"ltr",Wi=document.documentElement.lang||navigator.language),[...Bi.keys()].map(n=>{typeof n.requestUpdate=="function"&&n.requestUpdate()})}var oi=class{constructor(e){this.host=e,this.host.addController(this)}hostConnected(){Bi.add(this.host)}hostDisconnected(){Bi.delete(this.host)}dir(){return`${this.host.dir||ji}`.toLowerCase()}lang(){let e=`${this.host.lang||Wi}`.toLowerCase().replace(/_/g,"-");try{return new Intl.Locale(e),e}catch{return Y?Y.$code.toLowerCase():"en"}}getTranslationData(e){var t,i;let a;try{a=new Intl.Locale(e.replace(/_/g,"-"))}catch{return{locale:void 0,language:"",region:"",primary:void 0,secondary:void 0}}let s=a.language.toLowerCase(),r=(i=(t=a.region)===null||t===void 0?void 0:t.toLowerCase())!==null&&i!==void 0?i:"",c=Ce.get(`${s}-${r}`),l=Ce.get(s);return{locale:a,language:s,region:r,primary:c,secondary:l}}exists(e,t){var i;let{primary:a,secondary:s}=this.getTranslationData((i=t.lang)!==null&&i!==void 0?i:this.lang());return t=Object.assign({includeFallback:!1},t),!!(a&&a[e]||s&&s[e]||t.includeFallback&&Y&&Y[e])}term(e,...t){let{primary:i,secondary:a}=this.getTranslationData(this.lang()),s;if(i&&i[e])s=i[e];else if(a&&a[e])s=a[e];else if(Y&&Y[e])s=Y[e];else return console.error(`No translation found for: ${String(e)}`),String(e);return typeof s=="function"?s(...t):s}date(e,t){return e=new Date(e),new Intl.DateTimeFormat(this.lang(),t).format(e)}number(e,t){return e=Number(e),isNaN(e)?"":new Intl.NumberFormat(this.lang(),t).format(e)}relativeTime(e,t,i){return new Intl.RelativeTimeFormat(this.lang(),i).format(e,t)}};var os={$code:"en",$name:"English",$dir:"ltr",allTagsRemoved:"All tags removed",am:"AM",autosizeColumn:"Autosize column",captions:"Captions",carousel:"Carousel",chooseDate:"Choose date",chooseDecade:"Choose decade",chooseMonth:"Choose month",chooseTime:"Choose time",chooseYear:"Choose year",clearEntry:"Clear entry",clearFilter:"Clear filter",clearSort:"Clear sort",close:"Close",closeCalendar:"Close calendar",closeTimeInput:"Close time picker",collapseRow:"Collapse row",columnMenu:"Column options",columnMovedToPosition:(n,e,t)=>`${n} moved to position ${e} of ${t}`,columns:"Columns",compactPageXOfY:(n,e)=>`${n} of ${e}`,completed:"Completed",copied:"Copied",copy:"Copy",createOption:n=>`Create "${n}"`,currentlyPlaying:"currently playing",currentValue:"Current value",date:"Date",datePickerKeyboardHelp:"Use arrow keys to change values; press Alt+Down Arrow to open the calendar.",day:"Day",dayPeriod:"AM/PM",decrement:"Decrement",deselectAllRows:"Deselect all rows",disabled:"Disabled",dropFileHere:"Drop file here or click to browse",dropFilesHere:"Drop files here or click to browse",empty:"Empty",endDate:"End date",enterFullscreen:"Enter fullscreen",error:"Error",exitFullscreen:"Exit fullscreen",expandRow:"Expand row",filterByColumn:n=>`Filter by ${n}`,filterFrom:"From",filterMax:"Max",filterMin:"Min",filterTo:"To",firstPage:"First page",goToSlide:(n,e)=>`Go to slide ${n} of ${e}`,hideColumn:"Hide column",hidePassword:"Hide password",hour:"Hour",incompleteDate:"Enter a valid date.",increment:"Increment",jumpBackwardX:n=>`Jump back ${n} pages`,jumpForwardX:n=>`Jump forward ${n} pages`,lastPage:"Last page",loading:"Loading",locked:"Locked",minute:"Minute",month:"Month",moreOptions:"More Options",mute:"Mute",nextDecade:"Next decade",nextMonth:"Next month",nextPage:"Next page",nextSlide:"Next slide",nextVideo:"Next Video",nextYear:"Next year",noData:"No data",noOptions:"No options",noResults:"No matching results",notCompleted:"Not completed",now:"Now",numCharacters:n=>n===1?"1 character":`${n} characters`,numCharactersRemaining:n=>n===1?"1 character remaining":`${n} characters remaining`,numOptionsAvailable:n=>n===0?"No options available":n===1?"1 option available":`${n} options available`,numOptionsSelected:n=>n===0?"No options selected":n===1?"1 option selected":`${n} options selected`,numRowsCopied:n=>n===1?"1 row copied":`${n} rows copied`,numRowsSelected:n=>n===1?"1 row selected":`${n} rows selected`,optionPosition:(n,e,t)=>`${n}, ${e} of ${t}`,optionsLoadError:"Options could not be loaded",pageXOfY:(n,e)=>`Page ${n} of ${e}`,pagination:"Pagination",pause:"Pause",pauseAnimation:"Pause animation",pictureInPicture:"Picture in picture",pinLeft:"Pin left",pinRight:"Pin right",play:"Play",playAnimation:"Play animation",playbackSpeed:"Playback speed",playlist:"Playlist",pm:"PM",previousDecade:"Previous decade",previousMonth:"Previous month",previousPage:"Previous page",previousSlide:"Previous slide",previousVideo:"Previous video",previousYear:"Previous year",progress:"Progress",rangeTooLong:n=>n===1?"Select a range no longer than 1 day":`Select a range no longer than ${n} days`,rangeTooShort:n=>n===1?"Select a range at least 1 day long":`Select a range at least ${n} days long`,readonly:"Read-only",remove:"Remove",resetColumns:"Reset columns",resize:"Resize",resizeColumn:"Resize column",rowsPerPage:"Rows per page",scrollableRegion:"Scrollable region",scrollToEnd:"Scroll to end",scrollToStart:"Scroll to start",search:"Search",second:"Second",seek:"Seek",seekProgress:(n,e)=>`${n} of ${e}`,selectAColorFromTheScreen:"Select a color from the screen",selectAllRows:"Select all rows",selected:"Selected",selectedDateLabel:n=>`Selected: ${n}`,selectedRangeLabel:n=>`Selected range: ${n}`,selectGroup:"Select group",selectionCleared:"Selection cleared",selectRow:"Select row",showingNofMRows:(n,e)=>`Showing ${n} of ${e} rows`,showingXtoYofZ:(n,e,t)=>`${n}\u2013${e} of ${t}`,showPassword:"Show password",slideNum:n=>`Slide ${n}`,sortAscending:"Sort ascending",sortColumn:"Sort column",sortDescending:"Sort descending",startDate:"Start date",steps:"Steps",stepXOfY:(n,e)=>`Step ${n} of ${e}`,tagAdded:n=>`${n} added`,tagAlreadyAdded:n=>`${n} is already added`,tagInputKeyboardHelp:"Press Backspace or Delete to remove this tag.",tagRemoved:n=>`${n} removed`,time:"Time",timeInputKeyboardHelp:"Use arrow keys to change values; press Alt+Down Arrow to open the time picker.",today:"Today",toggleColorFormat:"Toggle color format",tooFewTags:n=>n===1?"Add at least 1 tag":`Add at least ${n} tags`,tooManyTags:n=>n===1?"Add no more than 1 tag":`Add no more than ${n} tags`,unmute:"Unmute",unpin:"Unpin",unpinColumn:"Unpin column",videoPlayer:"Video player",volume:"Volume",year:"Year",zoomIn:"Zoom in",zoomOut:"Zoom out"};Je(os);var ls=os;var Se=class extends oi{lang(){return this.host.didSSR&&!this.host.hasUpdated?this.host.lang||"en":super.lang()}};Je(ls);var li=class extends Event{constructor(){super("wa-error",{bubbles:!0,cancelable:!1,composed:!0})}};var ci=class extends Event{constructor(){super("wa-load",{bubbles:!0,cancelable:!1,composed:!0})}};var cs=C`:host {
   --primary-color: currentColor;
   --primary-opacity: 1;
   --secondary-color: currentColor;
@@ -4349,9 +4686,9 @@ svg path[data-duotone-secondary] {
     transform: scale(1, 1);
   }
 }
-`;var or="",zi="";function Ys(){return or.replace(/\/$/,"")}function lr(a){zi=a}function Gs(){if(!zi){let a=document.querySelector("[data-fa-kit-code]");a&&lr(a.getAttribute("data-fa-kit-code")||"")}return zi}var Zs="7.3.0";function cr(a,e,t){let i="solid";return e==="chisel"&&(i="chisel-regular"),e==="etch"&&(i="etch-solid"),e==="graphite"&&(i="graphite-thin"),e==="jelly"&&(i="jelly-regular",t==="duo-regular"&&(i="jelly-duo-regular"),t==="fill-regular"&&(i="jelly-fill-regular")),e==="jelly-duo"&&(i="jelly-duo-regular"),e==="jelly-fill"&&(i="jelly-fill-regular"),e==="notdog"&&(t==="solid"&&(i="notdog-solid"),t==="duo-solid"&&(i="notdog-duo-solid")),e==="notdog-duo"&&(i="notdog-duo-solid"),e==="slab"&&((t==="solid"||t==="regular")&&(i="slab-regular"),t==="press-regular"&&(i="slab-press-regular")),e==="slab-press"&&(i="slab-press-regular"),e==="slab-duo"&&(i="slab-duo-regular"),e==="slab-press-duo"&&(i="slab-press-duo-regular"),e==="thumbprint"&&(i="thumbprint-light"),e==="utility"&&(i="utility-semibold"),e==="utility-duo"&&(i="utility-duo-semibold"),e==="utility-fill"&&(i="utility-fill-semibold"),e==="whiteboard"&&(i="whiteboard-semibold"),e==="mosaic"&&(i="mosaic-solid"),e==="pixel"&&(i="pixel-regular"),e==="vellum"&&(i="vellum-solid"),e==="classic"&&(t==="thin"&&(i="thin"),t==="light"&&(i="light"),t==="regular"&&(i="regular"),t==="solid"&&(i="solid")),e==="duotone"&&(t==="thin"&&(i="duotone-thin"),t==="light"&&(i="duotone-light"),t==="regular"&&(i="duotone-regular"),t==="solid"&&(i="duotone")),e==="sharp"&&(t==="thin"&&(i="sharp-thin"),t==="light"&&(i="sharp-light"),t==="regular"&&(i="sharp-regular"),t==="solid"&&(i="sharp-solid")),e==="sharp-duotone"&&(t==="thin"&&(i="sharp-duotone-thin"),t==="light"&&(i="sharp-duotone-light"),t==="regular"&&(i="sharp-duotone-regular"),t==="solid"&&(i="sharp-duotone-solid")),e==="brands"&&(i="brands"),i}function dr(a,e,t){let i=cr(a,e,t),s=Ys();if(s)return`${s}/${i}/${a}.svg`;let n=Gs();return n.length>0?`https://ka-p.fontawesome.com/releases/v${Zs}/svgs/${i}/${a}.svg?token=${encodeURIComponent(n)}`:`https://ka-f.fontawesome.com/releases/v${Zs}/svgs/${i}/${a}.svg`}var pr={name:"default",resolver:(a,e="classic",t="solid")=>dr(a,e,t),mutator:(a,e)=>{if(a.hasAttribute("fill")||a.setAttribute("fill","currentColor"),e?.family&&!a.hasAttribute("data-duotone-initialized")){let{family:t,variant:i}=e;if(t==="duotone"||t==="sharp-duotone"||t==="notdog-duo"||t==="notdog"&&i==="duo-solid"||t==="jelly-duo"||t==="jelly"&&i==="duo-regular"||t==="utility-duo"||t==="slab-duo"||t==="slab-press-duo"||t==="thumbprint"){let s=[...a.querySelectorAll("path")],n=s.find(l=>!l.hasAttribute("opacity")),r=s.find(l=>l.hasAttribute("opacity"));if(!n||!r)return;if(n.setAttribute("data-duotone-primary",""),r.setAttribute("data-duotone-secondary",""),e.swapOpacity&&n&&r){let l=r.getAttribute("opacity")||"0.4";n.style.setProperty("--path-opacity",l),r.style.setProperty("--path-opacity","1")}a.setAttribute("data-duotone-initialized","")}}}},Qs=pr;function ur(a){return`data:image/svg+xml,${encodeURIComponent(a)}`}var Vi={solid:{"arrow-down":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M169.4 502.6c12.5 12.5 32.8 12.5 45.3 0l160-160c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 402.7 224 32c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 370.7-105.4-105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l160 160z"/></svg>',"arrow-up":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M214.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L160 109.3 160 480c0 17.7 14.3 32 32 32s32-14.3 32-32l0-370.7 105.4 105.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-160-160z"/></svg>',backward:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M236.3 107.1C247.9 96 265 92.9 279.7 99.2C294.4 105.5 304 120 304 136L304 272.3L476.3 107.2C487.9 96 505 92.9 519.7 99.2C534.4 105.5 544 120 544 136L544 504C544 520 534.4 534.5 519.7 540.8C505 547.1 487.9 544 476.3 532.9L304 367.7L304 504C304 520 294.4 534.5 279.7 540.8C265 547.1 247.9 544 236.3 532.9L44.3 348.9C36.5 341.3 32 330.9 32 320C32 309.1 36.5 298.7 44.3 291.1L236.3 107.1z"/></svg>',"backward-step":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M491 100.8C478.1 93.8 462.3 94.5 450 102.6L192 272.1L192 128C192 110.3 177.7 96 160 96C142.3 96 128 110.3 128 128L128 512C128 529.7 142.3 544 160 544C177.7 544 192 529.7 192 512L192 367.9L450 537.5C462.3 545.6 478 546.3 491 539.3C504 532.3 512 518.8 512 504.1L512 136.1C512 121.4 503.9 107.9 491 100.9z"/></svg>',bars:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 128C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32L32 448c-17.7 0-32-14.3-32-32s14.3-32 32-32l384 0c17.7 0 32 14.3 32 32z"/></svg>',"angles-left":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M77.3 256 214.7 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256zm192 0L406.7 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L269.3 256z"/></svg>',"angles-right":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M434.7 256 297.3 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L434.7 256zm-192 0L105.3 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256z"/></svg>',check:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z"/></svg>',"chevron-down":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"/></svg>',"chevron-left":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z"/></svg>',"chevron-right":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M311.1 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L243.2 256 73.9 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>',circle:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0z"/></svg>',"closed-captioning":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M64 192C64 156.7 92.7 128 128 128L512 128C547.3 128 576 156.7 576 192L576 448C576 483.3 547.3 512 512 512L128 512C92.7 512 64 483.3 64 448L64 192zM216 272L248 272C252.4 272 256 275.6 256 280C256 293.3 266.7 304 280 304C293.3 304 304 293.3 304 280C304 249.1 278.9 224 248 224L216 224C185.1 224 160 249.1 160 280L160 360C160 390.9 185.1 416 216 416L248 416C278.9 416 304 390.9 304 360C304 346.7 293.3 336 280 336C266.7 336 256 346.7 256 360C256 364.4 252.4 368 248 368L216 368C211.6 368 208 364.4 208 360L208 280C208 275.6 211.6 272 216 272zM384 280C384 275.6 387.6 272 392 272L424 272C428.4 272 432 275.6 432 280C432 293.3 442.7 304 456 304C469.3 304 480 293.3 480 280C480 249.1 454.9 224 424 224L392 224C361.1 224 336 249.1 336 280L336 360C336 390.9 361.1 416 392 416L424 416C454.9 416 480 390.9 480 360C480 346.7 469.3 336 456 336C442.7 336 432 346.7 432 360C432 364.4 428.4 368 424 368L392 368C387.6 368 384 364.4 384 360L384 280z"/></svg>',"closed-captioning-slash":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M39 39.1C48.4 29.7 63.6 29.7 72.9 39.1L161.8 128L512 128C547.3 128 576 156.7 576 192L576 448C576 473.5 561.1 495.4 539.6 505.8L601 567.1C610.4 576.5 610.4 591.7 601 601C591.6 610.3 576.4 610.4 567.1 601L39 73.1C29.7 63.7 29.7 48.5 39 39.1zM384 350.1L384 279.9C384 275.5 387.6 271.9 392 271.9L424 271.9C428.4 271.9 432 275.5 432 279.9C432 293.2 442.7 303.9 456 303.9C469.3 303.9 480 293.2 480 279.9C480 249 454.9 223.9 424 223.9L392 223.9C361.1 223.9 336 249 336 279.9L336 302.1L384 350.1zM445.5 411.6C465.7 403.2 480 383.2 480 359.9C480 346.6 469.3 335.9 456 335.9C442.7 335.9 432 346.6 432 359.9C432 364.3 428.4 367.9 424 367.9L401.8 367.9L445.5 411.6zM162.3 264.1C160.8 269.1 160 274.5 160 280L160 360C160 390.9 185.1 416 216 416L248 416C266.1 416 282.1 407.5 292.4 394.2L410.2 512L128 512C92.7 512 64 483.3 64 448L64 192C64 184.2 65.4 176.7 68 169.8L162.3 264.1zM256.1 357.9C256 358.6 256 359.3 256 360C256 364.4 252.4 368 248 368L216 368C211.6 368 208 364.4 208 360L208 309.8L256.1 357.9z"/></svg>',compress:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M160 64c0-17.7-14.3-32-32-32S96 46.3 96 64l0 64-64 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l96 0c17.7 0 32-14.3 32-32l0-96zM32 320c-17.7 0-32 14.3-32 32s14.3 32 32 32l64 0 0 64c0 17.7 14.3 32 32 32s32-14.3 32-32l0-96c0-17.7-14.3-32-32-32l-96 0zM352 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 96c0 17.7 14.3 32 32 32l96 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-64 0 0-64zM320 320c-17.7 0-32 14.3-32 32l0 96c0 17.7 14.3 32 32 32s32-14.3 32-32l0-64 64 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-96 0z"/></svg>',ellipsis:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M96 320C96 289.1 121.1 264 152 264C182.9 264 208 289.1 208 320C208 350.9 182.9 376 152 376C121.1 376 96 350.9 96 320zM264 320C264 289.1 289.1 264 320 264C350.9 264 376 289.1 376 320C376 350.9 350.9 376 320 376C289.1 376 264 350.9 264 320zM488 264C518.9 264 544 289.1 544 320C544 350.9 518.9 376 488 376C457.1 376 432 350.9 432 320C432 289.1 457.1 264 488 264z"/></svg>',"ellipsis-vertical":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M320 208C289.1 208 264 182.9 264 152C264 121.1 289.1 96 320 96C350.9 96 376 121.1 376 152C376 182.9 350.9 208 320 208zM320 432C350.9 432 376 457.1 376 488C376 518.9 350.9 544 320 544C289.1 544 264 518.9 264 488C264 457.1 289.1 432 320 432zM376 320C376 350.9 350.9 376 320 376C289.1 376 264 350.9 264 320C264 289.1 289.1 264 320 264C350.9 264 376 289.1 376 320z"/></svg>',expand:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 96C110.3 96 96 110.3 96 128L96 224C96 241.7 110.3 256 128 256C145.7 256 160 241.7 160 224L160 160L224 160C241.7 160 256 145.7 256 128C256 110.3 241.7 96 224 96L128 96zM160 416C160 398.3 145.7 384 128 384C110.3 384 96 398.3 96 416L96 512C96 529.7 110.3 544 128 544L224 544C241.7 544 256 529.7 256 512C256 494.3 241.7 480 224 480L160 480L160 416zM416 96C398.3 96 384 110.3 384 128C384 145.7 398.3 160 416 160L480 160L480 224C480 241.7 494.3 256 512 256C529.7 256 544 241.7 544 224L544 128C544 110.3 529.7 96 512 96L416 96zM544 416C544 398.3 529.7 384 512 384C494.3 384 480 398.3 480 416L480 480L416 480C398.3 480 384 494.3 384 512C384 529.7 398.3 544 416 544L512 544C529.7 544 544 529.7 544 512L544 416z"/></svg>',eyedropper:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M341.6 29.2l-101.6 101.6-9.4-9.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-9.4-9.4 101.6-101.6c39-39 39-102.2 0-141.1s-102.2-39-141.1 0zM55.4 323.3c-15 15-23.4 35.4-23.4 56.6l0 42.4-26.6 39.9c-8.5 12.7-6.8 29.6 4 40.4s27.7 12.5 40.4 4l39.9-26.6 42.4 0c21.2 0 41.6-8.4 56.6-23.4l109.4-109.4-45.3-45.3-109.4 109.4c-3 3-7.1 4.7-11.3 4.7l-36.1 0 0-36.1c0-4.2 1.7-8.3 4.7-11.3l109.4-109.4-45.3-45.3-109.4 109.4z"/></svg>',filter:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M32 64C19.1 64 7.4 71.8 2.4 83.8S.2 109.5 9.4 118.6L192 301.3 192 416c0 8.5 3.4 16.6 9.4 22.6l64 64c9.2 9.2 22.9 11.9 34.9 6.9S320 492.9 320 480l0-178.7 182.6-182.6c9.2-9.2 11.9-22.9 6.9-34.9S492.9 64 480 64L32 64z"/></svg>',forward:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M403.7 107.1C392.1 96 375 92.9 360.3 99.2C345.6 105.5 336 120 336 136L336 272.3L163.7 107.2C152.1 96 135 92.9 120.3 99.2C105.6 105.5 96 120 96 136L96 504C96 520 105.6 534.5 120.3 540.8C135 547.1 152.1 544 163.7 532.9L336 367.7L336 504C336 520 345.6 534.5 360.3 540.8C375 547.1 392.1 544 403.7 532.9L595.7 348.9C603.6 341.4 608 330.9 608 320C608 309.1 603.5 298.7 595.7 291.1L403.7 107.1z"/></svg>',file:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M192 64C156.7 64 128 92.7 128 128L128 512C128 547.3 156.7 576 192 576L448 576C483.3 576 512 547.3 512 512L512 234.5C512 217.5 505.3 201.2 493.3 189.2L386.7 82.7C374.7 70.7 358.5 64 341.5 64L192 64zM453.5 240L360 240C346.7 240 336 229.3 336 216L336 122.5L453.5 240z"/></svg>',"file-audio":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM389.8 307.7C380.7 301.4 368.3 303.6 362 312.7C355.7 321.8 357.9 334.2 367 340.5C390.9 357.2 406.4 384.8 406.4 416C406.4 447.2 390.8 474.9 367 491.5C357.9 497.8 355.7 510.3 362 519.3C368.3 528.3 380.8 530.6 389.8 524.3C423.9 500.5 446.4 460.8 446.4 416C446.4 371.2 424 331.5 389.8 307.7zM208 376C199.2 376 192 383.2 192 392L192 440C192 448.8 199.2 456 208 456L232 456L259.2 490C262.2 493.8 266.8 496 271.7 496L272 496C280.8 496 288 488.8 288 480L288 352C288 343.2 280.8 336 272 336L271.7 336C266.8 336 262.2 338.2 259.2 342L232 376L208 376zM336 448.2C336 458.9 346.5 466.4 354.9 459.8C367.8 449.5 376 433.7 376 416C376 398.3 367.8 382.5 354.9 372.2C346.5 365.5 336 373.1 336 383.8L336 448.3z"/></svg>',"file-code":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM282.2 359.6C290.8 349.5 289.7 334.4 279.6 325.8C269.5 317.2 254.4 318.3 245.8 328.4L197.8 384.4C190.1 393.4 190.1 406.6 197.8 415.6L245.8 471.6C254.4 481.7 269.6 482.8 279.6 474.2C289.6 465.6 290.8 450.4 282.2 440.4L247.6 400L282.2 359.6zM394.2 328.4C385.6 318.3 370.4 317.2 360.4 325.8C350.4 334.4 349.2 349.6 357.8 359.6L392.4 400L357.8 440.4C349.2 450.5 350.3 465.6 360.4 474.2C370.5 482.8 385.6 481.7 394.2 471.6L442.2 415.6C449.9 406.6 449.9 393.4 442.2 384.4L394.2 328.4z"/></svg>',"file-excel":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM292 330.7C284.6 319.7 269.7 316.7 258.7 324C247.7 331.3 244.7 346.3 252 357.3L291.2 416L252 474.7C244.6 485.7 247.6 500.6 258.7 508C269.8 515.4 284.6 512.4 292 501.3L320 459.3L348 501.3C355.4 512.3 370.3 515.3 381.3 508C392.3 500.7 395.3 485.7 388 474.7L348.8 416L388 357.3C395.4 346.3 392.4 331.4 381.3 324C370.2 316.6 355.4 319.6 348 330.7L320 372.7L292 330.7z"/></svg>',"file-image":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM256 320C256 302.3 241.7 288 224 288C206.3 288 192 302.3 192 320C192 337.7 206.3 352 224 352C241.7 352 256 337.7 256 320zM220.6 512L419.4 512C435.2 512 448 499.2 448 483.4C448 476.1 445.2 469 440.1 463.7L343.3 361.9C337.3 355.6 328.9 352 320.1 352L319.8 352C311 352 302.7 355.6 296.6 361.9L199.9 463.7C194.8 469 192 476.1 192 483.4C192 499.2 204.8 512 220.6 512z"/></svg>',"file-pdf":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 64C92.7 64 64 92.7 64 128L64 512C64 547.3 92.7 576 128 576L208 576L208 464C208 428.7 236.7 400 272 400L448 400L448 234.5C448 217.5 441.3 201.2 429.3 189.2L322.7 82.7C310.7 70.7 294.5 64 277.5 64L128 64zM389.5 240L296 240C282.7 240 272 229.3 272 216L272 122.5L389.5 240zM272 444C261 444 252 453 252 464L252 592C252 603 261 612 272 612C283 612 292 603 292 592L292 564L304 564C337.1 564 364 537.1 364 504C364 470.9 337.1 444 304 444L272 444zM304 524L292 524L292 484L304 484C315 484 324 493 324 504C324 515 315 524 304 524zM400 444C389 444 380 453 380 464L380 592C380 603 389 612 400 612L432 612C460.7 612 484 588.7 484 560L484 496C484 467.3 460.7 444 432 444L400 444zM420 572L420 484L432 484C438.6 484 444 489.4 444 496L444 560C444 566.6 438.6 572 432 572L420 572zM508 464L508 592C508 603 517 612 528 612C539 612 548 603 548 592L548 548L576 548C587 548 596 539 596 528C596 517 587 508 576 508L548 508L548 484L576 484C587 484 596 475 596 464C596 453 587 444 576 444L528 444C517 444 508 453 508 464z"/></svg>',"file-powerpoint":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM280 320C266.7 320 256 330.7 256 344L256 488C256 501.3 266.7 512 280 512C293.3 512 304 501.3 304 488L304 464L328 464C367.8 464 400 431.8 400 392C400 352.2 367.8 320 328 320L280 320zM328 416L304 416L304 368L328 368C341.3 368 352 378.7 352 392C352 405.3 341.3 416 328 416z"/></svg>',"file-video":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM208 368L208 464C208 481.7 222.3 496 240 496L336 496C353.7 496 368 481.7 368 464L368 440L403 475C406.2 478.2 410.5 480 415 480C424.4 480 432 472.4 432 463L432 368.9C432 359.5 424.4 351.9 415 351.9C410.5 351.9 406.2 353.7 403 356.9L368 391.9L368 367.9C368 350.2 353.7 335.9 336 335.9L240 335.9C222.3 335.9 208 350.2 208 367.9z"/></svg>',"file-word":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM263.4 338.8C260.5 325.9 247.7 317.7 234.8 320.6C221.9 323.5 213.7 336.3 216.6 349.2L248.6 493.2C250.9 503.7 260 511.4 270.8 512C281.6 512.6 291.4 505.9 294.8 495.6L320 419.9L345.2 495.6C348.6 505.8 358.4 512.5 369.2 512C380 511.5 389.1 503.8 391.4 493.2L423.4 349.2C426.3 336.3 418.1 323.4 405.2 320.6C392.3 317.8 379.4 325.9 376.6 338.8L363.4 398.2L342.8 336.4C339.5 326.6 330.4 320 320 320C309.6 320 300.5 326.6 297.2 336.4L276.6 398.2L263.4 338.8z"/></svg>',"file-zipper":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM192 136C192 149.3 202.7 160 216 160L264 160C277.3 160 288 149.3 288 136C288 122.7 277.3 112 264 112L216 112C202.7 112 192 122.7 192 136zM192 232C192 245.3 202.7 256 216 256L264 256C277.3 256 288 245.3 288 232C288 218.7 277.3 208 264 208L216 208C202.7 208 192 218.7 192 232zM256 304L224 304C206.3 304 192 318.3 192 336L192 384C192 410.5 213.5 432 240 432C266.5 432 288 410.5 288 384L288 336C288 318.3 273.7 304 256 304zM240 368C248.8 368 256 375.2 256 384C256 392.8 248.8 400 240 400C231.2 400 224 392.8 224 384C224 375.2 231.2 368 240 368z"/></svg>',"forward-step":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M21 36.8c12.9-7 28.7-6.3 41 1.8L320 208.1 320 64c0-17.7 14.3-32 32-32s32 14.3 32 32l0 384c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-144.1-258 169.6c-12.3 8.1-28 8.8-41 1.8S0 454.7 0 440L0 72C0 57.3 8.1 43.8 21 36.8z"/></svg>',gauge:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0zm320 96c0-26.9-16.5-49.9-40-59.3L280 120c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 172.7c-23.5 9.5-40 32.5-40 59.3 0 35.3 28.7 64 64 64s64-28.7 64-64zM144 176a32 32 0 1 0 0-64 32 32 0 1 0 0 64zm-16 80a32 32 0 1 0 -64 0 32 32 0 1 0 64 0zm288 32a32 32 0 1 0 0-64 32 32 0 1 0 0 64zM400 144a32 32 0 1 0 -64 0 32 32 0 1 0 64 0z"/></svg>',gear:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M259.1 73.5C262.1 58.7 275.2 48 290.4 48L350.2 48C365.4 48 378.5 58.7 381.5 73.5L396 143.5C410.1 149.5 423.3 157.2 435.3 166.3L503.1 143.8C517.5 139 533.3 145 540.9 158.2L570.8 210C578.4 223.2 575.7 239.8 564.3 249.9L511 297.3C511.9 304.7 512.3 312.3 512.3 320C512.3 327.7 511.8 335.3 511 342.7L564.4 390.2C575.8 400.3 578.4 417 570.9 430.1L541 481.9C533.4 495 517.6 501.1 503.2 496.3L435.4 473.8C423.3 482.9 410.1 490.5 396.1 496.6L381.7 566.5C378.6 581.4 365.5 592 350.4 592L290.6 592C275.4 592 262.3 581.3 259.3 566.5L244.9 496.6C230.8 490.6 217.7 482.9 205.6 473.8L137.5 496.3C123.1 501.1 107.3 495.1 99.7 481.9L69.8 430.1C62.2 416.9 64.9 400.3 76.3 390.2L129.7 342.7C128.8 335.3 128.4 327.7 128.4 320C128.4 312.3 128.9 304.7 129.7 297.3L76.3 249.8C64.9 239.7 62.3 223 69.8 209.9L99.7 158.1C107.3 144.9 123.1 138.9 137.5 143.7L205.3 166.2C217.4 157.1 230.6 149.5 244.6 143.4L259.1 73.5zM320.3 400C364.5 399.8 400.2 363.9 400 319.7C399.8 275.5 363.9 239.8 319.7 240C275.5 240.2 239.8 276.1 240 320.3C240.2 364.5 276.1 400.2 320.3 400z"/></svg>',"grip-vertical":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M128 40c0-22.1-17.9-40-40-40L40 0C17.9 0 0 17.9 0 40L0 88c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48zm0 192c0-22.1-17.9-40-40-40l-48 0c-22.1 0-40 17.9-40 40l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48zM0 424l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48c0-22.1-17.9-40-40-40l-48 0c-22.1 0-40 17.9-40 40zM320 40c0-22.1-17.9-40-40-40L232 0c-22.1 0-40 17.9-40 40l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48zM192 232l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48c0-22.1-17.9-40-40-40l-48 0c-22.1 0-40 17.9-40 40zM320 424c0-22.1-17.9-40-40-40l-48 0c-22.1 0-40 17.9-40 40l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48z"/></svg>',indeterminate:'<svg part="indeterminate-icon" class="icon" viewBox="0 0 16 16"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round"><g stroke="currentColor" stroke-width="2"><g transform="translate(2.285714 6.857143)"><path d="M10.2857143,1.14285714 L1.14285714,1.14285714"/></g></g></g></svg>',"magnifying-glass":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376C296.3 401.1 253.9 416 208 416 93.1 416 0 322.9 0 208S93.1 0 208 0 416 93.1 416 208zM208 352a144 144 0 1 0 0-288 144 144 0 1 0 0 288z"/></svg>',minus:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z"/></svg>',pause:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M48 32C21.5 32 0 53.5 0 80L0 432c0 26.5 21.5 48 48 48l64 0c26.5 0 48-21.5 48-48l0-352c0-26.5-21.5-48-48-48L48 32zm224 0c-26.5 0-48 21.5-48 48l0 352c0 26.5 21.5 48 48 48l64 0c26.5 0 48-21.5 48-48l0-352c0-26.5-21.5-48-48-48l-64 0z"/></svg>',"picture-in-picture":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M448 32c35.3 0 64 28.7 64 64l0 112-64 0 0-112-384 0 0 320 144 0 0 64-144 0-6.5-.3c-30.1-3.1-54.1-27-57.1-57.1L0 416 0 96C0 62.9 25.2 35.6 57.5 32.3L64 32 448 32zm16 224c26.5 0 48 21.5 48 48l0 128c0 26.5-21.5 48-48 48l-160 0c-26.5 0-48-21.5-48-48l0-128c0-26.5 21.5-48 48-48l160 0z"/></svg>',play:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M91.2 36.9c-12.4-6.8-27.4-6.5-39.6 .7S32 57.9 32 72l0 368c0 14.1 7.5 27.2 19.6 34.4s27.2 7.5 39.6 .7l336-184c12.8-7 20.8-20.5 20.8-35.1s-8-28.1-20.8-35.1l-336-184z"/></svg>',"play-circle":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0zM188.3 147.1c-7.6 4.2-12.3 12.3-12.3 20.9l0 176c0 8.7 4.7 16.7 12.3 20.9s16.8 4.1 24.3-.5l144-88c7.1-4.4 11.5-12.1 11.5-20.5s-4.4-16.1-11.5-20.5l-144-88c-7.4-4.5-16.7-4.7-24.3-.5z"/></svg>',plus:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M352 128C352 110.3 337.7 96 320 96C302.3 96 288 110.3 288 128L288 288L128 288C110.3 288 96 302.3 96 320C96 337.7 110.3 352 128 352L288 352L288 512C288 529.7 302.3 544 320 544C337.7 544 352 529.7 352 512L352 352L512 352C529.7 352 544 337.7 544 320C544 302.3 529.7 288 512 288L352 288L352 128z"/></svg>',star:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M309.5-18.9c-4.1-8-12.4-13.1-21.4-13.1s-17.3 5.1-21.4 13.1L193.1 125.3 33.2 150.7c-8.9 1.4-16.3 7.7-19.1 16.3s-.5 18 5.8 24.4l114.4 114.5-25.2 159.9c-1.4 8.9 2.3 17.9 9.6 23.2s16.9 6.1 25 2L288.1 417.6 432.4 491c8 4.1 17.7 3.3 25-2s11-14.2 9.6-23.2L441.7 305.9 556.1 191.4c6.4-6.4 8.6-15.8 5.8-24.4s-10.1-14.9-19.1-16.3L383 125.3 309.5-18.9z"/></svg>',"table-columns":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M0 96C0 60.7 28.7 32 64 32l320 0c35.3 0 64 28.7 64 64l0 320c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 96zm64 64l0 256 128 0 0-256-128 0zm320 0l-128 0 0 256 128 0 0-256z"/></svg>',thumbtack:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M32 32C32 14.3 46.3 0 64 0L320 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-29.5 0 10.3 134.1c37.1 21.2 65.8 56.4 78.2 99.7l3.8 13.4c2.8 9.7 .8 20-5.2 28.1S362 352 352 352L32 352c-10 0-19.5-4.7-25.5-12.7s-8-18.4-5.2-28.1L5 297.8c12.4-43.3 41-78.5 78.2-99.7L93.5 64 64 64C46.3 64 32 49.7 32 32zM160 400l64 0 0 112c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-112z"/></svg>',"up-down":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M406.6 502.6l96-96c9.2-9.2 11.9-22.9 6.9-34.9S492.9 352 480 352l-64 0 0-320c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 320-64 0c-12.9 0-24.6 7.8-29.6 19.8s-2.2 25.7 6.9 34.9l96 96c12.5 12.5 32.8 12.5 45.3 0zM150.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-96 96c-9.2 9.2-11.9 22.9-6.9 34.9S19.1 160 32 160l64 0 0 320c0 17.7 14.3 32 32 32s32-14.3 32-32l0-320 64 0c12.9 0 24.6-7.8 29.6-19.8s2.2-25.7-6.9-34.9l-96-96z"/></svg>',upload:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M352 173.3L352 384C352 401.7 337.7 416 320 416C302.3 416 288 401.7 288 384L288 173.3L246.6 214.7C234.1 227.2 213.8 227.2 201.3 214.7C188.8 202.2 188.8 181.9 201.3 169.4L297.3 73.4C309.8 60.9 330.1 60.9 342.6 73.4L438.6 169.4C451.1 181.9 451.1 202.2 438.6 214.7C426.1 227.2 405.8 227.2 393.3 214.7L352 173.3zM320 464C364.2 464 400 428.2 400 384L480 384C515.3 384 544 412.7 544 448L544 480C544 515.3 515.3 544 480 544L160 544C124.7 544 96 515.3 96 480L96 448C96 412.7 124.7 384 160 384L240 384C240 428.2 275.8 464 320 464zM464 488C477.3 488 488 477.3 488 464C488 450.7 477.3 440 464 440C450.7 440 440 450.7 440 464C440 477.3 450.7 488 464 488z"/></svg>',user:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M224 248a120 120 0 1 0 0-240 120 120 0 1 0 0 240zm-29.7 56C95.8 304 16 383.8 16 482.3 16 498.7 29.3 512 45.7 512l356.6 0c16.4 0 29.7-13.3 29.7-29.7 0-98.5-79.8-178.3-178.3-178.3l-59.4 0z"/></svg>',volume:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M48 352l48 0 134.1 119.2c6.4 5.7 14.6 8.8 23.1 8.8 19.2 0 34.8-15.6 34.8-34.8l0-378.4c0-19.2-15.6-34.8-34.8-34.8-8.5 0-16.7 3.1-23.1 8.8L96 160 48 160c-26.5 0-48 21.5-48 48l0 96c0 26.5 21.5 48 48 48zM441.1 107c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C443.3 170.7 464 210.9 464 256s-20.7 85.3-53.2 111.8c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5c43.2-35.2 70.9-88.9 70.9-149s-27.7-113.8-70.9-149zm-60.5 74.5c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C361.1 227.6 368 241 368 256s-6.9 28.4-17.7 37.3c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5C402.1 312.9 416 286.1 416 256s-13.9-56.9-35.5-74.5z"/></svg>',"volume-low":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M48 352l48 0 134.1 119.2c6.4 5.7 14.6 8.8 23.1 8.8 19.2 0 34.8-15.6 34.8-34.8l0-378.4c0-19.2-15.6-34.8-34.8-34.8-8.5 0-16.7 3.1-23.1 8.8L96 160 48 160c-26.5 0-48 21.5-48 48l0 96c0 26.5 21.5 48 48 48zM380.6 181.5c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C361.1 227.6 368 241 368 256s-6.9 28.4-17.7 37.3c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5C402.1 312.9 416 286.1 416 256s-13.9-56.9-35.5-74.5z"/></svg>',"volume-xmark":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M48 352l48 0 134.1 119.2c6.4 5.7 14.6 8.8 23.1 8.8 19.2 0 34.8-15.6 34.8-34.8l0-378.4c0-19.2-15.6-34.8-34.8-34.8-8.5 0-16.7 3.1-23.1 8.8L96 160 48 160c-26.5 0-48 21.5-48 48l0 96c0 26.5 21.5 48 48 48zM367 175c-9.4 9.4-9.4 24.6 0 33.9l47 47-47 47c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l47-47 47 47c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-47-47 47-47c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-47 47-47-47c-9.4-9.4-24.6-9.4-33.9 0z"/></svg>',xmark:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"/></svg>'},regular:{calendar:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M216 64C229.3 64 240 74.7 240 88L240 128L400 128L400 88C400 74.7 410.7 64 424 64C437.3 64 448 74.7 448 88L448 128L480 128C515.3 128 544 156.7 544 192L544 480C544 515.3 515.3 544 480 544L160 544C124.7 544 96 515.3 96 480L96 192C96 156.7 124.7 128 160 128L192 128L192 88C192 74.7 202.7 64 216 64zM216 176L160 176C151.2 176 144 183.2 144 192L144 240L496 240L496 192C496 183.2 488.8 176 480 176L216 176zM144 288L144 480C144 488.8 151.2 496 160 496L480 496C488.8 496 496 488.8 496 480L496 288L144 288z"/></svg>',"circle-question":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M464 256a208 208 0 1 0 -416 0 208 208 0 1 0 416 0zM0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0zm256-80c-17.7 0-32 14.3-32 32 0 13.3-10.7 24-24 24s-24-10.7-24-24c0-44.2 35.8-80 80-80s80 35.8 80 80c0 47.2-36 67.2-56 74.5l0 3.8c0 13.3-10.7 24-24 24s-24-10.7-24-24l0-8.1c0-20.5 14.8-35.2 30.1-40.2 6.4-2.1 13.2-5.5 18.2-10.3 4.3-4.2 7.7-10 7.7-19.6 0-17.7-14.3-32-32-32zM224 368a32 32 0 1 1 64 0 32 32 0 1 1 -64 0z"/></svg>',"circle-xmark":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c-9.4 9.4-9.4 24.6 0 33.9l55 55-55 55c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l55-55 55 55c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-55-55 55-55c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-55 55-55-55c-9.4-9.4-24.6-9.4-33.9 0z"/></svg>',clock:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M528 320C528 434.9 434.9 528 320 528C205.1 528 112 434.9 112 320C112 205.1 205.1 112 320 112C434.9 112 528 205.1 528 320zM64 320C64 461.4 178.6 576 320 576C461.4 576 576 461.4 576 320C576 178.6 461.4 64 320 64C178.6 64 64 178.6 64 320zM296 184L296 320C296 328 300 335.5 306.7 340L402.7 404C413.7 411.4 428.6 408.4 436 397.3C443.4 386.2 440.4 371.4 429.3 364L344 307.2L344 184C344 170.7 333.3 160 320 160C306.7 160 296 170.7 296 184z"/></svg>',copy:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M384 336l-192 0c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l133.5 0c4.2 0 8.3 1.7 11.3 4.7l58.5 58.5c3 3 4.7 7.1 4.7 11.3L400 320c0 8.8-7.2 16-16 16zM192 384l192 0c35.3 0 64-28.7 64-64l0-197.5c0-17-6.7-33.3-18.7-45.3L370.7 18.7C358.7 6.7 342.5 0 325.5 0L192 0c-35.3 0-64 28.7-64 64l0 256c0 35.3 28.7 64 64 64zM64 128c-35.3 0-64 28.7-64 64L0 448c0 35.3 28.7 64 64 64l192 0c35.3 0 64-28.7 64-64l0-16-48 0 0 16c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l16 0 0-48-16 0z"/></svg>',eye:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M288 80C222.8 80 169.2 109.6 128.1 147.7 89.6 183.5 63 226 49.4 256 63 286 89.6 328.5 128.1 364.3 169.2 402.4 222.8 432 288 432s118.8-29.6 159.9-67.7C486.4 328.5 513 286 526.6 256 513 226 486.4 183.5 447.9 147.7 406.8 109.6 353.2 80 288 80zM95.4 112.6C142.5 68.8 207.2 32 288 32s145.5 36.8 192.6 80.6c46.8 43.5 78.1 95.4 93 131.1 3.3 7.9 3.3 16.7 0 24.6-14.9 35.7-46.2 87.7-93 131.1-47.1 43.7-111.8 80.6-192.6 80.6S142.5 443.2 95.4 399.4c-46.8-43.5-78.1-95.4-93-131.1-3.3-7.9-3.3-16.7 0-24.6 14.9-35.7 46.2-87.7 93-131.1zM288 336c44.2 0 80-35.8 80-80 0-29.6-16.1-55.5-40-69.3-1.4 59.7-49.6 107.9-109.3 109.3 13.8 23.9 39.7 40 69.3 40zm-79.6-88.4c2.5 .3 5 .4 7.6 .4 35.3 0 64-28.7 64-64 0-2.6-.2-5.1-.4-7.6-37.4 3.9-67.2 33.7-71.1 71.1zm45.6-115c10.8-3 22.2-4.5 33.9-4.5 8.8 0 17.5 .9 25.8 2.6 .3 .1 .5 .1 .8 .2 57.9 12.2 101.4 63.7 101.4 125.2 0 70.7-57.3 128-128 128-61.6 0-113-43.5-125.2-101.4-1.8-8.6-2.8-17.5-2.8-26.6 0-11 1.4-21.8 4-32 .2-.7 .3-1.3 .5-1.9 11.9-43.4 46.1-77.6 89.5-89.5z"/></svg>',"eye-slash":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M41-24.9c-9.4-9.4-24.6-9.4-33.9 0S-2.3-.3 7 9.1l528 528c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-96.4-96.4c2.7-2.4 5.4-4.8 8-7.2 46.8-43.5 78.1-95.4 93-131.1 3.3-7.9 3.3-16.7 0-24.6-14.9-35.7-46.2-87.7-93-131.1-47.1-43.7-111.8-80.6-192.6-80.6-56.8 0-105.6 18.2-146 44.2L41-24.9zM176.9 111.1c32.1-18.9 69.2-31.1 111.1-31.1 65.2 0 118.8 29.6 159.9 67.7 38.5 35.7 65.1 78.3 78.6 108.3-13.6 30-40.2 72.5-78.6 108.3-3.1 2.8-6.2 5.6-9.4 8.4L393.8 328c14-20.5 22.2-45.3 22.2-72 0-70.7-57.3-128-128-128-26.7 0-51.5 8.2-72 22.2l-39.1-39.1zm182 182l-108-108c11.1-5.8 23.7-9.1 37.1-9.1 44.2 0 80 35.8 80 80 0 13.4-3.3 26-9.1 37.1zM103.4 173.2l-34-34c-32.6 36.8-55 75.8-66.9 104.5-3.3 7.9-3.3 16.7 0 24.6 14.9 35.7 46.2 87.7 93 131.1 47.1 43.7 111.8 80.6 192.6 80.6 37.3 0 71.2-7.9 101.5-20.6L352.2 422c-20 6.4-41.4 10-64.2 10-65.2 0-118.8-29.6-159.9-67.7-38.5-35.7-65.1-78.3-78.6-108.3 10.4-23.1 28.6-53.6 54-82.8z"/></svg>',star:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M288.1-32c9 0 17.3 5.1 21.4 13.1L383 125.3 542.9 150.7c8.9 1.4 16.3 7.7 19.1 16.3s.5 18-5.8 24.4L441.7 305.9 467 465.8c1.4 8.9-2.3 17.9-9.6 23.2s-17 6.1-25 2L288.1 417.6 143.8 491c-8 4.1-17.7 3.3-25-2s-11-14.2-9.6-23.2L134.4 305.9 20 191.4c-6.4-6.4-8.6-15.8-5.8-24.4s10.1-14.9 19.1-16.3l159.9-25.4 73.6-144.2c4.1-8 12.4-13.1 21.4-13.1zm0 76.8L230.3 158c-3.5 6.8-10 11.6-17.6 12.8l-125.5 20 89.8 89.9c5.4 5.4 7.9 13.1 6.7 20.7l-19.8 125.5 113.3-57.6c6.8-3.5 14.9-3.5 21.8 0l113.3 57.6-19.8-125.5c-1.2-7.6 1.3-15.3 6.7-20.7l89.8-89.9-125.5-20c-7.6-1.2-14.1-6-17.6-12.8L288.1 44.8z"/></svg>'}},hr={name:"system",resolver:(a,e="classic",t="solid")=>{let s=Vi[t][a]??Vi.regular[a]??Vi.regular["circle-question"];return s?ur(s):""},mutator:a=>{a.hasAttribute("fill")||a.setAttribute("fill","currentColor")}},en=hr;var fr="classic",mr=[Qs,en],tn=new Set;function an(a){tn.add(a)}function sn(a){tn.delete(a)}function ii(a){return mr.find(e=>e.name===a)}function nn(){return fr}var gr=Object.defineProperty,vr=Object.getOwnPropertyDescriptor,R=(a,e,t,i)=>{for(var s=i>1?void 0:i?vr(e,t):e,n=a.length-1,r;n>=0;n--)(r=a[n])&&(s=(i?r(e,t,s):r(s))||s);return i&&s&&gr(e,t,s),s},Ke=Symbol(),ai=Symbol(),Ui,qi=new Map,L=class extends z{constructor(){super(...arguments),this.svg=null,this.autoWidth=!1,this.swapOpacity=!1,this.label="",this.library="default",this.rotate=0,this.resolveIcon=async(a,e)=>{let t;if(e?.spriteSheet){this.hasUpdated||await this.updateComplete,this.svg=o`<svg part="svg">
-        <use part="use" href="${a}"></use>
-      </svg>`,await this.updateComplete;let i=this.shadowRoot.querySelector("[part='svg']");return typeof e.mutator=="function"&&e.mutator(i,this),this.svg}try{if(t=await fetch(a,{mode:"cors"}),!t.ok)return t.status===410?Ke:ai}catch{return ai}try{let i=document.createElement("div");i.innerHTML=await t.text();let s=i.firstElementChild;if(s?.tagName?.toLowerCase()!=="svg")return Ke;Ui||(Ui=new DOMParser);let r=Ui.parseFromString(s.outerHTML,"text/html").body.querySelector("svg");return r?(r.part.add("svg"),document.adoptNode(r)):Ke}catch{return Ke}}}connectedCallback(){super.connectedCallback(),an(this)}firstUpdated(a){super.firstUpdated(a),this.hasAttribute("rotate")&&this.style.setProperty("--rotate-angle",`${this.rotate}deg`),this.setIcon()}disconnectedCallback(){super.disconnectedCallback(),sn(this)}async getIconSource(){let a=ii(this.library),e=this.family||nn();if(this.name&&a){let t=this.canvas==="auto"||this.autoWidth,i;try{i=await a.resolver(this.name,e,this.variant,t)}catch{i=void 0}return{url:i,fromLibrary:!0}}return{url:this.src,fromLibrary:!1}}handleLabelChange(){typeof this.label=="string"&&this.label.length>0?(this.setAttribute("role","img"),this.setAttribute("aria-label",this.label),this.removeAttribute("aria-hidden")):(this.removeAttribute("role"),this.removeAttribute("aria-label"),this.setAttribute("aria-hidden","true"))}async setIcon(){let{url:a,fromLibrary:e}=await this.getIconSource(),t=e?ii(this.library):void 0;if(!a){this.svg=null;return}let i=qi.get(a);i||(i=this.resolveIcon(a,t),qi.set(a,i));let s=await i;s===ai&&qi.delete(a);let n=await this.getIconSource();if(a===n.url){if(Es(s)){this.svg=s;return}switch(s){case ai:case Ke:this.svg=null,this.dispatchEvent(new ei);break;default:this.svg=s.cloneNode(!0),t?.mutator?.(this.svg,this),this.dispatchEvent(new ti)}}}willUpdate(a){return this.style||this.setStyleProperty("--rotate-angle",`${this.rotate}deg`),super.willUpdate(a)}updated(a){super.updated(a);let e=ii(this.library);this.hasAttribute("rotate")&&this.style.setProperty("--rotate-angle",`${this.rotate}deg`);let t=this.shadowRoot?.querySelector("svg");t&&e?.mutator?.(t,this)}render(){return this.hasUpdated?this.svg:o`<svg part="svg" width="16" height="16" viewBox="0 0 16 16"></svg>`}};L.css=Js;R([He()],L.prototype,"svg",2);R([v({reflect:!0})],L.prototype,"name",2);R([v({reflect:!0})],L.prototype,"family",2);R([v({reflect:!0})],L.prototype,"variant",2);R([v({reflect:!0})],L.prototype,"canvas",2);R([v({attribute:"auto-width",type:Boolean,reflect:!0})],L.prototype,"autoWidth",2);R([v({attribute:"swap-opacity",type:Boolean,reflect:!0})],L.prototype,"swapOpacity",2);R([v()],L.prototype,"src",2);R([v()],L.prototype,"label",2);R([v({reflect:!0})],L.prototype,"library",2);R([v({type:Number,reflect:!0})],L.prototype,"rotate",2);R([v({type:String,reflect:!0})],L.prototype,"flip",2);R([v({type:String,reflect:!0})],L.prototype,"animation",2);R([Z("label")],L.prototype,"handleLabelChange",1);R([Z(["family","name","library","variant","src","autoWidth","canvas","swapOpacity"],{waitUntilFirstUpdate:!0})],L.prototype,"setIcon",1);L=R([G("wa-icon")],L);var rn=C`:host {
+`;var Ar="",Ki="";function ds(){return Ar.replace(/\/$/,"")}function _r(n){Ki=n}function ps(){if(!Ki){let n=document.querySelector("[data-fa-kit-code]");n&&_r(n.getAttribute("data-fa-kit-code")||"")}return Ki}var us="7.3.0";function Er(n,e,t){let i="solid";return e==="chisel"&&(i="chisel-regular"),e==="etch"&&(i="etch-solid"),e==="graphite"&&(i="graphite-thin"),e==="jelly"&&(i="jelly-regular",t==="duo-regular"&&(i="jelly-duo-regular"),t==="fill-regular"&&(i="jelly-fill-regular")),e==="jelly-duo"&&(i="jelly-duo-regular"),e==="jelly-fill"&&(i="jelly-fill-regular"),e==="notdog"&&(t==="solid"&&(i="notdog-solid"),t==="duo-solid"&&(i="notdog-duo-solid")),e==="notdog-duo"&&(i="notdog-duo-solid"),e==="slab"&&((t==="solid"||t==="regular")&&(i="slab-regular"),t==="press-regular"&&(i="slab-press-regular")),e==="slab-press"&&(i="slab-press-regular"),e==="slab-duo"&&(i="slab-duo-regular"),e==="slab-press-duo"&&(i="slab-press-duo-regular"),e==="thumbprint"&&(i="thumbprint-light"),e==="utility"&&(i="utility-semibold"),e==="utility-duo"&&(i="utility-duo-semibold"),e==="utility-fill"&&(i="utility-fill-semibold"),e==="whiteboard"&&(i="whiteboard-semibold"),e==="mosaic"&&(i="mosaic-solid"),e==="pixel"&&(i="pixel-regular"),e==="vellum"&&(i="vellum-solid"),e==="classic"&&(t==="thin"&&(i="thin"),t==="light"&&(i="light"),t==="regular"&&(i="regular"),t==="solid"&&(i="solid")),e==="duotone"&&(t==="thin"&&(i="duotone-thin"),t==="light"&&(i="duotone-light"),t==="regular"&&(i="duotone-regular"),t==="solid"&&(i="duotone")),e==="sharp"&&(t==="thin"&&(i="sharp-thin"),t==="light"&&(i="sharp-light"),t==="regular"&&(i="sharp-regular"),t==="solid"&&(i="sharp-solid")),e==="sharp-duotone"&&(t==="thin"&&(i="sharp-duotone-thin"),t==="light"&&(i="sharp-duotone-light"),t==="regular"&&(i="sharp-duotone-regular"),t==="solid"&&(i="sharp-duotone-solid")),e==="brands"&&(i="brands"),i}function Pr(n,e,t){let i=Er(n,e,t),a=ds();if(a)return`${a}/${i}/${n}.svg`;let s=ps();return s.length>0?`https://ka-p.fontawesome.com/releases/v${us}/svgs/${i}/${n}.svg?token=${encodeURIComponent(s)}`:`https://ka-f.fontawesome.com/releases/v${us}/svgs/${i}/${n}.svg`}var Lr={name:"default",resolver:(n,e="classic",t="solid")=>Pr(n,e,t),mutator:(n,e)=>{if(n.hasAttribute("fill")||n.setAttribute("fill","currentColor"),e?.family&&!n.hasAttribute("data-duotone-initialized")){let{family:t,variant:i}=e;if(t==="duotone"||t==="sharp-duotone"||t==="notdog-duo"||t==="notdog"&&i==="duo-solid"||t==="jelly-duo"||t==="jelly"&&i==="duo-regular"||t==="utility-duo"||t==="slab-duo"||t==="slab-press-duo"||t==="thumbprint"){let a=[...n.querySelectorAll("path")],s=a.find(c=>!c.hasAttribute("opacity")),r=a.find(c=>c.hasAttribute("opacity"));if(!s||!r)return;if(s.setAttribute("data-duotone-primary",""),r.setAttribute("data-duotone-secondary",""),e.swapOpacity&&s&&r){let c=r.getAttribute("opacity")||"0.4";s.style.setProperty("--path-opacity",c),r.style.setProperty("--path-opacity","1")}n.setAttribute("data-duotone-initialized","")}}}},hs=Lr;function Dr(n){return`data:image/svg+xml,${encodeURIComponent(n)}`}var Xi={solid:{"arrow-down":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M169.4 502.6c12.5 12.5 32.8 12.5 45.3 0l160-160c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 402.7 224 32c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 370.7-105.4-105.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l160 160z"/></svg>',"arrow-up":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M214.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L160 109.3 160 480c0 17.7 14.3 32 32 32s32-14.3 32-32l0-370.7 105.4 105.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-160-160z"/></svg>',backward:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M236.3 107.1C247.9 96 265 92.9 279.7 99.2C294.4 105.5 304 120 304 136L304 272.3L476.3 107.2C487.9 96 505 92.9 519.7 99.2C534.4 105.5 544 120 544 136L544 504C544 520 534.4 534.5 519.7 540.8C505 547.1 487.9 544 476.3 532.9L304 367.7L304 504C304 520 294.4 534.5 279.7 540.8C265 547.1 247.9 544 236.3 532.9L44.3 348.9C36.5 341.3 32 330.9 32 320C32 309.1 36.5 298.7 44.3 291.1L236.3 107.1z"/></svg>',"backward-step":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M491 100.8C478.1 93.8 462.3 94.5 450 102.6L192 272.1L192 128C192 110.3 177.7 96 160 96C142.3 96 128 110.3 128 128L128 512C128 529.7 142.3 544 160 544C177.7 544 192 529.7 192 512L192 367.9L450 537.5C462.3 545.6 478 546.3 491 539.3C504 532.3 512 518.8 512 504.1L512 136.1C512 121.4 503.9 107.9 491 100.9z"/></svg>',bars:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 128C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32L32 448c-17.7 0-32-14.3-32-32s14.3-32 32-32l384 0c17.7 0 32 14.3 32 32z"/></svg>',"angles-left":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M77.3 256 214.7 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256zm192 0L406.7 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L269.3 256z"/></svg>',"angles-right":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M434.7 256 297.3 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L434.7 256zm-192 0L105.3 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L242.7 256z"/></svg>',check:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z"/></svg>',"chevron-down":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"/></svg>',"chevron-left":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M9.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l192 192c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L77.3 256 246.6 86.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-192 192z"/></svg>',"chevron-right":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M311.1 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L243.2 256 73.9 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></svg>',circle:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0z"/></svg>',"closed-captioning":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M64 192C64 156.7 92.7 128 128 128L512 128C547.3 128 576 156.7 576 192L576 448C576 483.3 547.3 512 512 512L128 512C92.7 512 64 483.3 64 448L64 192zM216 272L248 272C252.4 272 256 275.6 256 280C256 293.3 266.7 304 280 304C293.3 304 304 293.3 304 280C304 249.1 278.9 224 248 224L216 224C185.1 224 160 249.1 160 280L160 360C160 390.9 185.1 416 216 416L248 416C278.9 416 304 390.9 304 360C304 346.7 293.3 336 280 336C266.7 336 256 346.7 256 360C256 364.4 252.4 368 248 368L216 368C211.6 368 208 364.4 208 360L208 280C208 275.6 211.6 272 216 272zM384 280C384 275.6 387.6 272 392 272L424 272C428.4 272 432 275.6 432 280C432 293.3 442.7 304 456 304C469.3 304 480 293.3 480 280C480 249.1 454.9 224 424 224L392 224C361.1 224 336 249.1 336 280L336 360C336 390.9 361.1 416 392 416L424 416C454.9 416 480 390.9 480 360C480 346.7 469.3 336 456 336C442.7 336 432 346.7 432 360C432 364.4 428.4 368 424 368L392 368C387.6 368 384 364.4 384 360L384 280z"/></svg>',"closed-captioning-slash":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M39 39.1C48.4 29.7 63.6 29.7 72.9 39.1L161.8 128L512 128C547.3 128 576 156.7 576 192L576 448C576 473.5 561.1 495.4 539.6 505.8L601 567.1C610.4 576.5 610.4 591.7 601 601C591.6 610.3 576.4 610.4 567.1 601L39 73.1C29.7 63.7 29.7 48.5 39 39.1zM384 350.1L384 279.9C384 275.5 387.6 271.9 392 271.9L424 271.9C428.4 271.9 432 275.5 432 279.9C432 293.2 442.7 303.9 456 303.9C469.3 303.9 480 293.2 480 279.9C480 249 454.9 223.9 424 223.9L392 223.9C361.1 223.9 336 249 336 279.9L336 302.1L384 350.1zM445.5 411.6C465.7 403.2 480 383.2 480 359.9C480 346.6 469.3 335.9 456 335.9C442.7 335.9 432 346.6 432 359.9C432 364.3 428.4 367.9 424 367.9L401.8 367.9L445.5 411.6zM162.3 264.1C160.8 269.1 160 274.5 160 280L160 360C160 390.9 185.1 416 216 416L248 416C266.1 416 282.1 407.5 292.4 394.2L410.2 512L128 512C92.7 512 64 483.3 64 448L64 192C64 184.2 65.4 176.7 68 169.8L162.3 264.1zM256.1 357.9C256 358.6 256 359.3 256 360C256 364.4 252.4 368 248 368L216 368C211.6 368 208 364.4 208 360L208 309.8L256.1 357.9z"/></svg>',compress:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M160 64c0-17.7-14.3-32-32-32S96 46.3 96 64l0 64-64 0c-17.7 0-32 14.3-32 32s14.3 32 32 32l96 0c17.7 0 32-14.3 32-32l0-96zM32 320c-17.7 0-32 14.3-32 32s14.3 32 32 32l64 0 0 64c0 17.7 14.3 32 32 32s32-14.3 32-32l0-96c0-17.7-14.3-32-32-32l-96 0zM352 64c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 96c0 17.7 14.3 32 32 32l96 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-64 0 0-64zM320 320c-17.7 0-32 14.3-32 32l0 96c0 17.7 14.3 32 32 32s32-14.3 32-32l0-64 64 0c17.7 0 32-14.3 32-32s-14.3-32-32-32l-96 0z"/></svg>',ellipsis:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M96 320C96 289.1 121.1 264 152 264C182.9 264 208 289.1 208 320C208 350.9 182.9 376 152 376C121.1 376 96 350.9 96 320zM264 320C264 289.1 289.1 264 320 264C350.9 264 376 289.1 376 320C376 350.9 350.9 376 320 376C289.1 376 264 350.9 264 320zM488 264C518.9 264 544 289.1 544 320C544 350.9 518.9 376 488 376C457.1 376 432 350.9 432 320C432 289.1 457.1 264 488 264z"/></svg>',"ellipsis-vertical":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M320 208C289.1 208 264 182.9 264 152C264 121.1 289.1 96 320 96C350.9 96 376 121.1 376 152C376 182.9 350.9 208 320 208zM320 432C350.9 432 376 457.1 376 488C376 518.9 350.9 544 320 544C289.1 544 264 518.9 264 488C264 457.1 289.1 432 320 432zM376 320C376 350.9 350.9 376 320 376C289.1 376 264 350.9 264 320C264 289.1 289.1 264 320 264C350.9 264 376 289.1 376 320z"/></svg>',expand:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 96C110.3 96 96 110.3 96 128L96 224C96 241.7 110.3 256 128 256C145.7 256 160 241.7 160 224L160 160L224 160C241.7 160 256 145.7 256 128C256 110.3 241.7 96 224 96L128 96zM160 416C160 398.3 145.7 384 128 384C110.3 384 96 398.3 96 416L96 512C96 529.7 110.3 544 128 544L224 544C241.7 544 256 529.7 256 512C256 494.3 241.7 480 224 480L160 480L160 416zM416 96C398.3 96 384 110.3 384 128C384 145.7 398.3 160 416 160L480 160L480 224C480 241.7 494.3 256 512 256C529.7 256 544 241.7 544 224L544 128C544 110.3 529.7 96 512 96L416 96zM544 416C544 398.3 529.7 384 512 384C494.3 384 480 398.3 480 416L480 480L416 480C398.3 480 384 494.3 384 512C384 529.7 398.3 544 416 544L512 544C529.7 544 544 529.7 544 512L544 416z"/></svg>',eyedropper:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M341.6 29.2l-101.6 101.6-9.4-9.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-9.4-9.4 101.6-101.6c39-39 39-102.2 0-141.1s-102.2-39-141.1 0zM55.4 323.3c-15 15-23.4 35.4-23.4 56.6l0 42.4-26.6 39.9c-8.5 12.7-6.8 29.6 4 40.4s27.7 12.5 40.4 4l39.9-26.6 42.4 0c21.2 0 41.6-8.4 56.6-23.4l109.4-109.4-45.3-45.3-109.4 109.4c-3 3-7.1 4.7-11.3 4.7l-36.1 0 0-36.1c0-4.2 1.7-8.3 4.7-11.3l109.4-109.4-45.3-45.3-109.4 109.4z"/></svg>',filter:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M32 64C19.1 64 7.4 71.8 2.4 83.8S.2 109.5 9.4 118.6L192 301.3 192 416c0 8.5 3.4 16.6 9.4 22.6l64 64c9.2 9.2 22.9 11.9 34.9 6.9S320 492.9 320 480l0-178.7 182.6-182.6c9.2-9.2 11.9-22.9 6.9-34.9S492.9 64 480 64L32 64z"/></svg>',forward:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M403.7 107.1C392.1 96 375 92.9 360.3 99.2C345.6 105.5 336 120 336 136L336 272.3L163.7 107.2C152.1 96 135 92.9 120.3 99.2C105.6 105.5 96 120 96 136L96 504C96 520 105.6 534.5 120.3 540.8C135 547.1 152.1 544 163.7 532.9L336 367.7L336 504C336 520 345.6 534.5 360.3 540.8C375 547.1 392.1 544 403.7 532.9L595.7 348.9C603.6 341.4 608 330.9 608 320C608 309.1 603.5 298.7 595.7 291.1L403.7 107.1z"/></svg>',file:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M192 64C156.7 64 128 92.7 128 128L128 512C128 547.3 156.7 576 192 576L448 576C483.3 576 512 547.3 512 512L512 234.5C512 217.5 505.3 201.2 493.3 189.2L386.7 82.7C374.7 70.7 358.5 64 341.5 64L192 64zM453.5 240L360 240C346.7 240 336 229.3 336 216L336 122.5L453.5 240z"/></svg>',"file-audio":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM389.8 307.7C380.7 301.4 368.3 303.6 362 312.7C355.7 321.8 357.9 334.2 367 340.5C390.9 357.2 406.4 384.8 406.4 416C406.4 447.2 390.8 474.9 367 491.5C357.9 497.8 355.7 510.3 362 519.3C368.3 528.3 380.8 530.6 389.8 524.3C423.9 500.5 446.4 460.8 446.4 416C446.4 371.2 424 331.5 389.8 307.7zM208 376C199.2 376 192 383.2 192 392L192 440C192 448.8 199.2 456 208 456L232 456L259.2 490C262.2 493.8 266.8 496 271.7 496L272 496C280.8 496 288 488.8 288 480L288 352C288 343.2 280.8 336 272 336L271.7 336C266.8 336 262.2 338.2 259.2 342L232 376L208 376zM336 448.2C336 458.9 346.5 466.4 354.9 459.8C367.8 449.5 376 433.7 376 416C376 398.3 367.8 382.5 354.9 372.2C346.5 365.5 336 373.1 336 383.8L336 448.3z"/></svg>',"file-code":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM282.2 359.6C290.8 349.5 289.7 334.4 279.6 325.8C269.5 317.2 254.4 318.3 245.8 328.4L197.8 384.4C190.1 393.4 190.1 406.6 197.8 415.6L245.8 471.6C254.4 481.7 269.6 482.8 279.6 474.2C289.6 465.6 290.8 450.4 282.2 440.4L247.6 400L282.2 359.6zM394.2 328.4C385.6 318.3 370.4 317.2 360.4 325.8C350.4 334.4 349.2 349.6 357.8 359.6L392.4 400L357.8 440.4C349.2 450.5 350.3 465.6 360.4 474.2C370.5 482.8 385.6 481.7 394.2 471.6L442.2 415.6C449.9 406.6 449.9 393.4 442.2 384.4L394.2 328.4z"/></svg>',"file-excel":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM292 330.7C284.6 319.7 269.7 316.7 258.7 324C247.7 331.3 244.7 346.3 252 357.3L291.2 416L252 474.7C244.6 485.7 247.6 500.6 258.7 508C269.8 515.4 284.6 512.4 292 501.3L320 459.3L348 501.3C355.4 512.3 370.3 515.3 381.3 508C392.3 500.7 395.3 485.7 388 474.7L348.8 416L388 357.3C395.4 346.3 392.4 331.4 381.3 324C370.2 316.6 355.4 319.6 348 330.7L320 372.7L292 330.7z"/></svg>',"file-image":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM256 320C256 302.3 241.7 288 224 288C206.3 288 192 302.3 192 320C192 337.7 206.3 352 224 352C241.7 352 256 337.7 256 320zM220.6 512L419.4 512C435.2 512 448 499.2 448 483.4C448 476.1 445.2 469 440.1 463.7L343.3 361.9C337.3 355.6 328.9 352 320.1 352L319.8 352C311 352 302.7 355.6 296.6 361.9L199.9 463.7C194.8 469 192 476.1 192 483.4C192 499.2 204.8 512 220.6 512z"/></svg>',"file-pdf":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 64C92.7 64 64 92.7 64 128L64 512C64 547.3 92.7 576 128 576L208 576L208 464C208 428.7 236.7 400 272 400L448 400L448 234.5C448 217.5 441.3 201.2 429.3 189.2L322.7 82.7C310.7 70.7 294.5 64 277.5 64L128 64zM389.5 240L296 240C282.7 240 272 229.3 272 216L272 122.5L389.5 240zM272 444C261 444 252 453 252 464L252 592C252 603 261 612 272 612C283 612 292 603 292 592L292 564L304 564C337.1 564 364 537.1 364 504C364 470.9 337.1 444 304 444L272 444zM304 524L292 524L292 484L304 484C315 484 324 493 324 504C324 515 315 524 304 524zM400 444C389 444 380 453 380 464L380 592C380 603 389 612 400 612L432 612C460.7 612 484 588.7 484 560L484 496C484 467.3 460.7 444 432 444L400 444zM420 572L420 484L432 484C438.6 484 444 489.4 444 496L444 560C444 566.6 438.6 572 432 572L420 572zM508 464L508 592C508 603 517 612 528 612C539 612 548 603 548 592L548 548L576 548C587 548 596 539 596 528C596 517 587 508 576 508L548 508L548 484L576 484C587 484 596 475 596 464C596 453 587 444 576 444L528 444C517 444 508 453 508 464z"/></svg>',"file-powerpoint":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM280 320C266.7 320 256 330.7 256 344L256 488C256 501.3 266.7 512 280 512C293.3 512 304 501.3 304 488L304 464L328 464C367.8 464 400 431.8 400 392C400 352.2 367.8 320 328 320L280 320zM328 416L304 416L304 368L328 368C341.3 368 352 378.7 352 392C352 405.3 341.3 416 328 416z"/></svg>',"file-video":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM208 368L208 464C208 481.7 222.3 496 240 496L336 496C353.7 496 368 481.7 368 464L368 440L403 475C406.2 478.2 410.5 480 415 480C424.4 480 432 472.4 432 463L432 368.9C432 359.5 424.4 351.9 415 351.9C410.5 351.9 406.2 353.7 403 356.9L368 391.9L368 367.9C368 350.2 353.7 335.9 336 335.9L240 335.9C222.3 335.9 208 350.2 208 367.9z"/></svg>',"file-word":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM263.4 338.8C260.5 325.9 247.7 317.7 234.8 320.6C221.9 323.5 213.7 336.3 216.6 349.2L248.6 493.2C250.9 503.7 260 511.4 270.8 512C281.6 512.6 291.4 505.9 294.8 495.6L320 419.9L345.2 495.6C348.6 505.8 358.4 512.5 369.2 512C380 511.5 389.1 503.8 391.4 493.2L423.4 349.2C426.3 336.3 418.1 323.4 405.2 320.6C392.3 317.8 379.4 325.9 376.6 338.8L363.4 398.2L342.8 336.4C339.5 326.6 330.4 320 320 320C309.6 320 300.5 326.6 297.2 336.4L276.6 398.2L263.4 338.8z"/></svg>',"file-zipper":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 128C128 92.7 156.7 64 192 64L341.5 64C358.5 64 374.8 70.7 386.8 82.7L493.3 189.3C505.3 201.3 512 217.6 512 234.6L512 512C512 547.3 483.3 576 448 576L192 576C156.7 576 128 547.3 128 512L128 128zM336 122.5L336 216C336 229.3 346.7 240 360 240L453.5 240L336 122.5zM192 136C192 149.3 202.7 160 216 160L264 160C277.3 160 288 149.3 288 136C288 122.7 277.3 112 264 112L216 112C202.7 112 192 122.7 192 136zM192 232C192 245.3 202.7 256 216 256L264 256C277.3 256 288 245.3 288 232C288 218.7 277.3 208 264 208L216 208C202.7 208 192 218.7 192 232zM256 304L224 304C206.3 304 192 318.3 192 336L192 384C192 410.5 213.5 432 240 432C266.5 432 288 410.5 288 384L288 336C288 318.3 273.7 304 256 304zM240 368C248.8 368 256 375.2 256 384C256 392.8 248.8 400 240 400C231.2 400 224 392.8 224 384C224 375.2 231.2 368 240 368z"/></svg>',"forward-step":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M21 36.8c12.9-7 28.7-6.3 41 1.8L320 208.1 320 64c0-17.7 14.3-32 32-32s32 14.3 32 32l0 384c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-144.1-258 169.6c-12.3 8.1-28 8.8-41 1.8S0 454.7 0 440L0 72C0 57.3 8.1 43.8 21 36.8z"/></svg>',gauge:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0zm320 96c0-26.9-16.5-49.9-40-59.3L280 120c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 172.7c-23.5 9.5-40 32.5-40 59.3 0 35.3 28.7 64 64 64s64-28.7 64-64zM144 176a32 32 0 1 0 0-64 32 32 0 1 0 0 64zm-16 80a32 32 0 1 0 -64 0 32 32 0 1 0 64 0zm288 32a32 32 0 1 0 0-64 32 32 0 1 0 0 64zM400 144a32 32 0 1 0 -64 0 32 32 0 1 0 64 0z"/></svg>',gear:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M259.1 73.5C262.1 58.7 275.2 48 290.4 48L350.2 48C365.4 48 378.5 58.7 381.5 73.5L396 143.5C410.1 149.5 423.3 157.2 435.3 166.3L503.1 143.8C517.5 139 533.3 145 540.9 158.2L570.8 210C578.4 223.2 575.7 239.8 564.3 249.9L511 297.3C511.9 304.7 512.3 312.3 512.3 320C512.3 327.7 511.8 335.3 511 342.7L564.4 390.2C575.8 400.3 578.4 417 570.9 430.1L541 481.9C533.4 495 517.6 501.1 503.2 496.3L435.4 473.8C423.3 482.9 410.1 490.5 396.1 496.6L381.7 566.5C378.6 581.4 365.5 592 350.4 592L290.6 592C275.4 592 262.3 581.3 259.3 566.5L244.9 496.6C230.8 490.6 217.7 482.9 205.6 473.8L137.5 496.3C123.1 501.1 107.3 495.1 99.7 481.9L69.8 430.1C62.2 416.9 64.9 400.3 76.3 390.2L129.7 342.7C128.8 335.3 128.4 327.7 128.4 320C128.4 312.3 128.9 304.7 129.7 297.3L76.3 249.8C64.9 239.7 62.3 223 69.8 209.9L99.7 158.1C107.3 144.9 123.1 138.9 137.5 143.7L205.3 166.2C217.4 157.1 230.6 149.5 244.6 143.4L259.1 73.5zM320.3 400C364.5 399.8 400.2 363.9 400 319.7C399.8 275.5 363.9 239.8 319.7 240C275.5 240.2 239.8 276.1 240 320.3C240.2 364.5 276.1 400.2 320.3 400z"/></svg>',"grip-vertical":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M128 40c0-22.1-17.9-40-40-40L40 0C17.9 0 0 17.9 0 40L0 88c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48zm0 192c0-22.1-17.9-40-40-40l-48 0c-22.1 0-40 17.9-40 40l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48zM0 424l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48c0-22.1-17.9-40-40-40l-48 0c-22.1 0-40 17.9-40 40zM320 40c0-22.1-17.9-40-40-40L232 0c-22.1 0-40 17.9-40 40l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48zM192 232l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48c0-22.1-17.9-40-40-40l-48 0c-22.1 0-40 17.9-40 40zM320 424c0-22.1-17.9-40-40-40l-48 0c-22.1 0-40 17.9-40 40l0 48c0 22.1 17.9 40 40 40l48 0c22.1 0 40-17.9 40-40l0-48z"/></svg>',indeterminate:'<svg part="indeterminate-icon" class="icon" viewBox="0 0 16 16"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd" stroke-linecap="round"><g stroke="currentColor" stroke-width="2"><g transform="translate(2.285714 6.857143)"><path d="M10.2857143,1.14285714 L1.14285714,1.14285714"/></g></g></g></svg>',"magnifying-glass":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376C296.3 401.1 253.9 416 208 416 93.1 416 0 322.9 0 208S93.1 0 208 0 416 93.1 416 208zM208 352a144 144 0 1 0 0-288 144 144 0 1 0 0 288z"/></svg>',minus:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z"/></svg>',pause:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M48 32C21.5 32 0 53.5 0 80L0 432c0 26.5 21.5 48 48 48l64 0c26.5 0 48-21.5 48-48l0-352c0-26.5-21.5-48-48-48L48 32zm224 0c-26.5 0-48 21.5-48 48l0 352c0 26.5 21.5 48 48 48l64 0c26.5 0 48-21.5 48-48l0-352c0-26.5-21.5-48-48-48l-64 0z"/></svg>',"picture-in-picture":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M448 32c35.3 0 64 28.7 64 64l0 112-64 0 0-112-384 0 0 320 144 0 0 64-144 0-6.5-.3c-30.1-3.1-54.1-27-57.1-57.1L0 416 0 96C0 62.9 25.2 35.6 57.5 32.3L64 32 448 32zm16 224c26.5 0 48 21.5 48 48l0 128c0 26.5-21.5 48-48 48l-160 0c-26.5 0-48-21.5-48-48l0-128c0-26.5 21.5-48 48-48l160 0z"/></svg>',play:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M91.2 36.9c-12.4-6.8-27.4-6.5-39.6 .7S32 57.9 32 72l0 368c0 14.1 7.5 27.2 19.6 34.4s27.2 7.5 39.6 .7l336-184c12.8-7 20.8-20.5 20.8-35.1s-8-28.1-20.8-35.1l-336-184z"/></svg>',"play-circle":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0zM188.3 147.1c-7.6 4.2-12.3 12.3-12.3 20.9l0 176c0 8.7 4.7 16.7 12.3 20.9s16.8 4.1 24.3-.5l144-88c7.1-4.4 11.5-12.1 11.5-20.5s-4.4-16.1-11.5-20.5l-144-88c-7.4-4.5-16.7-4.7-24.3-.5z"/></svg>',plus:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M352 128C352 110.3 337.7 96 320 96C302.3 96 288 110.3 288 128L288 288L128 288C110.3 288 96 302.3 96 320C96 337.7 110.3 352 128 352L288 352L288 512C288 529.7 302.3 544 320 544C337.7 544 352 529.7 352 512L352 352L512 352C529.7 352 544 337.7 544 320C544 302.3 529.7 288 512 288L352 288L352 128z"/></svg>',star:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M309.5-18.9c-4.1-8-12.4-13.1-21.4-13.1s-17.3 5.1-21.4 13.1L193.1 125.3 33.2 150.7c-8.9 1.4-16.3 7.7-19.1 16.3s-.5 18 5.8 24.4l114.4 114.5-25.2 159.9c-1.4 8.9 2.3 17.9 9.6 23.2s16.9 6.1 25 2L288.1 417.6 432.4 491c8 4.1 17.7 3.3 25-2s11-14.2 9.6-23.2L441.7 305.9 556.1 191.4c6.4-6.4 8.6-15.8 5.8-24.4s-10.1-14.9-19.1-16.3L383 125.3 309.5-18.9z"/></svg>',"table-columns":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M0 96C0 60.7 28.7 32 64 32l320 0c35.3 0 64 28.7 64 64l0 320c0 35.3-28.7 64-64 64L64 480c-35.3 0-64-28.7-64-64L0 96zm64 64l0 256 128 0 0-256-128 0zm320 0l-128 0 0 256 128 0 0-256z"/></svg>',thumbtack:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M32 32C32 14.3 46.3 0 64 0L320 0c17.7 0 32 14.3 32 32s-14.3 32-32 32l-29.5 0 10.3 134.1c37.1 21.2 65.8 56.4 78.2 99.7l3.8 13.4c2.8 9.7 .8 20-5.2 28.1S362 352 352 352L32 352c-10 0-19.5-4.7-25.5-12.7s-8-18.4-5.2-28.1L5 297.8c12.4-43.3 41-78.5 78.2-99.7L93.5 64 64 64C46.3 64 32 49.7 32 32zM160 400l64 0 0 112c0 17.7-14.3 32-32 32s-32-14.3-32-32l0-112z"/></svg>',"up-down":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M406.6 502.6l96-96c9.2-9.2 11.9-22.9 6.9-34.9S492.9 352 480 352l-64 0 0-320c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 320-64 0c-12.9 0-24.6 7.8-29.6 19.8s-2.2 25.7 6.9 34.9l96 96c12.5 12.5 32.8 12.5 45.3 0zM150.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-96 96c-9.2 9.2-11.9 22.9-6.9 34.9S19.1 160 32 160l64 0 0 320c0 17.7 14.3 32 32 32s32-14.3 32-32l0-320 64 0c12.9 0 24.6-7.8 29.6-19.8s2.2-25.7-6.9-34.9l-96-96z"/></svg>',upload:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M352 173.3L352 384C352 401.7 337.7 416 320 416C302.3 416 288 401.7 288 384L288 173.3L246.6 214.7C234.1 227.2 213.8 227.2 201.3 214.7C188.8 202.2 188.8 181.9 201.3 169.4L297.3 73.4C309.8 60.9 330.1 60.9 342.6 73.4L438.6 169.4C451.1 181.9 451.1 202.2 438.6 214.7C426.1 227.2 405.8 227.2 393.3 214.7L352 173.3zM320 464C364.2 464 400 428.2 400 384L480 384C515.3 384 544 412.7 544 448L544 480C544 515.3 515.3 544 480 544L160 544C124.7 544 96 515.3 96 480L96 448C96 412.7 124.7 384 160 384L240 384C240 428.2 275.8 464 320 464zM464 488C477.3 488 488 477.3 488 464C488 450.7 477.3 440 464 440C450.7 440 440 450.7 440 464C440 477.3 450.7 488 464 488z"/></svg>',user:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M224 248a120 120 0 1 0 0-240 120 120 0 1 0 0 240zm-29.7 56C95.8 304 16 383.8 16 482.3 16 498.7 29.3 512 45.7 512l356.6 0c16.4 0 29.7-13.3 29.7-29.7 0-98.5-79.8-178.3-178.3-178.3l-59.4 0z"/></svg>',volume:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M48 352l48 0 134.1 119.2c6.4 5.7 14.6 8.8 23.1 8.8 19.2 0 34.8-15.6 34.8-34.8l0-378.4c0-19.2-15.6-34.8-34.8-34.8-8.5 0-16.7 3.1-23.1 8.8L96 160 48 160c-26.5 0-48 21.5-48 48l0 96c0 26.5 21.5 48 48 48zM441.1 107c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C443.3 170.7 464 210.9 464 256s-20.7 85.3-53.2 111.8c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5c43.2-35.2 70.9-88.9 70.9-149s-27.7-113.8-70.9-149zm-60.5 74.5c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C361.1 227.6 368 241 368 256s-6.9 28.4-17.7 37.3c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5C402.1 312.9 416 286.1 416 256s-13.9-56.9-35.5-74.5z"/></svg>',"volume-low":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M48 352l48 0 134.1 119.2c6.4 5.7 14.6 8.8 23.1 8.8 19.2 0 34.8-15.6 34.8-34.8l0-378.4c0-19.2-15.6-34.8-34.8-34.8-8.5 0-16.7 3.1-23.1 8.8L96 160 48 160c-26.5 0-48 21.5-48 48l0 96c0 26.5 21.5 48 48 48zM380.6 181.5c-10.3-8.4-25.4-6.8-33.8 3.5s-6.8 25.4 3.5 33.8C361.1 227.6 368 241 368 256s-6.9 28.4-17.7 37.3c-10.3 8.4-11.8 23.5-3.5 33.8s23.5 11.8 33.8 3.5C402.1 312.9 416 286.1 416 256s-13.9-56.9-35.5-74.5z"/></svg>',"volume-xmark":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M48 352l48 0 134.1 119.2c6.4 5.7 14.6 8.8 23.1 8.8 19.2 0 34.8-15.6 34.8-34.8l0-378.4c0-19.2-15.6-34.8-34.8-34.8-8.5 0-16.7 3.1-23.1 8.8L96 160 48 160c-26.5 0-48 21.5-48 48l0 96c0 26.5 21.5 48 48 48zM367 175c-9.4 9.4-9.4 24.6 0 33.9l47 47-47 47c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l47-47 47 47c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-47-47 47-47c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-47 47-47-47c-9.4-9.4-24.6-9.4-33.9 0z"/></svg>',xmark:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"/></svg>'},regular:{calendar:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M216 64C229.3 64 240 74.7 240 88L240 128L400 128L400 88C400 74.7 410.7 64 424 64C437.3 64 448 74.7 448 88L448 128L480 128C515.3 128 544 156.7 544 192L544 480C544 515.3 515.3 544 480 544L160 544C124.7 544 96 515.3 96 480L96 192C96 156.7 124.7 128 160 128L192 128L192 88C192 74.7 202.7 64 216 64zM216 176L160 176C151.2 176 144 183.2 144 192L144 240L496 240L496 192C496 183.2 488.8 176 480 176L216 176zM144 288L144 480C144 488.8 151.2 496 160 496L480 496C488.8 496 496 488.8 496 480L496 288L144 288z"/></svg>',"circle-question":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M464 256a208 208 0 1 0 -416 0 208 208 0 1 0 416 0zM0 256a256 256 0 1 1 512 0 256 256 0 1 1 -512 0zm256-80c-17.7 0-32 14.3-32 32 0 13.3-10.7 24-24 24s-24-10.7-24-24c0-44.2 35.8-80 80-80s80 35.8 80 80c0 47.2-36 67.2-56 74.5l0 3.8c0 13.3-10.7 24-24 24s-24-10.7-24-24l0-8.1c0-20.5 14.8-35.2 30.1-40.2 6.4-2.1 13.2-5.5 18.2-10.3 4.3-4.2 7.7-10 7.7-19.6 0-17.7-14.3-32-32-32zM224 368a32 32 0 1 1 64 0 32 32 0 1 1 -64 0z"/></svg>',"circle-xmark":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c-9.4 9.4-9.4 24.6 0 33.9l55 55-55 55c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l55-55 55 55c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-55-55 55-55c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-55 55-55-55c-9.4-9.4-24.6-9.4-33.9 0z"/></svg>',clock:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M528 320C528 434.9 434.9 528 320 528C205.1 528 112 434.9 112 320C112 205.1 205.1 112 320 112C434.9 112 528 205.1 528 320zM64 320C64 461.4 178.6 576 320 576C461.4 576 576 461.4 576 320C576 178.6 461.4 64 320 64C178.6 64 64 178.6 64 320zM296 184L296 320C296 328 300 335.5 306.7 340L402.7 404C413.7 411.4 428.6 408.4 436 397.3C443.4 386.2 440.4 371.4 429.3 364L344 307.2L344 184C344 170.7 333.3 160 320 160C306.7 160 296 170.7 296 184z"/></svg>',copy:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M384 336l-192 0c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l133.5 0c4.2 0 8.3 1.7 11.3 4.7l58.5 58.5c3 3 4.7 7.1 4.7 11.3L400 320c0 8.8-7.2 16-16 16zM192 384l192 0c35.3 0 64-28.7 64-64l0-197.5c0-17-6.7-33.3-18.7-45.3L370.7 18.7C358.7 6.7 342.5 0 325.5 0L192 0c-35.3 0-64 28.7-64 64l0 256c0 35.3 28.7 64 64 64zM64 128c-35.3 0-64 28.7-64 64L0 448c0 35.3 28.7 64 64 64l192 0c35.3 0 64-28.7 64-64l0-16-48 0 0 16c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l16 0 0-48-16 0z"/></svg>',eye:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M288 80C222.8 80 169.2 109.6 128.1 147.7 89.6 183.5 63 226 49.4 256 63 286 89.6 328.5 128.1 364.3 169.2 402.4 222.8 432 288 432s118.8-29.6 159.9-67.7C486.4 328.5 513 286 526.6 256 513 226 486.4 183.5 447.9 147.7 406.8 109.6 353.2 80 288 80zM95.4 112.6C142.5 68.8 207.2 32 288 32s145.5 36.8 192.6 80.6c46.8 43.5 78.1 95.4 93 131.1 3.3 7.9 3.3 16.7 0 24.6-14.9 35.7-46.2 87.7-93 131.1-47.1 43.7-111.8 80.6-192.6 80.6S142.5 443.2 95.4 399.4c-46.8-43.5-78.1-95.4-93-131.1-3.3-7.9-3.3-16.7 0-24.6 14.9-35.7 46.2-87.7 93-131.1zM288 336c44.2 0 80-35.8 80-80 0-29.6-16.1-55.5-40-69.3-1.4 59.7-49.6 107.9-109.3 109.3 13.8 23.9 39.7 40 69.3 40zm-79.6-88.4c2.5 .3 5 .4 7.6 .4 35.3 0 64-28.7 64-64 0-2.6-.2-5.1-.4-7.6-37.4 3.9-67.2 33.7-71.1 71.1zm45.6-115c10.8-3 22.2-4.5 33.9-4.5 8.8 0 17.5 .9 25.8 2.6 .3 .1 .5 .1 .8 .2 57.9 12.2 101.4 63.7 101.4 125.2 0 70.7-57.3 128-128 128-61.6 0-113-43.5-125.2-101.4-1.8-8.6-2.8-17.5-2.8-26.6 0-11 1.4-21.8 4-32 .2-.7 .3-1.3 .5-1.9 11.9-43.4 46.1-77.6 89.5-89.5z"/></svg>',"eye-slash":'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M41-24.9c-9.4-9.4-24.6-9.4-33.9 0S-2.3-.3 7 9.1l528 528c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-96.4-96.4c2.7-2.4 5.4-4.8 8-7.2 46.8-43.5 78.1-95.4 93-131.1 3.3-7.9 3.3-16.7 0-24.6-14.9-35.7-46.2-87.7-93-131.1-47.1-43.7-111.8-80.6-192.6-80.6-56.8 0-105.6 18.2-146 44.2L41-24.9zM176.9 111.1c32.1-18.9 69.2-31.1 111.1-31.1 65.2 0 118.8 29.6 159.9 67.7 38.5 35.7 65.1 78.3 78.6 108.3-13.6 30-40.2 72.5-78.6 108.3-3.1 2.8-6.2 5.6-9.4 8.4L393.8 328c14-20.5 22.2-45.3 22.2-72 0-70.7-57.3-128-128-128-26.7 0-51.5 8.2-72 22.2l-39.1-39.1zm182 182l-108-108c11.1-5.8 23.7-9.1 37.1-9.1 44.2 0 80 35.8 80 80 0 13.4-3.3 26-9.1 37.1zM103.4 173.2l-34-34c-32.6 36.8-55 75.8-66.9 104.5-3.3 7.9-3.3 16.7 0 24.6 14.9 35.7 46.2 87.7 93 131.1 47.1 43.7 111.8 80.6 192.6 80.6 37.3 0 71.2-7.9 101.5-20.6L352.2 422c-20 6.4-41.4 10-64.2 10-65.2 0-118.8-29.6-159.9-67.7-38.5-35.7-65.1-78.3-78.6-108.3 10.4-23.1 28.6-53.6 54-82.8z"/></svg>',star:'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 7.0.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2025 Fonticons, Inc. --><path d="M288.1-32c9 0 17.3 5.1 21.4 13.1L383 125.3 542.9 150.7c8.9 1.4 16.3 7.7 19.1 16.3s.5 18-5.8 24.4L441.7 305.9 467 465.8c1.4 8.9-2.3 17.9-9.6 23.2s-17 6.1-25 2L288.1 417.6 143.8 491c-8 4.1-17.7 3.3-25-2s-11-14.2-9.6-23.2L134.4 305.9 20 191.4c-6.4-6.4-8.6-15.8-5.8-24.4s10.1-14.9 19.1-16.3l159.9-25.4 73.6-144.2c4.1-8 12.4-13.1 21.4-13.1zm0 76.8L230.3 158c-3.5 6.8-10 11.6-17.6 12.8l-125.5 20 89.8 89.9c5.4 5.4 7.9 13.1 6.7 20.7l-19.8 125.5 113.3-57.6c6.8-3.5 14.9-3.5 21.8 0l113.3 57.6-19.8-125.5c-1.2-7.6 1.3-15.3 6.7-20.7l89.8-89.9-125.5-20c-7.6-1.2-14.1-6-17.6-12.8L288.1 44.8z"/></svg>'}},Rr={name:"system",resolver:(n,e="classic",t="solid")=>{let a=Xi[t][n]??Xi.regular[n]??Xi.regular["circle-question"];return a?Dr(a):""},mutator:n=>{n.hasAttribute("fill")||n.setAttribute("fill","currentColor")}},fs=Rr;var Fr="classic",Mr=[hs,fs],gs=new Set;function ms(n){gs.add(n)}function vs(n){gs.delete(n)}function di(n){return Mr.find(e=>e.name===n)}function ws(){return Fr}var Ir=Object.defineProperty,Tr=Object.getOwnPropertyDescriptor,R=(n,e,t,i)=>{for(var a=i>1?void 0:i?Tr(e,t):e,s=n.length-1,r;s>=0;s--)(r=n[s])&&(a=(i?r(e,t,a):r(a))||a);return i&&a&&Ir(e,t,a),a},Ge=Symbol(),pi=Symbol(),Yi,Ji=new Map,P=class extends z{constructor(){super(...arguments),this.svg=null,this.autoWidth=!1,this.swapOpacity=!1,this.label="",this.library="default",this.rotate=0,this.resolveIcon=async(n,e)=>{let t;if(e?.spriteSheet){this.hasUpdated||await this.updateComplete,this.svg=o`<svg part="svg">
+        <use part="use" href="${n}"></use>
+      </svg>`,await this.updateComplete;let i=this.shadowRoot.querySelector("[part='svg']");return typeof e.mutator=="function"&&e.mutator(i,this),this.svg}try{if(t=await fetch(n,{mode:"cors"}),!t.ok)return t.status===410?Ge:pi}catch{return pi}try{let i=document.createElement("div");i.innerHTML=await t.text();let a=i.firstElementChild;if(a?.tagName?.toLowerCase()!=="svg")return Ge;Yi||(Yi=new DOMParser);let r=Yi.parseFromString(a.outerHTML,"text/html").body.querySelector("svg");return r?(r.part.add("svg"),document.adoptNode(r)):Ge}catch{return Ge}}}connectedCallback(){super.connectedCallback(),ms(this)}firstUpdated(n){super.firstUpdated(n),this.hasAttribute("rotate")&&this.style.setProperty("--rotate-angle",`${this.rotate}deg`),this.setIcon()}disconnectedCallback(){super.disconnectedCallback(),vs(this)}async getIconSource(){let n=di(this.library),e=this.family||ws();if(this.name&&n){let t=this.canvas==="auto"||this.autoWidth,i;try{i=await n.resolver(this.name,e,this.variant,t)}catch{i=void 0}return{url:i,fromLibrary:!0}}return{url:this.src,fromLibrary:!1}}handleLabelChange(){typeof this.label=="string"&&this.label.length>0?(this.setAttribute("role","img"),this.setAttribute("aria-label",this.label),this.removeAttribute("aria-hidden")):(this.removeAttribute("role"),this.removeAttribute("aria-label"),this.setAttribute("aria-hidden","true"))}async setIcon(){let{url:n,fromLibrary:e}=await this.getIconSource(),t=e?di(this.library):void 0;if(!n){this.svg=null;return}let i=Ji.get(n);i||(i=this.resolveIcon(n,t),Ji.set(n,i));let a=await i;a===pi&&Ji.delete(n);let s=await this.getIconSource();if(n===s.url){if(qa(a)){this.svg=a;return}switch(a){case pi:case Ge:this.svg=null,this.dispatchEvent(new li);break;default:this.svg=a.cloneNode(!0),t?.mutator?.(this.svg,this),this.dispatchEvent(new ci)}}}willUpdate(n){return this.style||this.setStyleProperty("--rotate-angle",`${this.rotate}deg`),super.willUpdate(n)}updated(n){super.updated(n);let e=di(this.library);this.hasAttribute("rotate")&&this.style.setProperty("--rotate-angle",`${this.rotate}deg`);let t=this.shadowRoot?.querySelector("svg");t&&e?.mutator?.(t,this)}render(){return this.hasUpdated?this.svg:o`<svg part="svg" width="16" height="16" viewBox="0 0 16 16"></svg>`}};P.css=cs;R([Ke()],P.prototype,"svg",2);R([v({reflect:!0})],P.prototype,"name",2);R([v({reflect:!0})],P.prototype,"family",2);R([v({reflect:!0})],P.prototype,"variant",2);R([v({reflect:!0})],P.prototype,"canvas",2);R([v({attribute:"auto-width",type:Boolean,reflect:!0})],P.prototype,"autoWidth",2);R([v({attribute:"swap-opacity",type:Boolean,reflect:!0})],P.prototype,"swapOpacity",2);R([v()],P.prototype,"src",2);R([v()],P.prototype,"label",2);R([v({reflect:!0})],P.prototype,"library",2);R([v({type:Number,reflect:!0})],P.prototype,"rotate",2);R([v({type:String,reflect:!0})],P.prototype,"flip",2);R([v({type:String,reflect:!0})],P.prototype,"animation",2);R([te("label")],P.prototype,"handleLabelChange",1);R([te(["family","name","library","variant","src","autoWidth","canvas","swapOpacity"],{waitUntilFirstUpdate:!0})],P.prototype,"setIcon",1);P=R([ee("wa-icon")],P);var bs=C`:host {
   --track-width: 2px;
   --track-color: var(--wa-color-neutral-fill-normal);
   --indicator-color: var(--wa-color-brand-fill-loud);
@@ -4416,7 +4753,7 @@ svg {
     stroke-dashoffset: calc(-0.987 * var(--circumference));
   }
 }
-`;var wr=Object.defineProperty,br=Object.getOwnPropertyDescriptor,yr=(a,e,t,i)=>{for(var s=i>1?void 0:i?br(e,t):e,n=a.length-1,r;n>=0;n--)(r=a[n])&&(s=(i?r(e,t,s):r(s))||s);return i&&s&&wr(e,t,s),s},Oi=class extends z{constructor(){super(...arguments),this.localize=new xe(this)}render(){return o`
+`;var zr=Object.defineProperty,Vr=Object.getOwnPropertyDescriptor,Ur=(n,e,t,i)=>{for(var a=i>1?void 0:i?Vr(e,t):e,s=n.length-1,r;s>=0;s--)(r=n[s])&&(a=(i?r(e,t,a):r(a))||a);return i&&a&&zr(e,t,a),a},Gi=class extends z{constructor(){super(...arguments),this.localize=new Se(this)}render(){return o`
       <svg
         part="base spinner"
         role="progressbar"
@@ -4427,7 +4764,7 @@ svg {
         <circle class="track" />
         <circle class="indicator" />
       </svg>
-    `}};Oi.css=rn;Oi=yr([G("wa-spinner")],Oi);var on=C`@layer wa-component {
+    `}};Gi.css=bs;Gi=Ur([ee("wa-spinner")],Gi);var ys=C`@layer wa-component {
   :host {
     display: inline-block;
   }
@@ -4682,21 +5019,21 @@ slot[name=end]::slotted(*),
 .button:not(.visually-hidden-label) [part=caret] {
   margin-inline-start: 0.75em;
 }
-`;var xr=Object.defineProperty,$r=Object.getOwnPropertyDescriptor,S=(a,e,t,i)=>{for(var s=i>1?void 0:i?$r(e,t):e,n=a.length-1,r;n>=0;n--)(r=a[n])&&(s=(i?r(e,t,s):r(s))||s);return i&&s&&xr(e,t,s),s},y=class extends q{constructor(){super(...arguments),this.assumeInteractionOn=["click"],this.hasSlotController=new we(this,"[default]","start","end"),this.localize=new xe(this),this.invalid=!1,this.isIconButton=!1,this.title="",this.accessibleLabel="",this.ariaLabel=null,this.variant="neutral",this.appearance="accent",this.size="m",this.withCaret=!1,this.withStart=!1,this.withEnd=!1,this.disabled=!1,this.loading=!1,this.pill=!1,this.type="button",this.iconTag="wa-icon"}static get validators(){return[...super.validators,Vs()]}handleSizeChange(){zs(this.localName,this.size)}constructLightDOMButton(){let a=document.createElement("button");for(let e of this.attributes)e.name!=="style"&&a.setAttribute(e.name,e.value);return a.type=this.type,a.style.position="absolute !important",a.style.width="0 !important",a.style.height="0 !important",a.style.clipPath="inset(50%) !important",a.style.overflow="hidden !important",a.style.whiteSpace="nowrap !important",this.name&&(a.name=this.name),a.value=this.value||"",a}handleClick(a){if(this.disabled||this.loading){a.preventDefault(),a.stopImmediatePropagation();return}if(this.type!=="submit"&&this.type!=="reset"||!this.getForm())return;let t=this.constructLightDOMButton();this.parentElement?.append(t),t.click(),t.remove()}handleInvalid(){this.dispatchEvent(new ve)}handleLabelSlotChange(){let a=this.labelSlot.assignedNodes({flatten:!0}),e=!1,t=!1,i=!1,s=!1,n=this.iconTag==="wa-icon";[...a].forEach(r=>{if(r.nodeType===Node.ELEMENT_NODE){let l=r;r.localName===this.iconTag&&(t=!0,e||(e=r.hasAttribute(n?"label":"aria-label"))),l.localName==="wa-icon"?(t=!0,e||(e=l.label!==void 0)):s=!0}else r.nodeType===Node.TEXT_NODE&&(r.textContent?.trim()||"").length>0&&(i=!0)}),this.isIconButton=t&&!i&&!s,this.customStates.set("icon-button",this.isIconButton),this.isIconButton&&!e&&!this.accessibleLabel&&!this.ariaLabel&&console.warn(`Icon buttons must have a label for screen readers. Add <${this.iconTag} ${n?"label":"aria-label"}="..."> to remove this warning.`,this)}isButton(){return!this.href}isLink(){return!!this.href}handleDisabledChange(){this.customStates.set("disabled",this.disabled),this.updateValidity()}handleHrefChange(){this.customStates.set("link",this.isLink())}handleLoadingChange(){this.customStates.set("loading",this.loading)}setValue(...a){}click(){this.button.click()}focus(a){this.button.focus(a)}blur(){this.button.blur()}render(){let a=this.isLink(),e=a?Di`a`:Di`button`;return Jt`
+`;var Nr=Object.defineProperty,Or=Object.getOwnPropertyDescriptor,S=(n,e,t,i)=>{for(var a=i>1?void 0:i?Or(e,t):e,s=n.length-1,r;s>=0;s--)(r=n[s])&&(a=(i?r(e,t,a):r(a))||a);return i&&a&&Nr(e,t,a),a},y=class extends N{constructor(){super(...arguments),this.assumeInteractionOn=["click"],this.hasSlotController=new $e(this,"[default]","start","end"),this.localize=new Se(this),this.invalid=!1,this.isIconButton=!1,this.title="",this.accessibleLabel="",this.ariaLabel=null,this.variant="neutral",this.appearance="accent",this.size="m",this.withCaret=!1,this.withStart=!1,this.withEnd=!1,this.disabled=!1,this.loading=!1,this.pill=!1,this.type="button",this.iconTag="wa-icon"}static get validators(){return[...super.validators,Za()]}handleSizeChange(){Ga(this.localName,this.size)}constructLightDOMButton(){let n=document.createElement("button");for(let e of this.attributes)e.name!=="style"&&n.setAttribute(e.name,e.value);return n.type=this.type,n.style.position="absolute !important",n.style.width="0 !important",n.style.height="0 !important",n.style.clipPath="inset(50%) !important",n.style.overflow="hidden !important",n.style.whiteSpace="nowrap !important",this.name&&(n.name=this.name),n.value=this.value||"",n}handleClick(n){if(this.disabled||this.loading){n.preventDefault(),n.stopImmediatePropagation();return}if(this.type!=="submit"&&this.type!=="reset"||!this.getForm())return;let t=this.constructLightDOMButton();this.parentElement?.append(t),t.click(),t.remove()}handleInvalid(){this.dispatchEvent(new ye)}handleLabelSlotChange(){let n=this.labelSlot.assignedNodes({flatten:!0}),e=!1,t=!1,i=!1,a=!1,s=this.iconTag==="wa-icon";[...n].forEach(r=>{if(r.nodeType===Node.ELEMENT_NODE){let c=r;r.localName===this.iconTag&&(t=!0,e||(e=r.hasAttribute(s?"label":"aria-label"))),c.localName==="wa-icon"?(t=!0,e||(e=c.label!==void 0)):a=!0}else r.nodeType===Node.TEXT_NODE&&(r.textContent?.trim()||"").length>0&&(i=!0)}),this.isIconButton=t&&!i&&!a,this.customStates.set("icon-button",this.isIconButton),this.isIconButton&&!e&&!this.accessibleLabel&&!this.ariaLabel&&console.warn(`Icon buttons must have a label for screen readers. Add <${this.iconTag} ${s?"label":"aria-label"}="..."> to remove this warning.`,this)}isButton(){return!this.href}isLink(){return!!this.href}handleDisabledChange(){this.customStates.set("disabled",this.disabled),this.updateValidity()}handleHrefChange(){this.customStates.set("link",this.isLink())}handleLoadingChange(){this.customStates.set("loading",this.loading)}setValue(...n){}click(){this.button.click()}focus(n){this.button.focus(n)}blur(){this.button.blur()}render(){let n=this.isLink(),e=n?Oi`a`:Oi`button`;return ni`
       <${e}
         part="base button"
-        class=${Be({button:!0,caret:this.withCaret,disabled:this.disabled,loading:this.loading,rtl:this.localize.dir()==="rtl","has-label":this.hasSlotController.test("[default]"),"has-start":this.hasSlotController.test("start","withStart"),"has-end":this.hasSlotController.test("end","withEnd"),"is-icon-button":this.isIconButton})}
-        ?disabled=${U(a?void 0:this.disabled)}
-        type=${U(a?void 0:this.type)}
+        class=${Xe({button:!0,caret:this.withCaret,disabled:this.disabled,loading:this.loading,rtl:this.localize.dir()==="rtl","has-label":this.hasSlotController.test("[default]"),"has-start":this.hasSlotController.test("start","withStart"),"has-end":this.hasSlotController.test("end","withEnd"),"is-icon-button":this.isIconButton})}
+        ?disabled=${U(n?void 0:this.disabled)}
+        type=${U(n?void 0:this.type)}
         title=${this.title}
-        name=${U(a?void 0:this.name)}
-        value=${U(a?void 0:this.value)}
-        href=${U(a?this.href:void 0)}
-        target=${U(a?this.target:void 0)}
-        download=${U(a?this.download:void 0)}
-        rel=${U(a&&this.rel?this.rel:void 0)}
-        role=${U(a?void 0:"button")}
-        aria-disabled=${U(a&&this.disabled?"true":void 0)}
+        name=${U(n?void 0:this.name)}
+        value=${U(n?void 0:this.value)}
+        href=${U(n?this.href:void 0)}
+        target=${U(n?this.target:void 0)}
+        download=${U(n?this.download:void 0)}
+        rel=${U(n&&this.rel?this.rel:void 0)}
+        role=${U(n?void 0:"button")}
+        aria-disabled=${U(n&&this.disabled?"true":void 0)}
         aria-label=${U(this.accessibleLabel||this.ariaLabel||void 0)}
         aria-busy=${this.loading?"true":"false"}
         tabindex=${this.disabled?"-1":"0"}
@@ -4706,12 +5043,12 @@ slot[name=end]::slotted(*),
         <slot name="start" part="start" class="start"></slot>
         <slot part="label" class="label" @slotchange=${this.handleLabelSlotChange}></slot>
         <slot name="end" part="end" class="end"></slot>
-        ${this.withCaret?Jt`
+        ${this.withCaret?ni`
                 <wa-icon part="caret" class="caret" library="system" name="chevron-down" variant="solid"></wa-icon>
               `:""}
-        ${this.loading?Jt`<wa-spinner part="spinner"></wa-spinner>`:""}
+        ${this.loading?ni`<wa-spinner part="spinner"></wa-spinner>`:""}
       </${e}>
-    `}};y.shadowRootOptions={...q.shadowRootOptions,delegatesFocus:!0};y.css=[on,Bs,Zt];S([Pi(".button")],y.prototype,"button",2);S([Pi("slot:not([name])")],y.prototype,"labelSlot",2);S([He()],y.prototype,"invalid",2);S([He()],y.prototype,"isIconButton",2);S([v()],y.prototype,"title",2);S([v({attribute:"accessible-label"})],y.prototype,"accessibleLabel",2);S([v({attribute:"aria-label"})],y.prototype,"ariaLabel",2);S([v({reflect:!0})],y.prototype,"variant",2);S([v({reflect:!0})],y.prototype,"appearance",2);S([v({reflect:!0})],y.prototype,"size",2);S([Z("size")],y.prototype,"handleSizeChange",1);S([v({attribute:"with-caret",type:Boolean,reflect:!0})],y.prototype,"withCaret",2);S([v({attribute:"with-start",type:Boolean})],y.prototype,"withStart",2);S([v({attribute:"with-end",type:Boolean})],y.prototype,"withEnd",2);S([v({type:Boolean})],y.prototype,"disabled",2);S([v({type:Boolean,reflect:!0})],y.prototype,"loading",2);S([v({type:Boolean,reflect:!0})],y.prototype,"pill",2);S([v()],y.prototype,"type",2);S([v({reflect:!0})],y.prototype,"name",2);S([v({reflect:!0})],y.prototype,"value",2);S([v({reflect:!0})],y.prototype,"href",2);S([v()],y.prototype,"target",2);S([v()],y.prototype,"rel",2);S([v()],y.prototype,"download",2);S([v({attribute:"formaction"})],y.prototype,"formAction",2);S([v({attribute:"formenctype"})],y.prototype,"formEnctype",2);S([v({attribute:"formmethod"})],y.prototype,"formMethod",2);S([v({attribute:"formnovalidate",type:Boolean})],y.prototype,"formNoValidate",2);S([v({attribute:"formtarget"})],y.prototype,"formTarget",2);S([v()],y.prototype,"iconTag",2);S([Z("disabled",{waitUntilFirstUpdate:!0})],y.prototype,"handleDisabledChange",1);S([Z("href")],y.prototype,"handleHrefChange",1);S([Z("loading",{waitUntilFirstUpdate:!0})],y.prototype,"handleLoadingChange",1);y=S([G("wa-button")],y);y.disableWarning?.("change-in-update");var Ni=class extends y{constructor(){super(...arguments);this.appearance="outlined";this.expanded=void 0;this.pressed=void 0;this.busy=!1}static{this.properties={expanded:{type:Boolean},pressed:{type:Boolean},busy:{type:Boolean,reflect:!0}}}updated(t){super.updated(t),this.expanded===void 0?this.button.removeAttribute("aria-expanded"):this.button.setAttribute("aria-expanded",String(this.expanded)),this.pressed===void 0?this.button.removeAttribute("aria-pressed"):this.button.setAttribute("aria-pressed",String(this.pressed)),this.busy?this.button.setAttribute("aria-busy","true"):this.button.removeAttribute("aria-busy")}render(){return o`
+    `}};y.shadowRootOptions={...N.shadowRootOptions,delegatesFocus:!0};y.css=[ys,as,ri];S([Ni(".button")],y.prototype,"button",2);S([Ni("slot:not([name])")],y.prototype,"labelSlot",2);S([Ke()],y.prototype,"invalid",2);S([Ke()],y.prototype,"isIconButton",2);S([v()],y.prototype,"title",2);S([v({attribute:"accessible-label"})],y.prototype,"accessibleLabel",2);S([v({attribute:"aria-label"})],y.prototype,"ariaLabel",2);S([v({reflect:!0})],y.prototype,"variant",2);S([v({reflect:!0})],y.prototype,"appearance",2);S([v({reflect:!0})],y.prototype,"size",2);S([te("size")],y.prototype,"handleSizeChange",1);S([v({attribute:"with-caret",type:Boolean,reflect:!0})],y.prototype,"withCaret",2);S([v({attribute:"with-start",type:Boolean})],y.prototype,"withStart",2);S([v({attribute:"with-end",type:Boolean})],y.prototype,"withEnd",2);S([v({type:Boolean})],y.prototype,"disabled",2);S([v({type:Boolean,reflect:!0})],y.prototype,"loading",2);S([v({type:Boolean,reflect:!0})],y.prototype,"pill",2);S([v()],y.prototype,"type",2);S([v({reflect:!0})],y.prototype,"name",2);S([v({reflect:!0})],y.prototype,"value",2);S([v({reflect:!0})],y.prototype,"href",2);S([v()],y.prototype,"target",2);S([v()],y.prototype,"rel",2);S([v()],y.prototype,"download",2);S([v({attribute:"formaction"})],y.prototype,"formAction",2);S([v({attribute:"formenctype"})],y.prototype,"formEnctype",2);S([v({attribute:"formmethod"})],y.prototype,"formMethod",2);S([v({attribute:"formnovalidate",type:Boolean})],y.prototype,"formNoValidate",2);S([v({attribute:"formtarget"})],y.prototype,"formTarget",2);S([v()],y.prototype,"iconTag",2);S([te("disabled",{waitUntilFirstUpdate:!0})],y.prototype,"handleDisabledChange",1);S([te("href")],y.prototype,"handleHrefChange",1);S([te("loading",{waitUntilFirstUpdate:!0})],y.prototype,"handleLoadingChange",1);y=S([ee("wa-button")],y);y.disableWarning?.("change-in-update");var Zi=class extends y{constructor(){super(...arguments);this.appearance="outlined";this.expanded=void 0;this.pressed=void 0;this.busy=!1}static{this.properties={expanded:{type:Boolean},pressed:{type:Boolean},busy:{type:Boolean,reflect:!0}}}updated(t){super.updated(t),this.expanded===void 0?this.button.removeAttribute("aria-expanded"):this.button.setAttribute("aria-expanded",String(this.expanded)),this.pressed===void 0?this.button.removeAttribute("aria-pressed"):this.button.setAttribute("aria-pressed",String(this.pressed)),this.busy?this.button.setAttribute("aria-busy","true"):this.button.removeAttribute("aria-busy")}render(){return o`
       ${super.render()}
       ${this.busy?o`<svg class="busy-outline" aria-hidden="true">
               <rect pathLength="100"></rect>
@@ -4767,7 +5104,7 @@ slot[name=end]::slotted(*),
             animation: none;
           }
         }
-      `]}};customElements.define("axis-button",Ni);var ln=C`:host {
+      `]}};customElements.define("axis-button",Zi);var $s=C`:host {
   --spacing: var(--wa-space-l);
   --inner-border-radius: calc(var(--wa-panel-border-radius) - var(--wa-panel-border-width));
   display: flex;
@@ -4879,16 +5216,16 @@ slot[name=end]::slotted(*),
   align-items: center;
   padding: var(--spacing);
 }
-`;var Cr=Object.defineProperty,Sr=Object.getOwnPropertyDescriptor,Q=(a,e,t,i)=>{for(var s=i>1?void 0:i?Sr(e,t):e,n=a.length-1,r;n>=0;n--)(r=a[n])&&(s=(i?r(e,t,s):r(s))||s);return i&&s&&Cr(e,t,s),s},T=class extends z{constructor(){super(...arguments),this.hasSlotController=new we(this,"footer","header","media","header-actions","footer-actions","actions"),this.appearance="outlined",this.withHeader=!1,this.withMedia=!1,this.withFooter=!1,this.withHeaderActions=!1,this.withFooterActions=!1,this.orientation="vertical"}willUpdate(a){this.withHeader=this.hasSlotController.test("header","withHeader"),this.withMedia=this.hasSlotController.test("media","withMedia"),this.withFooter=this.hasSlotController.test("footer","withFooter"),super.willUpdate(a)}render(){if(this.orientation==="horizontal")return o`
+`;var qr=Object.defineProperty,Hr=Object.getOwnPropertyDescriptor,ie=(n,e,t,i)=>{for(var a=i>1?void 0:i?Hr(e,t):e,s=n.length-1,r;s>=0;s--)(r=n[s])&&(a=(i?r(e,t,a):r(a))||a);return i&&a&&qr(e,t,a),a},T=class extends z{constructor(){super(...arguments),this.hasSlotController=new $e(this,"footer","header","media","header-actions","footer-actions","actions"),this.appearance="outlined",this.withHeader=!1,this.withMedia=!1,this.withFooter=!1,this.withHeaderActions=!1,this.withFooterActions=!1,this.orientation="vertical"}willUpdate(n){this.withHeader=this.hasSlotController.test("header","withHeader"),this.withMedia=this.hasSlotController.test("media","withMedia"),this.withFooter=this.hasSlotController.test("footer","withFooter"),super.willUpdate(n)}render(){if(this.orientation==="horizontal")return o`
         <slot name="media" part="media" class="media"></slot>
         <div part="body" class="body"><slot></slot></div>
         <slot name="actions" part="actions" class="actions"></slot>
-      `;let a=this.hasSlotController.test("header-actions","withHeaderActions"),e=this.hasSlotController.test("footer-actions","withFooterActions");return o`
+      `;let n=this.hasSlotController.test("header-actions","withHeaderActions"),e=this.hasSlotController.test("footer-actions","withFooterActions");return o`
       <slot name="media" part="media" class="media"></slot>
 
       <div
         part="header"
-        class=${Be({header:!0,"has-actions":a})}
+        class=${Xe({header:!0,"has-actions":n})}
       >
         <slot name="header"></slot>
         <slot name="header-actions"></slot>
@@ -4898,12 +5235,12 @@ slot[name=end]::slotted(*),
 
       <div
         part="footer"
-        class=${Be({footer:!0,"has-actions":e})}
+        class=${Xe({footer:!0,"has-actions":e})}
       >
         <slot name="footer"></slot>
         <slot name="footer-actions"></slot>
       </div>
-    `}};T.css=[Zt,ln];Q([v({reflect:!0})],T.prototype,"appearance",2);Q([v({attribute:"with-header",type:Boolean,reflect:!0})],T.prototype,"withHeader",2);Q([v({attribute:"with-media",type:Boolean,reflect:!0})],T.prototype,"withMedia",2);Q([v({attribute:"with-footer",type:Boolean,reflect:!0})],T.prototype,"withFooter",2);Q([v({attribute:"with-header-actions",type:Boolean,reflect:!0})],T.prototype,"withHeaderActions",2);Q([v({attribute:"with-footer-actions",type:Boolean,reflect:!0})],T.prototype,"withFooterActions",2);Q([v({reflect:!0})],T.prototype,"orientation",2);T=Q([G("wa-card")],T);T.disableWarning?.("change-in-update");var Hi=class extends T{static get styles(){return[T.styles,C`
+    `}};T.css=[ri,$s];ie([v({reflect:!0})],T.prototype,"appearance",2);ie([v({attribute:"with-header",type:Boolean,reflect:!0})],T.prototype,"withHeader",2);ie([v({attribute:"with-media",type:Boolean,reflect:!0})],T.prototype,"withMedia",2);ie([v({attribute:"with-footer",type:Boolean,reflect:!0})],T.prototype,"withFooter",2);ie([v({attribute:"with-header-actions",type:Boolean,reflect:!0})],T.prototype,"withHeaderActions",2);ie([v({attribute:"with-footer-actions",type:Boolean,reflect:!0})],T.prototype,"withFooterActions",2);ie([v({reflect:!0})],T.prototype,"orientation",2);T=ie([ee("wa-card")],T);T.disableWarning?.("change-in-update");var Qi=class extends T{static get styles(){return[T.styles,C`
         :host {
           --spacing: var(--axis-space-4);
           --wa-panel-border-radius: var(--axis-radius-card);
@@ -4912,7 +5249,7 @@ slot[name=end]::slotted(*),
           --wa-shadow-s: none;
           min-inline-size: 0;
         }
-      `]}};customElements.define("axis-card",Hi);var Ar=[["architecture","Architecture"],["brand","Brand"],["build_date","Build date"],["hardware_id","Hardware ID"],["product_short_name","Product short name"],["product_type","Product type"],["product_variant","Product variant"],["soc","SoC"],["soc_serial_number","SoC serial number"],["web_url","Web URL"]],Bi=class extends P{constructor(){super(...arguments);this.device=null;this.health=null;this.loading=!1}static{this.properties={device:{attribute:!1},health:{attribute:!1},loading:{type:Boolean}}}static{this.styles=ge}render(){if(!this.device)return p;let t=this.health?.serial===this.device.serial,i=this.health?.device_information;return o`
+      `]}};customElements.define("axis-card",Qi);var Br=[["architecture","Architecture"],["brand","Brand"],["build_date","Build date"],["hardware_id","Hardware ID"],["product_short_name","Product short name"],["product_type","Product type"],["product_variant","Product variant"],["soc","SoC"],["soc_serial_number","SoC serial number"],["web_url","Web URL"]],en=class extends L{constructor(){super(...arguments);this.device=null;this.health=null;this.loading=!1}static{this.properties={device:{attribute:!1},health:{attribute:!1},loading:{type:Boolean}}}static{this.styles=be}render(){if(!this.device)return p;let t=this.health?.serial===this.device.serial,i=this.health?.device_information;return o`
       <axis-card>
         <h3>Device information</h3>
         ${!this.loading&&!this.health?o`<p>No live device information available. Check the connection and select Device information again to retry.</p>`:p}
@@ -4930,24 +5267,24 @@ slot[name=end]::slotted(*),
                   <dd>${this.health.model||"Not reported"}</dd>
                   <dt>Firmware</dt>
                   <dd>${this.health.firmware_version||"Not reported"}</dd>
-                  ${i?Ar.map(([s,n])=>o`
-                            <dt>${n}</dt>
-                            <dd>${i[s]||"Not reported"}</dd>
+                  ${i?Br.map(([a,s])=>o`
+                            <dt>${s}</dt>
+                            <dd>${i[a]||"Not reported"}</dd>
                           `):p}
                   <dt>Read at</dt>
                   <dd>${this.health.observed_at}</dd>
                 </dl>
               `:p}
       </axis-card>
-    `}};customElements.define("axis-device-health",Bi);function cn(a,e,t,i=!1){return o`
+    `}};customElements.define("axis-device-health",en);function xs(n,e,t,i=!1){return o`
     <span class="device-info">
       <span class="device-heading">
-        <span class="device-name">${a||e}</span>
+        <span class="device-name">${n||e}</span>
         ${i?o`<span class="warning">Discovered</span>`:p}
       </span>
       ${t?o`<span class="device-meta">${t}</span>`:p}
     </span>
-  `}function kr(a,e){let t=W(a.macaddress);return e.some(i=>i.serial===a.serial||t!==void 0&&(t===W(i.serial)||t===W(i.discovery?.macaddress)))}var ji=class extends P{constructor(){super(...arguments);this.devices=[];this.discovery=null;this.selected="";this.connected=!1;this.warning="";this.firmwareCatalog=null;this.firmwareCatalogError=""}static{this.properties={devices:{attribute:!1},discovery:{attribute:!1},selected:{},connected:{type:Boolean},warning:{},firmwareCatalog:{attribute:!1},firmwareCatalogError:{}}}static{this.styles=[ge,wt,C`
+  `}function jr(n,e){let t=K(n.macaddress);return e.some(i=>i.serial===n.serial||t!==void 0&&(t===K(i.serial)||t===K(i.discovery?.macaddress)))}var tn=class extends L{constructor(){super(...arguments);this.devices=[];this.discovery=null;this.selected="";this.connected=!1;this.warning="";this.firmwareCatalog=null;this.firmwareCatalogError=""}static{this.properties={devices:{attribute:!1},discovery:{attribute:!1},selected:{},connected:{type:Boolean},warning:{},firmwareCatalog:{attribute:!1},firmwareCatalogError:{}}}static{this.styles=[be,xt,C`
       .device-info {
         display: grid;
         gap: var(--axis-space-1);
@@ -4991,9 +5328,9 @@ slot[name=end]::slotted(*),
       .scan-status.failed {
         color: var(--axis-color-danger);
       }
-    `]}render(){let t=this.discovery,i=t?.devices??[],s=i.filter(d=>!kr(d,this.devices)),n=t?.status==="scanning",r=t?.status==="error",l=n?"Discovering devices\u2026":r?"Retry discovery":"Discover devices",c=r?t.message:n?"Looking for Axis devices on the local network\u2026":t?.status==="interrupted"?"Discovery was interrupted.":t?.status==="complete"?s.length?`${s.length} new ${s.length===1?"device":"devices"} found.`:i.length?"All discovered devices are already saved.":"No Axis devices found.":"";return o`
+    `]}render(){let t=this.discovery,i=t?.devices??[],a=i.filter(d=>!jr(d,this.devices)),s=t?.status==="scanning",r=t?.status==="error",c=s?"Discovering devices\u2026":r?"Retry discovery":"Discover devices",l=r?t.message:s?"Looking for Axis devices on the local network\u2026":t?.status==="interrupted"?"Discovery was interrupted.":t?.status==="complete"?a.length?`${a.length} new ${a.length===1?"device":"devices"} found.`:i.length?"All discovered devices are already saved.":"No Axis devices found.":"";return o`
       <axis-card>
-        ${this.devices.length||s.length?o`
+        ${this.devices.length||a.length?o`
                 <axis-button-list
                   .eventContext=${this}
                   .label=${"Devices"}
@@ -5006,17 +5343,17 @@ slot[name=end]::slotted(*),
                             ?disabled=${!this.connected}
                             @click=${()=>this.dispatchEvent(new CustomEvent("axis-select",{detail:d.serial}))}
                           >
-                            ${cn(D(d),d.host,Re(d,u?.firmware_version,u?.model))}
+                            ${xs(D(d),d.host,Ie(d,u?.firmware_version,u?.model))}
                           </axis-button>
                         </li>
-                      `}),...E(s,d=>d.name||d.host).map(d=>o`
+                      `}),...E(a,d=>d.name||d.host).map(d=>o`
                         <li>
                           <axis-button
                             class="discovered"
                             ?disabled=${!this.connected}
                             @click=${()=>this.dispatchEvent(new CustomEvent("axis-register",{detail:d}))}
                           >
-                            ${cn(d.name,d.host,Za(d),!0)}
+                            ${xs(d.name,d.host,da(d),!0)}
                           </axis-button>
                         </li>
                       `)]}
@@ -5024,22 +5361,22 @@ slot[name=end]::slotted(*),
               `:p}
         <div class="scan-control">
           <span class="scan-status ${r?"failed":""}" role="status"
-            >${c}</span
+            >${l}</span
           >
           <axis-button
             class=${r?"failed":""}
-            .busy=${n}
+            .busy=${s}
             ?disabled=${!this.connected}
-            aria-disabled=${n?"true":"false"}
-            @click=${()=>{this.connected&&!n&&this.dispatchEvent(new Event("axis-scan"))}}
-            >${l}</axis-button
+            aria-disabled=${s?"true":"false"}
+            @click=${()=>{this.connected&&!s&&this.dispatchEvent(new Event("axis-scan"))}}
+            >${c}</axis-button
           >
         </div>
         ${this.warning?o`<p class="warning" role="status">${this.warning}</p>`:p}
         ${this.firmwareCatalogError?o`<p class="warning" role="alert">Firmware catalog: ${this.firmwareCatalogError}</p>`:p}
         ${this.devices.length===0?o`<p>No saved devices. Use Discover devices to find devices on the local network.</p>`:""}
       </axis-card>
-    `}};customElements.define("axis-device-list",ji);var Wi=class extends HTMLElement{constructor(){super(...arguments);this.titleText="";this.body=p;this.kind="";this.disabled=!1;this.isCovered=!1;this.preventFileDrops=!1;this.controls=p;this.header=p;this.bodyClass="";this.focusClose=!1;this.eventHost=null;this.requestClose=t=>{t.preventDefault(),t.stopPropagation(),this.dispatchEvent(new Event("axis-close"))};this.requestCancel=t=>{t.preventDefault(),t.stopPropagation(),this.dispatchEvent(new CustomEvent("axis-cancel",{detail:t}))};this.preventDrop=t=>{this.preventFileDrops&&t.preventDefault()}}set eventContext(t){this.eventHost=t,this.renderDialog()}set heading(t){this.titleText=t,this.renderDialog()}set content(t){this.body=t,this.renderDialog()}set dialogClass(t){this.kind=t,this.renderDialog()}set closeDisabled(t){this.disabled=t,this.renderDialog()}set covered(t){this.isCovered=t,this.renderDialog()}set preventDrops(t){this.preventFileDrops=t,this.renderDialog()}set extraControls(t){this.controls=t,this.renderDialog()}set extraHeader(t){this.header=t,this.renderDialog()}set contentClass(t){this.bodyClass=t,this.renderDialog()}set autofocusClose(t){this.focusClose=t,this.renderDialog()}connectedCallback(){this.renderDialog()}syncOpen(t){let i=this.querySelector("dialog");i&&(t&&!i.open?i.showModal():!t&&i.open&&i.close())}renderDialog(){!this.isConnected||!this.eventHost||ce(o`
+    `}};customElements.define("axis-device-list",tn);var nn=class extends HTMLElement{constructor(){super(...arguments);this.titleText="";this.body=p;this.kind="";this.disabled=!1;this.isCovered=!1;this.preventFileDrops=!1;this.controls=p;this.header=p;this.bodyClass="";this.focusClose=!1;this.eventHost=null;this.requestClose=t=>{t.preventDefault(),t.stopPropagation(),this.dispatchEvent(new Event("axis-close"))};this.requestCancel=t=>{t.preventDefault(),t.stopPropagation(),this.dispatchEvent(new CustomEvent("axis-cancel",{detail:t}))};this.preventDrop=t=>{this.preventFileDrops&&t.preventDefault()}}set eventContext(t){this.eventHost=t,this.renderDialog()}set heading(t){this.titleText=t,this.renderDialog()}set content(t){this.body=t,this.renderDialog()}set dialogClass(t){this.kind=t,this.renderDialog()}set closeDisabled(t){this.disabled=t,this.renderDialog()}set covered(t){this.isCovered=t,this.renderDialog()}set preventDrops(t){this.preventFileDrops=t,this.renderDialog()}set extraControls(t){this.controls=t,this.renderDialog()}set extraHeader(t){this.header=t,this.renderDialog()}set contentClass(t){this.bodyClass=t,this.renderDialog()}set autofocusClose(t){this.focusClose=t,this.renderDialog()}connectedCallback(){this.renderDialog()}syncOpen(t){let i=this.querySelector("dialog");i&&(t&&!i.open?i.showModal():!t&&i.open&&i.close())}renderDialog(){!this.isConnected||!this.eventHost||he(o`
         <dialog
           class="axis-dialog ${this.kind}"
           aria-labelledby=${`${this.kind||"axis-dialog"}-title`}
@@ -5069,7 +5406,7 @@ slot[name=end]::slotted(*),
           </div>
           <div class="dialog-content ${this.bodyClass}">${this.body}</div>
         </dialog>
-      `,this,{host:this.eventHost})}};customElements.define("axis-dialog",Wi);var Ki=class extends P{constructor(){super(...arguments);this.state="none";this.refreshedAt=null}static{this.properties={state:{reflect:!0},refreshedAt:{attribute:!1}}}static{this.styles=C`
+      `,this,{host:this.eventHost})}};customElements.define("axis-dialog",nn);var an=class extends L{constructor(){super(...arguments);this.state="none";this.refreshedAt=null}static{this.properties={state:{reflect:!0},refreshedAt:{attribute:!1}}}static{this.styles=C`
     :host {
       display: block;
       block-size: 3px;
@@ -5099,16 +5436,16 @@ slot[name=end]::slotted(*),
         animation: none;
       }
     }
-  `}updated(){this.refreshedAt===null?this.removeAttribute("title"):this.title=`Last refreshed: ${new Date(this.refreshedAt).toLocaleString()}`}};customElements.define("axis-view-status",Ki);var si=class{constructor(e){this.status="connecting";this.selected="";this.deviceView="Health";this.loading=null;this.error="";A(this,["status","selected","deviceView","loading","error"],e)}};var _r=["Health","Applications","APIs","Interfaces","Events"];function dn(a,e){let t=a.getBoundingClientRect();return e.clientX<t.left||e.clientX>=t.right||e.clientY<t.top||e.clientY>=t.bottom}var Er={connecting:"Connecting to Axis\u2026",connected:"Connected to Axis",reconnecting:"Reconnecting to Axis\u2026",denied:"Access link rejected","link-required":"Access link required"},Xi=class extends P{constructor(){super(...arguments);this.state=new si(()=>this.requestUpdate());this.devices=[];this.deviceViews=new Tt(()=>{this.deviceViewReads?.syncLoading(),this.requestUpdate()});this.capabilities=new Map;this.devicesRequest=new $;this.backdropPressed=!1;this.revealedTab=null;this.connection=new nt(t=>this.connectionChanged(t),()=>{clearTimeout(this.identityUpdateTimer),this.identityUpdateTimer=setTimeout(()=>{this.serverSettings.loadFirmwareCatalog(),this.firmwareUpdates.online.load()},150)},t=>this.firmwareUpdates.progressChanged(t),t=>this.receiveCacheChange(t));this.discovery=new lt({connection:this.connection,canScan:()=>this.state.status==="connected"&&!this.deviceSettings.saving,clearRegistration:()=>{this.deviceSettings.registration=null},requestUpdate:()=>this.requestUpdate()});this.events=new Ft(this.connection,()=>this.requestUpdate());this.eventsView=new Bt(this.events,{state:this.state,eventContext:this,updateComplete:()=>this.updateComplete,root:()=>this.renderRoot});this.deviceSettings=new Wt({connection:this.connection,state:this.state,events:this.events,requestUpdate:()=>this.requestUpdate(),updateComplete:()=>this.updateComplete,root:()=>this.renderRoot,discovery:()=>this.discovery.state,refreshDevices:()=>this.refreshDevices(),replaceDevice:(t,i)=>{this.devices=this.devices.map(s=>s.serial===t?i:s)},connectionChanged:t=>{this.applications.invalidateDeviceViews(t),this.applications.forget(t),this.interfaces.update({selected:null}),this.events.open?this.events.start():this.deviceViewReads.show(t,this.applications.applicationsOpen?"Applications":this.state.deviceView,!0)}});this.deviceSettingsView=new Xt(this.deviceSettings,{discovery:()=>this.discovery.state,dismissDevice:t=>this.dismissDevice(t)});this.serverSettings=new ot(this,this.connection,()=>{this.firmwareUpdates.online.clear(),this.broadcastCacheMessage({type:"cache-cleared"}),this.serverSettings.loadFirmwareCatalog()});this.firmwareUpdates=new dt({requestUpdate:()=>this.requestUpdate(),devices:()=>this.devices,catalog:()=>this.serverSettings.state.firmwareCatalog,refreshCatalog:()=>this.serverSettings.loadFirmwareCatalog(),focusTrigger:()=>{this.updateComplete.then(()=>this.renderRoot.querySelector(".updates-trigger")?.focus())}},this.connection);this.applications=new vt({connection:this.connection,deviceViews:this.deviceViews,capabilities:this.capabilities,state:this.state,root:()=>this.renderRoot,selectedInterface:()=>this.interfaces.state.selected,setSelectedInterface:t=>{this.interfaces.update({selected:t})},requestUpdate:()=>this.requestUpdate(),updateComplete:()=>this.updateComplete,clearRestartConfirmation:()=>{this.interfaces.update({restartConfirming:!1})},broadcastCacheMessage:t=>this.broadcastCacheMessage(t),loadDeviceCache:t=>this.deviceViewReads.loadCache(t),showDeviceView:(t,i,s)=>this.deviceViewReads.show(t,i,s)});this.applicationsView=new Ct(this.applications,{root:()=>this.renderRoot,eventContext:this,updateComplete:()=>this.updateComplete});this.apiProbe=new Rt(this.connection,{requestUpdate:()=>this.requestUpdate(),updateComplete:()=>this.updateComplete,root:()=>this.renderRoot});this.interfaces=new Pt(this.connection,this.deviceViews,{state:this.state,exists:t=>this.devices.some(i=>i.serial===t),requestUpdate:()=>this.requestUpdate(),updateComplete:()=>this.updateComplete,root:()=>this.renderRoot,syncLoading:()=>this.deviceViewReads.syncLoading(),openApplications:t=>this.applications.openApplications(t),showView:(t,i,s)=>this.deviceViewReads.show(t,i,s),invalidate:(t,i)=>this.applications.invalidateDeviceViews(t,i)},t=>this.serverSettings.state.firmwareCatalog?.matches[t]??[]);this.deviceViewReads=new It({state:this.state,connection:this.connection,deviceViews:this.deviceViews,capabilities:this.capabilities,events:this.events,applications:this.applications,interfaces:this.interfaces,serverSettings:this.serverSettings,devices:()=>this.devices,root:()=>this.renderRoot,broadcastCacheMessage:t=>this.broadcastCacheMessage(t)});this.deviceViewsView=new qt(this.deviceViews,this.interfaces,{online:this.firmwareUpdates.online,state:this.state,showView:(t,i,s)=>this.deviceViewReads.show(t,i,s),openApiProbe:()=>this.apiProbe.show(),eventContext:this});this.preventInstallationDrop=t=>{this.applications.preventsFileDrop()&&t.preventDefault()};this.openAccessLink=()=>{let t=location.hash.slice(1)||sessionStorage.getItem("axis-token")||"";if(location.hash&&(sessionStorage.setItem("axis-token",t),history.replaceState(null,"",location.pathname)),!t){this.connection.disconnect(),this.state.status="link-required",this.state.error="Open the private URL printed when the server starts.";return}this.connection.connect(t)};this.alignDeviceDialog=()=>{let t=this.renderRoot.querySelector("dialog"),i=this.renderRoot.querySelector("axis-device-list");if(t&&i){let s=i.getBoundingClientRect().top+window.scrollY;t.style.setProperty("--axis-dialog-top",`${s}px`)}}}static{this.properties={devices:{state:!0}}}static{this.styles=[ge,wt,as,Ss,es,As]}connectedCallback(){super.connectedCallback(),window.addEventListener("hashchange",this.openAccessLink),window.addEventListener("resize",this.alignDeviceDialog),window.addEventListener("dragover",this.preventInstallationDrop),window.addEventListener("drop",this.preventInstallationDrop),this.openAccessLink()}disconnectedCallback(){this.events.close(),this.firmwareUpdates.dispose(),window.removeEventListener("hashchange",this.openAccessLink),window.removeEventListener("resize",this.alignDeviceDialog),window.removeEventListener("dragover",this.preventInstallationDrop),window.removeEventListener("drop",this.preventInstallationDrop),this.connection.disconnect(),super.disconnectedCallback()}receiveCacheChange(t){if(t.type==="cache-cleared"){this.firmwareUpdates.online.clear(),this.serverSettings.loadFirmwareCatalog();for(let i of this.devices)this.deviceViews.invalidateCache(i.serial),this.markDeviceViewsStale(i.serial);this.state.selected&&this.refreshActiveDeviceView(this.state.selected);return}if(t.type==="device-removed"){this.forgetRemovedDevice(t.serial);return}this.devices.some(i=>i.serial===t.serial)&&(this.serverSettings.loadFirmwareCatalog(),this.deviceViews.invalidateCache(t.serial),this.markDeviceViewsStale(t.serial),this.refreshActiveDeviceView(t.serial))}broadcastCacheMessage(t){this.connection.notifyCache(t)}markDeviceViewsStale(t){this.deviceViews.markStale(t),this.applications.markStale(t)}refreshActiveDeviceView(t){this.state.selected!==t||this.state.status!=="connected"||this.serverSettings.state.open||this.deviceSettings.registration||this.applications.applicationPending||this.events.open||(this.applications.applicationsOpen?this.applications.refreshActive(t):this.interfaces.state.detailsOpen&&this.interfaces.state.selected!==null?this.interfaces.show(t,this.interfaces.state.selected,!0):this.deviceViewReads.show(t,this.state.deviceView,!0))}forgetRemovedDevice(t){this.devices=this.devices.filter(i=>i.serial!==t),this.state.selected===t&&this.dismissDevice(),this.applications.forget(t),this.deviceViews.remove(t)}updated(){let t=this.renderRoot.querySelector("dialog");if(!t)return;let i=this.serverSettings.state.open||this.deviceSettings.registration!==null||this.state.selected!=="";this.toggleAttribute("modal-open",i||this.firmwareUpdates.open),i?(this.alignDeviceDialog(),t.open||t.showModal()):t.open&&(t.close(),this.shadowRoot?.activeElement||this.renderRoot.querySelector("h1")?.focus()),this.interfaces.syncDialog(!this.deviceSettings.settings&&!this.applications.applicationsOpen),this.serverSettings.syncDialog(),this.applicationsView.syncDialogs(),this.renderRoot.querySelector("axis-dialog.event-log")?.syncOpen(this.events.open&&!this.deviceSettings.settings&&this.events.selection!==null),this.renderRoot.querySelector("axis-dialog.firmware-updates")?.syncOpen(this.firmwareUpdates.open),this.renderRoot.querySelector("axis-dialog.api-probe")?.syncOpen(this.apiProbe.open),this.revealActiveTab()}revealActiveTab(){let t=this.renderRoot.querySelector(".device-views"),i=t?.querySelector("axis-button.active")??null;if(i===this.revealedTab||(this.revealedTab=i,!t||!i))return;let s=t.getBoundingClientRect(),n=i.getBoundingClientRect();n.left<s.left?t.scrollLeft-=s.left-n.left:n.right>s.right&&(t.scrollLeft+=n.right-s.right)}dismissDevice(t){if(t?.preventDefault(),this.deviceSettings.saving||this.deviceSettings.settingsPending||this.serverSettings.state.pending||this.interfaces.state.restartPending||this.interfaces.state.firmwarePending||this.applications.applicationPending)return;let i=this.serverSettings.state.open;this.events.close();let s=this.state.selected;s&&this.deviceViews.dismiss(s,this.capabilities.has(s)),this.applications.dismiss(),this.deviceSettings.registration=null,this.serverSettings.close(),this.apiProbe.reset(),this.deviceSettings.settings=null,this.deviceSettings.connectionTest=null,this.state.selected="",this.interfaces.reset(),this.state.loading=null,this.state.error="",i&&this.updateComplete.then(()=>this.renderRoot.querySelector(".server-settings-trigger")?.focus())}connectionChanged(t){if(this.state.status===t&&t==="reconnecting")return;let i=this.state.status==="reconnecting"&&t==="connected";if(this.state.status=t,this.firmwareUpdates.connectionChanged(t==="connected"),this.state.error=t==="denied"?"Open the private URL printed by the running server.":"",t==="connected"){this.events.open&&this.events.start(),this.refreshDevices(i),this.discovery.scan(),this.applications.reconnect();return}this.events.suspend(),this.applications.disconnect(t),clearTimeout(this.identityUpdateTimer),this.serverSettings.clearFirmwareCatalog(),this.devicesRequest.cancel(),this.deviceViews.markStale(),this.capabilities.clear(),this.discovery.interrupt(),this.deviceSettings.registration=null,this.serverSettings.close(),this.deviceSettings.settings=null,this.deviceSettings.connectionTest=null,this.deviceSettings.settingsPending=!1,this.deviceSettings.saving=!1,this.deviceSettings.saveError="",t!=="reconnecting"&&(this.deviceViews.clear(),this.interfaces.update({selected:null})),this.state.loading=null}async refreshDevices(t=!1){let i=this.devicesRequest.start();try{let s=await ma(this.connection);if(!i())return;for(let n of this.devices.filter(r=>!s.some(l=>l.serial===r.serial)))this.broadcastCacheMessage({type:"device-removed",serial:n.serial});this.devices=s,this.serverSettings.loadFirmwareCatalog();for(let n of this.capabilities.keys())s.some(r=>r.serial===n)||this.capabilities.delete(n);this.deviceViews.retain(new Set(s.map(n=>n.serial))),this.applications.prune(new Set(s.map(n=>n.serial))),this.state.error="",this.state.selected&&this.devices.some(n=>n.serial===this.state.selected)?!this.events.open&&!this.applications.applicationPending&&!this.applications.applicationsOpen&&(t&&this.interfaces.state.detailsOpen&&this.interfaces.state.selected!==null?await this.interfaces.show(this.state.selected,this.interfaces.state.selected,!0):await this.deviceViewReads.show(this.state.selected,this.state.deviceView,t&&(this.state.deviceView==="Health"||this.state.deviceView==="APIs"||this.state.deviceView==="Interfaces"&&!this.interfaces.state.detailsOpen))):this.applications.applicationPending||(this.events.close(),this.state.selected="",this.interfaces.update({selected:null}),this.state.loading=null)}catch(s){i()&&(this.state.error=s.message)}}renderConnectionStatus(t){return o`
+  `}updated(){this.refreshedAt===null?this.removeAttribute("title"):this.title=`Last refreshed: ${new Date(this.refreshedAt).toLocaleString()}`}};customElements.define("axis-view-status",an);var ui=class{constructor(e){this.status="connecting";this.selected="";this.deviceView="Health";this.loading=null;this.error="";k(this,["status","selected","deviceView","loading","error"],e)}};var Wr=["Health","Applications","APIs","Interfaces","Events"];function Cs(n,e){let t=n.getBoundingClientRect();return e.clientX<t.left||e.clientX>=t.right||e.clientY<t.top||e.clientY>=t.bottom}var Kr={connecting:"Connecting to Axis\u2026",connected:"Connected to Axis",reconnecting:"Reconnecting to Axis\u2026",denied:"Access link rejected","link-required":"Access link required"},sn=class extends L{constructor(){super(...arguments);this.state=new ui(()=>this.requestUpdate());this.devices=[];this.deviceViews=new Ht(()=>{this.deviceViewReads?.syncLoading(),this.requestUpdate()});this.capabilities=new Map;this.devicesRequest=new x;this.backdropPressed=!1;this.revealedTab=null;this.connection=new ct(t=>this.connectionChanged(t),()=>{clearTimeout(this.identityUpdateTimer),this.identityUpdateTimer=setTimeout(()=>{this.serverSettings.loadFirmwareCatalog(),this.firmwareUpdates.online.load()},150)},t=>this.firmwareUpdates.progressChanged(t),t=>this.receiveCacheChange(t));this.discovery=new ut({connection:this.connection,canScan:()=>this.state.status==="connected"&&!this.deviceSettings.saving,clearRegistration:()=>{this.deviceSettings.registration=null},requestUpdate:()=>this.requestUpdate()});this.events=new Ot(this.connection,()=>this.requestUpdate());this.eventsView=new Zt(this.events,{state:this.state,eventContext:this,updateComplete:()=>this.updateComplete,root:()=>this.renderRoot});this.deviceSettings=new ei({connection:this.connection,state:this.state,events:this.events,requestUpdate:()=>this.requestUpdate(),updateComplete:()=>this.updateComplete,root:()=>this.renderRoot,discovery:()=>this.discovery.state,refreshDevices:()=>this.refreshDevices(),replaceDevice:(t,i)=>{this.devices=this.devices.map(a=>a.serial===t?i:a)},connectionChanged:t=>{this.applications.invalidateDeviceViews(t),this.applications.forget(t),this.interfaces.update({selected:null}),this.events.open?this.events.start():this.deviceViewReads.show(t,this.applications.applicationsOpen?"Applications":this.state.deviceView,!0)}});this.deviceSettingsView=new ii(this.deviceSettings,{discovery:()=>this.discovery.state,dismissDevice:t=>this.dismissDevice(t)});this.serverSettings=new pt(this,this.connection,()=>{this.firmwareUpdates.online.clear(),this.broadcastCacheMessage({type:"cache-cleared"}),this.serverSettings.loadFirmwareCatalog()});this.firmwareUpdates=new ft({requestUpdate:()=>this.requestUpdate(),devices:()=>this.devices,catalog:()=>this.serverSettings.state.firmwareCatalog,refreshCatalog:()=>this.serverSettings.loadFirmwareCatalog(),focusTrigger:()=>{this.updateComplete.then(()=>this.renderRoot.querySelector(".updates-trigger")?.focus())}},this.connection);this.applications=new $t({connection:this.connection,deviceViews:this.deviceViews,capabilities:this.capabilities,state:this.state,root:()=>this.renderRoot,selectedInterface:()=>this.interfaces.state.selected,setSelectedInterface:t=>{this.interfaces.update({selected:t})},requestUpdate:()=>this.requestUpdate(),updateComplete:()=>this.updateComplete,clearRestartConfirmation:()=>{this.interfaces.update({restartConfirming:!1})},broadcastCacheMessage:t=>this.broadcastCacheMessage(t),loadDeviceCache:t=>this.deviceViewReads.loadCache(t),showDeviceView:(t,i,a)=>this.deviceViewReads.show(t,i,a)});this.applicationsView=new _t(this.applications,{root:()=>this.renderRoot,eventContext:this,updateComplete:()=>this.updateComplete});this.apiProbe=new Ut(this.connection,{requestUpdate:()=>this.requestUpdate(),updateComplete:()=>this.updateComplete,root:()=>this.renderRoot});this.interfaces=new zt(this.connection,this.deviceViews,{state:this.state,exists:t=>this.devices.some(i=>i.serial===t),requestUpdate:()=>this.requestUpdate(),updateComplete:()=>this.updateComplete,root:()=>this.renderRoot,syncLoading:()=>this.deviceViewReads.syncLoading(),openApplications:t=>this.applications.openApplications(t),showView:(t,i,a)=>this.deviceViewReads.show(t,i,a),invalidate:(t,i)=>this.applications.invalidateDeviceViews(t,i)},t=>this.serverSettings.state.firmwareCatalog?.matches[t]??[]);this.deviceViewReads=new qt({state:this.state,connection:this.connection,deviceViews:this.deviceViews,capabilities:this.capabilities,events:this.events,applications:this.applications,interfaces:this.interfaces,serverSettings:this.serverSettings,devices:()=>this.devices,root:()=>this.renderRoot,broadcastCacheMessage:t=>this.broadcastCacheMessage(t)});this.deviceViewsView=new Xt(this.deviceViews,this.interfaces,{online:this.firmwareUpdates.online,state:this.state,showView:(t,i,a)=>this.deviceViewReads.show(t,i,a),openApiProbe:()=>this.apiProbe.show(),eventContext:this});this.preventInstallationDrop=t=>{this.applications.preventsFileDrop()&&t.preventDefault()};this.openAccessLink=()=>{let t=location.hash.slice(1)||sessionStorage.getItem("axis-token")||"";if(location.hash&&(sessionStorage.setItem("axis-token",t),history.replaceState(null,"",location.pathname)),!t){this.connection.disconnect(),this.state.status="link-required",this.state.error="Open the private URL printed when the server starts.";return}this.connection.connect(t)};this.alignDeviceDialog=()=>{let t=this.renderRoot.querySelector("dialog"),i=this.renderRoot.querySelector("axis-device-list");if(t&&i){let a=i.getBoundingClientRect().top+window.scrollY;t.style.setProperty("--axis-dialog-top",`${a}px`)}}}static{this.properties={devices:{state:!0}}}static{this.styles=[be,xt,ga,Va,ua,Ua]}connectedCallback(){super.connectedCallback(),window.addEventListener("hashchange",this.openAccessLink),window.addEventListener("resize",this.alignDeviceDialog),window.addEventListener("dragover",this.preventInstallationDrop),window.addEventListener("drop",this.preventInstallationDrop),this.openAccessLink()}disconnectedCallback(){this.events.close(),this.firmwareUpdates.dispose(),window.removeEventListener("hashchange",this.openAccessLink),window.removeEventListener("resize",this.alignDeviceDialog),window.removeEventListener("dragover",this.preventInstallationDrop),window.removeEventListener("drop",this.preventInstallationDrop),this.connection.disconnect(),super.disconnectedCallback()}receiveCacheChange(t){if(t.type==="cache-cleared"){this.firmwareUpdates.online.clear(),this.serverSettings.loadFirmwareCatalog();for(let i of this.devices)this.deviceViews.invalidateCache(i.serial),this.markDeviceViewsStale(i.serial);this.state.selected&&this.refreshActiveDeviceView(this.state.selected);return}if(t.type==="device-removed"){this.forgetRemovedDevice(t.serial);return}this.devices.some(i=>i.serial===t.serial)&&(this.serverSettings.loadFirmwareCatalog(),this.deviceViews.invalidateCache(t.serial),this.markDeviceViewsStale(t.serial),this.refreshActiveDeviceView(t.serial))}broadcastCacheMessage(t){this.connection.notifyCache(t)}markDeviceViewsStale(t){this.deviceViews.markStale(t),this.applications.markStale(t)}refreshActiveDeviceView(t){this.state.selected!==t||this.state.status!=="connected"||this.serverSettings.state.open||this.deviceSettings.registration||this.applications.applicationPending||this.events.open||(this.applications.applicationsOpen?this.applications.refreshActive(t):this.interfaces.state.detailsOpen&&this.interfaces.state.selected!==null?this.interfaces.show(t,this.interfaces.state.selected,!0):this.deviceViewReads.show(t,this.state.deviceView,!0))}forgetRemovedDevice(t){this.devices=this.devices.filter(i=>i.serial!==t),this.state.selected===t&&this.dismissDevice(),this.applications.forget(t),this.deviceViews.remove(t)}updated(){let t=this.renderRoot.querySelector("dialog");if(!t)return;let i=this.serverSettings.state.open||this.deviceSettings.registration!==null||this.state.selected!=="";this.toggleAttribute("modal-open",i||this.firmwareUpdates.open),i?(this.alignDeviceDialog(),t.open||t.showModal()):t.open&&(t.close(),this.shadowRoot?.activeElement||this.renderRoot.querySelector("h1")?.focus()),this.interfaces.syncDialog(!this.deviceSettings.settings&&!this.applications.applicationsOpen),this.serverSettings.syncDialog(),this.applicationsView.syncDialogs(),this.renderRoot.querySelector("axis-dialog.event-log")?.syncOpen(this.events.open&&!this.deviceSettings.settings&&this.events.selection!==null),this.renderRoot.querySelector("axis-dialog.firmware-updates")?.syncOpen(this.firmwareUpdates.open),this.renderRoot.querySelector("axis-dialog.api-probe")?.syncOpen(this.apiProbe.open),this.revealActiveTab()}revealActiveTab(){let t=this.renderRoot.querySelector(".device-views"),i=t?.querySelector("axis-button.active")??null;if(i===this.revealedTab||(this.revealedTab=i,!t||!i))return;let a=t.getBoundingClientRect(),s=i.getBoundingClientRect();s.left<a.left?t.scrollLeft-=a.left-s.left:s.right>a.right&&(t.scrollLeft+=s.right-a.right)}dismissDevice(t){if(t?.preventDefault(),this.deviceSettings.saving||this.deviceSettings.settingsPending||this.serverSettings.state.pending||this.interfaces.state.restartPending||this.interfaces.state.firmwarePending||this.applications.applicationPending)return;let i=this.serverSettings.state.open;this.events.close();let a=this.state.selected;a&&this.deviceViews.dismiss(a,this.capabilities.has(a)),this.applications.dismiss(),this.deviceSettings.registration=null,this.serverSettings.close(),this.apiProbe.reset(),this.deviceSettings.settings=null,this.deviceSettings.connectionTest=null,this.state.selected="",this.interfaces.reset(),this.state.loading=null,this.state.error="",i&&this.updateComplete.then(()=>this.renderRoot.querySelector(".server-settings-trigger")?.focus())}connectionChanged(t){if(this.state.status===t&&t==="reconnecting")return;let i=this.state.status==="reconnecting"&&t==="connected";if(this.state.status=t,this.firmwareUpdates.connectionChanged(t==="connected"),this.state.error=t==="denied"?"Open the private URL printed by the running server.":"",t==="connected"){this.events.open&&this.events.start(),this.refreshDevices(i),this.discovery.scan(),this.applications.reconnect();return}this.events.suspend(),this.applications.disconnect(t),clearTimeout(this.identityUpdateTimer),this.serverSettings.clearFirmwareCatalog(),this.devicesRequest.cancel(),this.deviceViews.markStale(),this.capabilities.clear(),this.discovery.interrupt(),this.deviceSettings.registration=null,this.serverSettings.close(),this.deviceSettings.settings=null,this.deviceSettings.connectionTest=null,this.deviceSettings.settingsPending=!1,this.deviceSettings.saving=!1,this.deviceSettings.saveError="",t!=="reconnecting"&&(this.deviceViews.clear(),this.interfaces.update({selected:null})),this.state.loading=null}async refreshDevices(t=!1){let i=this.devicesRequest.start();try{let a=await An(this.connection);if(!i())return;for(let s of this.devices.filter(r=>!a.some(c=>c.serial===r.serial)))this.broadcastCacheMessage({type:"device-removed",serial:s.serial});this.devices=a,this.serverSettings.loadFirmwareCatalog();for(let s of this.capabilities.keys())a.some(r=>r.serial===s)||this.capabilities.delete(s);this.deviceViews.retain(new Set(a.map(s=>s.serial))),this.applications.prune(new Set(a.map(s=>s.serial))),this.state.error="",this.state.selected&&this.devices.some(s=>s.serial===this.state.selected)?!this.events.open&&!this.applications.applicationPending&&!this.applications.applicationsOpen&&(t&&this.interfaces.state.detailsOpen&&this.interfaces.state.selected!==null?await this.interfaces.show(this.state.selected,this.interfaces.state.selected,!0):await this.deviceViewReads.show(this.state.selected,this.state.deviceView,t&&(this.state.deviceView==="Health"||this.state.deviceView==="APIs"||this.state.deviceView==="Interfaces"&&!this.interfaces.state.detailsOpen))):this.applications.applicationPending||(this.events.close(),this.state.selected="",this.interfaces.update({selected:null}),this.state.loading=null)}catch(a){i()&&(this.state.error=a.message)}}renderConnectionStatus(t){return o`
       <span class="connection-status" data-state=${this.state.status}>
         <span role="status">${t}</span>
       </span>
-    `}renderCacheWarnings(t){if(this.events.open)return p;let i=this.applications.applicationsOpen?"Applications":this.state.deviceView,s=this.deviceViews.warnings(t,i);return s.length?s.map(n=>o`<p class="cache-warning" role="status">${n}</p>`):p}viewStatus(t,i){return this.deviceViews.status(i,t)}get deviceWritePending(){return this.deviceSettings.settingsPending||this.interfaces.state.restartPending||this.interfaces.state.firmwarePending||this.applications.applicationPending}get deviceDialogCovered(){return!!(this.events.open&&!this.deviceSettings.settings&&this.events.selection||this.interfaces.state.detailsOpen&&this.interfaces.state.selected||this.apiProbe.open||this.serverSettings.state.group||this.applications.installation.open||this.applications.selectedApplication||this.applications.updates.app||this.applications.license.open)}viewOpen(t){return this.deviceSettings.settings?!1:t==="Events"?this.events.open:this.events.open?!1:t==="Applications"?this.applications.applicationsOpen:!this.applications.applicationsOpen&&this.state.deviceView===t}refreshOnSelect(t){return this.deviceSettings.settings?!1:t==="Events"?this.events.open:t==="Applications"?this.applications.applicationsOpen:!this.events.open&&!this.applications.applicationsOpen&&this.state.deviceView===t}viewBusy(t,i){return t==="Events"?this.events.open&&this.events.state==="connecting":t==="Applications"?this.applications.applicationStatus(i)==="fetching":this.deviceViews.pending(i,this.deviceViewReads.key(t))}navigationStatus(t,i){return t==="Events"?this.events.open?this.events.state==="error"?"error":this.events.state==="live"&&this.events.received?"fresh":"fetching":"none":t==="Applications"?this.applications.applicationStatus(i):this.viewStatus(t,i)}navigationRefreshedAt(t,i){return t==="Events"?null:t==="Applications"?this.applications.refresh(i)?.refreshedAt??null:this.deviceViews.refresh(i,t)?.refreshedAt??null}render(){let t=this.devices.find(l=>l.serial===this.state.selected),i=this.state.status==="connected",s=Er[this.state.status],n=this.serverSettings.state.open||this.deviceSettings.registration!==null||this.state.selected!=="",r=this.state.error?o`<p class="error" role="alert">${this.state.error}</p>`:p;return o`
+    `}renderCacheWarnings(t){if(this.events.open)return p;let i=this.applications.applicationsOpen?"Applications":this.state.deviceView,a=this.deviceViews.warnings(t,i);return a.length?a.map(s=>o`<p class="cache-warning" role="status">${s}</p>`):p}viewStatus(t,i){return this.deviceViews.status(i,t)}get deviceWritePending(){return this.deviceSettings.settingsPending||this.interfaces.state.restartPending||this.interfaces.state.firmwarePending||this.applications.applicationPending}get deviceDialogCovered(){return!!(this.events.open&&!this.deviceSettings.settings&&this.events.selection||this.interfaces.state.detailsOpen&&this.interfaces.state.selected||this.apiProbe.open||this.serverSettings.state.group||this.applications.installation.open||this.applications.selectedApplication||this.applications.updates.app||this.applications.license.open)}viewOpen(t){return this.deviceSettings.settings?!1:t==="Events"?this.events.open:this.events.open?!1:t==="Applications"?this.applications.applicationsOpen:!this.applications.applicationsOpen&&this.state.deviceView===t}refreshOnSelect(t){return this.deviceSettings.settings?!1:t==="Events"?this.events.open:t==="Applications"?this.applications.applicationsOpen:!this.events.open&&!this.applications.applicationsOpen&&this.state.deviceView===t}viewBusy(t,i){return t==="Events"?this.events.open&&this.events.state==="connecting":t==="Applications"?this.applications.applicationStatus(i)==="fetching":this.deviceViews.pending(i,this.deviceViewReads.key(t))}navigationStatus(t,i){return t==="Events"?this.events.open?this.events.state==="error"?"error":this.events.state==="live"&&this.events.received?"fresh":"fetching":"none":t==="Applications"?this.applications.applicationStatus(i):this.viewStatus(t,i)}navigationRefreshedAt(t,i){return t==="Events"?null:t==="Applications"?this.applications.refresh(i)?.refreshedAt??null:this.deviceViews.refresh(i,t)?.refreshedAt??null}render(){let t=this.devices.find(c=>c.serial===this.state.selected),i=this.state.status==="connected",a=Kr[this.state.status],s=this.serverSettings.state.open||this.deviceSettings.registration!==null||this.state.selected!=="",r=this.state.error?o`<p class="error" role="alert">${this.state.error}</p>`:p;return o`
       <main>
         <header class="app-heading">
-          <div class="connection-heading" title=${s}>
+          <div class="connection-heading" title=${a}>
             <h1 tabindex="-1">Axis devices</h1>
-            ${this.renderConnectionStatus(s)}
+            ${this.renderConnectionStatus(a)}
           </div>
           <button
             type="button"
@@ -5119,7 +5456,7 @@ slot[name=end]::slotted(*),
             ?disabled=${!i||this.deviceSettings.saving}
             @click=${this.firmwareUpdates.show}
           >
-            ${vi(this.firmwareUpdates.indicator)} Updates
+            ${ki(this.firmwareUpdates.indicator)} Updates
           </button>
           <button
             type="button"
@@ -5130,7 +5467,7 @@ slot[name=end]::slotted(*),
             Server settings
           </button>
         </header>
-        ${n?p:r}
+        ${s?p:r}
         <axis-device-list
           .devices=${this.devices}
           .discovery=${this.discovery.state}
@@ -5140,8 +5477,8 @@ slot[name=end]::slotted(*),
           .firmwareCatalog=${this.serverSettings.state.firmwareCatalog}
           .firmwareCatalogError=${this.serverSettings.state.firmwareCatalogError}
           @axis-scan=${this.discovery.scan}
-          @axis-select=${l=>{this.deviceSettings.registration=null,this.deviceViewReads.show(l.detail,"Health")}}
-          @axis-register=${l=>this.deviceSettings.openRegistration(l.detail)}
+          @axis-select=${c=>{this.deviceSettings.registration=null,this.deviceViewReads.show(c.detail,"Health")}}
+          @axis-register=${c=>this.deviceSettings.openRegistration(c.detail)}
         >
         </axis-device-list>
       </main>
@@ -5154,10 +5491,10 @@ slot[name=end]::slotted(*),
         .autofocusClose=${!0}
         .contentClass=${"panels"}
         @axis-close=${this.dismissDevice}
-        @pointerdown=${l=>{let c=l.target;this.backdropPressed=!1,c instanceof HTMLDialogElement&&(this.backdropPressed=dn(c,l))}}
+        @pointerdown=${c=>{let l=c.target;this.backdropPressed=!1,l instanceof HTMLDialogElement&&(this.backdropPressed=Cs(l,c))}}
         @pointercancel=${()=>{this.backdropPressed=!1}}
-        @click=${l=>{let c=l.target;this.backdropPressed&&c instanceof HTMLDialogElement&&dn(c,l)&&this.dismissDevice(l),this.backdropPressed=!1}}
-        @axis-cancel=${l=>{let c=l.detail;if(this.deviceSettings.settings){c.preventDefault(),this.deviceSettings.settingsPending||this.deviceSettings.closeSettings();return}if(this.applications.applicationsOpen){c.preventDefault(),this.applications.closeApplications();return}this.dismissDevice(c)}}
+        @click=${c=>{let l=c.target;this.backdropPressed&&l instanceof HTMLDialogElement&&Cs(l,c)&&this.dismissDevice(c),this.backdropPressed=!1}}
+        @axis-cancel=${c=>{let l=c.detail;if(this.deviceSettings.settings){l.preventDefault(),this.deviceSettings.settingsPending||this.deviceSettings.closeSettings();return}if(this.applications.applicationsOpen){l.preventDefault(),this.applications.closeApplications();return}this.dismissDevice(l)}}
         .extraControls=${t?o`<button
                 type="button"
                 class="settings-trigger"
@@ -5168,39 +5505,39 @@ slot[name=end]::slotted(*),
                 Settings
               </button>`:p}
         .extraHeader=${t?o`<nav class="actions device-views" aria-label="Device views">
-                ${_r.map(l=>o`
+                ${Wr.map(c=>o`
                     <axis-button
-                      class=${this.viewOpen(l)?"active":""}
+                      class=${this.viewOpen(c)?"active":""}
                       variant="neutral"
-                      .pressed=${this.viewOpen(l)}
-                      .busy=${this.viewBusy(l,t.serial)}
+                      .pressed=${this.viewOpen(c)}
+                      .busy=${this.viewBusy(c,t.serial)}
                       ?disabled=${!i||this.deviceWritePending}
-                      @click=${()=>{let c=this.refreshOnSelect(l);this.deviceSettings.settings=null,this.deviceSettings.connectionTest=null,this.interfaces.update({restartConfirming:!1}),this.deviceViewReads.show(t.serial,l,c)}}
+                      @click=${()=>{let l=this.refreshOnSelect(c);this.deviceSettings.settings=null,this.deviceSettings.connectionTest=null,this.interfaces.update({restartConfirming:!1}),this.deviceViewReads.show(t.serial,c,l)}}
                       >${o`<span class="view-label"
-                        >${qe(l)}<axis-view-status
+                        >${Be(c)}<axis-view-status
                           aria-hidden="true"
-                          .state=${this.navigationStatus(l,t.serial)}
-                          .refreshedAt=${this.navigationRefreshedAt(l,t.serial)}
+                          .state=${this.navigationStatus(c,t.serial)}
+                          .refreshedAt=${this.navigationRefreshedAt(c,t.serial)}
                         ></axis-view-status
                       ></span>`}</axis-button
                     >
                   `)}
               </nav>`:p}
         .content=${o`
-          ${n?r:p}
+          ${s?r:p}
           ${t&&!this.deviceSettings.settings?this.renderCacheWarnings(t.serial):p}
-          ${this.serverSettings.state.open?ns(this.serverSettings):p}
+          ${this.serverSettings.state.open?va(this.serverSettings):p}
           ${this.deviceSettings.registration?this.deviceSettingsView.renderRegistration(this.deviceSettings.registration):p}
           ${this.deviceSettings.settings?this.deviceSettingsView.renderSettings():t&&this.events.open?this.eventsView.renderEvents():t&&this.applications.applicationsOpen?this.applicationsView.renderApplications(t,i):t?this.deviceViewsView.renderSavedView(t,i):p}
         `}
       ></axis-dialog>
       ${t?this.deviceViewsView.renderInterfaceDialog(t,i):p}
-      ${t?ls(this.apiProbe,t,i,this):p}
+      ${t?xa(this.apiProbe,t,i,this):p}
       ${t&&this.events.open?this.eventsView.renderEventLog():p}
-      ${ss(this.serverSettings)}
-      ${ts(this.firmwareUpdates,this)}
+      ${ma(this.serverSettings)}
+      ${ha(this.firmwareUpdates,this)}
       ${t&&this.applications.applicationsOpen?this.applicationsView.renderDialogs(t,i):p}
-    `}};customElements.define("axis-app",Xi);
+    `}};customElements.define("axis-app",sn);
 /*! Bundled license information:
 
 @lit/reactive-element/css-tag.js:

@@ -238,6 +238,63 @@ The Python API supports writes and discovery. The web interface can also edit
 the enabled state and friendly name; the CLI exposes the settings read-only.
 See the [mDNS-SD API documentation](https://developer.axis.com/vapix/device-configuration/mdns-sd-api/).
 
+### Siren and light configuration
+
+The Siren and light configuration API (`siren-and-light` v2) is the Device
+Configuration successor of the Siren and light API above. Like the other
+Device Configuration APIs it is found through configuration discovery and is
+not loaded during device initialization:
+
+```python
+from axis.models.device_configuration.siren_and_light import (
+    Duration,
+    DurationUnit,
+    PatternSettings,
+)
+
+config = device.vapix.device_configuration
+await config.refresh_discovery()
+sirens = config.siren_and_light_handler
+if sirens.supported and await sirens.update():
+    configuration = sirens["0"]
+    for name, function in configuration.functions.items():
+        print(name, function.function_class, list(function.patterns), function.tasks)
+    task_id = await sirens.start_pattern(
+        "Siren", "Evac", PatternSettings(duration=Duration(DurationUnit.SECONDS, 10))
+    )
+    await sirens.stop_task("Siren", task_id)
+    started = await sirens.start_profile("Alarm")  # a name from configuration.profiles
+    await sirens.stop()
+```
+
+One read returns every function (such as a siren and a light) with its
+patterns, running tasks, beam shape, power mode and health-check support, the
+stored profiles, and maintenance mode. A function on limited power allows the
+intensities in `Pattern.intensities_limited`. Besides starting and stopping
+patterns, tasks, functions and profiles, the handler changes a running task's
+intensity, beam shape or threshold, sets a light's default beam shape, runs a
+function's health check (which may sound or light it up), starts and stops
+maintenance mode, and adds, changes and removes profiles and their functions.
+`start_at` schedules a start on functions that report
+`scheduled_start_supported`.
+
+Names, task IDs, ranges and settings are checked before anything is sent and
+raise `ValueError` without contacting the device; read the allowed values from
+the configuration instead of writing them by hand. Every change is sent once,
+without retries, and marks the cached configuration stale (`data_fresh`), so
+read it again with `update()`. A refusal the device reports in its reply raises
+`ApiError` with the device's code and message; an unreadable reply raises
+`ResponseError`, and the outcome is then unknown. All operations require an
+operator or administrator account.
+
+The models follow the device-provided documentation, model and OpenAPI
+specification of version 2.0.0 (state released), which match the
+[Siren and light configuration documentation](https://developer.axis.com/vapix/device-configuration/siren-and-light-configuration/).
+Only the catalog entry and that documentation were read from a real device;
+reading the configuration and every change are tested against mocked replies
+and have not been tested on a real device yet. A refusal sent with an HTTP
+error status is reported by that status, without the device's error code.
+
 ## Local web interface
 
 The planned web interface behavior and shared interaction patterns are
@@ -626,6 +683,15 @@ The Siren and light modal shows what is running, with a Stop button for each
 operation and Stop all; a form that sounds the siren with a pattern, intensity,
 priority and duration chosen from what the device reports; and the stored
 profiles with Start and Stop. Every start or stop reads the status again.
+The Siren and light configuration modal shows the running tasks of every
+function with Stop buttons, a running task's intensity and beam shape, and
+Stop all; a form that starts a pattern on a chosen function with an intensity,
+priority and duration from what that function reports; each function with
+Stop, its default beam shape and, when supported, a health check; maintenance
+mode; and the stored profiles with Start and Stop, their functions'
+intensity and beam shape, and forms that add a profile or a function to one.
+Removing a profile or one of its functions asks first. Every change reads the
+configuration again.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and
@@ -903,6 +969,7 @@ axis params show
 axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
+axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
 axis doctor
 axis web
 axis completion zsh
@@ -911,7 +978,7 @@ axis completion zsh
 Bare `axis` opens guided navigation on a terminal:
 
 - **Use a device** lists saved devices before showing Health, APIs, Parameters,
-  Events, Accounts, and Sirens. Selection is offline; `s` changes the device inside
+  Events, Accounts, Sirens, and Siren config. Selection is offline; `s` changes the device inside
   these menus.
 - **Manage saved devices** lists, discovers, registers, renames, updates
   credentials, or removes local registrations. Alias, remove, and credentials
@@ -1125,6 +1192,43 @@ axis siren status --device strobe
 axis siren stop --siren-id 1 --device strobe
 axis siren start-profile Alarm --device strobe --yes
 axis siren stop --all --device strobe
+```
+
+### Siren and light configuration
+
+`axis siren-config` works with devices that have the Siren and light
+configuration API. `status` lists the running tasks of every function and says
+when maintenance mode is on, `patterns` lists each function's patterns with the
+intensities its current power allows, and `profiles` lists the stored profiles
+with the pattern each function starts. Each read is live.
+
+`start FUNCTION PATTERN` starts a pattern, with optional `--intensity`,
+`--priority`, `--speed`, `--threshold`, `--color` (repeat it for several),
+`--beam-shape`, one of `--seconds`, `--repetitions` or `--until-stopped`, and
+`--start-at` with an ISO 8601 time and time zone; settings left out use the
+pattern's defaults. `start-profile NAME` starts a stored profile. Both, and
+`health-check FUNCTION`, which may sound or light up the function, ask for
+confirmation or need `--yes` in scripts. `stop` takes exactly one of
+`--function` (with an optional `--task`), `--profile` or `--all`. `task`
+changes one setting of a running task, `beam-shape` sets a light's default beam
+shape, and `maintenance` starts maintenance mode, optionally for `--seconds`,
+or stops it with `--stop`. `profile add|remove|function-add|function-remove|function-set`
+manages the stored profiles; removing one asks first. Writes check that the
+connected device is the saved one, are sent once and never retried; an
+interrupted or unclear write says its outcome is unknown, so run
+`axis siren-config status` before trying again. Guided commands list the
+device's functions, the chosen function's patterns, and the profiles by
+number.
+
+```bash
+axis siren-config patterns --device strobe
+axis siren-config start Siren Evac --seconds 10 --device strobe --yes
+axis siren-config status --device strobe
+axis siren-config stop --function Siren --task 7 --device strobe
+axis siren-config profile add Night --description "Night alarm" --device strobe
+axis siren-config profile function-add Night Light Pulse --priority 12 --device strobe
+axis siren-config start-profile Night --device strobe --yes
+axis siren-config stop --all --device strobe
 ```
 
 ### Zsh completion and offline diagnostics

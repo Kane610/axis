@@ -27,6 +27,8 @@ import type {
   ServerSettings,
   ConfigurationResource,
   MdnsSdDiscoveredDevice,
+  SirenConfigAction,
+  SirenConfigResult,
   SirenStart,
   SirenStarted,
   SirenStop,
@@ -213,6 +215,10 @@ type Commands = {
   "device/siren-start": {
     args: { device: string; confirmed: true } & SirenStart;
     result: SirenStarted;
+  };
+  "device/siren-config": {
+    args: { device: string; confirmed: true } & SirenConfigAction;
+    result: SirenConfigResult;
   };
   "device/siren-stop": {
     args: { device: string; confirmed: true } & SirenStop;
@@ -746,7 +752,9 @@ export class AxisConnection {
                               ? "Start outcome is unknown. Refresh the siren status before trying again."
                               : type === "device/siren-stop"
                                 ? "Stop outcome is unknown. Refresh the siren status before trying again."
-                                : undefined;
+                                : type === "device/siren-config"
+                                  ? "Siren and light change outcome is unknown. Refresh the configuration before trying again."
+                                  : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);

@@ -129,6 +129,23 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["siren", "start"],
         ["siren", "start-profile"],
         ["siren", "stop"],
+        ["siren-config"],
+        ["siren-config", "status"],
+        ["siren-config", "patterns"],
+        ["siren-config", "profiles"],
+        ["siren-config", "start"],
+        ["siren-config", "start-profile"],
+        ["siren-config", "stop"],
+        ["siren-config", "task"],
+        ["siren-config", "beam-shape"],
+        ["siren-config", "health-check"],
+        ["siren-config", "maintenance"],
+        ["siren-config", "profile"],
+        ["siren-config", "profile", "add"],
+        ["siren-config", "profile", "remove"],
+        ["siren-config", "profile", "function-add"],
+        ["siren-config", "profile", "function-remove"],
+        ["siren-config", "profile", "function-set"],
         ["doctor"],
         ["web"],
         ["completion", "zsh"],
@@ -1306,3 +1323,484 @@ def test_siren_write_interrupted(runtime: Runtime) -> None:
     assert result.exit_code == 130
     assert "outcome may be unknown" in result.output
     assert "axis siren status" in result.output
+
+
+SIREN_CONFIG_DATA = {
+    "0": {
+        "id": "0",
+        "functions": {
+            "Light": {
+                "name": "Light",
+                "function_class": "LIGHT",
+                "power_mode": "LIMITED",
+                "patterns": {
+                    "Pulse": {
+                        "name": "Pulse",
+                        "colors": ["Red", "Blue"],
+                        "intensities": [1, 2, 3, 4, 5],
+                        "intensities_limited": [1, 2],
+                        "priorities": [1, 2],
+                        "speeds": [1, 2, 3],
+                    }
+                },
+                "tasks": {
+                    "3": {
+                        "id": "3",
+                        "pattern": "Pulse",
+                        "intensity": 2,
+                        "priority": None,
+                        "duration_left": 20,
+                        "profile": "Alarm",
+                    }
+                },
+            },
+            "Siren": {
+                "name": "Siren",
+                "function_class": "SIREN",
+                "power_mode": "FULL",
+                "patterns": {
+                    "Evac": {
+                        "name": "Evac",
+                        "colors": None,
+                        "intensities": [1, 2, 3],
+                        "intensities_limited": [1],
+                        "priorities": [1],
+                        "speeds": None,
+                    }
+                },
+                "tasks": {},
+            },
+        },
+        "maintenance_mode": {"running": True, "supported": True},
+        "profiles": {
+            "Alarm": {
+                "name": "Alarm",
+                "description": None,
+                "functions": {"Light": {"pattern": "Pulse"}},
+                "resume_on_startup": True,
+            }
+        },
+    }
+}
+
+
+def test_siren_config_reads(runtime: Runtime) -> None:
+    """List patterns, profiles and tasks from the configuration API's read."""
+    with patch.object(
+        operations, "read_interface", new=AsyncMock(return_value=SIREN_CONFIG_DATA)
+    ) as read:
+        patterns = invoke(
+            runtime, ["siren-config", "patterns", "-d", "front door", "--json"]
+        )
+        profiles = invoke(
+            runtime, ["siren-config", "profiles", "-d", "front door", "--json"]
+        )
+        status = invoke(
+            runtime, ["siren-config", "status", "-d", "front door", "--json"]
+        )
+        table = invoke(runtime, ["siren-config", "status", "-d", "front door"])
+    assert read.await_args.args[1] == "device_configuration.siren_and_light"
+    assert json.loads(patterns.stdout) == [
+        {
+            "function": "Light",
+            "class": "LIGHT",
+            "pattern": "Pulse",
+            "intensities": "1, 2",
+            "priorities": "1, 2",
+            "speeds": "1, 2, 3",
+            "colors": "Red, Blue",
+        },
+        {
+            "function": "Siren",
+            "class": "SIREN",
+            "pattern": "Evac",
+            "intensities": "1, 2, 3",
+            "priorities": "1",
+            "speeds": "",
+            "colors": "",
+        },
+    ]
+    assert json.loads(profiles.stdout) == [
+        {
+            "name": "Alarm",
+            "functions": "Light: Pulse",
+            "resume_on_startup": True,
+            "description": "",
+        }
+    ]
+    assert json.loads(status.stdout) == {
+        "maintenance_mode": True,
+        "tasks": [
+            {
+                "function": "Light",
+                "task_id": "3",
+                "pattern": "Pulse",
+                "intensity": 2,
+                "priority": "",
+                "left": 20,
+                "profile": "Alarm",
+            }
+        ],
+    }
+    lines = table.stdout.splitlines()
+    assert lines[0] == "Maintenance mode is on."
+    assert lines[1].split()[:3] == ["function", "task_id", "pattern"]
+
+
+@pytest.mark.parametrize("data", [{}, ["unexpected"], {"0": None}])
+def test_siren_config_idle(runtime: Runtime, data: object) -> None:
+    """Say plainly when nothing runs, and keep an empty task list for scripts."""
+    with patch.object(operations, "read_interface", new=AsyncMock(return_value=data)):
+        text = invoke(runtime, ["siren-config", "status", "-d", "front door"])
+        as_json = invoke(
+            runtime, ["siren-config", "status", "-d", "front door", "--json"]
+        )
+    assert text.stdout == "Nothing is running.\n"
+    assert json.loads(as_json.stdout) == {"maintenance_mode": None, "tasks": []}
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["start", "Siren", "Evac"],
+        ["start-profile", "Alarm"],
+        ["health-check", "Siren"],
+        ["profile", "remove", "Alarm"],
+    ],
+)
+def test_siren_config_requires_confirmation(runtime: Runtime, args: list[str]) -> None:
+    """Scripts must pass --yes before anything sounds or a profile is removed."""
+    with patch.object(operations, "read_interface", new=AsyncMock()) as read:
+        result = invoke(runtime, ["siren-config", *args, "-d", "front door"])
+    assert result.exit_code == 2
+    assert "Requires --yes" in result.output
+    read.assert_not_awaited()
+
+
+def test_siren_config_start(runtime: Runtime) -> None:
+    """Start a pattern with its settings and print the task ID."""
+    with patch.object(
+        operations,
+        "start_siren_light_pattern",
+        new=AsyncMock(return_value={"task_id": "7"}),
+    ) as start:
+        result = invoke(
+            runtime,
+            [
+                "siren-config",
+                "start",
+                "Light",
+                "Pulse",
+                "--intensity",
+                "2",
+                "--color",
+                "Red",
+                "--color",
+                "Blue",
+                "--beam-shape",
+                "Wide",
+                "--repetitions",
+                "3",
+                "--start-at",
+                "2026-12-20T10:00:00+00:00",
+                "-d",
+                "front door",
+                "--yes",
+                "--json",
+            ],
+        )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"task_id": "7"}
+    assert start.await_args.kwargs == {
+        "function": "Light",
+        "pattern": "Pulse",
+        "settings": {
+            "intensity": 2,
+            "colors": ["Red", "Blue"],
+            "beam_shape_override": "Wide",
+            "duration": {"unit": "REPETITIONS", "value": 3},
+        },
+        "start_at": "2026-12-20T10:00:00+00:00",
+    }
+
+
+def test_siren_config_start_defaults_and_durations(runtime: Runtime) -> None:
+    """Without options the pattern's defaults apply; two durations are refused."""
+    with patch.object(
+        operations,
+        "start_siren_light_pattern",
+        new=AsyncMock(return_value={"task_id": "1"}),
+    ) as start:
+        plain = invoke(
+            runtime,
+            ["siren-config", "start", "Siren", "Evac", "-d", "front door", "--yes"],
+        )
+        forever = invoke(
+            runtime,
+            [
+                "siren-config",
+                "start",
+                "Siren",
+                "Evac",
+                "--until-stopped",
+                "-d",
+                "front door",
+                "--yes",
+            ],
+        )
+        both = invoke(
+            runtime,
+            [
+                "siren-config",
+                "start",
+                "Siren",
+                "Evac",
+                "--seconds",
+                "5",
+                "--until-stopped",
+                "-d",
+                "front door",
+                "--yes",
+            ],
+        )
+    assert plain.exit_code == forever.exit_code == 0
+    assert start.await_args_list[0].kwargs["settings"] is None
+    assert start.await_args_list[1].kwargs["settings"] == {
+        "duration": {"unit": "CONTINUOUS"}
+    }
+    assert both.exit_code == 2
+    assert "at most one of --seconds" in both.output
+    assert start.await_count == 2
+
+
+def test_siren_config_start_profile_confirmed_interactively(runtime: Runtime) -> None:
+    """Ask before starting a profile in a terminal, naming the scheduled time."""
+    runtime.interactive = True
+    reply = {"tasks": [{"function": "Light", "task_id": "1"}]}
+    with patch.object(
+        operations, "start_siren_light_profile", new=AsyncMock(return_value=reply)
+    ) as start:
+        result = CliRunner().invoke(
+            cli,
+            [
+                "siren-config",
+                "start-profile",
+                "Alarm",
+                "--start-at",
+                "2026-12-20T10:00:00+00:00",
+                "-d",
+                "front door",
+            ],
+            obj=runtime,
+            input="y\n",
+        )
+    assert result.exit_code == 0, result.output
+    assert (
+        "Start profile 'Alarm' at 2026-12-20T10:00:00+00:00 on SERIAL (camera.local)?"
+        in result.output
+    )
+    assert start.await_args.kwargs == {
+        "profile": "Alarm",
+        "start_at": "2026-12-20T10:00:00+00:00",
+    }
+
+
+@pytest.mark.parametrize(
+    ("args", "kwargs"),
+    [
+        (["--all"], {"stop_all": True}),
+        (["--profile", "Alarm"], {"profile": "Alarm"}),
+        (["--function", "Light"], {"function": "Light"}),
+        (["--function", "Light", "--task", "3"], {"function": "Light", "task_id": "3"}),
+    ],
+)
+def test_siren_config_stop(runtime: Runtime, args: list[str], kwargs: dict) -> None:
+    """Stop exactly one target without asking first."""
+    expected = {"function": None, "task_id": None, "profile": None, "stop_all": False}
+    with patch.object(operations, "stop_siren_light_tasks", new=AsyncMock()) as stop:
+        result = invoke(
+            runtime, ["siren-config", "stop", *args, "-d", "front door", "--json"]
+        )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"status": "stopped", "serial": "SERIAL"}
+    assert stop.await_args.kwargs == expected | kwargs
+
+
+@pytest.mark.parametrize("args", [[], ["--all", "--profile", "A"], ["--task", "3"]])
+def test_siren_config_stop_needs_one_target(runtime: Runtime, args: list[str]) -> None:
+    """Refuse a stop without exactly one target before contacting the device."""
+    with patch.object(operations, "stop_siren_light_tasks", new=AsyncMock()) as stop:
+        result = invoke(runtime, ["siren-config", "stop", *args, "-d", "front door"])
+    assert result.exit_code == 2
+    assert "exactly one of" in result.output
+    stop.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("args", "operation", "kwargs", "reply"),
+    [
+        (
+            ["task", "Light", "3", "--intensity", "4"],
+            "change_siren_light_task",
+            {"function": "Light", "task_id": "3", "setting": "intensity", "value": 4},
+            {"status": "changed", "serial": "SERIAL"},
+        ),
+        (
+            ["beam-shape", "Light", "Narrow"],
+            "set_siren_light_default_beam_shape",
+            {"function": "Light", "beam_shape": "Narrow"},
+            {"status": "changed", "serial": "SERIAL"},
+        ),
+        (
+            ["maintenance", "--seconds", "60"],
+            "set_siren_light_maintenance_mode",
+            {"running": True, "seconds": 60},
+            {"maintenance_mode": True, "serial": "SERIAL"},
+        ),
+        (
+            ["maintenance", "--stop"],
+            "set_siren_light_maintenance_mode",
+            {"running": False, "seconds": None},
+            {"maintenance_mode": False, "serial": "SERIAL"},
+        ),
+        (
+            [
+                "profile",
+                "add",
+                "Alarm",
+                "--description",
+                "Night",
+                "--resume-on-startup",
+            ],
+            "add_siren_light_profile",
+            {"profile": "Alarm", "description": "Night", "resume_on_startup": True},
+            {"status": "added", "profile": "Alarm"},
+        ),
+        (
+            ["profile", "remove", "Alarm", "--yes"],
+            "remove_siren_light_profile",
+            {"profile": "Alarm"},
+            {"status": "removed", "profile": "Alarm"},
+        ),
+        (
+            ["profile", "function-add", "Alarm", "Siren", "Evac", "--priority", "12"],
+            "add_siren_light_profile_function",
+            {
+                "profile": "Alarm",
+                "function": "Siren",
+                "pattern": "Evac",
+                "settings": {"priority": 12},
+            },
+            {"status": "added", "profile": "Alarm", "function": "Siren"},
+        ),
+        (
+            ["profile", "function-remove", "Alarm", "Siren"],
+            "remove_siren_light_profile_function",
+            {"profile": "Alarm", "function": "Siren"},
+            {"status": "removed", "profile": "Alarm", "function": "Siren"},
+        ),
+        (
+            ["profile", "function-set", "Alarm", "Light", "--beam-shape", "Wide"],
+            "change_siren_light_profile_function",
+            {
+                "profile": "Alarm",
+                "function": "Light",
+                "setting": "beam_shape_override",
+                "value": "Wide",
+            },
+            {"status": "changed", "profile": "Alarm", "function": "Light"},
+        ),
+        (
+            ["profile", "function-set", "Alarm", "Light", "--clear-beam-shape"],
+            "change_siren_light_profile_function",
+            {
+                "profile": "Alarm",
+                "function": "Light",
+                "setting": "beam_shape_override",
+                "value": None,
+            },
+            {"status": "changed", "profile": "Alarm", "function": "Light"},
+        ),
+        (
+            ["profile", "function-set", "Alarm", "Siren", "--threshold", "40"],
+            "change_siren_light_profile_function",
+            {
+                "profile": "Alarm",
+                "function": "Siren",
+                "setting": "threshold",
+                "value": 40,
+            },
+            {"status": "changed", "profile": "Alarm", "function": "Siren"},
+        ),
+    ],
+)
+def test_siren_config_changes(
+    runtime: Runtime,
+    args: list[str],
+    operation: str,
+    kwargs: dict[str, object],
+    reply: dict[str, object],
+) -> None:
+    """Each change reaches its shared operation once and reports what it did."""
+    with patch.object(operations, operation, new=AsyncMock()) as change:
+        result = invoke(runtime, ["siren-config", *args, "-d", "front door", "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == reply
+    assert change.await_args.kwargs == kwargs
+
+
+def test_siren_config_health_check(runtime: Runtime) -> None:
+    """A confirmed health check prints whether the function is healthy."""
+    with patch.object(
+        operations,
+        "check_siren_light_health",
+        new=AsyncMock(return_value={"healthy": False}),
+    ) as check:
+        result = invoke(
+            runtime,
+            [
+                "siren-config",
+                "health-check",
+                "Siren",
+                "-d",
+                "front door",
+                "--yes",
+                "--json",
+            ],
+        )
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == {"healthy": False}
+    assert check.await_args.kwargs == {"function": "Siren"}
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["task", "Light", "3"], "exactly one of --intensity"),
+        (["task", "Light", "3", "--intensity", "1", "--threshold", "2"], "exactly one"),
+        (["profile", "function-set", "A", "Light"], "--clear-beam-shape"),
+        (["maintenance", "--stop", "--seconds", "5"], "only applies when starting"),
+    ],
+)
+def test_siren_config_change_usage(
+    runtime: Runtime, args: list[str], message: str
+) -> None:
+    """Refuse an unclear change before contacting the device."""
+    with patch.object(operations, "read_interface", new=AsyncMock()) as read:
+        result = invoke(runtime, ["siren-config", *args, "-d", "front door"])
+    assert result.exit_code == 2
+    assert message in result.output
+    read.assert_not_awaited()
+
+
+def test_siren_config_write_interrupted(runtime: Runtime) -> None:
+    """An interrupted write tells the user to read the status, never retrying."""
+    with patch.object(
+        operations,
+        "stop_siren_light_tasks",
+        new=AsyncMock(side_effect=KeyboardInterrupt),
+    ):
+        result = invoke(runtime, ["siren-config", "stop", "--all", "-d", "front door"])
+    assert result.exit_code == 130
+    assert "outcome may be unknown" in result.output
+    assert "axis siren-config status" in result.output

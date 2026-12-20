@@ -30,7 +30,7 @@ from app.application.storage import (
 from app.cli import interactive
 
 if TYPE_CHECKING:
-    from collections.abc import Coroutine
+    from collections.abc import Callable, Coroutine
 
     from app.application.records import DeviceRecord, DeviceSummary
 
@@ -1156,6 +1156,654 @@ def siren_stop(
         ),
     )
     render({"status": "stopped", "serial": record.serial}, as_json)
+
+
+@cli.group("siren-config")
+def siren_config() -> None:
+    """Start, stop and configure sirens and lights (Siren and light configuration API)."""
+
+
+def siren_config_data(runtime: Runtime, record: DeviceRecord) -> dict[str, Any]:
+    """Read the functions, their tasks, the profiles and maintenance mode live."""
+    data = runtime.run(
+        operations.read_interface(record, "device_configuration.siren_and_light")
+    )
+    item = data.get("0") if isinstance(data, dict) else None
+    return item if isinstance(item, dict) else {}
+
+
+def _optional(value: object) -> object:
+    """Show a missing value as an empty cell."""
+    return "" if value is None else value
+
+
+def siren_config_pattern_rows(data: dict[str, Any]) -> list[dict[str, object]]:
+    """List every function's patterns with the values the device allows now.
+
+    Intensities follow the function's power mode: a limited power supply
+    allows fewer levels.
+    """
+    rows: list[dict[str, object]] = []
+    for name, function in (data.get("functions") or {}).items():
+        limited = function.get("power_mode") not in (None, "FULL")
+        for pattern in (function.get("patterns") or {}).values():
+            levels = (
+                pattern.get("intensities_limited")
+                if limited and pattern.get("intensities_limited") is not None
+                else pattern.get("intensities")
+            )
+            rows.append(
+                {
+                    "function": name,
+                    "class": function.get("function_class", ""),
+                    "pattern": pattern.get("name", ""),
+                    "intensities": _choices(levels),
+                    "priorities": _choices(pattern.get("priorities")),
+                    "speeds": _choices(pattern.get("speeds")),
+                    "colors": _choices(pattern.get("colors")),
+                }
+            )
+    return rows
+
+
+def siren_config_profile_rows(data: dict[str, Any]) -> list[dict[str, object]]:
+    """List the stored profiles with the pattern each function starts."""
+    return [
+        {
+            "name": name,
+            "functions": ", ".join(
+                f"{function}: {entry.get('pattern', '')}"
+                for function, entry in (profile.get("functions") or {}).items()
+            ),
+            "resume_on_startup": profile.get("resume_on_startup", False),
+            "description": _optional(profile.get("description")),
+        }
+        for name, profile in (data.get("profiles") or {}).items()
+    ]
+
+
+def siren_config_status_rows(data: dict[str, Any]) -> list[dict[str, object]]:
+    """List the running tasks of every function; empty when nothing runs."""
+    return [
+        {
+            "function": name,
+            "task_id": task.get("id", ""),
+            "pattern": task.get("pattern", ""),
+            "intensity": _optional(task.get("intensity")),
+            "priority": _optional(task.get("priority")),
+            "left": _optional(task.get("duration_left")),
+            "profile": _optional(task.get("profile")),
+        }
+        for name, function in (data.get("functions") or {}).items()
+        for task in (function.get("tasks") or {}).values()
+    ]
+
+
+@siren_config.command("status")
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_status(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """List the running tasks; an empty list means nothing runs."""
+    data = siren_config_data(runtime, runtime.device(device))
+    rows = siren_config_status_rows(data)
+    maintenance = (data.get("maintenance_mode") or {}).get("running")
+    if as_json:
+        render({"maintenance_mode": maintenance, "tasks": rows}, as_json)
+        return
+    if maintenance:
+        click.echo("Maintenance mode is on.")
+    if not rows:
+        click.echo("Nothing is running.")
+        return
+    render(rows)
+
+
+@siren_config.command("patterns")
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_patterns(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """List each function's patterns with allowed intensities, priorities and colors."""
+    render(
+        siren_config_pattern_rows(siren_config_data(runtime, runtime.device(device))),
+        as_json,
+    )
+
+
+@siren_config.command("profiles")
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_profiles(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """List the profiles stored on the device."""
+    render(
+        siren_config_profile_rows(siren_config_data(runtime, runtime.device(device))),
+        as_json,
+    )
+
+
+def siren_config_write(
+    runtime: Runtime, record: DeviceRecord, action: str, work: Coroutine[Any, Any, Any]
+) -> object:
+    """Send one change, reporting an interruption as an unknown outcome."""
+    try:
+        return runtime.run(work)
+    except (KeyboardInterrupt, click.Abort) as exc:
+        msg = (
+            f"The {action} on {record.serial} was interrupted; its outcome may be "
+            "unknown. Run 'axis siren-config status' before retrying."
+        )
+        raise interactive.CommandInterrupted(msg) from exc
+
+
+def pattern_settings_options(
+    max_priority: int,
+) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+    """Add the options that override a pattern's defaults."""
+
+    def decorate(command: Callable[..., Any]) -> Callable[..., Any]:
+        for option in reversed(
+            [
+                click.option(
+                    "--intensity",
+                    type=click.IntRange(0, 5),
+                    help="Intensity; see 'siren-config patterns'.",
+                ),
+                click.option(
+                    "--priority",
+                    type=click.IntRange(1, max_priority),
+                    help="Priority; see 'siren-config patterns'.",
+                ),
+                click.option(
+                    "--speed", type=click.IntRange(1, 5), help="Pattern speed."
+                ),
+                click.option(
+                    "--threshold",
+                    type=click.IntRange(0, 100),
+                    help="Audio visualizer threshold.",
+                ),
+                click.option(
+                    "--color",
+                    "colors",
+                    multiple=True,
+                    help="A light color; repeat for patterns with several.",
+                ),
+                click.option(
+                    "--beam-shape", help="Beam shape instead of the light's default."
+                ),
+                click.option(
+                    "--seconds", type=click.IntRange(min=1), help="Run for seconds."
+                ),
+                click.option(
+                    "--repetitions",
+                    type=click.IntRange(min=1),
+                    help="Run the pattern this many times.",
+                ),
+                click.option(
+                    "--until-stopped", is_flag=True, help="Run until it is stopped."
+                ),
+            ]
+        ):
+            command = option(command)
+        return command
+
+    return decorate
+
+
+def _pattern_settings(options: dict[str, Any]) -> dict[str, object] | None:
+    """Collect the given pattern settings by their operation names."""
+    durations = [
+        {"unit": unit, "value": options[name]}
+        for name, unit in (("seconds", "SECONDS"), ("repetitions", "REPETITIONS"))
+        if options[name] is not None
+    ]
+    if options["until_stopped"]:
+        durations.append({"unit": "CONTINUOUS"})
+    if len(durations) > 1:
+        msg = "Give at most one of --seconds, --repetitions or --until-stopped."
+        raise click.UsageError(msg)
+    settings: dict[str, object] = {
+        key: options[key]
+        for key in ("intensity", "priority", "speed", "threshold")
+        if options[key] is not None
+    }
+    if options["colors"]:
+        settings["colors"] = list(options["colors"])
+    if options["beam_shape"] is not None:
+        settings["beam_shape_override"] = options["beam_shape"]
+    if durations:
+        settings["duration"] = durations[0]
+    return settings or None
+
+
+start_at_option = click.option(
+    "--start-at",
+    help="Start at an ISO 8601 time with a time zone, on functions that support it.",
+)
+
+
+@siren_config.command("start")
+@click.argument("function")
+@click.argument("pattern")
+@pattern_settings_options(10)
+@start_at_option
+@device_option
+@siren_yes_option
+@json_option
+@click.pass_obj
+def siren_config_start(
+    runtime: Runtime,
+    function: str,
+    pattern: str,
+    start_at: str | None,
+    device: str | None,
+    yes: bool,
+    as_json: bool,
+    **options: Any,
+) -> None:
+    """Start PATTERN on FUNCTION, such as Siren 'Evac'; prints the task ID."""
+    settings = _pattern_settings(options)
+    record = runtime.device(device)
+    when = f" at {start_at}" if start_at else ""
+    confirm(
+        runtime,
+        yes,
+        f"Start {pattern!r} on {function!r}{when} on {record.serial} "
+        f"({record.config.host})?",
+    )
+    render(
+        siren_config_write(
+            runtime,
+            record,
+            "start",
+            operations.start_siren_light_pattern(
+                record,
+                function=function,
+                pattern=pattern,
+                settings=settings,
+                start_at=start_at,
+            ),
+        ),
+        as_json,
+    )
+
+
+@siren_config.command("start-profile")
+@click.argument("profile")
+@start_at_option
+@device_option
+@siren_yes_option
+@json_option
+@click.pass_obj
+def siren_config_start_profile(
+    runtime: Runtime,
+    profile: str,
+    start_at: str | None,
+    device: str | None,
+    yes: bool,
+    as_json: bool,
+) -> None:
+    """Start the stored PROFILE; prints the task started on each function."""
+    record = runtime.device(device)
+    when = f" at {start_at}" if start_at else ""
+    confirm(
+        runtime,
+        yes,
+        f"Start profile {profile!r}{when} on {record.serial} ({record.config.host})?",
+    )
+    render(
+        siren_config_write(
+            runtime,
+            record,
+            "start",
+            operations.start_siren_light_profile(
+                record, profile=profile, start_at=start_at
+            ),
+        ),
+        as_json,
+    )
+
+
+@siren_config.command("stop")
+@click.option("--function", help="Stop a function's tasks, or with --task one task.")
+@click.option("--task", "task_id", help="Stop one task; see 'siren-config status'.")
+@click.option("--profile", help="Stop the tasks a stored profile started.")
+@click.option("--all", "stop_all", is_flag=True, help="Stop every task.")
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_stop(
+    runtime: Runtime,
+    function: str | None,
+    task_id: str | None,
+    profile: str | None,
+    stop_all: bool,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Stop one task, a function, a profile, or everything (--all)."""
+    if sum((function is not None, profile is not None, stop_all)) != 1 or (
+        task_id is not None and function is None
+    ):
+        msg = (
+            "Give exactly one of --function (with optional --task), --profile or --all."
+        )
+        raise click.UsageError(msg)
+    record = runtime.device(device)
+    siren_config_write(
+        runtime,
+        record,
+        "stop",
+        operations.stop_siren_light_tasks(
+            record,
+            function=function,
+            task_id=task_id,
+            profile=profile,
+            stop_all=stop_all,
+        ),
+    )
+    render({"status": "stopped", "serial": record.serial}, as_json)
+
+
+def _one_setting(settings: dict[str, object]) -> tuple[str, object]:
+    """Return the single setting given, or refuse none or several."""
+    given = [(key, value) for key, value in settings.items() if value is not None]
+    if len(given) != 1:
+        msg = "Give exactly one of " + ", ".join(
+            f"--{key.replace('_', '-')}" for key in settings
+        )
+        raise click.UsageError(msg + ".")
+    return given[0]
+
+
+@siren_config.command("task")
+@click.argument("function")
+@click.argument("task_id")
+@click.option("--intensity", type=click.IntRange(0, 5), help="New intensity.")
+@click.option("--beam-shape", help="New beam shape.")
+@click.option("--threshold", type=click.IntRange(0, 100), help="New threshold.")
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_task(
+    runtime: Runtime,
+    function: str,
+    task_id: str,
+    intensity: int | None,
+    beam_shape: str | None,
+    threshold: int | None,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Change one setting of the running task TASK_ID on FUNCTION."""
+    setting, value = _one_setting(
+        {"intensity": intensity, "beam_shape": beam_shape, "threshold": threshold}
+    )
+    record = runtime.device(device)
+    siren_config_write(
+        runtime,
+        record,
+        "change",
+        operations.change_siren_light_task(
+            record, function=function, task_id=task_id, setting=setting, value=value
+        ),
+    )
+    render({"status": "changed", "serial": record.serial}, as_json)
+
+
+@siren_config.command("beam-shape")
+@click.argument("function")
+@click.argument("beam_shape")
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_beam_shape(
+    runtime: Runtime, function: str, beam_shape: str, device: str | None, as_json: bool
+) -> None:
+    """Set the BEAM_SHAPE that light FUNCTION uses when a start chooses none."""
+    record = runtime.device(device)
+    siren_config_write(
+        runtime,
+        record,
+        "change",
+        operations.set_siren_light_default_beam_shape(
+            record, function=function, beam_shape=beam_shape
+        ),
+    )
+    render({"status": "changed", "serial": record.serial}, as_json)
+
+
+@siren_config.command("health-check")
+@click.argument("function")
+@device_option
+@siren_yes_option
+@json_option
+@click.pass_obj
+def siren_config_health_check(
+    runtime: Runtime, function: str, device: str | None, yes: bool, as_json: bool
+) -> None:
+    """Run FUNCTION's health check; it may sound or light up."""
+    record = runtime.device(device)
+    confirm(
+        runtime,
+        yes,
+        f"Run the health check of {function!r} on {record.serial} "
+        f"({record.config.host})? It may sound or light up.",
+    )
+    render(
+        siren_config_write(
+            runtime,
+            record,
+            "health check",
+            operations.check_siren_light_health(record, function=function),
+        ),
+        as_json,
+    )
+
+
+@siren_config.command("maintenance")
+@click.option(
+    "--seconds",
+    type=click.IntRange(min=1),
+    help="Stay in maintenance mode this long; leave out to stay until stopped.",
+)
+@click.option("--stop", is_flag=True, help="Stop maintenance mode.")
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_maintenance(
+    runtime: Runtime,
+    seconds: int | None,
+    stop: bool,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Start maintenance mode, for servicing the device, or --stop it."""
+    if stop and seconds is not None:
+        msg = "--seconds only applies when starting maintenance mode."
+        raise click.UsageError(msg)
+    record = runtime.device(device)
+    siren_config_write(
+        runtime,
+        record,
+        "maintenance mode change",
+        operations.set_siren_light_maintenance_mode(
+            record, running=not stop, seconds=seconds
+        ),
+    )
+    render(
+        {"maintenance_mode": not stop, "serial": record.serial},
+        as_json,
+    )
+
+
+@siren_config.group("profile")
+def siren_config_profile() -> None:
+    """Add, remove and change the profiles stored on the device."""
+
+
+@siren_config_profile.command("add")
+@click.argument("profile")
+@click.option("--description", help="What the profile is for.")
+@click.option(
+    "--resume-on-startup/--no-resume-on-startup",
+    default=None,
+    help="Restart the profile when the device starts.",
+)
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_profile_add(
+    runtime: Runtime,
+    profile: str,
+    description: str | None,
+    resume_on_startup: bool | None,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Add the empty PROFILE; add functions with 'profile function-add'."""
+    record = runtime.device(device)
+    siren_config_write(
+        runtime,
+        record,
+        "change",
+        operations.add_siren_light_profile(
+            record,
+            profile=profile,
+            description=description,
+            resume_on_startup=resume_on_startup,
+        ),
+    )
+    render({"status": "added", "profile": profile}, as_json)
+
+
+@siren_config_profile.command("remove")
+@click.argument("profile")
+@device_option
+@click.option("--yes", is_flag=True, help="Remove without asking, for scripts.")
+@json_option
+@click.pass_obj
+def siren_config_profile_remove(
+    runtime: Runtime, profile: str, device: str | None, yes: bool, as_json: bool
+) -> None:
+    """Remove the stored PROFILE."""
+    record = runtime.device(device)
+    confirm(
+        runtime,
+        yes,
+        f"Remove profile {profile!r} from {record.serial} ({record.config.host})?",
+    )
+    siren_config_write(
+        runtime,
+        record,
+        "change",
+        operations.remove_siren_light_profile(record, profile=profile),
+    )
+    render({"status": "removed", "profile": profile}, as_json)
+
+
+@siren_config_profile.command("function-add")
+@click.argument("profile")
+@click.argument("function")
+@click.argument("pattern")
+@pattern_settings_options(13)
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_profile_function_add(
+    runtime: Runtime,
+    profile: str,
+    function: str,
+    pattern: str,
+    device: str | None,
+    as_json: bool,
+    **options: Any,
+) -> None:
+    """Make PROFILE start PATTERN on FUNCTION."""
+    settings = _pattern_settings(options)
+    record = runtime.device(device)
+    siren_config_write(
+        runtime,
+        record,
+        "change",
+        operations.add_siren_light_profile_function(
+            record,
+            profile=profile,
+            function=function,
+            pattern=pattern,
+            settings=settings,
+        ),
+    )
+    render({"status": "added", "profile": profile, "function": function}, as_json)
+
+
+@siren_config_profile.command("function-remove")
+@click.argument("profile")
+@click.argument("function")
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_profile_function_remove(
+    runtime: Runtime, profile: str, function: str, device: str | None, as_json: bool
+) -> None:
+    """Stop PROFILE from using FUNCTION."""
+    record = runtime.device(device)
+    siren_config_write(
+        runtime,
+        record,
+        "change",
+        operations.remove_siren_light_profile_function(
+            record, profile=profile, function=function
+        ),
+    )
+    render({"status": "removed", "profile": profile, "function": function}, as_json)
+
+
+@siren_config_profile.command("function-set")
+@click.argument("profile")
+@click.argument("function")
+@click.option("--intensity", type=click.IntRange(0, 5), help="New intensity.")
+@click.option("--beam-shape", help="New beam shape.")
+@click.option("--threshold", type=click.IntRange(0, 100), help="New threshold.")
+@click.option(
+    "--clear-beam-shape", is_flag=True, help="Use the light's default beam shape."
+)
+@device_option
+@json_option
+@click.pass_obj
+def siren_config_profile_function_set(
+    runtime: Runtime,
+    profile: str,
+    function: str,
+    intensity: int | None,
+    beam_shape: str | None,
+    threshold: int | None,
+    clear_beam_shape: bool,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Change one setting PROFILE uses for FUNCTION."""
+    setting, value = _one_setting(
+        {
+            "intensity": intensity,
+            "beam_shape": beam_shape,
+            "threshold": threshold,
+            "clear_beam_shape": clear_beam_shape or None,
+        }
+    )
+    if setting in {"beam_shape", "clear_beam_shape"}:
+        setting, value = "beam_shape_override", beam_shape
+    record = runtime.device(device)
+    siren_config_write(
+        runtime,
+        record,
+        "change",
+        operations.change_siren_light_profile_function(
+            record, profile=profile, function=function, setting=setting, value=value
+        ),
+    )
+    render({"status": "changed", "profile": profile, "function": function}, as_json)
 
 
 @cli.command()

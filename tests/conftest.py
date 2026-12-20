@@ -34,7 +34,7 @@ USER = "root"
 PASS = "pass"
 RTSP_PORT = 8888
 
-MOCK_API_REQUEST_SUPPORTED_METHODS = frozenset({"GET", "PATCH", "POST"})
+MOCK_API_REQUEST_SUPPORTED_METHODS = frozenset({"DELETE", "GET", "PATCH", "POST"})
 MOCK_API_REQUEST_DIRECT_CONTENT_TYPES = frozenset(
     {"application/json", "text/plain", "text/xml"}
 )
@@ -144,6 +144,7 @@ def api_request_fixture(
     multiple routes, custom side effects, or transport-level behavior.
     """
     supported_methods = {
+        "DELETE": http_route_mock.delete,
         "GET": http_route_mock.get,
         "PATCH": http_route_mock.patch,
         "POST": http_route_mock.post,

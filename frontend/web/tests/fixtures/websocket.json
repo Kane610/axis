@@ -197,5 +197,6 @@
     "type": "device-changed",
     "serial": "SERIAL"
   },
-  "device/siren-start": { "light_id": null, "siren_id": 1 }
+  "device/siren-start": { "light_id": null, "siren_id": 1 },
+  "device/siren-config": { "task_id": "7" }
 }

@@ -194,6 +194,12 @@ class HttpRouteMock:
         assert isinstance(route, Route)
         return route
 
+    def delete(self, path: str, **kwargs: object) -> Route:
+        """Register DELETE route."""
+        route = self._register("DELETE", path, **kwargs)
+        assert isinstance(route, Route)
+        return route
+
     def resolve(self, method: str, path: str) -> Route | None:
         """Resolve route for incoming request."""
         return self._routes.get((method, path))
@@ -276,6 +282,7 @@ async def start_http_route_mock_server(
                 method=request.method,
                 url=SimpleNamespace(
                     path=request.path,
+                    raw_path=request.raw_path,
                     params=params,
                     query=request.query_string,
                 ),

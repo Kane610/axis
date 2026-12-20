@@ -231,6 +231,31 @@ another pattern clears intensity and priority. Start is sent only from its
 button, never by Enter in a field. Each profile has Start and Stop. Every
 start or stop needs a fresh read, is sent once, and reads the status again
 after success or failure. Unexpected response shapes remain visible as JSON.
+Siren and light configuration, the Device Configuration API successor, follows
+the same rules from its one configuration read: the running tasks of every
+function, each with a Stop button named after its function and task ID and,
+when the device reports the values, an intensity and a beam shape to change,
+and Stop all; a start form that chooses a function first and then offers only that
+function's patterns, with the intensities its current power allows and the
+pattern's default first (choosing another function clears the pattern, and
+another pattern clears intensity and priority; an empty duration uses the
+pattern's default); each function with its own Stop, its default beam shape
+when it has beam shapes, and, when supported, a Health check that reports the
+function's answer; maintenance mode, when
+supported, with one button that starts or stops it; each profile with Start,
+Stop, Add function and Remove, and each of its functions with its intensity,
+its beam shape (or the light's default) and Remove; and an Add profile form
+(name, optional description, and whether it starts again with the device),
+which creates an empty profile. Add function opens a form inside the profile
+that offers only functions the profile does not use yet, then that function's
+patterns, intensities and priorities, like the start form. Remove asks inside
+its card, with a danger button of the same name and Cancel. Every change goes
+through the one `device/siren-config` command, needs a fresh read, is sent
+once, and reads the configuration again after success or failure. A setting in
+the lists is changed by choosing a value and pressing its Change button, which
+is enabled only for a value other than the one last read; that read forgets the
+choice and any open removal, and a form is cleared only when the device accepts
+it.
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.
@@ -798,7 +823,7 @@ once a frame instead of on each assignment.
 | [Server settings view](src/features/server-settings-view.ts)                    | Settings group list, forms, and child-dialog presentation                                                                                                                                                                                           |
 | [API probe](src/features/api-probe.ts)                                          | Probe an API: the form's values, one read at a time, and the device's reply; its dialog is [api-probe-view.ts](src/features/api-probe-view.ts)                                                                                                      |
 | [Interfaces controller](src/features/interfaces.ts)                             | Interface selection, result reads, modal focus/visibility, configuration API details, and confirmed device restart; owns the editors below                                                                                                          |
-| [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                                                |
+| [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, siren, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                                         |
 | [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |
 | [Device-view renderers](src/features/device-views-renderers.ts)                 | Event, configuration API, and temperature presentation that needs no view state, and write outcome messages                                                                                                                                         |
 | [mDNS-SD view](src/features/device-mdnssd-view.ts)                              | mDNS-SD settings with scan, save, and cancel controls inside the interface details dialog                                                                                                                                                           |

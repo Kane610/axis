@@ -107,6 +107,7 @@ for (const scheme of ["light", "dark"]) {
           items: 2,
         },
         { name: "siren_and_light", supported: true },
+        { name: "device_configuration.siren_and_light", supported: true },
       ]);
       const light = dialog.getByRole("button", interfaceRow("light_control"));
       await expect(light).toBeVisible();
@@ -156,6 +157,60 @@ for (const scheme of ["light", "dark"]) {
       ).toBeVisible();
       await sirens.getByLabel("Pattern").selectOption("Siren: Evac");
       await expectAccessible(page, "siren and light details");
+      await page.keyboard.press("Escape");
+
+      await dialog
+        .getByRole("button", interfaceRow("Siren and light configuration"))
+        .click();
+      await expect.poll(() => requests.length).toBe(8);
+      await respond(page, requests[7], {
+        0: {
+          id: "0",
+          functions: {
+            Siren: {
+              name: "Siren",
+              function_class: "SIREN",
+              health_check_supported: true,
+              patterns: {
+                Evac: { name: "Evac", intensities: [1, 2], priorities: [1] },
+              },
+              tasks: {
+                3: { id: "3", pattern: "Evac", intensity: 2, duration_left: 9 },
+              },
+            },
+            Light: {
+              name: "Light",
+              function_class: "LIGHT",
+              beam_shape: { default: "Wide", shapes: ["Wide", "Narrow"] },
+              patterns: {},
+              tasks: {},
+            },
+          },
+          maintenance_mode: { running: false, supported: true },
+          profiles: {
+            Alarm: {
+              name: "Alarm",
+              description: "Loud",
+              functions: { Siren: { pattern: "Evac" } },
+              resume_on_startup: false,
+            },
+          },
+        },
+      });
+      const configured = page.getByRole("dialog", {
+        name: "Interface: Siren and light configuration",
+      });
+      await expect(
+        configured.getByRole("list", { name: "Running now" }),
+      ).toBeVisible();
+      const form = configured.getByRole("group", { name: "Start a pattern" });
+      await form.getByLabel("Function").selectOption("Siren");
+      await form.getByLabel("Pattern").selectOption("Evac");
+      await expectAccessible(page, "siren and light configuration details");
+      await configured
+        .getByRole("button", { name: "Remove profile Alarm" })
+        .click();
+      await expectAccessible(page, "siren and light profile removal");
       await page.keyboard.press("Escape");
 
       await dialog.getByRole("button", { name: "Applications" }).click();

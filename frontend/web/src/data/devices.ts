@@ -456,6 +456,76 @@ export const stopSirenAndLight = (
 ) =>
   connection.callWS("device/siren-stop", { device, ...stop, confirmed: true });
 
+/** A pattern's settings for a start; a missing setting uses the pattern's default. */
+export type SirenConfigSettings = {
+  intensity?: number;
+  priority?: number;
+  duration?: { unit: "SECONDS" | "REPETITIONS" | "CONTINUOUS"; value?: number };
+};
+
+/** One change through the Siren and light configuration API. */
+export type SirenConfigAction =
+  | {
+      action: "start-pattern";
+      function: string;
+      pattern: string;
+      settings?: SirenConfigSettings;
+    }
+  | { action: "start-profile"; profile: string }
+  | { action: "stop"; stop_all: true }
+  | { action: "stop"; function: string; task_id?: string }
+  | { action: "stop"; profile: string }
+  | { action: "set-default-beam-shape"; function: string; beam_shape: string }
+  | {
+      action: "change-task";
+      function: string;
+      task_id: string;
+      setting: "intensity" | "beam_shape";
+      value: number | string;
+    }
+  | { action: "health-check"; function: string }
+  | { action: "maintenance"; running: boolean }
+  | { action: "remove-profile"; profile: string }
+  | {
+      action: "add-profile";
+      profile: string;
+      description?: string;
+      resume_on_startup: boolean;
+    }
+  | {
+      action: "add-profile-function";
+      profile: string;
+      function: string;
+      pattern: string;
+      settings?: SirenConfigSettings;
+    }
+  | { action: "remove-profile-function"; profile: string; function: string }
+  | {
+      action: "change-profile-function";
+      profile: string;
+      function: string;
+      setting: "intensity" | "beam_shape_override";
+      value: number | string | null;
+    };
+
+/** What a change returns: a start's task, a profile's tasks, or a health check. */
+export type SirenConfigResult =
+  | { task_id: string }
+  | { tasks: { function: string; task_id: string }[] }
+  | { healthy: boolean }
+  | null;
+
+export const changeSirenConfig = (
+  connection: AxisConnection,
+  device: string,
+  change: SirenConfigAction,
+) =>
+  connection.callWS("device/siren-config", {
+    device,
+    ...change,
+    confirmed: true,
+  });
+
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
 
