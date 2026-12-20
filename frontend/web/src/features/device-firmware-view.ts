@@ -5,7 +5,7 @@ import { deviceName } from "../device-name";
 import { type DeviceViews } from "../controllers/device-views";
 import { isFirmwareInfo } from "./interface-firmware";
 import type { InterfacesController } from "./interfaces";
-import type { FirmwareAction } from "../data/devices";
+import type { FirmwareAction, FirmwareMatch } from "../data/devices";
 import {
   renderOnlineFirmware,
   renderPublishedReleases,
@@ -141,219 +141,327 @@ export class DeviceFirmwareView {
 
   renderFirmwareUpgrade(device: Device, connected: boolean) {
     const state = this.interfaces.state;
+    const firmware = this.interfaces.firmware;
     const info = this.views
       .data(device.serial)
       .interfaceResults?.get("firmware_management");
-    const legacy =
-      isFirmwareInfo(info) && info.status.active_firmware_part === null;
+    const status = isFirmwareInfo(info) ? info.status : null;
+    const legacy = status?.active_firmware_part === null;
     const enabled =
       connected &&
       !state.firmwarePending &&
-      isFirmwareInfo(info) &&
-      info.status.is_committed !== false &&
+      status !== null &&
+      status.is_committed !== false &&
       this.views.resultStatus(device.serial, "firmware_management") === "fresh";
+    const matches = this.interfaces.firmwareMatches(device.serial);
+    const chosen = state.firmwareImage
+      ? (matches.find(
+          (match) => match.image.filename === state.firmwareImage?.filename,
+        ) ?? null)
+      : null;
+    const target = state.firmwareImage
+      ? state.firmwareImage.version || state.firmwareImage.filename
+      : (state.firmwareFile?.name ?? "");
+    const rollbackChoice = ["default", "never"].includes(state.firmwareRollback)
+      ? state.firmwareRollback
+      : "minutes";
+    const modeText = {
+      none: "Keep settings",
+      soft: "Soft factory default",
+      hard: "Hard factory default",
+    }[state.firmwareMode];
+    const commitText = {
+      default: "commit by device default",
+      never: "commit manually",
+      boot: "commit on boot",
+      started: "commit after startup",
+    }[state.firmwareCommit];
+    const rollbackText =
+      rollbackChoice === "default"
+        ? "default rollback"
+        : rollbackChoice === "never"
+          ? "no automatic rollback"
+          : `roll back after ${state.firmwareRollback || "?"} minutes`;
+    const badge = (comparison: FirmwareMatch["comparison"]) =>
+      comparison === "newer"
+        ? html`<span class="firmware-badge" data-kind="newer">Newer</span>`
+        : comparison === "older"
+          ? html`<span class="firmware-badge" data-kind="older"
+              >Older · downgrade</span
+            >`
+          : html`<span class="firmware-badge">Version unknown</span>`;
     return html`
       <axis-dialog
         class="firmware-upgrade"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"firmware-upgrade-dialog"}
-        .heading=${"Upgrade firmware"}
+        .heading=${`Upgrade ${deviceName(device)}`}
         .closeDisabled=${state.firmwarePending}
         .preventDrops=${true}
-        @axis-close=${this.interfaces.firmware.closeUpgrade}
-        @axis-cancel=${this.interfaces.firmware.closeUpgrade}
+        @axis-close=${firmware.closeUpgrade}
+        @axis-cancel=${firmware.closeUpgrade}
         .content=${html`
-          <p>
-            Choose a server image or upload a firmware .bin file up to 1024 MB
-            (1 GiB) for ${deviceName(device)} (${device.serial}). Administrator
-            credentials are required.
-          </p>
-          <p role="alert">
-            ${
-              legacy
-                ? "The device reboots after upgrading. A hard reset also resets network settings and applications."
-                : html`Starting an upgrade removes the previous firmware even if
-                  the upgrade fails. The device reboots. Downgrades require a
-                  hard factory default. Soft and hard resets remove or reset
-                  applications; a hard reset also resets network settings.`
-            }
+          <p class="firmware-upgrade-device">
+            ${[device.model, device.serial, status ? `running ${status.active_firmware_version}` : ""].filter(Boolean).join(" · ")}
           </p>
           ${!enabled && !state.firmwarePending ? html`<p class="error" role="alert">Firmware status is not fresh, the device is disconnected, or the active firmware needs to be committed. Close this dialog and refresh the interface before upgrading.</p>` : nothing}
-          <h3>Suggested server images</h3>
-          <p>
-            These suggestions use saved device information and unverified image
-            metadata. Signatures and compatibility are not verified; the device
-            must validate the image.
-          </p>
-          ${
-            this.interfaces.firmwareMatches(device.serial).length
-              ? this.interfaces
-                  .firmwareMatches(device.serial)
-                  .map(
-                    ({ image, reason, comparison }) => html`
-                      <axis-button
-                        ?disabled=${!enabled}
-                        @click=${() => this.interfaces.update({ firmwareImage: image, firmwareFile: null, firmwareFileError: "" })}
-                        >Select ${image.filename} —
-                        ${image.version || "unknown version"} (${reason} hint;
-                        ${comparison === "newer" ? "newer than last known" : "version comparison unknown"})</axis-button
-                      >
-                    `,
+          <fieldset class="firmware-step" ?disabled=${!enabled}>
+            <legend>1 · Choose an image</legend>
+            ${matches.map(
+              (match) =>
+                html`<label
+                  class="firmware-choice"
+                  ?data-selected=${match === chosen}
+                >
+                  <input
+                    type="radio"
+                    name="firmware-image"
+                    .checked=${match === chosen}
+                    @change=${() => firmware.chooseImage(match)}
+                  />
+                  <span class="firmware-choice-text">
+                    <span>${match.image.version || "Unknown version"}</span>
+                    <span class="firmware-choice-meta"
+                      >${match.image.filename} · server folder</span
+                    >
+                  </span>
+                  ${badge(match.comparison)}
+                </label>`,
+            )}
+            ${matches.length ? nothing : html`<p>No images for this model are in the firmware folder. Download one from Published releases, or upload a file.</p>`}
+            <div
+              class="firmware-choice firmware-upload"
+              role="region"
+              aria-label="Firmware file drop area"
+              ?data-selected=${state.firmwareFile !== null}
+              ?data-dragging=${state.firmwareDragging}
+              @dragover=${(event: DragEvent) => {
+                event.preventDefault();
+                if (enabled && event.dataTransfer?.types.includes("Files")) {
+                  event.dataTransfer.dropEffect = "copy";
+                  this.interfaces.update({ firmwareDragging: true });
+                }
+              }}
+              @dragleave=${(event: DragEvent) => {
+                if (
+                  !(event.relatedTarget instanceof Node) ||
+                  !(event.currentTarget as HTMLElement).contains(
+                    event.relatedTarget,
                   )
-              : html`<p>
-                  No unverified suggestions available. Configure or scan a
-                  firmware folder in server settings.
-                </p>`
-          }
-          <h3>Choose a firmware file</h3>
-          <div
-            class="installation-drop"
-            role="region"
-            aria-label="Firmware file drop area"
-            ?data-dragging=${state.firmwareDragging}
-            @dragover=${(event: DragEvent) => {
-              event.preventDefault();
-              if (enabled && event.dataTransfer?.types.includes("Files")) {
-                event.dataTransfer.dropEffect = "copy";
-                this.interfaces.update({ firmwareDragging: true });
-              }
-            }}
-            @dragleave=${(event: DragEvent) => {
-              if (
-                !(event.relatedTarget instanceof Node) ||
-                !(event.currentTarget as HTMLElement).contains(
-                  event.relatedTarget,
                 )
-              )
+                  this.interfaces.update({ firmwareDragging: false });
+              }}
+              @drop=${(event: DragEvent) => {
+                event.preventDefault();
                 this.interfaces.update({ firmwareDragging: false });
-            }}
-            @drop=${(event: DragEvent) => {
-              event.preventDefault();
-              this.interfaces.update({ firmwareDragging: false });
-              if (!enabled) return;
-              if (!event.dataTransfer?.files.length) {
-                this.interfaces.update({
-                  firmwareFile: null,
-                  firmwareImage: null,
-                  firmwareFileError: "Drop one firmware file.",
-                });
-                return;
-              }
-              this.interfaces.firmware.selectFile(event.dataTransfer.files);
-            }}
-          >
-            <p>Drag and drop a firmware file here</p>
-            <span>or</span>
-            <axis-button
-              class="firmware-choose-file"
-              ?disabled=${!enabled}
-              @click=${(event: Event) => (event.currentTarget as HTMLElement).closest("axis-dialog")?.querySelector<HTMLInputElement>(".firmware-file")?.click()}
-              >Choose file</axis-button
-            >
-            <input
-              class="firmware-file"
-              type="file"
-              accept=".bin"
-              hidden
-              ?disabled=${!enabled}
-              @change=${(event: Event) => {
-                const input = event.currentTarget as HTMLInputElement;
-                this.interfaces.firmware.selectFile(input.files);
-                input.value = "";
+                if (!enabled) return;
+                if (!event.dataTransfer?.files.length) {
+                  this.interfaces.update({
+                    firmwareFile: null,
+                    firmwareImage: null,
+                    firmwareFileError: "Drop one firmware file.",
+                  });
+                  return;
+                }
+                firmware.selectFile(event.dataTransfer.files);
               }}
-            />
-          </div>
-          <section class="firmware-selection" aria-label="Selected firmware">
-            <h3>Selected firmware</h3>
-            <p role="status">
-              ${state.firmwareImage ? html`<strong>Selected:</strong> ${state.firmwareImage.filename} — ${state.firmwareImage.version || "unknown version"}` : state.firmwareFile ? html`<strong>Selected:</strong> ${state.firmwareFile.name}` : "No firmware file selected."}
+            >
+              <span class="firmware-choice-text">
+                <span
+                  >${state.firmwareFile ? `Upload ${state.firmwareFile.name}` : "Upload a .bin file"}</span
+                >
+                <span class="firmware-choice-meta"
+                  >Drop a file here or choose one · up to 1 GiB</span
+                >
+              </span>
+              <axis-button
+                class="firmware-choose-file"
+                ?disabled=${!enabled}
+                @click=${(event: Event) => (event.currentTarget as HTMLElement).closest("axis-dialog")?.querySelector<HTMLInputElement>(".firmware-file")?.click()}
+                >Choose file</axis-button
+              >
+              <input
+                class="firmware-file"
+                type="file"
+                accept=".bin"
+                hidden
+                ?disabled=${!enabled}
+                @change=${(event: Event) => {
+                  const input = event.currentTarget as HTMLInputElement;
+                  firmware.selectFile(input.files);
+                  input.value = "";
+                }}
+              />
+            </div>
+            <p class="firmware-choice-meta">
+              Images are matched by model and image metadata. The device checks
+              signatures and compatibility.
             </p>
-            ${
-              state.firmwareFile || state.firmwareImage
-                ? html`<p>
-                      Source:
-                      ${state.firmwareImage ? "Server folder; match and signature are unverified." : "Uploaded file."}
-                      The device checks the firmware file and compatibility.
-                    </p>
-                    <axis-button
-                      ?disabled=${!enabled}
-                      @click=${() => this.interfaces.update({ firmwareFile: null, firmwareImage: null, firmwareFileError: "" })}
-                      >Change selection</axis-button
-                    >`
-                : nothing
-            }
-          </section>
-          <h3>Upgrade options</h3>
-          <label
-            >Factory default mode
-            <select
-              ?disabled=${!enabled}
-              .value=${state.firmwareMode}
-              @change=${(event: Event) => {
-                const value = (event.currentTarget as HTMLSelectElement).value;
-                if (value === "none" || value === "soft" || value === "hard")
-                  this.interfaces.update({ firmwareMode: value });
-              }}
-            >
-              <option value="none">Preserve settings</option>
-              <option value="soft" ?disabled=${legacy}>Soft reset</option>
-              <option value="hard">Hard reset</option>
-            </select>
-          </label>
+          </fieldset>
           ${
-            !legacy
-              ? html`<label
-                    >Automatic commit
+            target
+              ? html`<section
+                  class="firmware-summary"
+                  aria-labelledby="firmware-summary-heading"
+                >
+                  <h3 id="firmware-summary-heading">2 · What will happen</h3>
+                  <p class="firmware-transition">
+                    ${status?.active_firmware_version ?? "Unknown"} → ${target}
+                  </p>
+                  <ul>
+                    <li>
+                      The device reboots and is unreachable for a few minutes.
+                    </li>
+                    ${!legacy && status?.inactive_firmware_version ? html`<li>The previous firmware (${status.inactive_firmware_version}) is removed, even if the upgrade fails.</li>` : nothing}
+                    ${state.firmwareDowngrade ? html`<li>Downgrading requires a hard factory default.</li>` : nothing}
+                    <li>
+                      ${state.firmwareMode === "none" ? "Settings are kept." : state.firmwareMode === "soft" ? "Settings are reset except the network address; applications are removed or reset." : "All settings are reset, including the network address; applications are removed."}
+                    </li>
+                  </ul>
+                </section>`
+              : nothing
+          }
+          <section class="firmware-options" aria-label="Upgrade options">
+            <div class="firmware-options-header">
+              <div>
+                <h3>${target ? "3 · Options" : "Options"}</h3>
+                <p class="firmware-choice-meta">
+                  ${legacy ? modeText : `${modeText} · ${commitText} · ${rollbackText}`}
+                </p>
+              </div>
+              <axis-button
+                .expanded=${state.firmwareOptionsOpen}
+                @click=${() => this.interfaces.update({ firmwareOptionsOpen: !state.firmwareOptionsOpen })}
+                >${state.firmwareOptionsOpen ? "Hide options" : "Show options"}</axis-button
+              >
+            </div>
+            ${
+              state.firmwareOptionsOpen
+                ? html`<div class="firmware-option-grid">
+                    <label for="firmware-mode">Settings</label>
                     <select
+                      id="firmware-mode"
                       ?disabled=${!enabled}
-                      .value=${state.firmwareCommit}
+                      .value=${state.firmwareMode}
                       @change=${(event: Event) => {
                         const value = (event.currentTarget as HTMLSelectElement)
                           .value;
                         if (
-                          value === "default" ||
-                          value === "never" ||
-                          value === "boot" ||
-                          value === "started"
+                          value === "none" ||
+                          value === "soft" ||
+                          value === "hard"
                         )
-                          this.interfaces.update({ firmwareCommit: value });
+                          this.interfaces.update({ firmwareMode: value });
                       }}
                     >
-                      <option value="default">Default</option>
-                      <option value="never">Never</option>
-                      <option value="boot">On boot</option>
-                      <option value="started">After startup</option>
+                      <option value="none" ?disabled=${state.firmwareDowngrade}>
+                        Keep settings
+                      </option>
+                      <option
+                        value="soft"
+                        ?disabled=${legacy || state.firmwareDowngrade}
+                      >
+                        Soft factory default
+                      </option>
+                      <option value="hard">Hard factory default</option>
                     </select>
-                  </label>
-                  <label
-                    >Automatic rollback (default, never, or minutes)
-                    <input
-                      type="text"
-                      .value=${state.firmwareRollback}
-                      ?disabled=${!enabled}
-                      @input=${(event: Event) => this.interfaces.update({ firmwareRollback: (event.currentTarget as HTMLInputElement).value, firmwareFileError: "" })}
-                    />
-                  </label>`
-              : nothing
-          }
+                    ${
+                      !legacy
+                        ? html`<label for="firmware-commit">Commit</label>
+                            <select
+                              id="firmware-commit"
+                              ?disabled=${!enabled}
+                              .value=${state.firmwareCommit}
+                              @change=${(event: Event) => {
+                                const value = (
+                                  event.currentTarget as HTMLSelectElement
+                                ).value;
+                                if (
+                                  value === "default" ||
+                                  value === "never" ||
+                                  value === "boot" ||
+                                  value === "started"
+                                )
+                                  this.interfaces.update({
+                                    firmwareCommit: value,
+                                  });
+                              }}
+                            >
+                              <option value="default">Device default</option>
+                              <option value="never">Manually</option>
+                              <option value="boot">On boot</option>
+                              <option value="started">After startup</option>
+                            </select>
+                            <label for="firmware-rollback"
+                              >Automatic rollback</label
+                            >
+                            <span class="firmware-rollback">
+                              <select
+                                id="firmware-rollback"
+                                ?disabled=${!enabled}
+                                .value=${rollbackChoice}
+                                @change=${(event: Event) => {
+                                  const value = (
+                                    event.currentTarget as HTMLSelectElement
+                                  ).value;
+                                  this.interfaces.update({
+                                    firmwareRollback:
+                                      value === "minutes" ? "" : value,
+                                    firmwareFileError: "",
+                                  });
+                                }}
+                              >
+                                <option value="default">Device default</option>
+                                <option value="never">Never</option>
+                                <option value="minutes">After minutes</option>
+                              </select>
+                              ${
+                                rollbackChoice === "minutes"
+                                  ? html`<input
+                                      type="number"
+                                      min="1"
+                                      inputmode="numeric"
+                                      aria-label="Rollback after minutes"
+                                      .value=${state.firmwareRollback}
+                                      ?disabled=${!enabled}
+                                      @input=${(event: Event) =>
+                                        this.interfaces.update({
+                                          firmwareRollback: (
+                                            event.currentTarget as HTMLInputElement
+                                          ).value,
+                                          firmwareFileError: "",
+                                        })}
+                                    />`
+                                  : nothing
+                              }
+                            </span>`
+                        : nothing
+                    }
+                  </div>`
+                : nothing
+            }
+          </section>
           ${state.firmwareFileError ? html`<p class="error" role="alert">${state.firmwareFileError}</p>` : nothing}
           ${state.firmwarePending ? html`<p role="status">Uploading firmware and requesting upgrade…</p>` : nothing}
-          <div class="actions">
-            <axis-button
-              variant="brand"
-              .busy=${state.firmwarePending}
-              ?disabled=${!enabled || (!state.firmwareFile && !state.firmwareImage)}
-              @click=${() => {
-                this.interfaces.update({ firmwareConfirm: "upgrade" });
-                void this.interfaces.firmware.write(device.serial);
-              }}
-              >Confirm upgrade</axis-button
-            >
-            <axis-button
-              ?disabled=${state.firmwarePending}
-              @click=${this.interfaces.firmware.closeUpgrade}
-              >Cancel</axis-button
-            >
+          <div class="firmware-upgrade-footer">
+            <span class="api-method">firmware_management · upgrade</span>
+            <div class="actions">
+              <axis-button
+                ?disabled=${state.firmwarePending}
+                @click=${firmware.closeUpgrade}
+                >Cancel</axis-button
+              >
+              <axis-button
+                variant="brand"
+                .busy=${state.firmwarePending}
+                ?disabled=${!enabled || !target}
+                @click=${() => {
+                  this.interfaces.update({ firmwareConfirm: "upgrade" });
+                  void firmware.write(device.serial);
+                }}
+                >${state.firmwareImage ? `Upgrade to ${target}` : state.firmwareFile ? "Upgrade with file" : "Choose an image"}</axis-button
+              >
+            </div>
           </div>
         `}
       ></axis-dialog>

@@ -533,6 +533,11 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
           reason: "filename",
           comparison: "unknown",
         },
+        {
+          image: { ...image, filename: "P_11_0.bin", version: "11.0" },
+          reason: "filename",
+          comparison: "older",
+        },
       ],
       B: [],
     },
@@ -603,27 +608,44 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
   await respond(page, requests[2], { status, versions: ["1.4"] });
   const details = interfaceDetails(page);
   await details.getByRole("button", { name: "Upgrade firmware" }).click();
-  const dialog = page.getByRole("dialog", { name: "Upgrade firmware" });
+  const dialog = page.getByRole("dialog", { name: "Upgrade Camera A" });
   await expect(
-    dialog.getByText(/Signatures and compatibility are not verified/),
+    dialog.getByText(/The device checks\s+signatures and compatibility/),
   ).toBeVisible();
-  await dialog.getByRole("button", { name: /Select P_13_1.bin/ }).click();
+  await dialog.getByRole("radio", { name: /P_11_0.bin/ }).check();
+  const plan = dialog.getByRole("region", { name: "2 · What will happen" });
+  await expect(plan).toContainText("12 → 11.0");
+  await expect(plan).toContainText(
+    "Downgrading requires a hard factory default.",
+  );
+  await expect(dialog.getByText("Older · downgrade")).toBeVisible();
+  await dialog.getByRole("button", { name: "Show options" }).click();
+  const settings = dialog.getByLabel("Settings");
+  await expect(settings).toHaveValue("hard");
+  await expect(settings.locator('option[value="none"]')).toBeDisabled();
+  await expect(settings.locator('option[value="soft"]')).toBeDisabled();
+  await dialog.getByRole("radio", { name: /P_13_1.bin/ }).check();
+  await expect(settings).toHaveValue("none");
+  await expect(settings.locator('option[value="none"]')).toBeEnabled();
   await expect(
-    dialog.getByRole("region", { name: "Selected firmware" }),
-  ).toContainText("Server folder; match and signature are unverified");
+    dialog.getByRole("region", { name: "2 · What will happen" }),
+  ).toContainText("12 → 13.1");
   const writes = [];
   await page.route("**/api/firmware-catalog-upgrade", async (route) => {
     writes.push(route.request().postDataJSON());
     await route.fulfill({ json: { result: null } });
   });
-  await dialog.getByRole("button", { name: "Confirm upgrade" }).click();
+  await dialog.getByRole("button", { name: "Upgrade to 13.1" }).click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toMatchObject({
     device: "A",
     filename: image.filename,
     digest: image.digest,
     confirmed: true,
-    options: { previous: { active_firmware_version: "12" } },
+    options: {
+      previous: { active_firmware_version: "12" },
+      factory_default_mode: "none",
+    },
   });
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], { status, versions: ["1.4"] });
@@ -665,15 +687,13 @@ test("legacy firmware hides unsupported controls and uploads with default legacy
     details.getByRole("button", { name: "Factory default", exact: true }),
   ).toHaveCount(0);
   await details.getByRole("button", { name: "Upgrade firmware" }).click();
-  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
-  await expect(upgrade.getByLabel("Automatic commit")).toHaveCount(0);
-  await expect(upgrade.getByLabel(/Automatic rollback/)).toHaveCount(0);
+  const upgrade = page.getByRole("dialog", { name: "Upgrade Camera A" });
+  await upgrade.getByRole("button", { name: "Show options" }).click();
+  await expect(upgrade.getByLabel("Commit", { exact: true })).toHaveCount(0);
+  await expect(upgrade.getByLabel("Automatic rollback")).toHaveCount(0);
   await expect(
-    upgrade.getByLabel("Factory default mode").locator('option[value="soft"]'),
+    upgrade.getByLabel("Settings").locator('option[value="soft"]'),
   ).toBeDisabled();
-  await expect(upgrade.getByRole("alert")).not.toContainText(
-    "removes the previous firmware",
-  );
   await upgrade.locator('input[type="file"]').setInputFiles({
     name: "upgrade.bin",
     mimeType: "application/octet-stream",
@@ -695,7 +715,10 @@ test("legacy firmware hides unsupported controls and uploads with default legacy
       },
     });
   });
-  await upgrade.getByRole("button", { name: "Confirm upgrade" }).click();
+  await expect(
+    upgrade.getByRole("region", { name: "2 · What will happen" }),
+  ).not.toContainText("previous firmware");
+  await upgrade.getByRole("button", { name: "Upgrade with file" }).click();
   await expect.poll(() => uploads.length).toBe(1);
   expect(uploads[0]).toMatchObject({
     previous: { active_firmware_version: "6.50", active_firmware_part: null },
@@ -738,14 +761,11 @@ test("firmware upgrade uses a separate confirmed upload dialog", async ({
   const details = interfaceDetails(page);
   const trigger = details.getByRole("button", { name: "Upgrade firmware" });
   await trigger.click();
-  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
-  await expect(upgrade.getByRole("alert")).toContainText(
-    "removes the previous firmware even if the upgrade fails",
-  );
-  await expect(upgrade.getByRole("alert")).toContainText(
-    "hard reset also resets network settings",
-  );
-  const confirm = upgrade.getByRole("button", { name: "Confirm upgrade" });
+  const upgrade = page.getByRole("dialog", { name: "Upgrade Camera A" });
+  const confirm = upgrade.getByRole("button", {
+    name: /^(Choose an image|Upgrade with file)$/,
+  });
+  await expect(confirm).toHaveAccessibleName("Choose an image");
   await expect(confirm).toBeDisabled();
   const dropzone = upgrade.getByRole("region", {
     name: "Firmware file drop area",
@@ -772,7 +792,13 @@ test("firmware upgrade uses a separate confirmed upload dialog", async ({
   await drop([["empty.bin", ""]]);
   await expect(confirm).toBeDisabled();
   await drop([["upgrade.bin", "firmware"]]);
-  await expect(upgrade.getByText("Selected: upgrade.bin")).toBeVisible();
+  await expect(upgrade.getByText("Upload upgrade.bin")).toBeVisible();
+  const summary = upgrade.getByRole("region", { name: "2 · What will happen" });
+  await expect(summary).toContainText("12 → upgrade.bin");
+  await expect(summary).toContainText(
+    "The previous firmware (11) is removed, even if the upgrade fails.",
+  );
+  await expect(summary).toContainText("Settings are kept.");
   await upgrade.getByRole("button", { name: "Cancel" }).click();
   await expect(upgrade).toBeHidden();
   await expect(trigger).toBeFocused();
@@ -787,12 +813,19 @@ test("firmware upgrade uses a separate confirmed upload dialog", async ({
     mimeType: "application/octet-stream",
     buffer: Buffer.from("firmware"),
   });
-  await upgrade.getByLabel("Factory default mode").selectOption("hard");
-  await upgrade.getByLabel("Automatic commit").selectOption("boot");
-  await upgrade.getByLabel(/Automatic rollback/).fill("invalid");
+  await upgrade.getByRole("button", { name: "Show options" }).click();
+  await upgrade.getByLabel("Settings").selectOption("hard");
+  await expect(summary).toContainText("including the network address");
+  await upgrade.getByLabel("Commit", { exact: true }).selectOption("boot");
+  await upgrade.getByLabel("Automatic rollback").selectOption("minutes");
   await confirm.click();
   await expect(upgrade.getByText(/valid rollback value/)).toBeVisible();
-  await upgrade.getByLabel(/Automatic rollback/).fill("15");
+  await upgrade.getByLabel("Rollback after minutes").fill("15");
+  await expect(
+    upgrade.getByText(
+      "Hard factory default · commit on boot · roll back after 15 minutes",
+    ),
+  ).toBeVisible();
 
   let release;
   const pending = new Promise((resolve) => (release = resolve));
@@ -855,7 +888,7 @@ test("failed firmware upload keeps its outcome visible and requires a fresh read
   await respond(page, requests[2], { status, versions: ["1.4"] });
   const details = interfaceDetails(page);
   await details.getByRole("button", { name: "Upgrade firmware" }).click();
-  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  const upgrade = page.getByRole("dialog", { name: "Upgrade Camera A" });
   const chooser = page.waitForEvent("filechooser");
   await upgrade.getByRole("button", { name: "Choose file" }).click();
   await (
@@ -875,7 +908,7 @@ test("failed firmware upload keeps its outcome visible and requires a fresh read
       },
     });
   });
-  await upgrade.getByRole("button", { name: "Confirm upgrade" }).click();
+  await upgrade.getByRole("button", { name: "Upgrade with file" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], undefined, {
     code: "connection",
@@ -984,7 +1017,7 @@ test("device actions open firmware upgrade and factory default in Interfaces", a
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({ type: "device/firmware" });
   await respond(page, requests[2], { status, versions: ["1.4"] });
-  const upgrade = page.getByRole("dialog", { name: "Upgrade firmware" });
+  const upgrade = page.getByRole("dialog", { name: "Upgrade Camera A" });
   await expect(upgrade).toBeVisible();
   await upgrade.getByRole("button", { name: "Cancel" }).click();
   await expect(upgrade).toBeHidden();

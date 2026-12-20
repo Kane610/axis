@@ -134,6 +134,26 @@ for (const scheme of ["light", "dark"]) {
       await expectAccessible(page, "published release download");
     });
 
+    test("the firmware upgrade dialog passes axe", async ({ page }) => {
+      const { requests } = await openApp(page);
+      const details = await openFirmwareDetails(page, requests);
+      await details.getByRole("button", { name: "Upgrade firmware" }).click();
+      const upgrade = page.getByRole("dialog", { name: "Upgrade Camera A" });
+      await expect(upgrade).toBeVisible();
+      await expectAccessible(page, "firmware upgrade");
+      await upgrade.locator('input[type="file"]').setInputFiles({
+        name: "upgrade.bin",
+        mimeType: "application/octet-stream",
+        buffer: Buffer.from("firmware"),
+      });
+      await upgrade.getByRole("button", { name: "Show options" }).click();
+      await upgrade.getByLabel("Settings").selectOption("hard");
+      await expect(
+        upgrade.getByRole("region", { name: "2 · What will happen" }),
+      ).toBeVisible();
+      await expectAccessible(page, "firmware upgrade with options");
+    });
+
     test("device views pass axe", async ({ page }) => {
       const { requests } = await openApp(page);
       await select(page, "A", requests, 1);

@@ -26,8 +26,7 @@ export const applicationsStyles = css`
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .installation-selection,
-  .firmware-selection {
+  .installation-selection {
     box-sizing: border-box;
     inline-size: 100%;
     padding: var(--axis-space-3);
@@ -36,9 +35,117 @@ export const applicationsStyles = css`
     background: var(--axis-color-surface-muted);
     text-align: start;
   }
-  .installation-selection p + p,
-  .firmware-selection p + p {
+  .installation-selection p + p {
     margin-block-start: var(--axis-space-2);
+  }
+  .firmware-upgrade-device,
+  .firmware-choice-meta {
+    margin: 0;
+    font-size: var(--axis-font-size-small);
+    overflow-wrap: anywhere;
+  }
+  .firmware-step {
+    display: grid;
+    gap: var(--axis-space-2);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    min-inline-size: 0;
+  }
+  .firmware-step legend,
+  .firmware-summary h3,
+  .firmware-options h3 {
+    margin: 0 0 var(--axis-space-2);
+    padding: 0;
+    font-weight: var(--axis-font-weight-medium);
+  }
+  .firmware-choice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--axis-space-3);
+    padding: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-control);
+    background: var(--axis-color-surface);
+  }
+  .firmware-choice[data-selected] {
+    border-color: var(--axis-color-primary);
+    background: var(--axis-color-surface-muted);
+  }
+  .firmware-upload {
+    grid-template-columns: minmax(0, 1fr) auto;
+    border-style: dashed;
+  }
+  .firmware-upload[data-dragging] {
+    border-color: var(--axis-color-primary);
+  }
+  .firmware-choice-text {
+    display: grid;
+    gap: var(--axis-space-1);
+    min-inline-size: 0;
+  }
+  .firmware-badge {
+    font-size: var(--axis-font-size-small);
+    font-weight: var(--axis-font-weight-medium);
+  }
+  .firmware-badge[data-kind="newer"] {
+    color: var(--axis-color-success);
+  }
+  .firmware-badge[data-kind="older"] {
+    color: var(--axis-color-warning);
+  }
+  .firmware-summary,
+  .firmware-option-grid {
+    padding: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-card);
+    background: var(--axis-color-surface);
+  }
+  .firmware-summary ul {
+    margin: 0;
+    padding-inline-start: var(--axis-space-4);
+  }
+  .firmware-transition {
+    margin: 0 0 var(--axis-space-2);
+    font-size: var(--axis-font-size);
+    font-weight: var(--axis-font-weight-medium);
+  }
+  .firmware-options-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--axis-space-2);
+  }
+  .firmware-options-header h3 {
+    margin-block-end: var(--axis-space-1);
+  }
+  .firmware-option-grid {
+    display: grid;
+    grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: var(--axis-space-2) var(--axis-space-3);
+    margin-block-start: var(--axis-space-2);
+  }
+  .firmware-rollback {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--axis-space-2);
+  }
+  .firmware-rollback input {
+    inline-size: 6rem;
+  }
+  .firmware-upgrade-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--axis-space-2);
+  }
+  .api-method {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: var(--axis-font-size-x-small);
   }
   .application-info {
     display: grid;

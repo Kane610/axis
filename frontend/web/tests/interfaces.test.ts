@@ -210,6 +210,96 @@ test("legacy status can be reviewed and uploaded without modern commit metadata"
   controller.close();
 });
 
+test("a downgrade selects and requires a hard factory default", async () => {
+  const { controller, connection, request } = setup();
+  const status = {
+    active_firmware_version: "12",
+    active_firmware_part: "part",
+    inactive_firmware_version: "11",
+    is_committed: true,
+    pending_commit: null,
+    time_to_rollback: null,
+    last_upgrade_at: null,
+  };
+  request.mockResolvedValue({ status, versions: ["1.4"] });
+  const upgrade = vi
+    .spyOn(connection, "upgradeCatalogFirmware")
+    .mockResolvedValue(undefined);
+  await controller.show("A", "firmware_management");
+  controller.firmware.openUpgrade();
+  const image = {
+    filename: "P_11_0.bin",
+    digest: "a".repeat(64),
+    size: 20,
+    version: "11.0",
+    products: [],
+    hardware_ids: [],
+    upgradeable_from: [],
+    source: "filename" as const,
+  };
+  controller.firmware.chooseImage({
+    image,
+    reason: "filename",
+    comparison: "older",
+  });
+  expect(controller.state).toMatchObject({
+    firmwareDowngrade: true,
+    firmwareMode: "hard",
+  });
+  controller.update({ firmwareMode: "none", firmwareConfirm: "upgrade" });
+  await controller.firmware.write("A");
+  expect(controller.state.firmwareFileError).toBe(
+    "Downgrading requires a hard factory default.",
+  );
+  controller.update({ firmwareMode: "hard", firmwareRollback: "x" });
+  await controller.firmware.write("A");
+  expect(controller.state.firmwareFileError).toMatch(/valid rollback value/);
+  expect(upgrade).not.toHaveBeenCalled();
+  controller.update({ firmwareRollback: "default" });
+  await controller.firmware.write("A");
+  expect(upgrade.mock.calls[0]?.[2]).toMatchObject({
+    factory_default_mode: "hard",
+  });
+
+  controller.firmware.openUpgrade();
+  controller.firmware.chooseImage({
+    image,
+    reason: "filename",
+    comparison: "older",
+  });
+  controller.firmware.chooseImage({
+    image: { ...image, version: "13.0" },
+    reason: "filename",
+    comparison: "newer",
+  });
+  expect(controller.state).toMatchObject({
+    firmwareDowngrade: false,
+    firmwareMode: "none",
+  });
+  controller.update({ firmwareMode: "soft" });
+  controller.firmware.chooseImage({
+    image,
+    reason: "filename",
+    comparison: "unknown",
+  });
+  expect(controller.state.firmwareMode).toBe("soft");
+  controller.firmware.chooseImage({
+    image,
+    reason: "filename",
+    comparison: "older",
+  });
+  controller.firmware.selectFile({
+    length: 1,
+    0: new File(["firmware"], "upgrade.bin"),
+  } as unknown as FileList);
+  expect(controller.state).toMatchObject({
+    firmwareDowngrade: false,
+    firmwareMode: "none",
+    firmwareImage: null,
+  });
+  controller.close();
+});
+
 test("API entry points keep their parent view and share interface results", async () => {
   const { controller, views, request, host } = setup("APIs");
   request.mockResolvedValueOnce({ enabled: true });

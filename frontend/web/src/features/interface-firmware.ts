@@ -6,6 +6,7 @@ import { LatestRequest } from "../controllers/latest-request";
 import {
   firmwareAction,
   type FirmwareInfo,
+  type FirmwareMatch,
   type FirmwareOptions,
 } from "../data/devices";
 import type { InterfaceContext, InterfacesState } from "./interface-state";
@@ -108,7 +109,29 @@ export class FirmwareController {
       firmwareMode: "none",
       firmwareCommit: "default",
       firmwareRollback: "default",
+      firmwareDowngrade: false,
+      firmwareOptionsOpen: false,
       firmwareDragging: false,
+    });
+  };
+
+  /**
+   * Choose a server image. A downgrade needs a hard factory default, so an
+   * older image selects it; leaving a downgrade goes back to keeping settings.
+   */
+  chooseImage = (match: FirmwareMatch): void => {
+    if (this.context.state.firmwarePending) return;
+    const downgrade = match.comparison === "older";
+    this.context.update({
+      firmwareImage: match.image,
+      firmwareFile: null,
+      firmwareFileError: "",
+      firmwareDowngrade: downgrade,
+      ...(downgrade
+        ? { firmwareMode: "hard" as const }
+        : this.context.state.firmwareDowngrade
+          ? { firmwareMode: "none" as const }
+          : {}),
     });
   };
 
@@ -154,6 +177,10 @@ export class FirmwareController {
       firmwareFile: file,
       firmwareImage: null,
       firmwareFileError: "",
+      firmwareDowngrade: false,
+      ...(this.context.state.firmwareDowngrade
+        ? { firmwareMode: "none" as const }
+        : {}),
     });
   }
 
@@ -188,11 +215,16 @@ export class FirmwareController {
           !file.name.toLowerCase().endsWith(".bin") ||
           !file.size ||
           file.size > 1024 * 1024 * 1024)) ||
-        !/^(default|never|[0-9]+)$/.test(this.context.state.firmwareRollback))
+        !/^(default|never|[0-9]+)$/.test(this.context.state.firmwareRollback) ||
+        (this.context.state.firmwareDowngrade &&
+          this.context.state.firmwareMode !== "hard"))
     ) {
       this.context.update({
         firmwareFileError:
-          "Choose a non-empty .bin file up to 1 GiB and a valid rollback value.",
+          this.context.state.firmwareDowngrade &&
+          this.context.state.firmwareMode !== "hard"
+            ? "Downgrading requires a hard factory default."
+            : "Choose a non-empty .bin file up to 1 GiB and a valid rollback value.",
       });
       return;
     }
