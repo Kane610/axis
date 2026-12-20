@@ -1000,17 +1000,12 @@ test("device actions open firmware upgrade and factory default in Interfaces", a
   ).toBeVisible();
 });
 
-test("published releases list a release's files and download its image to the folder", async ({
+test("published releases download a release's image in one step with progress on its row", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  const {
-    requests,
-    onlineFirmware,
-    onlineRequests,
-    firmwareReleases,
-    firmwareReleaseFiles,
-  } = await openApp(page);
+  const { requests, onlineFirmware, onlineRequests, firmwareReleases } =
+    await openApp(page);
   onlineFirmware.folder = "/firmware";
   onlineFirmware.devices.A = {
     model: "A9161",
@@ -1023,7 +1018,7 @@ test("published releases list a release's files and download its image to the fo
     comparison: "newer",
     download: null,
   };
-  publishedReleases(firmwareReleases, firmwareReleaseFiles);
+  publishedReleases(firmwareReleases);
   const details = await openFirmwareDetails(page, requests);
   await details
     .getByRole("button", { name: "Check online", exact: true })
@@ -1044,23 +1039,12 @@ test("published releases list a release's files and download its image to the fo
     name: "Published releases for A9161",
   });
   await expect(list.getByRole("listitem")).toHaveCount(5);
-  await expect(
-    list.getByRole("button", { name: /Version 1.84.4.*Latest/ }),
-  ).toBeVisible();
-  await expect(
-    list.getByRole("button", { name: /Version 1.84.3.*Installed/ }),
-  ).toBeVisible();
+  await expect(list.getByRole("listitem").first()).toContainText("Latest");
+  await expect(list.getByRole("listitem").nth(1)).toContainText("Installed");
   await section
     .getByRole("button", { name: "Show 1 more release", exact: true })
     .click();
-  const release = list.getByRole("button", { name: /^Version 1.80.0/ });
-  await release.click();
-  await expect(release).toHaveAttribute("aria-expanded", "true");
-  const files = section.getByRole("list", { name: "Files in 1.80.0" });
-  await expect(files).toContainText("A9161_1_80_0_sbom.cdx.json");
-  await expect(files.getByRole("button")).toHaveCount(1);
-  const bounds = await files.boundingBox();
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  const row = list.getByRole("listitem").filter({ hasText: "1.80.0" });
   onlineFirmware.devices.A.download = {
     version: "1.80.0",
     stage: "downloading",
@@ -1069,32 +1053,30 @@ test("published releases list a release's files and download its image to the fo
     total: 52428800,
     error: "",
   };
-  await files
-    .getByRole("button", { name: "Download A9161_1_80_0.bin", exact: true })
+  await row
+    .getByRole("button", { name: "Download 1.80.0", exact: true })
     .click();
   expect(onlineRequests.at(-1)).toMatchObject({
     type: "firmware/download",
     device: "A",
     version: "1.80.0",
   });
-  const meter = files.getByRole("progressbar", {
-    name: "Downloading A9161_1_80_0.bin",
-  });
-  await expect(meter).toHaveAttribute("value", "13107200");
-  await expect(files.getByRole("status")).toHaveText("12 / 50 MB · 25%");
-  await expect(files.getByRole("button")).toHaveCount(0);
+  await expect(
+    row.getByRole("progressbar", { name: "Downloading 1.80.0" }),
+  ).toHaveAttribute("value", "13107200");
+  await expect(row.getByRole("status")).toHaveText("12 / 50 MB · 25%");
+  await expect(row.getByRole("button")).toHaveCount(0);
+  const bounds = await row.boundingBox();
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
   onlineFirmware.devices.A.download = {
     ...onlineFirmware.devices.A.download,
     stage: "failed",
     error:
       "Firmware download failed. Check the repository and firmware folder.",
   };
-  await expect(files.getByRole("alert")).toHaveText(
+  await expect(row.getByRole("alert")).toHaveText(
     "Firmware download failed. Check the repository and firmware folder.",
   );
-  await expect(
-    files.getByRole("button", { name: "Retry A9161_1_80_0.bin", exact: true }),
-  ).toBeEnabled();
   onlineFirmware.devices.A.download = {
     ...onlineFirmware.devices.A.download,
     stage: "downloaded",
@@ -1102,12 +1084,8 @@ test("published releases list a release's files and download its image to the fo
     received: 52428800,
     error: "",
   };
-  await files
-    .getByRole("button", { name: "Retry A9161_1_80_0.bin", exact: true })
-    .click();
-  await expect(files.getByRole("status")).toHaveText("Downloaded");
-  await release.click();
-  await expect(files).toHaveCount(0);
+  await row.getByRole("button", { name: "Retry 1.80.0", exact: true }).click();
+  await expect(row.getByRole("status")).toHaveText("Downloaded");
   await toggle.click();
   await expect(list).toHaveCount(0);
 });
@@ -1138,13 +1116,8 @@ test("Updates rows list published releases without opening the device", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 800 });
-  const {
-    requests,
-    onlineFirmware,
-    onlineRequests,
-    firmwareReleases,
-    firmwareReleaseFiles,
-  } = await openApp(page);
+  const { requests, onlineFirmware, onlineRequests, firmwareReleases } =
+    await openApp(page);
   onlineFirmware.folder = "/firmware";
   onlineFirmware.devices.A = {
     model: "A9161",
@@ -1157,7 +1130,7 @@ test("Updates rows list published releases without opening the device", async ({
     comparison: "newer",
     download: null,
   };
-  publishedReleases(firmwareReleases, firmwareReleaseFiles);
+  publishedReleases(firmwareReleases);
   await page.getByRole("button", { name: "Updates", exact: true }).click();
   const updates = page.getByRole("dialog", { name: "Updates", exact: true });
   const row = updates.getByRole("region", { name: "Camera A", exact: true });
@@ -1171,16 +1144,14 @@ test("Updates rows list published releases without opening the device", async ({
     device: "A",
   });
   const list = row.getByRole("list", { name: "Published releases for A9161" });
-  await expect(
-    list.getByRole("button", { name: /Version 1.84.3.*Installed/ }),
-  ).toBeVisible();
+  await expect(list.getByRole("listitem").nth(1)).toContainText("Installed");
   await row
     .getByRole("button", { name: "Show 1 more release", exact: true })
     .click();
-  await list.getByRole("button", { name: /^Version 1.80.0/ }).click();
-  const files = row.getByRole("list", { name: "Files in 1.80.0" });
-  await files
-    .getByRole("button", { name: "Download A9161_1_80_0.bin", exact: true })
+  await list
+    .getByRole("listitem")
+    .filter({ hasText: "1.80.0" })
+    .getByRole("button", { name: "Download 1.80.0", exact: true })
     .click();
   expect(onlineRequests.at(-1)).toMatchObject({
     type: "firmware/download",

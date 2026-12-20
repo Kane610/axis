@@ -131,14 +131,6 @@ MODEL_INDEX = """<html><body><h1>Index of /pub/axis/software/MPQT/M3085-V/</h1><
 <a href="notes/">notes/</a>                                             01-Jan-2026 00:00                   -
 </pre><hr></body></html>"""
 
-RELEASE_INDEX = """<html><body><h1>Index of /pub/axis/software/MPQT/M3085-V/13_0_123/</h1><hr><pre><a href="../">../</a>
-<a href="M3085-V_13_0_123.bin">M3085-V_13_0_123.bin</a>                               14-Dec-2026 14:00           150211252
-<a href="M3085-V_13_0_123_sbom.cdx.json">M3085-V_13_0_123_sbom.cdx.json</a>                     14-Dec-2026 15:17             2196525
-<a href="M3085-V_12_11_187.bin">M3085-V_12_11_187.bin</a>                              10-Sep-2026 08:00           150000000
-<a href="https://other.invalid/x.bin">x.bin</a>                                              10-Sep-2026 08:00                   1
-<a href="M3085-V_notes.txt">M3085-V_notes.txt</a>
-</pre><hr></body></html>"""
-
 
 def release_repository():
     """Serve a model folder and one release folder in the public listing format."""
@@ -151,8 +143,6 @@ def release_repository():
             return '<a href="A9161/">A9161/</a>'
         if url == folder:
             return MODEL_INDEX
-        if url == folder + "13_0_123/":
-            return RELEASE_INDEX
         return "13.0.123\n"
 
     return AsyncMock(side_effect=fetch)
@@ -186,33 +176,6 @@ async def test_releases_use_the_checked_folder():
     assert fetch.await_count == count + 1
 
 
-async def test_release_files_mark_only_the_model_image():
-    """List a release's files with sizes, and mark the image for this model and version."""
-    service = online.OnlineFirmware(release_repository())
-    files = await service.release_files("M3085-V", "13.0.123")
-    assert [file.public() for file in files] == [
-        {
-            "name": "M3085-V_12_11_187.bin",
-            "published": "10-Sep-2026 08:00",
-            "size": 150000000,
-            "image": False,
-        },
-        {
-            "name": "M3085-V_13_0_123.bin",
-            "published": "14-Dec-2026 14:00",
-            "size": 150211252,
-            "image": True,
-        },
-        {
-            "name": "M3085-V_13_0_123_sbom.cdx.json",
-            "published": "14-Dec-2026 15:17",
-            "size": 2196525,
-            "image": False,
-        },
-        {"name": "M3085-V_notes.txt", "published": "", "size": None, "image": False},
-    ]
-
-
 @pytest.mark.parametrize(
     ("model", "version", "detail"),
     [
@@ -222,9 +185,16 @@ async def test_release_files_mark_only_the_model_image():
     ],
 )
 async def test_release_reads_reject_unknown_models_and_versions(model, version, detail):
-    """Never build a folder address from a model or version the listing lacks."""
+    """Never build a release from a model or version the listing lacks."""
     with pytest.raises(ValueError, match=detail):
-        await online.OnlineFirmware(release_repository()).release_files(model, version)
+        await online.OnlineFirmware(release_repository()).release(model, version)
+
+
+async def test_release_reads_explain_repository_failures():
+    """Turn a failed listing read into a readable error."""
+    service = online.OnlineFirmware(AsyncMock(side_effect=TimeoutError()))
+    with pytest.raises(ValueError, match="could not be read"):
+        await service.release("M3085-V", "13.0.123")
 
 
 def test_image_matching_is_exact():

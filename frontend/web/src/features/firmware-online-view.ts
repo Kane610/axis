@@ -59,8 +59,8 @@ export function renderOnlineFirmware(
 const RELEASES_SHOWN = 5;
 
 /**
- * List a device's published releases on request; an open release lists its
- * files, and its image for this model can be downloaded to the firmware folder.
+ * List a device model's published releases on request, each with one button
+ * that downloads its image into the firmware folder.
  */
 export function renderPublishedReleases(
   online: OnlineFirmwareController,
@@ -70,8 +70,7 @@ export function renderPublishedReleases(
 ) {
   const open = online.releasesDevice === serial;
   const listing = open ? online.releases : null;
-  const result = online.result?.devices[serial];
-  const download = result?.download;
+  const download = online.result?.devices[serial]?.download;
   const downloading =
     download?.stage === "queued" || download?.stage === "downloading";
   const releases = listing?.releases ?? [];
@@ -79,14 +78,14 @@ export function renderPublishedReleases(
     ? releases
     : releases.slice(0, RELEASES_SHOWN);
   // The model's download job, shown on the row of the release it holds.
-  const imageAction = (name: string, version: string) => {
+  const action = (version: string) => {
     const job = download?.version === version ? download : null;
     if (job && (job.stage === "queued" || job.stage === "downloading")) {
       const received = Math.floor(job.received / 1048576);
       const total = job.total ? Math.ceil(job.total / 1048576) : null;
       return html`<span class="release-progress">
         <progress
-          aria-label="Downloading ${name}"
+          aria-label="Downloading ${version}"
           value=${job.stage === "downloading" && job.total ? job.received : nothing}
           max=${job.total || 1}
         ></progress>
@@ -108,48 +107,17 @@ export function renderPublishedReleases(
     return html`<span class="release-progress">
       ${job?.stage === "failed" ? html`<span role="alert">${job.error || "Download failed"}</span>` : nothing}
       <axis-button
-        aria-label="${job?.stage === "failed" ? "Retry" : "Download"} ${name}"
+        aria-label="${job?.stage === "failed" ? "Retry" : "Download"} ${version}"
         ?disabled=${!connected || online.pending || !online.result?.folder || downloading}
         @click=${() => online.download(serial, version)}
         >${job?.stage === "failed" ? "Retry" : "Download"}</axis-button
       >
     </span>`;
   };
-  const files = (version: string) => {
-    const listed =
-      online.releaseFiles?.version === version ? online.releaseFiles : null;
-    if (!listed)
-      return online.listingError
-        ? nothing
-        : html`<p role="status">Listing files…</p>`;
-    if (listed.error) return html`<p role="alert">${listed.error}</p>`;
-    return html`<ul
-      class="install-versions release-files"
-      aria-label="Files in ${version}"
-    >
-      ${listed.files.map(
-        (file) =>
-          html`<li>
-            <span class="application-info">
-              <span>${file.name}</span>
-              <span class="application-meta"
-                >${[
-                  file.image ? "Firmware image" : "",
-                  file.size === null
-                    ? ""
-                    : `${(file.size / 1048576).toFixed(1)} MB`,
-                  file.published,
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}</span
-              >
-            </span>
-            ${file.image ? imageAction(file.name, version) : nothing}
-          </li>`,
-      )}
-    </ul>`;
-  };
-  return html`<section aria-label="Published releases">
+  return html`<section
+    class="published-releases"
+    aria-label="Published releases"
+  >
     <axis-button
       .expanded=${open}
       ?disabled=${!connected && !open}
@@ -167,35 +135,29 @@ export function renderPublishedReleases(
             ${
               shown.length
                 ? html`<ul
-                    class="button-list"
-                    role="list"
+                    class="release-list"
                     aria-label="Published releases for ${listing?.model}"
                   >
                     ${shown.map(
                       (release) =>
                         html`<li>
-                          <axis-button
-                            .expanded=${online.openRelease === release.version}
-                            @click=${() => online.toggleRelease(serial, release.version)}
-                          >
-                            <span class="application-info">
-                              <span>Version ${release.version}</span>
-                              <span class="application-meta"
-                                >${[
-                                  release.published,
-                                  release.version === releases[0]?.version
-                                    ? "Latest"
-                                    : "",
-                                  release.version === installed
-                                    ? "Installed"
-                                    : "",
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}</span
-                              >
-                            </span>
-                          </axis-button>
-                          ${online.openRelease === release.version ? files(release.version) : nothing}
+                          <span class="application-info">
+                            <span>${release.version}</span>
+                            <span class="application-meta"
+                              >${[
+                                release.published,
+                                release.version === releases[0]?.version
+                                  ? "Latest"
+                                  : "",
+                                release.version === installed
+                                  ? "Installed"
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}</span
+                            >
+                          </span>
+                          ${action(release.version)}
                         </li>`,
                     )}
                   </ul>`

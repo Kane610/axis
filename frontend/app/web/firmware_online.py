@@ -256,26 +256,6 @@ class OnlineFirmwareChecks:
             result["error"] = _UNREADABLE
         return result
 
-    async def release_files(self, device: str, version: str) -> dict[str, Any]:
-        """List one release's files for a device's model, marking its image."""
-        serial, model = await self._model(device)
-        result: dict[str, Any] = {
-            "device": serial,
-            "version": version,
-            "files": [],
-            "error": "",
-        }
-        try:
-            result["files"] = [
-                file.public()
-                for file in await self.service.release_files(model, version)
-            ]
-        except ValueError as exc:
-            result["error"] = str(exc)
-        except aiohttp.ClientError, TimeoutError, UnicodeError:
-            result["error"] = _UNREADABLE
-        return result
-
     async def start(self, device: str | None = None) -> dict[str, Any]:
         """Queue selected or all registered models without tying work to a socket."""
         snapshot = await self.read()

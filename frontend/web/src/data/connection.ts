@@ -1,6 +1,5 @@
 import type {
   OnlineFirmwareSnapshot,
-  FirmwareReleaseFiles,
   FirmwareReleases,
   ConfiguredDevice,
   Application,
@@ -92,10 +91,6 @@ type Commands = {
   "firmware/releases": {
     args: { device: string };
     result: FirmwareReleases;
-  };
-  "firmware/release-files": {
-    args: { device: string; version: string };
-    result: FirmwareReleaseFiles;
   };
   "firmware/scan": { args: Record<string, never>; result: FirmwareCatalog };
   "firmware/updates": {

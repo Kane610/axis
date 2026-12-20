@@ -774,18 +774,6 @@ export type FirmwareReleases = {
   releases: PublishedRelease[];
   error: string;
 };
-export type ReleaseFile = {
-  name: string;
-  published: string;
-  size: number | null;
-  image: boolean;
-};
-export type FirmwareReleaseFiles = {
-  device: string;
-  version: string;
-  files: ReleaseFile[];
-  error: string;
-};
 export type OnlineFirmwareSnapshot = {
   devices: Record<string, OnlineFirmwareResult>;
   checking: boolean;

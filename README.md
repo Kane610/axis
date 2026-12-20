@@ -391,12 +391,11 @@ upgrade paths, hardware compatibility, and signatures are not verified by this
 check. **Open release folder** opens the matching repository directory.
 
 **Published releases** in each Updates row and in a device's firmware view
-lists every release in the model's repository folder, newest first, marking the latest and the installed
-one. Opening a release lists its files with their sizes and publication dates;
-only the image whose name matches the model and version can be downloaded, and
-the other files (such as the SBOM and licenses) are listed for information.
-Release listings are read on request and reused for ten minutes; a version must
-appear in the listing before its folder is read.
+lists every release in the model's repository folder, newest first, marking the
+latest and the installed one. Each release has a **Download** button that saves
+its image for this model into the firmware folder, with progress on the same
+row. Release listings are read on request and reused for ten minutes; a version
+must appear in the listing before its folder is read.
 
 Checks run on the local server and continue after closing a browser. Devices
 sharing a model share the lookup. Successful versions, timestamps, and model
@@ -979,7 +978,7 @@ axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
 axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
-axis firmware releases|files|download
+axis firmware releases|download
 axis doctor
 axis web
 axis completion zsh
@@ -1245,9 +1244,8 @@ axis siren-config stop --all --device strobe
 
 `axis firmware` reads the public Axis repository for a saved device's model,
 without contacting the device. `releases` lists the published releases newest
-first and names the release folder, `files VERSION` lists one release's files
-and marks the model's image, and `download VERSION` saves that image into the
-firmware folder chosen in the web interface's **Server settings → Firmware
+first and names the release folder, and `download VERSION` saves that
+release's image into the firmware folder chosen in the web interface's **Server settings → Firmware
 images**, the same folder the web client downloads to. Download refuses when no
 folder is configured, checks the image like the web client does, and never
 replaces an existing file; nothing is installed. The model comes from the saved
@@ -1255,7 +1253,6 @@ device, so run `axis device health` first if it is not known yet.
 
 ```bash
 axis firmware releases --device front
-axis firmware files 12.0.1 --device front
 axis firmware download 11.11.73 --device front
 ```
 

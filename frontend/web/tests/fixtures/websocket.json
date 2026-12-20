@@ -38,25 +38,7 @@
     ],
     "error": ""
   },
-  "firmware/release-files": {
-    "device": "SERIAL",
-    "version": "1.80.0",
-    "files": [
-      {
-        "name": "A9161_1_80_0.bin",
-        "published": "01-Jan-2025 00:00",
-        "size": 52428800,
-        "image": true
-      },
-      {
-        "name": "A9161_1_80_0_sbom.cdx.json",
-        "published": "01-Jan-2025 00:00",
-        "size": 2196525,
-        "image": false
-      }
-    ],
-    "error": ""
-  },
+
   "devices/list": [
     {
       "alias": "Front",

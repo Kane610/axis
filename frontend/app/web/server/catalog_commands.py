@@ -49,19 +49,6 @@ async def _read_firmware_releases(request: _Request) -> object:
     return await request.server.firmware_online.releases(identifier)
 
 
-async def _read_firmware_release_files(request: _Request) -> object:
-    identifier = request.message.get("device")
-    version = request.message.get("version")
-    if (
-        not isinstance(identifier, str)
-        or not identifier
-        or not isinstance(version, str)
-        or not version
-    ):
-        raise ValueError
-    return await request.server.firmware_online.release_files(identifier, version)
-
-
 async def _read_firmware_catalog(request: _Request) -> object:
     server = request.server
     return await _match_firmware(server, await server.firmware_catalog.read())
@@ -247,7 +234,6 @@ CATALOG_COMMANDS = {
     "firmware/check-online": _Command(_check_online_firmware),
     "firmware/download": _Command(_download_firmware),
     "firmware/online": _Command(_read_online_firmware),
-    "firmware/release-files": _Command(_read_firmware_release_files),
     "firmware/releases": _Command(_read_firmware_releases),
     "firmware/scan": _Command(_scan_firmware_catalog),
     "firmware/updates": _Command(_read_firmware_updates),

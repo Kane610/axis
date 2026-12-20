@@ -525,72 +525,34 @@ async def test_download_refresh_waits_for_older_catalog_scan(registry):
 async def test_release_listings_match_the_wire_examples(
     aiohttp_client, registry, tmp_path, wire_results, monkeypatch
 ):
-    """List releases and one release's files by device, without contacting it."""
+    """List a device model's releases without contacting the device."""
     downloadable(registry, tmp_path)
-    folder = "https://ftp.axis.com/pub/axis/software/PACS/A9161/"
-    files = (
-        '<a href="A9161_1_80_0.bin">A9161_1_80_0.bin</a> 01-Jan-2025 00:00 52428800\n'
-        '<a href="A9161_1_80_0_sbom.cdx.json">x</a> 01-Jan-2025 00:00 2196525\n'
-    )
-
-    async def fetch(url):
-        return MODEL_INDEX if url == folder else files
-
     monkeypatch.setattr(
-        online, "OnlineFirmware", lambda: OnlineFirmware(AsyncMock(side_effect=fetch))
+        online,
+        "OnlineFirmware",
+        lambda: OnlineFirmware(AsyncMock(return_value=MODEL_INDEX)),
     )
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     socket = await connect(client)
     releases = await command(socket, type="firmware/releases", device="SERIAL")
     assert releases["result"] == wire_results["firmware/releases"]
-    listed = await command(
-        socket, type="firmware/release-files", device="SERIAL", version="1.80.0"
-    )
-    assert listed["result"] == wire_results["firmware/release-files"]
     for fields in [
         {"type": "firmware/releases"},
         {"type": "firmware/releases", "device": ""},
-        {"type": "firmware/release-files", "device": "SERIAL"},
-        {"type": "firmware/release-files", "device": True, "version": "1"},
     ]:
         assert "error" in await command(socket, **fields)
 
 
 @pytest.mark.parametrize(
     ("failure", "detail"),
-    [
-        (ClientConnectionError(), "could not be read"),
-        (None, "not published"),
-    ],
+    [(ClientConnectionError(), "could not be read"), (ValueError("empty"), "empty")],
 )
 async def test_release_listing_failures_are_reported(
     registry, tmp_path, failure, detail
 ):
-    """Report repository failures and unlisted versions in the result."""
+    """Report repository failures and unresolved models in the result."""
     _, checks = downloadable(registry, tmp_path)
-    checks.service.fetch = AsyncMock(side_effect=failure, return_value=MODEL_INDEX)
-    files = await checks.release_files("SERIAL", "1.79.0")
-    assert detail in files["error"]
-    assert files["files"] == []
+    checks.service.releases = AsyncMock(side_effect=failure)
     releases = await checks.releases("SERIAL")
-    if failure is None:
-        assert releases["error"] == ""
-    else:
-        assert detail in releases["error"]
-        assert releases["releases"] == []
-
-
-async def test_release_listing_reports_unresolved_models(registry):
-    """Explain a model the repository cannot resolve."""
-    _, checks = setup(registry)
-    checks.service.fetch = AsyncMock(return_value="")
-    assert "empty" in (await checks.releases("SERIAL"))["error"]
-    assert "empty" in (await checks.release_files("SERIAL", "1.0"))["error"]
-
-
-async def test_release_files_report_an_unreadable_release_folder(registry, tmp_path):
-    """Report a release folder that fails after the listing was read."""
-    _, checks = downloadable(registry, tmp_path)
-    checks.service.fetch = AsyncMock(side_effect=[MODEL_INDEX, TimeoutError()])
-    files = await checks.release_files("SERIAL", "1.80.0")
-    assert "could not be read" in files["error"]
+    assert detail in releases["error"]
+    assert releases["releases"] == []

@@ -143,17 +143,21 @@ export const deviceViewsStyles = css`
     gap: var(--axis-space-1);
     min-inline-size: 0;
   }
-  .release-files {
+  .release-list {
     display: grid;
     gap: var(--axis-space-2);
     list-style: none;
+    margin-block: var(--axis-space-2) 0;
+    padding: 0;
   }
-  .release-files li {
+  .release-list li {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: var(--axis-space-2);
     min-inline-size: 0;
+    padding-block: var(--axis-space-2);
+    border-block-end: 1px solid var(--axis-color-border);
   }
   .release-progress {
     display: grid;
@@ -165,9 +169,6 @@ export const deviceViewsStyles = css`
   }
   .release-progress progress {
     inline-size: 100%;
-  }
-  .release-files .application-info span:first-child {
-    overflow-wrap: anywhere;
   }
   .siren-start label.siren-check {
     display: flex;

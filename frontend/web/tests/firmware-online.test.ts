@@ -151,7 +151,7 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
   controller.dispose();
 });
 
-test("lists one device's releases and one release's files, dropping late answers", async () => {
+test("lists one device's releases at a time, dropping late answers", async () => {
   const connection = new AxisConnection(vi.fn());
   const call = vi.spyOn(connection, "callWS");
   call.mockResolvedValue(wireResults["firmware/online"]);
@@ -169,26 +169,13 @@ test("lists one device's releases and one release's files, dropping late answers
   answer(wireResults["firmware/releases"]);
   await opened;
   expect(controller.releases).toEqual(wireResults["firmware/releases"]);
-  call.mockResolvedValueOnce(wireResults["firmware/release-files"]);
-  await controller.toggleRelease("SERIAL", "1.80.0");
-  expect(call).toHaveBeenLastCalledWith("firmware/release-files", {
-    device: "SERIAL",
-    version: "1.80.0",
-  });
-  expect(controller.openRelease).toBe("1.80.0");
-  expect(controller.releaseFiles).toEqual(
-    wireResults["firmware/release-files"],
-  );
-  await controller.toggleRelease("SERIAL", "1.80.0");
-  expect(controller.openRelease).toBeNull();
-  expect(controller.releaseFiles).toBeNull();
   call.mockReturnValueOnce(new Promise((done) => (answer = done)));
-  const late = controller.toggleRelease("SERIAL", "1.84.4");
-  await controller.toggleRelease("OTHER", "1.84.4");
-  answer(wireResults["firmware/release-files"]);
+  const late = controller.toggleReleases("OTHER");
+  expect(controller.releasesDevice).toBe("OTHER");
+  expect(controller.releases).toBeNull();
+  await controller.toggleReleases("OTHER");
+  answer(wireResults["firmware/releases"]);
   await late;
-  expect(controller.releaseFiles).toBeNull();
-  await controller.toggleReleases("SERIAL");
   expect(controller.releasesDevice).toBeNull();
   expect(controller.releases).toBeNull();
   controller.dispose();
@@ -206,9 +193,6 @@ test("reports listing failures and clears listings when the connection closes", 
   await controller.toggleReleases("SERIAL");
   call.mockResolvedValueOnce(wireResults["firmware/releases"]);
   await controller.toggleReleases("SERIAL");
-  call.mockRejectedValueOnce(new Error("Timed out"));
-  await controller.toggleRelease("SERIAL", "1.80.0");
-  expect(controller.listingError).toBe("Timed out");
   controller.allReleases = true;
   controller.connectionChanged(false);
   expect(controller.releasesDevice).toBeNull();

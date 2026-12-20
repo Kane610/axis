@@ -56,8 +56,7 @@ for (const scheme of ["light", "dark"]) {
     });
 
     test("published releases in Updates pass axe", async ({ page }) => {
-      const { onlineFirmware, firmwareReleases, firmwareReleaseFiles } =
-        await openApp(page);
+      const { onlineFirmware, firmwareReleases } = await openApp(page);
       onlineFirmware.folder = "/firmware";
       onlineFirmware.devices.A = {
         model: "A9161",
@@ -70,7 +69,7 @@ for (const scheme of ["light", "dark"]) {
         comparison: "newer",
         download: null,
       };
-      publishedReleases(firmwareReleases, firmwareReleaseFiles);
+      publishedReleases(firmwareReleases);
       await page.getByRole("button", { name: "Updates", exact: true }).click();
       const row = page
         .getByRole("dialog", { name: "Updates", exact: true })
@@ -84,34 +83,26 @@ for (const scheme of ["light", "dark"]) {
       await row
         .getByRole("button", { name: "Show 1 more release", exact: true })
         .click();
-      await row.getByRole("button", { name: /^Version 1.80.0/ }).click();
       await expect(
-        row.getByRole("list", { name: "Files in 1.80.0" }),
+        row.getByRole("button", { name: "Download 1.80.0", exact: true }),
       ).toBeVisible();
       await expectAccessible(page, "published releases in Updates");
     });
 
     test("published releases pass axe", async ({ page }) => {
-      const {
-        requests,
-        onlineFirmware,
-        firmwareReleases,
-        firmwareReleaseFiles,
-      } = await openApp(page);
+      const { requests, onlineFirmware, firmwareReleases } =
+        await openApp(page);
       onlineFirmware.folder = "/firmware";
-      publishedReleases(firmwareReleases, firmwareReleaseFiles);
+      publishedReleases(firmwareReleases);
       const details = await openFirmwareDetails(page, requests);
       await details
         .getByRole("button", { name: "Published releases", exact: true })
         .click();
-      await details.getByRole("button", { name: /^Version 1.84.4/ }).click();
-      await details.getByRole("button", { name: /^Version 1.84.4/ }).click();
       await details
         .getByRole("button", { name: "Show 1 more release", exact: true })
         .click();
-      await details.getByRole("button", { name: /^Version 1.80.0/ }).click();
       await expect(
-        details.getByRole("list", { name: "Files in 1.80.0" }),
+        details.getByRole("button", { name: "Download 1.80.0", exact: true }),
       ).toBeVisible();
       await expectAccessible(page, "published releases");
       onlineFirmware.devices.A = {
@@ -137,7 +128,7 @@ for (const scheme of ["light", "dark"]) {
         .click();
       await expect(
         details.getByRole("progressbar", {
-          name: "Downloading A9161_1_80_0.bin",
+          name: "Downloading 1.80.0",
         }),
       ).toBeVisible();
       await expectAccessible(page, "published release download");

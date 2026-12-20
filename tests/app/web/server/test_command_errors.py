@@ -74,7 +74,6 @@ TIMEOUT_MESSAGES = {
     "firmware/check-online": TIMEOUT,
     "firmware/download": TIMEOUT,
     "firmware/online": TIMEOUT,
-    "firmware/release-files": TIMEOUT,
     "firmware/releases": TIMEOUT,
     "firmware/scan": TIMEOUT,
     "firmware/updates": TIMEOUT,

@@ -1849,20 +1849,6 @@ def firmware_releases(runtime: Runtime, device: str | None, as_json: bool) -> No
     render([release.public() for release in releases], as_json)
 
 
-@firmware.command("files")
-@click.argument("version")
-@device_option
-@json_option
-@click.pass_obj
-def firmware_files(
-    runtime: Runtime, version: str, device: str | None, as_json: bool
-) -> None:
-    """List one published release's files; image marks the file for this model."""
-    model = firmware_model(runtime, device)
-    files = firmware_repository(runtime, OnlineFirmware().release_files(model, version))
-    render([file.public() for file in files], as_json)
-
-
 @firmware.command("download")
 @click.argument("version")
 @device_option
