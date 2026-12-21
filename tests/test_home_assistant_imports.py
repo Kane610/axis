@@ -35,3 +35,21 @@ def test_axis_exceptions_stay_available_from_the_package() -> None:
     axis = import_module("axis")
     for name in ("AxisException", "RequestError", "Unauthorized"):
         assert hasattr(axis, name)
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 405, 409, 500, 503])
+def test_home_assistant_classifies_http_errors_as_before(status: int) -> None:
+    """Keep the integration's setup error mapping unchanged.
+
+    Its ``get_axis_api`` catches ``Unauthorized`` (reauth), then
+    ``(TimeoutError, RequestError)`` (retry), then ``AxisException`` (reauth).
+    An HTTP status must never become a ``RequestError``, or Home Assistant
+    would silently change from reauth to retry; it opts in by catching
+    ``ServerError`` itself.
+    """
+    axis = import_module("axis")
+    with pytest.raises(axis.AxisException) as raised:
+        axis.raise_error(status)
+    assert isinstance(raised.value, axis.Unauthorized) is (status == 401)
+    assert not isinstance(raised.value, (TimeoutError, axis.RequestError))
+    assert isinstance(raised.value, axis.ServerError) is (status >= 500)

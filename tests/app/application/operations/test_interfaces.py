@@ -10,8 +10,10 @@ import pytest
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError
 from axis.errors import (
+    HttpError,
     RequestError,
     ResponseError,
+    ServerError,
 )
 from axis.interfaces.device_configuration.device_configuration import (
     DeviceConfigurationDocumentation,
@@ -163,6 +165,26 @@ async def test_list_interfaces(record: DeviceRecord, device: MagicMock) -> None:
     device.vapix.inspect_interfaces.assert_awaited_once_with(
         refresh_discovery=True, probe=True
     )
+
+
+@pytest.mark.parametrize(
+    ("cause", "detail"),
+    [(ServerError(503), "HTTP 503"), (HttpError("private-device-data"), "HttpError")],
+)
+async def test_interface_failure_names_the_http_status(
+    record: DeviceRecord, device: MagicMock, cause: HttpError, detail: str
+) -> None:
+    """Name the device's HTTP status rather than the exception class."""
+    device.vapix.inspect_interfaces.side_effect = InterfaceInspectionError(
+        "device_configuration", cause
+    )
+    with pytest.raises(OperationError) as raised:
+        await operations.list_interfaces(record)
+    assert str(raised.value) == (
+        f"Could not inspect interface device_configuration ({detail})."
+    )
+    assert raised.value.kind == ErrorKind.RESPONSE
+    assert "private-device-data" not in str(raised.value)
 
 
 @pytest.mark.parametrize("decoder", [None, "PropertyParam.decode:210"])

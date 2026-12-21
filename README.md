@@ -1378,6 +1378,32 @@ Example fallback policy:
 - `LightHandler` participates in both `API_DISCOVERY` and `PARAM_CGI_FALLBACK`.
 - In `PARAM_CGI_FALLBACK`, it initializes only when not listed in API discovery and listed in parameters.
 
+## Errors
+
+Every library error is an `AxisException`, available from `axis.errors` and
+the top-level `axis` package. Catch the class that matches what you will do
+next, never the message text:
+
+```
+AxisException
+├── RequestError              the request did not complete (connection, timeout)
+├── ResponseError             the reply is invalid or unexpected
+│   └── ApiError              the JSON reply reports an error (.code, .message)
+├── LoginRequired             the device requires a login
+└── HttpError                 an HTTP error status (.status, also the only argument)
+    ├── Unauthorized          401
+    ├── Forbidden             403
+    ├── PathNotFound          404
+    ├── MethodNotAllowed      405
+    └── ServerError           any 5xx: the device is busy, starting or failing
+```
+
+An HTTP status never raises `RequestError`, so code that treats `RequestError`
+as "cannot connect" keeps doing so. A `ServerError` is often temporary: retry
+later rather than asking for new credentials. A status without its own class
+raises `HttpError`; read `.status` for the code. `.status` is None when the
+library raises one of these classes with a message instead of a status.
+
 ## Event Instance Model Notes
 
 `EventInstance` keeps `name` as the raw device-provided `NiceName` value.

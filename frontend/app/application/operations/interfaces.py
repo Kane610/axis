@@ -10,6 +10,7 @@ from app.application.errors import ErrorKind, OperationError, _failure
 from axis.errors import (
     ApiError,
     AxisException,
+    HttpError,
     RequestError,
 )
 from axis.interfaces.device_configuration.device_configuration_handler import (
@@ -112,7 +113,11 @@ async def list_interfaces(record: DeviceRecord) -> list[dict[str, object]]:
         except InterfaceInspectionError as exc:
             cause = exc.cause
             failure = _failure(cause)
-            detail = type(cause).__name__
+            detail = (
+                f"HTTP {cause.status}"
+                if isinstance(cause, HttpError) and cause.status is not None
+                else type(cause).__name__
+            )
             if exc.decoder:
                 detail += f" in {exc.decoder}"
             msg = f"Could not inspect interface {exc.interface} ({detail})."

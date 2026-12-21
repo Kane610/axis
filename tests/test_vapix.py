@@ -15,11 +15,13 @@ from axis.errors import (
     ApiError,
     AxisException,
     Forbidden,
+    HttpError,
     LoginRequired,
     MethodNotAllowed,
     PathNotFound,
     RequestError,
     ResponseError,
+    ServerError,
     Unauthorized,
 )
 from axis.interfaces.api_handler import HandlerGroup
@@ -318,14 +320,16 @@ async def test_inspect_interfaces_identifies_failed_probe(
 @pytest.mark.parametrize(
     "refusal",
     [
-        AxisException(500),
+        ServerError(500),
+        HttpError(400),
         MethodNotAllowed(405),
+        Forbidden(403),
         LoginRequired(),
         ApiError(2004, "private-device-data"),
     ],
 )
 async def test_inspect_interfaces_lists_a_refused_probe_as_failed(
-    vapix: Vapix, refusal: AxisException, caplog: pytest.LogCaptureFixture
+    vapix: Vapix, refusal: Exception, caplog: pytest.LogCaptureFixture
 ) -> None:
     """A device refusing one probe leaves that probe failed and the rest inspected."""
     refused, other = MagicMock(), MagicMock()
@@ -347,10 +351,13 @@ async def test_inspect_interfaces_lists_a_refused_probe_as_failed(
     assert states["b"].probe_succeeded
     assert "private-device-data" not in caplog.text
     assert type(refusal).__name__ in caplog.text
+    status = getattr(refusal, "status", None)
+    assert (f"(HTTP {status})" in caplog.text) is (status is not None)
 
 
 @pytest.mark.parametrize(
-    "failure", [RequestError("timeout"), ResponseError("malformed"), Forbidden()]
+    "failure",
+    [RequestError("timeout"), ResponseError("malformed"), AxisException("other")],
 )
 async def test_inspect_interfaces_stops_on_other_probe_failures(
     vapix: Vapix, failure: Exception

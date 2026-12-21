@@ -14,8 +14,8 @@ from ..errors import (
     ApiError,
     AxisException,
     Forbidden,
+    HttpError,
     LoginRequired,
-    MethodNotAllowed,
     PathNotFound,
     RequestError,
     ResponseError,
@@ -541,21 +541,22 @@ class Vapix:
     async def _probe(self, name: str, handler: ApiHandler[Any]) -> bool:
         """Probe one handler; a refusal by the device is a failed probe, not an error.
 
-        The device refuses with an unmapped HTTP status, 405, a login demand,
-        or an error envelope. Other failures still stop the inspection: a lost
+        The device refuses with an HTTP error status, a login demand, or an
+        error envelope. Other failures still stop the inspection: a lost
         connection would repeat for every handler, and a decoder failure
         points at a library bug.
         """
         try:
             return await handler.update()
-        except (ApiError, LoginRequired, MethodNotAllowed) as err:
-            refusal: AxisException = err
-        except AxisException as err:
-            if type(err) is not AxisException:
-                raise
-            refusal = err
-        LOGGER.debug("Probe of %s was refused: %s", name, type(refusal).__name__)
-        return False
+        except (ApiError, HttpError, LoginRequired) as err:
+            status = getattr(err, "status", None)
+            LOGGER.debug(
+                "Probe of %s was refused: %s%s",
+                name,
+                type(err).__name__,
+                f" (HTTP {status})" if status is not None else "",
+            )
+            return False
 
     async def _inspect_update(self, name: str, handler: ApiHandler[Any]) -> bool:
         """Add safe context to an unsuccessful discovery or interface probe."""
