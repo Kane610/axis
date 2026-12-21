@@ -365,6 +365,34 @@ async def test_nested_inspection_discovery_failure(
     assert not states[name].probe_attempted
 
 
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"status_code": 500},
+        {"json": {"status": "error", "error": {"code": 2004, "message": "x"}}},
+    ],
+)
+async def test_nested_inspection_lists_a_refused_child_probe(
+    reply, axis_device, http_route_mock
+):
+    """A configuration API the device refuses to read is a failed probe."""
+    vapix = axis_device.vapix
+    config = vapix.device_configuration
+    name = "device_configuration.basic_device_info"
+    vapix.interfaces = lambda: {
+        "device_configuration": config,
+        name: config.basic_device_info_handler,
+    }
+    http_route_mock.get("/config/discover/apis").respond(json=configuration_catalog())
+    http_route_mock.get("/config/rest/basic-device-info/v2").respond(**reply)
+    states = await vapix.inspect_interfaces(refresh_discovery=False, probe=True)
+    assert states["device_configuration"].probe_succeeded
+    state = states[name]
+    assert state.availability == "supported"
+    assert state.probe_attempted
+    assert not state.probe_succeeded
+
+
 async def test_nested_inspection_without_probe(axis_device):
     """Report unknown availability without sending a discovery request."""
     vapix = axis_device.vapix

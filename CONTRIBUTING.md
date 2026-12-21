@@ -259,7 +259,11 @@ device lifecycle.
 Existing documented feature handlers in `axis.interfaces`, request/response
 types and enums in `axis.models`, and event/stream APIs remain available at their
 current import paths. Device exceptions remain available from `axis.errors` and
-the existing `axis` exports. Integrations do not need to adopt application
+the existing `axis` exports. Add a new error class under the existing
+hierarchy (README, "Errors"); never move a class under `RequestError` or out
+of `AxisException`, because Home Assistant decides between retrying and
+asking for new credentials by those bases. `tests/test_home_assistant_imports.py`
+guards that classification. Integrations do not need to adopt application
 records, a local registry, or CLI dependencies.
 
 Event implementations are defined in `axis.models.events.event`,
@@ -345,7 +349,9 @@ The functions above follow these state and connection ownership rules.
 `DeviceRecord.summary()` returns an immutable
 `DeviceSummary` with no login username/password. `OperationError.kind` uses
 `ErrorKind`; `outcome_unknown` means a write may have completed without a clear
-response from the device.
+response from the device. An HTTP error status without its own kind (anything
+but 401, 403, 404 and 405, `ServerError` included) is `ErrorKind.RESPONSE`,
+and the message ends with "The device answered HTTP <status>."
 
 Application functions can be awaited directly: they do not prompt, print, exit,
 start an event loop, or choose a selected device. The CLI owns its runner; other

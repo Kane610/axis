@@ -16,11 +16,13 @@ from app.application.errors import ErrorKind, OperationError
 from app.application.records import ConnectionSettings, DeviceRecord
 from axis.errors import (
     Forbidden,
+    HttpError,
     LoginRequired,
     MethodNotAllowed,
     PathNotFound,
     RequestError,
     ResponseError,
+    ServerError,
     Unauthorized,
 )
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
@@ -371,6 +373,8 @@ def _request_error(cause: Exception) -> RequestError:
         (MethodNotAllowed("secret"), ErrorKind.UNSUPPORTED),
         (ResponseError("secret"), ErrorKind.RESPONSE),
         (ClientPayloadError("secret"), ErrorKind.RESPONSE),
+        (HttpError(400), ErrorKind.RESPONSE),
+        (ServerError(503), ErrorKind.RESPONSE),
         (ValueError("secret"), ErrorKind.VALIDATION),
         (RuntimeError("secret"), ErrorKind.OPERATION),
     ],
@@ -385,6 +389,10 @@ async def test_safe_recovery_categories(
     assert caught.value.kind is kind
     assert not caught.value.outcome_unknown
     assert "secret" not in str(caught.value)
+    status = getattr(failure, "status", None)
+    assert (f"The device answered HTTP {status}." in str(caught.value)) is (
+        status is not None
+    )
     assert caught.value.__cause__ is None
     assert caught.value.__suppress_context__
     assert device.config.session.closed

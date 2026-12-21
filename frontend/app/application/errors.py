@@ -9,6 +9,7 @@ from aiohttp import ClientConnectionError, ClientPayloadError
 
 from axis.errors import (
     Forbidden,
+    HttpError,
     LoginRequired,
     MethodNotAllowed,
     PathNotFound,
@@ -90,7 +91,9 @@ def _failure(
         kind = ErrorKind.CONNECTION
     elif isinstance(exc, (PathNotFound, MethodNotAllowed)):
         kind = ErrorKind.UNSUPPORTED
-    elif isinstance(exc, (ResponseError, ClientPayloadError)):
+    elif isinstance(exc, (ResponseError, ClientPayloadError, HttpError)):
+        # Other HTTP statuses, ServerError included, are replies the request
+        # could not use; the status is added to the message below.
         kind = ErrorKind.RESPONSE
     elif isinstance(exc, ValueError):
         kind = ErrorKind.VALIDATION
@@ -108,4 +111,6 @@ def _failure(
         if uncertain
         else message
     )
+    if isinstance(exc, HttpError) and exc.status is not None:
+        msg += f" The device answered HTTP {exc.status}."
     return OperationError(msg, kind=kind, outcome_unknown=uncertain)

@@ -13,11 +13,15 @@ import pytest
 
 from axis.errors import (
     ApiError,
+    AxisException,
     Forbidden,
+    HttpError,
+    LoginRequired,
     MethodNotAllowed,
     PathNotFound,
     RequestError,
     ResponseError,
+    ServerError,
     Unauthorized,
 )
 from axis.interfaces.api_handler import HandlerGroup
@@ -311,6 +315,64 @@ async def test_inspect_interfaces_identifies_failed_probe(
     assert raised.value.interface == stage
     assert isinstance(raised.value.__cause__, KeyError)
     assert "private-device-data" not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        ServerError(500),
+        HttpError(400),
+        MethodNotAllowed(405),
+        Forbidden(403),
+        LoginRequired(),
+        ApiError(2004, "private-device-data"),
+    ],
+)
+async def test_inspect_interfaces_lists_a_refused_probe_as_failed(
+    vapix: Vapix, refusal: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A device refusing one probe leaves that probe failed and the rest inspected."""
+    refused, other = MagicMock(), MagicMock()
+    for handler in (refused, other):
+        handler.supported = False
+        handler.initialized = False
+        handler.api_id = None
+        handler.api_version = ""
+        handler.__len__.return_value = 0
+    refused.update = AsyncMock(side_effect=refusal)
+    other.update = AsyncMock(return_value=True)
+    vapix.api_discovery.update = AsyncMock(return_value=True)
+    vapix.interfaces = MagicMock(return_value={"a": refused, "b": other})
+    with caplog.at_level(logging.DEBUG, logger="axis.interfaces.vapix"):
+        states = await vapix.inspect_interfaces(probe=True)
+    assert states["a"].probe_attempted
+    assert not states["a"].probe_succeeded
+    assert not states["a"].supported
+    assert states["b"].probe_succeeded
+    assert "private-device-data" not in caplog.text
+    assert type(refusal).__name__ in caplog.text
+    status = getattr(refusal, "status", None)
+    assert (f"(HTTP {status})" in caplog.text) is (status is not None)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [RequestError("timeout"), ResponseError("malformed"), AxisException("other")],
+)
+async def test_inspect_interfaces_stops_on_other_probe_failures(
+    vapix: Vapix, failure: Exception
+) -> None:
+    """A lost connection or an unexpected reply still identifies the failed probe."""
+    handler = MagicMock()
+    handler.supported = False
+    handler.initialized = False
+    handler.update = AsyncMock(side_effect=failure)
+    vapix.api_discovery.update = AsyncMock(return_value=True)
+    vapix.interfaces = MagicMock(return_value={"example": handler})
+    with pytest.raises(InterfaceInspectionError) as raised:
+        await vapix.inspect_interfaces(probe=True)
+    assert raised.value.interface == "example"
+    assert raised.value.cause is failure
 
 
 @pytest.mark.parametrize(
