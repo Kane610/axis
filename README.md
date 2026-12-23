@@ -1205,9 +1205,12 @@ To see exactly what a command asked the device, add `--trace`
 (`uv run axis --trace device health --device front-door`). When the command
 ends, also when it fails, stderr lists each request sent to each device, oldest
 first: method, path with query, status (or the error name when no answer
-came), time in milliseconds, and the request body under it. Values whose name
-looks secret (passwords, tokens, keys, usernames) and Basic or Bearer tokens
-are replaced with `[redacted]`, and bodies are cut at 2 KiB. `--json` output on
+came), time in milliseconds, and under it the body sent and the body received.
+A reply shows only when it was read whole, which is how device API replies are
+read; streamed downloads are left out. Values whose name looks secret
+(passwords, tokens, keys, usernames), in query strings, JSON, form fields,
+`name=value` lines and XML, and Basic or Bearer tokens are replaced with
+`[redacted]`; bodies are cut at 2 KiB and binary bodies show only their size. `--json` output on
 stdout is unchanged.
 
 When a command fails, a `Next step:` line under the error suggests one thing to

@@ -137,6 +137,72 @@ async def test_records_requests_with_credentials_hidden(device) -> None:
     assert text.body == "Authorization: Basic [redacted]"
     assert plain.body == "plain text"
     assert busy.status == 503
+    assert query.response == "ok"
+
+
+PARAMS = "root.Brand.ProdNbr=M1075-L\nroot.Network.Eap.Password=s3cret\n"
+XML = (
+    '<?xml version="1.0"?><Users><User name="a" Password="s3cret">'
+    "<tt:Token>s3cret</tt:Token><Role>admin</Role></User></Users>"
+)
+
+
+@pytest.fixture
+async def replies(aiohttp_server):
+    """Serve a device whose replies hold credentials in different shapes."""
+
+    async def answer(request: web.Request) -> web.Response:
+        if request.path == "/json":
+            return web.json_response({"data": {"password": "s3cret", "id": 1}})
+        if request.path == "/params":
+            return web.Response(text=PARAMS)
+        if request.path == "/long-params":
+            return web.Response(text=PARAMS + "root.A.B=1\n" * 300)
+        if request.path == "/chunked":
+            response = web.StreamResponse()
+            await response.prepare(request)
+            await response.write(PARAMS.encode())
+            await response.write_eof()
+            return response
+        if request.path == "/image":
+            return web.Response(body=b"\xff\xd8\x00" * 10)
+        return web.Response(text=XML, content_type="text/xml")
+
+    app = web.Application()
+    app.router.add_get("/{tail:.*}", answer)
+    return await aiohttp_server(app)
+
+
+async def test_records_responses_with_credentials_hidden(replies) -> None:
+    """Keep the body an operation read, redacted like request bodies."""
+    log = RequestLog()
+    with record_device_requests(log):
+        for path in ("/json", "/params", "/xml", "/chunked", "/image"):
+            await send(replies, "GET", path)
+        async with (
+            ClientSession(trace_configs=[device_request_trace()]) as session,
+            session.get(replies.make_url("/unread")),
+        ):
+            pass
+        await send(replies, "GET", "/long-params")
+    entries = log.read(device_address(replies.host, replies.port))
+    assert "s3cret" not in str([entry.public() for entry in entries])
+    reply, params, xml, chunked, image, unread, long_params = entries
+    assert reply.response == '{"data":{"password":"[redacted]","id":1}}'
+    assert params.response == (
+        "root.Brand.ProdNbr=M1075-L\nroot.Network.Eap.Password=[redacted]\n"
+    )
+    assert xml.response == (
+        '<?xml version="1.0"?><Users><User name="a" Password="[redacted]">'
+        "<tt:Token>[redacted]</tt:Token><Role>admin</Role></User></Users>"
+    )
+    assert chunked.response == params.response
+    assert chunked.response_bytes == len(PARAMS)
+    assert image.response == "<30 bytes>"
+    assert unread.response == ""
+    # A cut reply is still redacted line by line.
+    assert long_params.response.startswith(params.response)
+    assert long_params.response.endswith(f"… ({300 * 11 + len(PARAMS)} bytes)")
 
 
 async def test_long_bodies_are_cut_without_breaking_characters(device) -> None:

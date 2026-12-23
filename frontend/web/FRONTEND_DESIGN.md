@@ -93,7 +93,7 @@ every command and of its own startup work, the latest 100 per device address,
 in memory; the panel reads them with `device/requests`. Rows are newest first
 and use the event log's row pattern: start time, method, path with query, the
 HTTP status or the error name when no answer came, and the duration; a row with
-a request body expands to show it. A failed or refused request shows its
+a body expands to show what was sent and what was received. A failed or refused request shows its
 outcome in the danger color, next to the text that says what happened. Secrets
 are redacted on the server before they are recorded. It reads the server's record, never the device, so unlike device views it
 refreshes on its own. The panel reads only while

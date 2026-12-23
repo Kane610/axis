@@ -316,8 +316,9 @@ export type DeviceInterface = {
 
 /**
  * One request the server sent to a device: when it started (seconds since
- * the epoch), the path with its query and the body, both with secrets
- * redacted, and the HTTP status, or the error name when no answer came.
+ * the epoch), the path with its query, the request and response bodies, all
+ * with secrets redacted, and the HTTP status, or the error name when no
+ * answer came. The response is empty when the reply was not read whole.
  */
 export type DeviceRequest = {
   started_at: number;
@@ -328,6 +329,7 @@ export type DeviceRequest = {
   error: string;
   duration_ms: number;
   response_bytes: number | null;
+  response: string;
 };
 
 /** The requests recorded for a device, oldest first. */

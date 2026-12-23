@@ -1663,9 +1663,15 @@ test("the Device requests panel lists the device's requests and clears them", as
     error: "",
     duration_ms: 12,
     response_bytes: 33,
+    response: '{"apiVersion":"1.0","data":{}}',
   };
   await respond(page, requests[1], [
-    { ...entry, path: "/axis-cgi/param.cgi?action=list", body: "" },
+    {
+      ...entry,
+      path: "/axis-cgi/param.cgi?action=list",
+      body: "",
+      response: "",
+    },
     { ...entry, status: 503 },
   ]);
   const rows = panel.getByRole("listitem");
@@ -1674,7 +1680,11 @@ test("the Device requests panel lists the device's requests and clears them", as
     "POST /axis-cgi/basicdeviceinfo.cgi · HTTP 503 · 12 ms",
   );
   await rows.first().getByText("HTTP 503").click();
-  await expect(rows.first().locator("pre")).toHaveText(entry.body);
+  await expect(rows.first().locator("pre")).toHaveText([
+    entry.body,
+    entry.response,
+  ]);
+  await expect(rows.first()).toContainText("Received");
   await expect(rows.nth(1)).toContainText("/axis-cgi/param.cgi?action=list");
 
   // It reads again while open.

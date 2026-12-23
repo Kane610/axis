@@ -1977,10 +1977,11 @@ def _device_server_request(port: int, *, fail: bool = False) -> AsyncMock:
             async with aiohttp.ClientSession(
                 trace_configs=request_trace_configs()
             ) as session:
-                await session.post(
+                response = await session.post(
                     f"http://127.0.0.1:{port}/axis-cgi/basicdeviceinfo.cgi?pwd=hunter2",
                     json={"method": "getAllProperties"},
                 )
+                await response.read()
         finally:
             await runner.cleanup()
         if fail:
@@ -2010,7 +2011,8 @@ def test_trace_prints_device_requests(
         "  POST /axis-cgi/basicdeviceinfo.cgi?pwd=[redacted] -> "
         f"{503 if fail else 200} ("
     )
-    assert '    {"method":"getAllProperties"}\n' in result.stderr
+    assert '    sent: {"method":"getAllProperties"}\n' in result.stderr
+    assert '    received: {"ok":true}\n' in result.stderr
     assert "hunter2" not in result.output
 
 

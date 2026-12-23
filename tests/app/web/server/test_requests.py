@@ -44,10 +44,11 @@ def _send_request(device_server: TestServer) -> Callable[..., Any]:
         async with aiohttp.ClientSession(
             trace_configs=request_trace_configs()
         ) as session:
-            await session.post(
+            response = await session.post(
                 device_server.make_url("/axis-cgi/basicdeviceinfo.cgi"),
                 json={"apiVersion": "1.0", "method": "getAllProperties"},
             )
+            await response.read()
         return {"apiVersion": "1.0", "data": {}}
 
     return operation

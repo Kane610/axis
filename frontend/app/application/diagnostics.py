@@ -4,7 +4,8 @@ An application turns counting on around a piece of work with
 ``count_device_requests()``, and recording with ``record_device_requests()``;
 operations started inside either, including tasks they create, report each
 request they send. Recording keeps, per device address, what a developer
-needs to see what an action sent: method, path, body, status and timing, with
+needs to see what an action sent and what came back: method, path, request
+body, status, timing and the response body once the operation reads it, with
 credentials redacted and no headers. Without an active counter or log, an
 operation's own session is created without any tracing.
 """
@@ -18,7 +19,6 @@ import json
 import re
 import time
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qsl
 
 from aiohttp import TraceConfig
 
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
         TraceRequestEndParams,
         TraceRequestExceptionParams,
         TraceRequestStartParams,
+        TraceResponseChunkReceivedParams,
     )
     from yarl import URL
 
@@ -42,8 +43,12 @@ MAX_BODY = 2048
 # Requests kept per device address; older ones are dropped.
 LOG_LIMIT = 100
 REDACTED = "[redacted]"
-# Names of form fields and query parameters, such as root.Image.I0.Enabled.
-FIELD_NAME = re.compile(r"[\w.\-\[\]]+")
+# A form field or a "name=value" line, as parameter and account CGIs send and
+# answer, with names such as root.Image.I0.Enabled.
+FIELD_PAIR = re.compile(r"(?m)(^|&)([\w.\-\[\]]+)=([^&\r\n]*)")
+# An XML element holding only text, and an attribute, with the name captured.
+XML_ELEMENT = re.compile(r"<((?:[\w.\-]+:)?([\w.\-]+))(\s[^<>]*)?>([^<]*)</\1>")
+XML_ATTRIBUTE = re.compile(r"""([\w.\-]+:)?([\w.\-]+)(\s*=\s*)(["'])(.*?)\4""")
 
 
 @dataclass
@@ -53,12 +58,15 @@ class RequestCount:
     requests: int = 0
 
 
-@dataclass(frozen=True)
+@dataclass
 class DeviceRequest:
     """One request sent to a device, as recorded for developers.
 
     ``status`` is None when no reply arrived; ``error`` then names the
     failure's type. ``response_bytes`` is None when the device did not say.
+    ``response`` is the reply's body, shown like ``body``; it is filled in
+    when the operation reads the reply, after the entry is recorded, and
+    stays empty for a reply read as a stream or not read at all.
     """
 
     started_at: float
@@ -69,6 +77,7 @@ class DeviceRequest:
     error: str
     duration_ms: int
     response_bytes: int | None
+    response: str = ""
 
     def public(self) -> dict[str, object]:
         """Return the entry as JSON-compatible values."""
@@ -152,6 +161,7 @@ class _Pending:
     url: URL
     body: bytearray = field(default_factory=bytearray)
     size: int = 0
+    entry: DeviceRequest | None = None
 
 
 def device_request_trace() -> TraceConfig:
@@ -192,6 +202,19 @@ def device_request_trace() -> TraceConfig:
         if pending := getattr(context, "pending", None):
             _finish(pending, params.response.status, "", params.response.content_length)
 
+    async def chunk_received(
+        _session: ClientSession,
+        context: SimpleNamespace,
+        params: TraceResponseChunkReceivedParams,
+    ) -> None:
+        # aiohttp reports the whole body once, when the reply is read.
+        pending = getattr(context, "pending", None)
+        if pending is not None and pending.entry is not None:
+            entry = pending.entry
+            entry.response = _body(params.chunk, len(params.chunk))
+            if entry.response_bytes is None:
+                entry.response_bytes = len(params.chunk)
+
     async def failed(
         _session: ClientSession,
         context: SimpleNamespace,
@@ -204,6 +227,7 @@ def device_request_trace() -> TraceConfig:
     trace.on_request_start.append(started)
     trace.on_request_chunk_sent.append(chunk_sent)
     trace.on_request_end.append(ended)
+    trace.on_response_chunk_received.append(chunk_received)
     trace.on_request_exception.append(failed)
     return trace
 
@@ -212,19 +236,17 @@ def _finish(
     pending: _Pending, status: int | None, error: str, response_bytes: int | None
 ) -> None:
     url = pending.url
-    pending.log.add(
-        device_address(url.host or "", url.port),
-        DeviceRequest(
-            started_at=pending.started_at,
-            method=pending.method,
-            path=_path(url.path, url.query.items()),
-            body=_body(bytes(pending.body), pending.size),
-            status=status,
-            error=error,
-            duration_ms=round((time.perf_counter() - pending.started) * 1000),
-            response_bytes=response_bytes,
-        ),
+    pending.entry = DeviceRequest(
+        started_at=pending.started_at,
+        method=pending.method,
+        path=_path(url.path, url.query.items()),
+        body=_body(bytes(pending.body), pending.size),
+        status=status,
+        error=error,
+        duration_ms=round((time.perf_counter() - pending.started) * 1000),
+        response_bytes=response_bytes,
     )
+    pending.log.add(device_address(url.host or "", url.port), pending.entry)
 
 
 def _pairs(items: Iterable[tuple[str, str]]) -> str:
@@ -263,25 +285,45 @@ def _text(data: bytes, *, truncated: bool) -> str | None:
     return None if "\x00" in text else text
 
 
+def _redact_fields(text: str) -> str:
+    """Hide the values of form fields and "name=value" lines that look secret."""
+    return FIELD_PAIR.sub(
+        lambda m: f"{m[1]}{m[2]}={REDACTED}" if _sensitive_key(m[2]) else m[0], text
+    )
+
+
+def _redact_xml(text: str) -> str:
+    """Hide the text and attribute values of XML names that look secret."""
+    text = XML_ELEMENT.sub(
+        lambda m: (
+            f"<{m[1]}{m[3] or ''}>{REDACTED}</{m[1]}>" if _sensitive_key(m[2]) else m[0]
+        ),
+        text,
+    )
+    return XML_ATTRIBUTE.sub(
+        lambda m: (
+            f"{m[1] or ''}{m[2]}{m[3]}{m[4]}{REDACTED}{m[4]}"
+            if _sensitive_key(m[2])
+            else m[0]
+        ),
+        text,
+    )
+
+
 def _body(data: bytes, size: int) -> str:
-    """Show a request body as text with credentials hidden, or as its size."""
+    """Show a request or response body as text with credentials hidden, or its size."""
     if not size:
         return ""
     truncated = size > MAX_BODY
     text = _text(data[:MAX_BODY], truncated=truncated)
     if text is None:
         return f"<{size} bytes>"
-    if truncated:
-        return f"{_redact_text(text, '')}… ({size} bytes)"
-    try:
-        return json.dumps(_redact_json(json.loads(text)), separators=(",", ":"))
-    except ValueError:
-        pass
-    try:
-        # Form fields, as account and parameter CGIs send them.
-        fields = parse_qsl(text, keep_blank_values=True, strict_parsing=True)
-    except ValueError:
-        fields = []
-    if fields and all(FIELD_NAME.fullmatch(key) for key, _ in fields):
-        return _redact_text(_pairs(fields), "")
-    return _redact_text(text, "")
+    if not truncated:
+        try:
+            return json.dumps(_redact_json(json.loads(text)), separators=(",", ":"))
+        except ValueError:
+            pass
+    if text.lstrip().startswith("<"):
+        text = _redact_xml(text)
+    text = _redact_text(_redact_fields(text), "")
+    return f"{text}… ({size} bytes)" if truncated else text

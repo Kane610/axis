@@ -240,10 +240,17 @@ for (const scheme of ["light", "dark"]) {
         error: "",
         duration_ms: 12,
         response_bytes: 33,
+        response: '{"apiVersion":"1.0","data":{}}',
       };
       await respond(page, requests[1], [
         entry,
-        { ...entry, status: null, error: "ClientConnectorError", body: "" },
+        {
+          ...entry,
+          status: null,
+          error: "ClientConnectorError",
+          body: "",
+          response: "",
+        },
         { ...entry, status: 503 },
       ]);
       await expect(panel.getByRole("listitem")).toHaveCount(3);

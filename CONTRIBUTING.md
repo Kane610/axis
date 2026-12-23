@@ -367,7 +367,9 @@ when a new kind needs advice, add it there, not to individual messages.
 Device requests are recorded in the application layer, never in the device
 library: `app.application.diagnostics` traces the app's own aiohttp sessions,
 redacts secrets before anything is kept, and stores the latest requests per
-device address while `record_device_requests(log)` is active. The CLI's
+device address, with the request body and the reply's body once it is read,
+while `record_device_requests(log)` is active. When a new body shape can carry
+credentials, add its redaction there, for requests and replies alike. The CLI's
 `--trace` and the web server's Device requests panel both read such a log.
 
 Application functions can be awaited directly: they do not prompt, print, exit,

@@ -3172,9 +3172,12 @@ slot[name=end]::slotted(*),
       >${Qr(a)}</span
     >
     · ${a.duration_ms} ms`;return o`<li>
-    ${a.body?o`<details>
+    ${a.body||a.response?o`<details>
             <summary>${e}</summary>
-            <pre>${a.body}</pre>
+            ${a.body?o`<p>Sent</p>
+                    <pre>${a.body}</pre>`:p}
+            ${a.response?o`<p>Received</p>
+                    <pre>${a.response}</pre>`:p}
           </details>`:o`<div class="request-line">${e}</div>`}
   </li>`}function fn(a,e,t){let i=a.open&&a.serial===e,s=i?a.entries:[];return o`<details
     class="device-requests"
@@ -3226,6 +3229,10 @@ slot[name=end]::slotted(*),
   }
   .device-request-list time {
     font-variant-numeric: tabular-nums;
+  }
+  .device-request-list details p {
+    margin-block: var(--axis-space-1) 0;
+    font-weight: var(--axis-font-weight-medium);
   }
   .device-request-list pre {
     white-space: pre-wrap;

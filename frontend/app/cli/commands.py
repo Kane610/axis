@@ -90,7 +90,9 @@ def _print_requests(log: RequestLog) -> None:
                 err=True,
             )
             if entry.body:
-                click.echo(f"    {entry.body}", err=True)
+                click.echo(f"    sent: {entry.body}", err=True)
+            if entry.response:
+                click.echo(f"    received: {entry.response}", err=True)
 
 
 @dataclass

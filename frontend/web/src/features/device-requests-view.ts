@@ -1,7 +1,7 @@
 /**
  * The collapsed "Device requests" panel at the bottom of the device dialog:
  * the requests the server sent to the device, newest first, each with its
- * status and time, and the request body when there was one.
+ * status and time, expanding to the bodies sent and received.
  */
 import { css, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
@@ -29,10 +29,21 @@ function renderRequest(entry: DeviceRequest) {
     · ${entry.duration_ms} ms`;
   return html`<li>
     ${
-      entry.body
+      entry.body || entry.response
         ? html`<details>
             <summary>${line}</summary>
-            <pre>${entry.body}</pre>
+            ${
+              entry.body
+                ? html`<p>Sent</p>
+                    <pre>${entry.body}</pre>`
+                : nothing
+            }
+            ${
+              entry.response
+                ? html`<p>Received</p>
+                    <pre>${entry.response}</pre>`
+                : nothing
+            }
           </details>`
         : html`<div class="request-line">${line}</div>`
     }
@@ -114,6 +125,10 @@ export const deviceRequestsStyles = css`
   }
   .device-request-list time {
     font-variant-numeric: tabular-nums;
+  }
+  .device-request-list details p {
+    margin-block: var(--axis-space-1) 0;
+    font-weight: var(--axis-font-weight-medium);
   }
   .device-request-list pre {
     white-space: pre-wrap;
