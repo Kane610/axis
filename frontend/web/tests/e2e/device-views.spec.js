@@ -1702,3 +1702,36 @@ test("the Device requests panel lists the device's requests and clears them", as
       .filter((request) => request.type === "device/requests"),
   ).toEqual([]);
 });
+
+test("the Device requests panel stops reading when its device is gone", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const saved = [...devices];
+  const { requests, sockets, tokens } = await openApp(page, saved);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const panel = page
+    .getByRole("dialog", { name: "Camera A" })
+    .locator("details.device-requests");
+  await panel.getByText("Device requests", { exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], []);
+
+  // Device A was removed elsewhere; the list read after reconnecting lacks it.
+  saved.splice(0, 1);
+  sockets[0].close({ code: 1001 });
+  await page.clock.fastForward(2100);
+  await expect.poll(() => tokens.length).toBe(2);
+  await expect(page.getByRole("button", { name: /Camera A/ })).toHaveCount(0);
+  // Answer the read sent on reconnecting, which would schedule the next one.
+  for (const request of requests.slice(2))
+    if (request.type === "device/requests") await respond(page, request, []);
+  const count = requests.length;
+  await page.clock.fastForward(6000);
+  expect(
+    requests
+      .slice(count)
+      .filter((request) => request.type === "device/requests"),
+  ).toEqual([]);
+});

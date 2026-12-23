@@ -408,6 +408,12 @@ class AxisApp extends LitElement {
     }
   };
 
+  /** Stop reading device requests once their device is no longer shown. */
+  protected willUpdate(): void {
+    const serial = this.deviceRequests.serial;
+    if (serial && serial !== this.state.selected) this.deviceRequests.reset();
+  }
+
   protected updated(): void {
     const dialog = this.renderRoot.querySelector("dialog");
     if (!dialog) return;
