@@ -20,7 +20,7 @@ from aiohttp import (
     TraceConfig,
 )
 
-from app.application.diagnostics import count_request_trace
+from app.application.diagnostics import device_request_trace
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -92,7 +92,7 @@ class DeviceSessions:
                     ssl=verify_ssl, keepalive_timeout=IDLE_TIMEOUT, limit=0
                 ),
                 cookie_jar=DummyCookieJar(),
-                trace_configs=[count_request_trace(), _connection_trace()],
+                trace_configs=[device_request_trace(), _connection_trace()],
             )
         return session
 

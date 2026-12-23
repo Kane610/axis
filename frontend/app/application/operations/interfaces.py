@@ -29,11 +29,11 @@ if TYPE_CHECKING:
 
 from app.application.operations.connection import (
     _device,
-    _redact_text,
     _row,
     normalize_payload,
 )
 from app.application.operations.siren_and_light import read_siren_and_light
+from app.application.redaction import _redact_text
 
 
 def _api_rows(device: AxisDevice) -> list[dict[str, object]]:

@@ -1,14 +1,25 @@
-"""Test counting the HTTP requests application operations send to devices."""
+"""Test counting and recording the HTTP requests operations send to devices."""
 
 import asyncio
+from dataclasses import replace
 from unittest.mock import patch
 
-from aiohttp import web
+from aiohttp import ClientConnectionError, ClientSession, web
 import pytest
 
 from app.application import operations
-from app.application.diagnostics import count_device_requests, request_trace_configs
+from app.application.diagnostics import (
+    MAX_BODY,
+    DeviceRequest,
+    RequestLog,
+    count_device_requests,
+    device_address,
+    device_request_trace,
+    record_device_requests,
+    request_trace_configs,
+)
 from app.application.records import ConnectionSettings, DeviceRecord
+from app.application.sessions import DeviceSessions
 
 
 @pytest.fixture
@@ -62,3 +73,140 @@ async def test_counters_do_not_leak_between_tasks(record: DeviceRecord) -> None:
 
     assert await asyncio.gather(counted(1), counted(3)) == [1, 3]
     assert request_trace_configs() == []
+
+
+@pytest.fixture
+async def device(aiohttp_server):
+    """Serve a device that answers any path and method."""
+
+    async def answer(request: web.Request) -> web.Response:
+        await request.read()
+        status = 503 if request.path == "/busy" else 200
+        return web.Response(text="ok", status=status)
+
+    app = web.Application()
+    app.router.add_route("*", "/{tail:.*}", answer)
+    return await aiohttp_server(app)
+
+
+async def send(server, method: str, path: str, **kwargs: object) -> None:
+    """Send one request through a traced session."""
+    async with (
+        ClientSession(trace_configs=[device_request_trace()]) as session,
+        session.request(method, server.make_url(path), **kwargs) as response,
+    ):
+        await response.read()
+
+
+async def test_records_requests_with_credentials_hidden(device) -> None:
+    """Keep method, path, body, status and timing, but never credentials."""
+    log = RequestLog()
+    with record_device_requests(log):
+        await send(
+            device, "GET", "/axis-cgi/pwdgrp.cgi?action=update&user=a&pwd=s3cret"
+        )
+        await send(
+            device,
+            "POST",
+            "/axis-cgi/apidiscovery.cgi",
+            json={"method": "getApiList", "params": {"Password": "s3cret", "x": [1]}},
+        )
+        await send(device, "POST", "/form", data={"pwd": "s3cret", "user": "a"})
+        await send(device, "POST", "/upload", data=b"\x00\x01binary")
+        await send(
+            device, "POST", "/text", data="Authorization: Basic cm9vdDpzM2NyZXQ="
+        )
+        await send(device, "POST", "/notjson", data="plain text")
+        await send(device, "GET", "/busy")
+    entries = log.read(device_address(device.host, device.port))
+    assert "s3cret" not in str([entry.public() for entry in entries])
+    query, body, form, binary, text, plain, busy = entries
+    assert query.method == "GET"
+    assert query.path == "/axis-cgi/pwdgrp.cgi?action=update&user=a&pwd=[redacted]"
+    assert query.body == ""
+    assert query.status == 200
+    assert query.error == ""
+    assert query.response_bytes == 2
+    assert query.duration_ms >= 0
+    assert query.started_at > 0
+    assert body.body == (
+        '{"method":"getApiList","params":{"Password":"[redacted]","x":[1]}}'
+    )
+    assert form.body == "pwd=[redacted]&user=a"
+    assert binary.body == "<8 bytes>"
+    assert text.body == "Authorization: Basic [redacted]"
+    assert plain.body == "plain text"
+    assert busy.status == 503
+
+
+async def test_long_bodies_are_cut_without_breaking_characters(device) -> None:
+    """Show the start of a long text body and its size."""
+    log = RequestLog()
+    long_text = "å" * MAX_BODY
+    with record_device_requests(log):
+        await send(device, "POST", "/long", data=long_text.encode())
+        await send(device, "POST", "/long-binary", data=b"\xff" * (MAX_BODY + 10))
+    text, binary = log.read(device_address(device.host, device.port))
+    size = len(long_text.encode())
+    assert text.body.endswith(f"… ({size} bytes)")
+    assert text.body.startswith("å" * 100)
+    assert binary.body == f"<{MAX_BODY + 10} bytes>"
+
+
+async def test_failed_requests_name_the_error(unused_tcp_port: int) -> None:
+    """A request that gets no reply records the failure's type and no status."""
+    log = RequestLog()
+    with record_device_requests(log), pytest.raises(ClientConnectionError):
+        async with (
+            ClientSession(trace_configs=[device_request_trace()]) as session,
+            session.get(f"http://127.0.0.1:{unused_tcp_port}/x"),
+        ):
+            pass
+    (entry,) = log.read(device_address("127.0.0.1", unused_tcp_port))
+    assert entry.status is None
+    assert entry.error == "ClientConnectorError"
+
+
+async def test_log_keeps_the_latest_requests_per_address() -> None:
+    """Drop the oldest entries beyond the limit and clear one address at a time."""
+    log = RequestLog(limit=2)
+    entry = DeviceRequest(0, "GET", "/", "", 200, "", 1, None)
+    for path in ("/1", "/2", "/3"):
+        log.add("a:80", replace(entry, path=path))
+    log.add("b:80", entry)
+    assert [item.path for item in log.read("a:80")] == ["/2", "/3"]
+    log.clear("a:80")
+    log.clear("missing:1")
+    assert log.read("a:80") == []
+    assert log.read("b:80") == [entry]
+    assert device_address("[FE80::1]", 443) == "fe80::1:443"
+    assert device_address("Camera.local", None) == "camera.local:"
+
+
+async def test_operations_record_in_own_and_shared_sessions(
+    record: DeviceRecord,
+) -> None:
+    """Operations report requests while a log is active, also in shared reads."""
+    log = RequestLog()
+    address = device_address(record.config.host, record.config.port)
+    assert request_trace_configs() == []
+    with record_device_requests(log):
+        assert len(request_trace_configs()) == 1
+        await operations.probe_device(record)
+        sessions = DeviceSessions()
+        try:
+            await sessions.read(lambda: operations.probe_device(record))
+        finally:
+            await sessions.close()
+    assert [entry.method for entry in log.read(address)] == ["HEAD", "HEAD"]
+    await operations.probe_device(record)
+    assert len(log.read(address)) == 2
+
+
+async def test_untraced_requests_are_ignored(device) -> None:
+    """A traced session outside a recording block counts nothing and records nothing."""
+    log = RequestLog()
+    with count_device_requests() as count:
+        await send(device, "POST", "/x", data="body")
+    assert count.requests == 1
+    assert log.read(device_address(device.host, device.port)) == []
