@@ -1210,6 +1210,10 @@ looks secret (passwords, tokens, keys, usernames) and Basic or Bearer tokens
 are replaced with `[redacted]`, and bodies are cut at 2 KiB. `--json` output on
 stdout is unchanged.
 
+When a command fails, a `Next step:` line under the error suggests one thing to
+try, such as checking the saved password or running the command again with
+`--trace`.
+
 ### Sirens and lights
 
 `axis siren` works with devices that have the Siren and light API, such as

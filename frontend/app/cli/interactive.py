@@ -15,7 +15,7 @@ from prompt_toolkit.completion import Completer, Completion
 from prompt_toolkit.history import DummyHistory
 
 from app.application import operations
-from app.application.errors import StorageError
+from app.application.errors import StorageError, next_step
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -25,6 +25,18 @@ if TYPE_CHECKING:
 
     from app.application.records import DeviceRecord
     from app.cli.commands import Runtime
+
+
+CLI_REQUEST_LOG = "run the command again with axis --trace"
+
+
+def report_error(exc: StorageError | operations.OperationError) -> None:
+    """Write a failure to stderr, then one thing to try when one fits."""
+    click.echo(f"Error: {exc}", err=True)
+    if isinstance(exc, operations.OperationError):
+        hint = next_step(exc, request_log=CLI_REQUEST_LOG)
+        if hint:
+            click.echo(f"Next step: {hint}", err=True)
 
 
 def display_text(value: str) -> str:
@@ -151,7 +163,7 @@ def execute(
     except click.ClickException as exc:
         exc.show()
     except (StorageError, operations.OperationError) as exc:
-        click.echo(f"Error: {exc}", err=True)
+        report_error(exc)
     except KeyboardInterrupt, click.Abort:
         click.echo(
             "Interrupted; returning to navigation. No operation will be retried automatically.",
@@ -742,7 +754,7 @@ def launch(runtime: Runtime, command: click.Group) -> None:
             args = guided_arguments(runtime, entry, choose_device=not using_device)
             execute(runtime, command, [*paths[entry], *args], guided=True)
         except (StorageError, operations.OperationError) as exc:
-            click.echo(f"Error: {exc}", err=True)
+            report_error(exc)
         except click.ClickException as exc:
             exc.show()
         except KeyboardInterrupt, click.Abort, EOFError:

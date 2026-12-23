@@ -1103,6 +1103,33 @@ def test_main_error_contract(error: BaseException, code: int) -> None:
     assert caught.value.code == code
 
 
+@pytest.mark.parametrize(
+    ("error", "hint"),
+    [
+        (
+            operations.OperationError("Refused.", kind="authentication"),
+            "Next step: Check the username and password saved for this device.\n",
+        ),
+        (
+            operations.OperationError("Refused.", kind="response", http_status=400),
+            (
+                "Next step: To see what was sent and what the device answered, "
+                "run the command again with axis --trace.\n"
+            ),
+        ),
+        (operations.OperationError("Bad input.", kind="validation"), ""),
+        (StorageError("Registry failed."), ""),
+    ],
+)
+def test_main_prints_a_next_step(
+    error: Exception, hint: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A failure is followed by one thing to try, when one fits."""
+    with patch.object(cli, "main", side_effect=error), pytest.raises(SystemExit):
+        commands.main()
+    assert capsys.readouterr().err == f"Error: {error}\n{hint}"
+
+
 def test_main_success_and_explicit_failure() -> None:
     """Explicit diagnostic failure remains nonzero outside Click's standalone mode."""
     with patch.object(cli, "main", return_value=None):

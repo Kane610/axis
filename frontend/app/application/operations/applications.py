@@ -96,7 +96,7 @@ async def _control_application(
             msg = "Application action outcome is unknown. Check the application before trying again."
             raise OperationError(msg, kind=failure.kind, outcome_unknown=True) from None
         if failure.kind == ErrorKind.AUTHENTICATION:
-            msg = "Device authentication failed. Check the saved credentials."
+            msg = "Device authentication failed."
             raise OperationError(msg, kind=failure.kind) from None
         if failure.kind == ErrorKind.PERMISSION:
             msg = "Administrator permission is required to manage applications."

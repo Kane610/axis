@@ -828,6 +828,9 @@ Show refresh errors within the affected view without replacing cached content
 or opening another dialog. Keep the error until a successful retry. If there is
 no data, show the error and a Retry action. Write errors remain in the
 originating view or dialog; explicitly warn if the outcome is uncertain.
+Error messages from the server end with one next step when one fits, such as
+checking the saved password or opening Device requests to see what was sent;
+show the message as it is.
 Preserve current confirmation, pending-operation, and verification safeguards.
 
 Put each action with what it changes:

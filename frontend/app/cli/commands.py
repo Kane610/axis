@@ -2039,7 +2039,7 @@ def main() -> None:
             if isinstance(result, int) and result:
                 raise SystemExit(result)
     except (operations.OperationError, StorageError) as exc:
-        click.echo(f"Error: {exc}", err=True)
+        interactive.report_error(exc)
         raise SystemExit(1) from exc
     except click.ClickException as exc:
         exc.show()

@@ -410,7 +410,12 @@ async def test_library_refusal_is_reported_as_validation(
             False,
         ),
         (RequestError("lost"), ErrorKind.CONNECTION, "stop outcome is unknown", True),
-        (Forbidden("no"), ErrorKind.PERMISSION, "operator or administrator", False),
+        (
+            Forbidden("no"),
+            ErrorKind.PERMISSION,
+            "may not stop the siren and light",
+            False,
+        ),
     ],
 )
 async def test_failed_change_is_reported_once(

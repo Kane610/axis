@@ -227,7 +227,12 @@ async def test_write_checks_device(
         ),
         (ApiError(2104, ""), ErrorKind.OPERATION, False, r"\(code 2104\)\.$"),
         (RequestError("lost"), ErrorKind.CONNECTION, True, "outcome is unknown"),
-        (Forbidden("no"), ErrorKind.PERMISSION, False, "operator or administrator"),
+        (
+            Forbidden("no"),
+            ErrorKind.PERMISSION,
+            False,
+            "may not start the siren and light",
+        ),
         (Unauthorized("no"), ErrorKind.AUTHENTICATION, False, "failed"),
     ],
 )

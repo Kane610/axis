@@ -45,7 +45,7 @@ async def restart_device(record: DeviceRecord, *, confirmed: bool = False) -> No
                     msg, kind=failure.kind, outcome_unknown=True
                 ) from None
             if failure.kind == ErrorKind.AUTHENTICATION:
-                msg = "Device authentication failed. Check the saved credentials."
+                msg = "Device authentication failed."
                 raise OperationError(msg, kind=failure.kind) from None
             if failure.kind == ErrorKind.PERMISSION:
                 msg = "Administrator permission is required to restart this device."

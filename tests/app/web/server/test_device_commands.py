@@ -426,7 +426,10 @@ async def test_application_support_command(
     )
     result = await command(socket, type="device/application-support", device="SERIAL")
     assert result["error"]["code"] == "unsupported"
-    assert result["error"]["message"] == "Application support could not be determined."
+    assert result["error"]["message"] == (
+        "Application support could not be determined. The device may not offer "
+        "this API; check the APIs it lists."
+    )
 
 
 async def test_application_policy_and_license_commands(

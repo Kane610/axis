@@ -6,7 +6,12 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from app.application.diagnostics import count_device_requests
-from app.application.errors import ErrorKind, OperationError, StorageError
+from app.application.errors import (
+    ErrorKind,
+    OperationError,
+    StorageError,
+    next_step,
+)
 from app.web.server.commands import _execute, _find_command
 from app.web.server.coordination import COMMAND_TIMEOUT, _WebResult
 from app.web.server.state import DEVICE_TIMED_OUT
@@ -16,6 +21,7 @@ if TYPE_CHECKING:
 
 LOGGER = logging.getLogger(__name__)
 TIMING_LOGGER = logging.getLogger("app.web.timing")
+WEB_REQUEST_LOG = "open Device requests at the bottom of the device dialog"
 
 
 async def _respond(request: _Request) -> None:
@@ -50,7 +56,11 @@ def _command_name(command: object) -> str:
 
 
 def _error_text(command: _Command, err: OperationError) -> str:
-    """Choose advice the user can act on, or keep the operation's own text."""
+    """Choose advice the user can act on, or the operation's text and a next step.
+
+    The connection and timeout messages already say what to check, so only
+    other failures get a next step.
+    """
     if err.outcome_unknown:
         return str(err)
     if command.failure_message is not None and err.kind != ErrorKind.VALIDATION:
@@ -59,7 +69,12 @@ def _error_text(command: _Command, err: OperationError) -> str:
         return command.connection_message
     if err.kind == ErrorKind.TIMEOUT:
         return DEVICE_TIMED_OUT
-    return str(err)
+    hint = (
+        None
+        if err.kind == ErrorKind.CONNECTION
+        else next_step(err, request_log=WEB_REQUEST_LOG)
+    )
+    return f"{err} {hint}" if hint else str(err)
 
 
 async def _response(request: _Request) -> dict[str, Any]:
