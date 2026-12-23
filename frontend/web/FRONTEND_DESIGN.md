@@ -84,6 +84,23 @@ expandable rows. Source summaries, like topic buttons, outlive the event
 history. The interface does not mention the history limit; the latest data is
 what most use needs.
 
+### Device requests
+
+The device dialog ends with a collapsed "Device requests" panel under every
+device view except Settings, so a developer can act in any view and see the
+VAPIX requests it made without switching. The server records the requests of
+every command and of its own startup work, the latest 100 per device address,
+in memory; the panel reads them with `device/requests`. Rows are newest first
+and use the event log's row pattern: start time, method, path with query, the
+HTTP status or the error name when no answer came, and the duration; a row with
+a request body expands to show it. A failed or refused request shows its
+outcome in the danger color, next to the text that says what happened. Secrets
+are redacted on the server before they are recorded. It reads the server's record, never the device, so unlike device views it
+refreshes on its own. The panel reads only while
+it is open and the server is connected, every two seconds and again after
+reconnecting, and stops when it closes or the device dialog closes. Clear
+requests asks the server to forget the device's requests.
+
 ### API list
 
 Sort APIs alphabetically by name, falling back to ID when the name is missing.
@@ -904,6 +921,7 @@ once a frame instead of on each assignment.
 | [Server settings controller](src/features/server-settings.ts)                   | Group drafts, partial saves, folder browsing, catalogue request ordering, and cache clearing                                                                                                                                                        |
 | [Server settings view](src/features/server-settings-view.ts)                    | Settings group list, forms, and child-dialog presentation                                                                                                                                                                                           |
 | [API probe](src/features/api-probe.ts)                                          | Probe an API: the form's values, one read at a time, and the device's reply; its dialog is [api-probe-view.ts](src/features/api-probe-view.ts)                                                                                                      |
+| [Device requests](src/features/device-requests.ts)                              | The Device requests panel: polling while it is open and connected, newest first, and Clear requests; its panel is [device-requests-view.ts](src/features/device-requests-view.ts)                                                                   |
 | [Interfaces controller](src/features/interfaces.ts)                             | Interface selection, result reads, modal focus/visibility, configuration API details, and confirmed device restart; owns the editors below                                                                                                          |
 | [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, siren, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                                         |
 | [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |

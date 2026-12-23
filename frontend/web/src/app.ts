@@ -29,6 +29,11 @@ import { InterfacesController } from "./features/interfaces";
 import { ApiProbeController } from "./features/api-probe";
 import { renderApiProbeDialog } from "./features/api-probe-view";
 import { EventsController } from "./features/events";
+import { DeviceRequestsController } from "./features/device-requests";
+import {
+  deviceRequestsStyles,
+  renderDeviceRequests,
+} from "./features/device-requests-view";
 import {
   DeviceViewReadsController,
   type DeviceCapabilities,
@@ -97,6 +102,7 @@ class AxisApp extends LitElement {
     applicationsStyles,
     deviceViewsStyles,
     firmwareUpdatesStyles,
+    deviceRequestsStyles,
     appStyles,
   ];
 
@@ -237,6 +243,14 @@ class AxisApp extends LitElement {
     updateComplete: () => this.updateComplete,
     root: () => this.renderRoot,
   });
+
+  private readonly deviceRequests = new DeviceRequestsController(
+    this.connection,
+    {
+      requestUpdate: () => this.requestUpdate(),
+      connected: () => this.state.status === "connected",
+    },
+  );
 
   private readonly interfaces: InterfacesController = new InterfacesController(
     this.connection,
@@ -480,6 +494,7 @@ class AxisApp extends LitElement {
     this.deviceSettings.registration = null;
     this.serverSettings.close();
     this.apiProbe.reset();
+    this.deviceRequests.reset();
     this.deviceSettings.settings = null;
     this.deviceSettings.connectionTest = null;
     this.state.selected = "";
@@ -506,6 +521,7 @@ class AxisApp extends LitElement {
         : "";
     if (status === "connected") {
       if (this.events.open) this.events.start();
+      this.deviceRequests.resume();
       void this.refreshDevices(reconnected);
       void this.discovery.scan();
       this.applications.reconnect();
@@ -863,6 +879,7 @@ class AxisApp extends LitElement {
           ${this.serverSettings.state.open ? renderServerSettings(this.serverSettings) : nothing}
           ${this.deviceSettings.registration ? this.deviceSettingsView.renderRegistration(this.deviceSettings.registration) : nothing}
           ${this.deviceSettings.settings ? this.deviceSettingsView.renderSettings() : device && this.events.open ? this.eventsView.renderEvents() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
+          ${device && !this.deviceSettings.settings ? renderDeviceRequests(this.deviceRequests, device.serial, connected) : nothing}
         `}
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}

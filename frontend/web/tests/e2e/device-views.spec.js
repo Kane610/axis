@@ -1639,3 +1639,66 @@ test("Probe an API sends one read and shows the device's reply as it is", async 
   await expect(trigger).toBeFocused();
   expect(requests).toHaveLength(5);
 });
+
+test("the Device requests panel lists the device's requests and clears them", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const panel = dialog.locator("details.device-requests");
+  await panel.getByText("Device requests", { exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
+    type: "device/requests",
+    device: "A",
+  });
+  const entry = {
+    started_at: 1766500000.123,
+    method: "POST",
+    path: "/axis-cgi/basicdeviceinfo.cgi",
+    body: '{"apiVersion":"1.0","method":"getAllProperties"}',
+    status: 200,
+    error: "",
+    duration_ms: 12,
+    response_bytes: 33,
+  };
+  await respond(page, requests[1], [
+    { ...entry, path: "/axis-cgi/param.cgi?action=list", body: "" },
+    { ...entry, status: 503 },
+  ]);
+  const rows = panel.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(
+    "POST /axis-cgi/basicdeviceinfo.cgi · HTTP 503 · 12 ms",
+  );
+  await rows.first().getByText("HTTP 503").click();
+  await expect(rows.first().locator("pre")).toHaveText(entry.body);
+  await expect(rows.nth(1)).toContainText("/axis-cgi/param.cgi?action=list");
+
+  // It reads again while open.
+  await expect.poll(() => requests.length, { timeout: 5000 }).toBe(3);
+  await respond(page, requests[2], [entry]);
+  await expect(rows).toHaveCount(1);
+
+  await panel.getByRole("button", { name: "Clear requests" }).click();
+  await expect
+    .poll(() => requests.map((request) => request.type))
+    .toContain("device/requests-clear");
+  const clear = requests.find(
+    (request) => request.type === "device/requests-clear",
+  );
+  await respond(page, clear, null);
+  await expect(panel.getByText("No requests recorded yet.")).toBeVisible();
+
+  // Closing the panel stops the reads.
+  await panel.getByText("Device requests", { exact: true }).click();
+  const count = requests.length;
+  await page.waitForTimeout(2500);
+  expect(
+    requests
+      .slice(count)
+      .filter((request) => request.type === "device/requests"),
+  ).toEqual([]);
+});

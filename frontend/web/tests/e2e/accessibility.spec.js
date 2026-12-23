@@ -221,6 +221,36 @@ for (const scheme of ["light", "dark"]) {
       await expectAccessible(page, "firmware upgrade with options");
     });
 
+    test("the Device requests panel passes axe at 390 px", async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const { requests } = await openApp(page);
+      await select(page, "A", requests, 1);
+      await respond(page, requests[0], health("Camera"));
+      const panel = page
+        .getByRole("dialog", { name: "Camera A" })
+        .locator("details.device-requests");
+      await panel.getByText("Device requests", { exact: true }).click();
+      await expect.poll(() => requests.length).toBe(2);
+      const entry = {
+        started_at: 1766500000.123,
+        method: "POST",
+        path: "/axis-cgi/basicdeviceinfo.cgi?pwd=[redacted]",
+        body: '{"apiVersion":"1.0","method":"getAllProperties"}',
+        status: 200,
+        error: "",
+        duration_ms: 12,
+        response_bytes: 33,
+      };
+      await respond(page, requests[1], [
+        entry,
+        { ...entry, status: null, error: "ClientConnectorError", body: "" },
+        { ...entry, status: 503 },
+      ]);
+      await expect(panel.getByRole("listitem")).toHaveCount(3);
+      await panel.getByText("HTTP 503").click();
+      await expectAccessible(page, "Device requests");
+    });
+
     test("device views pass axe", async ({ page }) => {
       const { requests } = await openApp(page);
       await select(page, "A", requests, 1);
