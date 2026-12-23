@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from app.application import operations
+from app.application.diagnostics import device_address
 from app.application.errors import StorageError
 from app.application.records import DiscoverySnapshot
 from app.web.server.catalog_commands import CATALOG_COMMANDS
@@ -163,12 +164,33 @@ async def _clear_cache(request: _Request) -> object:
     return None
 
 
+def _requests_address(request: _Request) -> str:
+    """Name the address the requested device's requests are recorded under."""
+    config = request.device().config
+    port = config.port or (443 if config.web_proto == "https" else 80)
+    return device_address(config.host, port)
+
+
+async def _device_requests(request: _Request) -> object:
+    """List the latest requests sent to a saved device, oldest first."""
+    address = _requests_address(request)
+    return [entry.public() for entry in request.server.request_log.read(address)]
+
+
+async def _clear_device_requests(request: _Request) -> object:
+    """Forget the requests recorded for a saved device."""
+    request.server.request_log.clear(_requests_address(request))
+    return None
+
+
 UNKNOWN = _Command(_reject)
 
 SERVER_COMMANDS = {
     "device/configure": _Command(
         _change_saved_settings, connection_message=CHECK_CONNECTION_SETTINGS
     ),
+    "device/requests": _Command(_device_requests),
+    "device/requests-clear": _Command(_clear_device_requests),
     "device/settings": _Command(_saved_settings),
     "device/test-connection": _Command(
         _saved_settings, connection_message=CHECK_CONNECTION_SETTINGS

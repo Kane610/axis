@@ -210,5 +210,17 @@
     "serial": "SERIAL"
   },
   "device/siren-start": { "light_id": null, "siren_id": 1 },
-  "device/siren-config": { "task_id": "7" }
+  "device/siren-config": { "task_id": "7" },
+  "device/requests": [
+    {
+      "started_at": 1766500000.123,
+      "method": "POST",
+      "path": "/axis-cgi/basicdeviceinfo.cgi",
+      "body": "{\"apiVersion\":\"1.0\",\"method\":\"getAllProperties\"}",
+      "status": 200,
+      "error": "",
+      "duration_ms": 12,
+      "response_bytes": 33
+    }
+  ]
 }
