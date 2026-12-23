@@ -87,6 +87,10 @@ class RequestLog:
         """Record one request, dropping the oldest beyond the limit."""
         self._entries.setdefault(address, deque(maxlen=self._limit)).append(entry)
 
+    def addresses(self) -> list[str]:
+        """Return the addresses with recorded requests, in first-seen order."""
+        return list(self._entries)
+
     def read(self, address: str) -> list[DeviceRequest]:
         """Return an address's requests, oldest first."""
         return list(self._entries.get(address, ()))

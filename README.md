@@ -1201,6 +1201,15 @@ Exit statuses are 0 (success), 1 (operation failure), 2 (usage error), and 130
 (interrupted). Sensitive values are redacted from reads. `--debug` enables
 safe CLI lifecycle diagnostics, not raw credential-bearing HTTP logging.
 
+To see exactly what a command asked the device, add `--trace`
+(`uv run axis --trace device health --device front-door`). When the command
+ends, also when it fails, stderr lists each request sent to each device, oldest
+first: method, path with query, status (or the error name when no answer
+came), time in milliseconds, and the request body under it. Values whose name
+looks secret (passwords, tokens, keys, usernames) and Basic or Bearer tokens
+are replaced with `[redacted]`, and bodies are cut at 2 KiB. `--json` output on
+stdout is unchanged.
+
 ### Sirens and lights
 
 `axis siren` works with devices that have the Siren and light API, such as
