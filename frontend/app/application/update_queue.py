@@ -215,7 +215,7 @@ class UpdateQueue[JobT: UpdateJob]:
         try:
             await execute(job)
         except asyncio.CancelledError:
-            job.update("unknown", "Server stopped. Check the device before retrying.")
+            job.update("unknown", "Interrupted. Check the device before trying again.")
             raise
         except OperationError as exc:
             job.update("unknown" if exc.outcome_unknown else "failed", str(exc))

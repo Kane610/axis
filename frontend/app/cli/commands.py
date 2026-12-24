@@ -2017,8 +2017,12 @@ def applications_update(
     rows = [
         row for row in found.rows if row.update and (not names or named(row, names))
     ]
-    updates, left_out = runtime.run(review_updates(found.records, rows, packages))
-    found.report(left_out)
+    review = runtime.run(review_updates(found.records, rows, packages))
+    updates = review.updates
+    found.report(review.failed)
+    for row, reason in review.left_out:
+        line = f"Left out {row.nice_name or row.name} on {found.name(row.device)}"
+        click.echo(interactive.display_text(f"{line}: {reason}"), err=True)
     if updates:
         carry_out_updates(runtime, found, updates, folder, yes=yes)
     if updates or as_json:
@@ -2038,7 +2042,9 @@ def applications_update(
 def named(row: InstalledApplication, names: tuple[str, ...]) -> bool:
     """Tell whether a row's package name or shown name is among the names given."""
     wanted = {name.casefold() for name in names}
-    return bool(wanted & {row.name.casefold(), row.nice_name.casefold()})
+    # A device may send no shown name, which must not match an empty argument.
+    known = {name.casefold() for name in (row.name, row.nice_name) if name}
+    return bool(wanted & known)
 
 
 def carry_out_updates(
@@ -2085,9 +2091,8 @@ def carry_out_updates(
         while waiting and waiting[0].finished_at is not None:
             update = waiting.pop(0)
             if update.stage != "updated":
-                click.echo(
-                    f"  {update.stage.capitalize()}: {update_message(update)}", err=True
-                )
+                reason = interactive.display_text(update_message(update))
+                click.echo(f"  {update.stage.capitalize()}: {reason}", err=True)
 
     async def run() -> None:
         queue = UpdateQueue(execute, on_change=report)

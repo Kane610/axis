@@ -10,6 +10,11 @@ from app.application.acap_catalog import (
     assess_update,
     version_key,
 )
+from app.application.application_overview import (
+    DeviceApplications,
+    newer_package,
+    newest_first,
+)
 from app.application.errors import ErrorKind, OperationError, _failure
 from axis.errors import (
     Forbidden,
@@ -120,13 +125,21 @@ async def _acap_device_info(
 async def application_updates(
     record: DeviceRecord, packages: list[Package]
 ) -> list[dict[str, object]]:
-    """Compare local packages with installed applications on a verified device."""
+    """Compare local packages with installed applications on a verified device.
+
+    Each result lists every package for one application under ``candidates``,
+    also those that need a closer look. ``update`` is the version that the
+    application can be updated to without one, or empty with the ``reason``,
+    by the same rule as in ``compare_applications``.
+    """
     if not packages:
         return []
+    ordered = newest_first(packages)
     async with _device(record.config) as device:
         async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
             architecture, firmware, policy = await _acap_device_info(device, record)
             installed = await device.vapix.applications.list_applications()
+        target = DeviceApplications(record.serial, architecture, firmware, [])
         results: list[dict[str, object]] = []
         for app in installed.values():
             candidates: list[tuple[Package, UpdateAssessment]] = []
@@ -155,12 +168,19 @@ async def application_updates(
                     replacement = replacements.get(candidate["package"]["digest"])
                     if replacement is not None:
                         candidate["replacement"] = _assessment_details(replacement)
+                update, reason = newer_package(
+                    {"name": app.name, "version": app.version, "vendor": app.vendor},
+                    target,
+                    ordered,
+                )
                 results.append(
                     {
                         "name": _text(app.name, device.config.password),
                         "version": _text(app.version, device.config.password),
                         "status": app.status.value,
                         "vendor": _text(app.vendor, device.config.password),
+                        "update": update,
+                        "reason": _text(reason, device.config.password),
                         "candidates": ranked,
                     }
                 )

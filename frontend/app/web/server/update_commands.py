@@ -17,6 +17,8 @@ from app.web.server.uploads import _warnings
 if TYPE_CHECKING:
     from app.web.server.state import _Request
 
+MAX_BATCH = 1000
+
 
 async def _read_progress(request: _Request) -> object:
     return request.server.updates.read()
@@ -40,7 +42,6 @@ def _confirmed_batch(message: dict[str, Any]) -> tuple[list[dict[str, Any]], int
         message.get("confirmed") is not True
         or not isinstance(selected, list)
         or not selected
-        or len(selected) > 1000
         or not all(
             isinstance(item, dict) and isinstance(item.get("device"), str)
             for item in selected
@@ -48,6 +49,9 @@ def _confirmed_batch(message: dict[str, Any]) -> tuple[list[dict[str, Any]], int
         or type(concurrency) is not int
     ):
         raise ValueError
+    if len(selected) > MAX_BATCH:
+        msg = f"Choose at most {MAX_BATCH} updates at a time."
+        raise OperationError(msg, kind=ErrorKind.VALIDATION)
     return selected, concurrency
 
 

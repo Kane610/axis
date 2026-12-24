@@ -344,6 +344,7 @@ def test_cache_sanitizes_supported_view_sections(cache: DeviceViewCache) -> None
                 "status": "Running",
                 "version": "1",
                 "signature_status": "signed",
+                "vendor": "Vendor",
                 "resources": ["excluded"],
             }
         ],
@@ -369,6 +370,14 @@ def test_cache_sanitizes_supported_view_sections(cache: DeviceViewCache) -> None
         "applications",
         "policy",
         "updates",
+    }
+    assert cache.read()["devices"]["SERIAL"]["applications"]["data"][0] == {
+        "name": "app",
+        "nice_name": "App",
+        "status": "Running",
+        "version": "1",
+        "signature_status": "signed",
+        "vendor": "Vendor",
     }
     assert cache.read()["devices"]["SERIAL"]["updates"]["data"][0] == {
         "name": "app",

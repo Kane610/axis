@@ -412,6 +412,8 @@ export const newerPackages = ({ device: serial }) =>
       version: row.version,
       status: row.status,
       vendor: "Example Ltd",
+      update: row.update,
+      reason: "",
       candidates: [
         candidate(
           row.name,
@@ -439,6 +441,8 @@ const ANSWERS = {
       version: "2.0.1",
       status: "Stopped",
       vendor: "Example Ltd",
+      update: "2.1.0",
+      reason: "",
       candidates: [
         candidate("licensed", "2.1.0", {
           replacement: {

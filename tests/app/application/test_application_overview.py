@@ -1,5 +1,7 @@
 """Test which package is offered for an application on each of several devices."""
 
+from dataclasses import replace
+
 import pytest
 
 from app.application.acap_catalog import Package
@@ -133,6 +135,20 @@ def test_offers_the_newest_package_that_suits_the_device(
         "A1", "counter", "Counter", installed, "Running", update, reason
     )
     assert row.public()["update"] == update
+
+
+def test_a_package_from_another_vendor_needs_a_closer_look() -> None:
+    """Offer only the vendor's own packages, when both vendors are known."""
+    other = replace(package("1.4.0"), vendor="Other")
+    known = [{**app("1.2.0"), "vendor": "VENDOR "}]
+    target = DeviceApplications("A1", "aarch64", "12.10.70", known)
+    (row,) = compare_applications([target], [other])
+    reason = "Version 1.4.0 is from another vendor, Other."
+    assert (row.update, row.reason) == ("", reason)
+    (row,) = compare_applications([target], [other, package("1.3.0")])
+    assert (row.update, row.reason) == ("1.3.0", reason)
+    (row,) = compare_applications([device("1.2.0")], [other])
+    assert (row.update, row.reason) == ("1.4.0", "")
 
 
 def test_an_unknown_architecture_does_not_hide_a_package() -> None:

@@ -453,6 +453,7 @@ class UpdateAssessment:
     findings: tuple[AssessmentFinding, ...]
     severity: int
     downgrade: bool
+    other_vendor: bool = False
 
     @property
     def warnings(self) -> tuple[str, ...]:
@@ -614,10 +615,15 @@ def assess_update(
     elif downgrade:
         findings.append(AssessmentFinding("review", "This is a downgrade."))
 
-    if not vendor.strip() or not package.vendor.strip():
+    installed_by, offered_by = vendor.strip(), package.vendor.strip()
+    other_vendor = (
+        bool(installed_by and offered_by)
+        and installed_by.casefold() != offered_by.casefold()
+    )
+    if not installed_by or not offered_by:
         findings.append(AssessmentFinding("unknown", "Vendor name cannot be compared."))
         severity = max(severity, 1)
-    elif vendor.strip().casefold() != package.vendor.strip().casefold():
+    elif other_vendor:
         findings.append(
             AssessmentFinding(
                 "review", "Vendor differs from the installed application."
@@ -634,6 +640,7 @@ def assess_update(
         tuple(findings) + environment.findings,
         max(severity, environment.severity),
         downgrade,
+        other_vendor,
     )
 
 

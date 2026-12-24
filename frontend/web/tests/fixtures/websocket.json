@@ -194,6 +194,8 @@
       "version": "1.0.0",
       "status": "Running",
       "vendor": "Vendor",
+      "update": "2.0.0",
+      "reason": "",
       "candidates": [
         {
           "package": {

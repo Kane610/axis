@@ -1013,14 +1013,18 @@ starting and stopping stay in the device's own Applications view.
   and the newest version in the folder. Under it one row per device: name,
   address, status, and the installed version with an arrow to the newer one.
 - When a newer package does not suit a device, the row says why, such as another
-  architecture, also when an older one than that does.
+  architecture or vendor, also when an older one than that does. Such a package
+  can still be reviewed in the device's own Applications view.
 - A row with a newer package is selected from the start. Its checkbox leaves it
   out of Update selected, in the same bar as in Firmware, and its own Update
-  updates it alone. Without a newer package both are disabled.
+  updates it alone. Without a newer package both are disabled. Select all and
+  Clear selection also hold for rows that are read after them.
 - Before the question, each device is asked about its applications and the
-  package again, as the list may be old. The question lists every update with
-  its versions, then each finding to look out for once, with the updates that
-  it is about. What was not checked, such as the vendor ID, is one sentence.
+  packages again, as the list may be old. The server uses the same rule as for
+  the list, and an application that no longer has an update is left out alone.
+  The question lists every update with its versions, then each finding to look
+  out for once, with the updates that it is about. What was not checked, such as
+  the vendor ID, is one sentence.
 - _Needs attention | All applications_ works like the choice in Firmware. Needs
   attention keeps the rows with a newer package. Without an ACAP folder there is
   nothing to compare with, so All applications is chosen until the reader

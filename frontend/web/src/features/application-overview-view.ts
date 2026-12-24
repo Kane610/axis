@@ -45,13 +45,12 @@ function openButton(
 /** One device: include its update, open the application, or update it alone. */
 function renderDevice(
   overview: ApplicationOverviewController,
-  group: ApplicationGroup,
   row: InstalledApplication,
   open: OpenDevice,
 ) {
   const device = overview.updates.registered(row.device);
   const name = overview.updates.name(row.device);
-  const label = `${group.title} on ${name}`;
+  const label = overview.title(row);
   const disabled = overview.updates.locked || !row.update;
   return html`<li class="update-device" aria-label=${label}>
     <input
@@ -101,7 +100,7 @@ function renderGroup(
       </p>
     </div>
     <ul class="update-devices" aria-label="Devices">
-      ${group.rows.map((row) => renderDevice(overview, group, row, open))}
+      ${group.rows.map((row) => renderDevice(overview, row, open))}
     </ul>
   </section>`;
 }
@@ -137,21 +136,14 @@ function renderOthers(
 }
 
 /** Each finding to look out for once, with the updates that it is about. */
-function renderFindings(
-  updates: ReviewedApplication[],
-  title: (update: ReviewedApplication) => string,
-) {
+function renderFindings(updates: ReviewedApplication[]) {
   const about = new Map<string, { label: string; titles: string[] }>();
-  for (const update of updates)
-    for (const { kind, message } of update.findings) {
+  for (const { title, findings } of updates)
+    for (const { kind, message } of findings) {
       if (kind === "not_checked") continue;
       const known = about.get(message);
-      if (known) known.titles.push(title(update));
-      else
-        about.set(message, {
-          label: FINDING_LABELS[kind],
-          titles: [title(update)],
-        });
+      if (known) known.titles.push(title);
+      else about.set(message, { label: FINDING_LABELS[kind], titles: [title] });
     }
   return [...about].map(([message, { label, titles }]) => {
     const which =
@@ -168,9 +160,9 @@ function renderReview(
 ) {
   const { updates } = overview;
   const count = review.updates.length;
-  const devices = new Set(review.updates.map(({ row }) => row.device)).size;
-  const title = ({ row }: ReviewedApplication) =>
-    `${row.nice_name || row.name} on ${updates.name(row.device)}`;
+  const devices = new Set(
+    review.updates.map(({ selection }) => selection.device),
+  ).size;
   return confirmation({
     id: overview.reviewedFrom,
     question: `Update ${count} ${count === 1 ? "application" : "applications"} on ${devices} ${devices === 1 ? "device" : "devices"}?`,
@@ -186,9 +178,9 @@ function renderReview(
           : nothing
       }
       <ul>
-        ${review.updates.map((update) => html`<li>${title(update)}: ${update.selection.version || "Unknown version"} → ${update.row.update}</li>`)}
+        ${review.updates.map(({ title, selection, version }) => html`<li>${title}: ${selection.version || "Unknown version"} → ${version}</li>`)}
       </ul>
-      ${renderFindings(review.updates, title)} ${renderLeftOut(review)}`,
+      ${renderFindings(review.updates)} ${renderLeftOut(review)}`,
     confirm: `Confirm updates (${count})`,
     cancel: "Back to selection",
     busy: updates.pending,

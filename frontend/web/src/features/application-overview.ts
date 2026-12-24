@@ -12,13 +12,17 @@ import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection } from "../data/connection";
 import type {
   AcapCandidate,
-  AcapUpdate,
   ApplicationOverview,
   ApplicationUpdateSelection,
   Device,
   InstalledApplication,
 } from "../data/devices";
-import type { Review, UpdatePart, UpdatesController } from "./updates";
+import type {
+  LeaveOut,
+  Review,
+  UpdatePart,
+  UpdatesController,
+} from "./updates";
 
 export const OVERVIEW_POLL_MS = 1000;
 
@@ -34,8 +38,11 @@ export type OtherDevice = { device: Device; text: string; failed: boolean };
 
 /** One update to confirm: what is sent, and what is known about its package. */
 export type ReviewedApplication = {
-  row: InstalledApplication;
+  /** Such as "People Counter on Front door". */
+  title: string;
   selection: ApplicationUpdateSelection;
+  /** The version of the package. */
+  version: string;
   findings: AcapCandidate["findings"];
 };
 
@@ -44,41 +51,15 @@ export function rowKey(row: InstalledApplication): string {
   return `${row.device}/${row.name}`;
 }
 
-/** Take the row's newer version from what its device answered just now. */
-function review(
-  row: InstalledApplication,
-  installed: AcapUpdate[],
-): ReviewedApplication {
-  const app = installed.find((item) => item.name === row.name);
-  const candidate = app?.candidates.find(
-    (item) => item.package.version === row.update,
-  );
-  if (!app || !candidate)
-    throw new Error(
-      `${row.nice_name || row.name} can no longer be updated to ${row.update}. Check devices to see why.`,
-    );
-  return {
-    row,
-    selection: {
-      device: row.device,
-      filename: candidate.package.filename,
-      digest: candidate.package.digest,
-      version: app.version,
-      status: app.status,
-      vendor: app.vendor,
-      warnings: candidate.warnings,
-    },
-    findings: candidate.findings,
-  };
-}
-
 export class ApplicationOverviewController implements UpdatePart {
   result: ApplicationOverview | null = null;
   error = "";
   /** What the reader chose to see; null until then. */
   chosenAll: boolean | null = null;
-  /** The updates the reader opted out of, by row key; replaced when changed. */
-  excluded = new Set<string>();
+  /** Whether rows are selected, also those that are read later. */
+  selectsRows = true;
+  /** The rows that the reader chose otherwise for, by key; replaced when changed. */
+  chosen = new Map<string, boolean>();
   review: Review<ReviewedApplication> | null = null;
   /** The key of the row whose Update asked for the review, or "selected". */
   reviewedFrom = "selected";
@@ -98,7 +79,7 @@ export class ApplicationOverviewController implements UpdatePart {
     updates.add("application", this);
     observeFields(
       this,
-      ["result", "error", "chosenAll", "excluded", "review"],
+      ["result", "error", "chosenAll", "selectsRows", "chosen", "review"],
       changed,
     );
   }
@@ -136,18 +117,19 @@ export class ApplicationOverviewController implements UpdatePart {
   }
 
   included(row: InstalledApplication): boolean {
-    return row.update !== "" && !this.excluded.has(rowKey(row));
+    return (
+      row.update !== "" && (this.chosen.get(rowKey(row)) ?? this.selectsRows)
+    );
   }
 
   include(row: InstalledApplication, included: boolean): void {
-    const excluded = new Set(this.excluded);
-    if (included) excluded.delete(rowKey(row));
-    else excluded.add(rowKey(row));
-    this.excluded = excluded;
+    this.chosen = new Map(this.chosen).set(rowKey(row), included);
   }
 
+  /** Select every row or none. Rows may still be on their way from devices. */
   selectAll(included: boolean): void {
-    this.excluded = new Set(included ? [] : this.updatable.map(rowKey));
+    this.selectsRows = included;
+    this.chosen = new Map();
   }
 
   /** What there is to say about devices that the groups say nothing about. */
@@ -193,22 +175,67 @@ export class ApplicationOverviewController implements UpdatePart {
     this.review = null;
   }
 
+  /** Name an application on its device. */
+  title(row: InstalledApplication): string {
+    return `${row.nice_name || row.name} on ${this.updates.name(row.device)}`;
+  }
+
   /** Ask the devices about one row, or all selected ones, before updating. */
   prepare = async (row?: InstalledApplication): Promise<void> => {
     this.reviewedFrom = row ? rowKey(row) : "selected";
-    const chosen = row ? [row] : this.selected;
+    const rows = row ? [row] : this.selected;
     this.review = await this.updates.prepare(
-      [...new Set(chosen.map((item) => item.device))],
-      async (device) => {
-        const installed = await this.connection.callWS("device/acap-updates", {
+      [...new Set(rows.map((item) => item.device))],
+      (device, leaveOut) =>
+        this.ask(
           device,
-        });
-        return chosen
-          .filter((item) => item.device === device)
-          .map((item) => review(item, installed));
-      },
+          rows.filter((item) => item.device === device),
+          leaveOut,
+        ),
     );
   };
+
+  /**
+   * Take the newest package that suits a device now. That is what the list
+   * said, unless something has changed since the device was read for it.
+   */
+  private async ask(
+    device: string,
+    rows: InstalledApplication[],
+    leaveOut: LeaveOut,
+  ): Promise<ReviewedApplication[]> {
+    const installed = await this.connection.callWS("device/acap-updates", {
+      device,
+    });
+    return rows.flatMap((row) => {
+      const app = installed.find((item) => item.name === row.name);
+      const candidate = app?.candidates.find(
+        (item) => item.package.version === app.update,
+      );
+      if (!app || !candidate) {
+        leaveOut(
+          this.title(row),
+          app?.reason || "No newer package suits the device any longer.",
+        );
+        return [];
+      }
+      const { findings, warnings, package: file } = candidate;
+      return {
+        title: this.title(row),
+        selection: {
+          device,
+          filename: file.filename,
+          digest: file.digest,
+          version: app.version,
+          status: app.status,
+          vendor: app.vendor,
+          warnings,
+        },
+        version: file.version,
+        findings,
+      };
+    });
+  }
 
   confirm = async (): Promise<void> => {
     if (!this.review) return;

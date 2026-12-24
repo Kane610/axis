@@ -1975,6 +1975,7 @@ class UpdatedDevices:
         """Start with an older version on both devices."""
         self.versions = {"SERIAL": "1.0.0", "SECOND": "1.0.0"}
         self.warnings: dict[str, tuple[str, ...]] = {}
+        self.refusals: dict[str, str] = {}
         self.failing: dict[str, operations.OperationError] = {}
         self.refused: dict[str, operations.OperationError] = {}
         self.interrupted = ""
@@ -1999,17 +2000,19 @@ class UpdatedDevices:
         self, record: DeviceRecord, packages: list[Package]
     ) -> list[dict[str, Any]]:
         """Offer the package unless the device already has its version."""
-        version = self.versions[record.serial]
         [package] = packages
+        reason = self.refusals.get(record.serial, "")
         warnings = self.warnings.get(record.serial, ())
         candidate = {"package": package.public(), "warnings": warnings}
         return [
             {
                 "name": "example",
-                "version": version,
+                "version": self.versions[record.serial],
                 "status": "Running",
                 "vendor": "Vendor",
-                "candidates": [candidate] if version != package.version else [],
+                "update": "" if reason else package.version,
+                "reason": reason,
+                "candidates": [candidate],
             }
         ]
 
@@ -2107,6 +2110,34 @@ def test_updates_only_the_named_device_and_application(
     assert updated.sent == ["SECOND"]
 
 
+def test_an_empty_name_is_not_an_application_without_a_shown_name(
+    two_devices: Runtime, updated: UpdatedDevices, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A script whose variable is empty must not update anything."""
+    nameless = counter("SERIAL", "1.0.0")
+    nameless.applications[0]["nice_name"] = ""
+    read = AsyncMock(return_value=([nameless], {}))
+    monkeypatch.setattr(operations, "read_applications", read)
+    result = invoke(two_devices, [*UPDATE, "", "--yes"])
+    assert result.exit_code == 1
+    assert "has an application called ''" in result.stderr
+    assert not updated.sent
+
+
+def test_an_application_that_changed_is_left_out(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """Say why, update the others, and exit with 1."""
+    updated.refusals["SERIAL"] = "Version 2.0.0 is from another vendor, Other."
+    result = invoke(two_devices, [*UPDATE, "--yes"])
+    assert result.exit_code == 1
+    assert updated.sent == ["SECOND"]
+    assert (
+        "Left out Example on front door: Version 2.0.0 is from another vendor, Other.\n"
+    ) in result.stderr
+    assert result.stderr.endswith("Error: 1 of 2 applications were updated.\n")
+
+
 def test_an_update_that_fails_does_not_stop_the_others(
     two_devices: Runtime, updated: UpdatedDevices
 ) -> None:
@@ -2150,7 +2181,12 @@ def test_an_interrupted_update_names_the_application(
     updated.interrupted = "SECOND"
     result = invoke(two_devices, [*UPDATE, "--yes"])
     assert result.exit_code == 130
-    assert "The update of Example on SECOND was interrupted" in result.stderr
+    assert result.stderr.endswith(
+        "Updating Example on SECOND...\n"
+        "  Unknown: Interrupted. Check the device before trying again.\n"
+        "Error: The update of Example on SECOND was interrupted; its outcome may be "
+        "unknown. Run 'axis applications list' before trying again.\n"
+    )
 
 
 def test_an_update_needs_a_folder_with_packages(

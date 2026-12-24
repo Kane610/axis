@@ -101,6 +101,29 @@ async def test_lists_saved_applications_without_contacting_devices(
     await socket.close()
 
 
+async def test_the_saved_vendor_decides_which_packages_are_offered(
+    client: TestClient, registry: DeviceRegistry, packages: Path
+) -> None:
+    """Say that a package is from another vendor, unless the vendor is not known."""
+    cache = DeviceViewCache(registry.path)
+    details = operations.normalize_payload(health(registry.resolve("SERIAL")))
+    cache.write_view("SERIAL", "health", details, READ_AT)
+    socket = await connect(client)
+    offered = []
+    for vendor in ({}, {"vendor": "Vendor"}, {"vendor": "Other"}):
+        saved = [application("1.0.0") | vendor]
+        cache.write_view("SERIAL", "applications", saved, READ_AT)
+        listed = (await command(socket, type="applications/overview"))["result"]
+        [row] = listed["applications"]
+        offered.append((row["update"], row["reason"]))
+    assert offered == [
+        ("2.0.0", ""),
+        ("2.0.0", ""),
+        ("", "Version 2.0.0 is from another vendor, Vendor."),
+    ]
+    await socket.close()
+
+
 async def test_a_check_reads_all_devices_a_few_at_a_time(
     client: TestClient,
     registry: DeviceRegistry,

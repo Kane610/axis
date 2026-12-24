@@ -247,6 +247,17 @@ test("a device that cannot be reviewed is left out, with the reason", async () =
     concurrency: 1,
   });
   expect(updates.error).toBe("");
+  // One of a device's updates can be left out, and the others kept.
+  expect(
+    await updates.prepare(["B"], async (device, leaveOut) => {
+      leaveOut("Counter on Camera B", "Changed.");
+      return [device];
+    }),
+  ).toEqual({
+    updates: ["B"],
+    leftOut: [{ names: ["Counter on Camera B"], reason: "Changed." }],
+    concurrency: 1,
+  });
   reasons.B = "Not committed.";
   expect(await updates.prepare(["A", "B", "C"], read)).toBeNull();
   expect(updates.error).toBe(

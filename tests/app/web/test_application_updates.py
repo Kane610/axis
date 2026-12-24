@@ -177,6 +177,7 @@ async def test_a_batch_updates_devices_and_the_saved_list(
         ({"updates": [None]}, "Invalid command"),
         ({"concurrency": "1"}, "Invalid command"),
         ({"concurrency": 2}, "valid parallel update limit"),
+        ({"updates": [{"device": "SERIAL"}] * 1001}, "at most 1000 updates"),
         ({"status": None}, "Invalid command"),
         ({"warnings": [1]}, "Invalid command"),
         ({"digest": "b" * 64}, "no longer in the ACAP folder"),

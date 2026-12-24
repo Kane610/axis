@@ -250,6 +250,10 @@ export type AcapUpdate = {
   version: string;
   status: string;
   vendor: string;
+  /** The newest version that suits the device without a closer look, or "". */
+  update: string;
+  /** Why a version that is newer still does not, or "". */
+  reason: string;
   candidates: AcapCandidate[];
 };
 

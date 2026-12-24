@@ -485,7 +485,7 @@ devices. It has two parts, **Firmware** and **Applications**.
 **Applications** lists each application (ACAP), the devices that have it, and
 their versions. A device whose version is older than a package in the ACAP
 folder shows the newer version, and a newer package that does not suit a device
-says why, such as another architecture. **Needs attention** shows applications
+says why, such as another architecture or vendor. **Needs attention** shows applications
 with a newer package, and **All applications** everything that is installed. All
 devices are read when the part is first opened, and again with **Check
 devices**; a device that cannot be read says why and keeps what was read before.
@@ -1320,7 +1320,8 @@ axis siren-config stop --all --device strobe
 devices, a few at a time, or on one with `--device`. Each row gives the
 application, its version and status, and the device. **update** names the newest
 version in the ACAP folder that suits the device, and **note** says why a newer
-one does not, such as a package built for another architecture. The folder is
+one does not, such as a package built for another architecture or from another
+vendor. The folder is
 the one chosen in the web interface's **Server settings → ACAP packages**.
 Nothing is installed.
 

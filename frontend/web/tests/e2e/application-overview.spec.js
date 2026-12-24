@@ -309,7 +309,7 @@ test("an application that changed since the list was read is not updated", async
     .click();
   await expect(
     updates.getByText(
-      "Entrance: People Counter can no longer be updated to 3.0.0.",
+      "People Counter on Entrance: No newer package suits the device any longer.",
     ),
   ).toBeVisible();
   await expect(updates.getByRole("listitem")).toHaveCount(3);

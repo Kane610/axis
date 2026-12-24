@@ -35,6 +35,7 @@ VERIFY_INTERVAL = 2
 VERIFY_READ_TIMEOUT = 15
 # The device gave up waiting for the installation, which may still finish.
 INSTALLATION_TIMED_OUT = 15
+NO_LONGER_NEWER = "No newer package suits the device any longer."
 
 
 @dataclass
@@ -68,64 +69,78 @@ class ApplicationUpdate(UpdateJob):
         }
 
 
+@dataclass(frozen=True)
+class ReviewedUpdates:
+    """The updates that can be carried out now, and what is left out of them.
+
+    ``left_out`` has each application that can no longer be updated, with the
+    reason, and ``failed`` each device that could not be read, by its serial.
+    """
+
+    updates: list[ApplicationUpdate]
+    left_out: list[tuple[InstalledApplication, str]]
+    failed: dict[str, OperationError]
+
+
 async def review_updates(
     records: Mapping[str, DeviceRecord],
     rows: Iterable[InstalledApplication],
     packages: list[Package],
-) -> tuple[list[ApplicationUpdate], dict[str, OperationError]]:
-    """Ask the devices again about the newer packages in ``rows``.
+) -> ReviewedUpdates:
+    """Ask the devices again about the applications in ``rows``, a few at a time.
 
-    A few devices are read at a time. One that cannot be read, or whose
-    application has changed since it was listed, is left out: why is in the
-    second result, under its serial.
+    The rows may be old. An application gets the newest package that suits its
+    device now, which is what ``rows`` said unless something has changed.
     """
-    wanted: dict[str, dict[str, str]] = {}
+    wanted: dict[str, list[InstalledApplication]] = {}
     for row in rows:
-        wanted.setdefault(row.device, {})[row.name] = row.update
-    reviewed: dict[str, list[ApplicationUpdate]] = {}
+        wanted.setdefault(row.device, []).append(row)
+    answers: dict[str, dict[str, dict[str, Any]]] = {}
     failed: dict[str, OperationError] = {}
 
-    async def review(serial: str) -> None:
+    async def ask(serial: str) -> None:
         try:
-            reviewed[serial] = await _review_device(
-                records[serial], wanted[serial], packages
+            found: list[dict[str, Any]] = await operations.application_updates(
+                records[serial], packages
             )
         except OperationError as exc:
             failed[serial] = exc
+        else:
+            answers[serial] = {app["name"]: app for app in found}
 
-    await for_each(wanted, review)
-    return (
-        [update for serial in wanted for update in reviewed.get(serial, [])],
+    await for_each(wanted, ask)
+    updates = []
+    left_out = []
+    for row in (row for serial in wanted for row in wanted[serial]):
+        if row.device in failed:
+            continue
+        app = answers[row.device].get(row.name, {})
+        if app.get("update"):
+            updates.append(_reviewed(records[row.device], app))
+        else:
+            left_out.append((row, app.get("reason") or NO_LONGER_NEWER))
+    return ReviewedUpdates(
+        updates,
+        left_out,
         {serial: failed[serial] for serial in wanted if serial in failed},
     )
 
 
-async def _review_device(
-    record: DeviceRecord, versions: Mapping[str, str], packages: list[Package]
-) -> list[ApplicationUpdate]:
-    """Describe the update of each named application to its version."""
-    found: list[dict[str, Any]] = await operations.application_updates(record, packages)
-    installed = {app["name"]: app for app in found}
-    updates = []
-    for name, version in versions.items():
-        app = installed.get(name, {"candidates": []})
-        for candidate in app["candidates"]:
-            if candidate["package"]["version"] == version:
-                break
-        else:
-            msg = f"{name} can no longer be updated to {version}. List it to see why."
-            raise OperationError(msg, kind=ErrorKind.CONFLICT)
-        updates.append(
-            ApplicationUpdate(
-                record,
-                Package(**candidate["package"]),
-                app["version"],
-                app["status"],
-                app["vendor"],
-                candidate["warnings"],
-            )
-        )
-    return updates
+def _reviewed(record: DeviceRecord, app: Mapping[str, Any]) -> ApplicationUpdate:
+    """Describe the update of an application, as its device answered just now."""
+    candidate = next(
+        candidate
+        for candidate in app["candidates"]
+        if candidate["package"]["version"] == app["update"]
+    )
+    return ApplicationUpdate(
+        record,
+        Package(**candidate["package"]),
+        app["version"],
+        app["status"],
+        app["vendor"],
+        candidate["warnings"],
+    )
 
 
 async def carry_out_update(
@@ -175,7 +190,11 @@ async def _send(job: ApplicationUpdate, package: IO[bytes]) -> bool:
             raise
         # What the device then has is read below, so nobody needs to be told to.
         job.upload_message = str(exc).removesuffix(CHECK_APPLICATIONS).strip()
-        return exc.device_code not in {None, INSTALLATION_TIMED_OUT}
+        return (
+            # The device wants a login that no upload can use.
+            exc.kind == ErrorKind.UNSUPPORTED
+            or exc.device_code not in {None, INSTALLATION_TIMED_OUT}
+        )
     return False
 
 

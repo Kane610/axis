@@ -229,10 +229,17 @@ test("updates are selected from the start, and stay as the reader left them", as
   expect(selected()).toEqual(["A", "B"]);
   list.selectAll(false);
   expect(selected()).toEqual([]);
+  // Devices that are read after the reader cleared the selection stay out of it.
+  list.include(list.updatable[1], true);
+  list.result = {
+    ...list.result!,
+    applications: [...list.result!.applications, { ...row, device: "C" }],
+  };
+  expect(selected()).toEqual(["B"]);
   list.selectAll(true);
-  expect(selected()).toEqual(["A", "B"]);
+  expect(selected()).toEqual(["A", "B", "C"]);
   // An application without a newer package is never included.
-  expect(list.included(list.result!.applications[1])).toBe(false);
+  expect(list.included(list.result.applications[1])).toBe(false);
 });
 
 test("sends what the devices answered in the review, once", async () => {
@@ -278,7 +285,9 @@ test("asks about one row, whatever is selected", async () => {
   list.selectAll(false);
   await list.prepare(list.updatable[1]);
   expect(list.reviewedFrom).toBe("B/example");
-  expect(list.review?.updates.map(({ row }) => row.device)).toEqual(["B"]);
+  expect(list.review?.updates.map(({ title }) => title)).toEqual([
+    "Example on Camera B",
+  ]);
   batch.close();
   expect(list.review).toBeNull();
   list.selectAll(false);
@@ -286,16 +295,37 @@ test("asks about one row, whatever is selected", async () => {
   expect(list.review).toBeNull();
 });
 
-test.each(["without its package", "without the application"])(
-  "leaves out a device that answers %s",
-  async (answer) => {
-    const { list, batch, installed } = updates("A");
-    if (answer === "without its package") installed[0].candidates = [];
-    else installed.length = 0;
-    await list.prepare();
-    expect(list.review).toBeNull();
-    expect(batch.error).toBe(
-      "Camera A: Example can no longer be updated to 2.0.0. Check devices to see why.",
-    );
-  },
-);
+test("leaves out only the application that can no longer be updated", async () => {
+  const { list, batch, installed } = updates("A");
+  const [found] = installed;
+  installed.push({ ...found, name: "other", update: "" });
+  list.result = {
+    ...list.result!,
+    applications: list.result!.applications.map((item) => ({
+      ...item,
+      nice_name: "",
+      update: "2.0.0",
+    })),
+  };
+  await list.prepare();
+  expect(list.review).toMatchObject({
+    updates: [{ title: "example on Camera A", version: "2.0.0" }],
+    leftOut: [
+      {
+        names: ["other on Camera A"],
+        reason: "No newer package suits the device any longer.",
+      },
+    ],
+    concurrency: 1,
+  });
+  // The server says why, when it knows; the application may also be gone.
+  found.update = "";
+  found.reason = "Version 2.0.0 is from another vendor, Other.";
+  installed.pop();
+  await list.prepare();
+  expect(list.review).toBeNull();
+  expect(batch.error).toBe(
+    "example on Camera A: Version 2.0.0 is from another vendor, Other. " +
+      "other on Camera A: No newer package suits the device any longer.",
+  );
+});

@@ -23,8 +23,10 @@ export type Pace = {
 };
 const ONE_AT_A_TIME: Pace = { mode: "sequential", limit: "2" };
 
-/** Devices that a review leaves out, and why they cannot be updated now. */
+/** What a review leaves out, and why it cannot be updated now. */
 export type LeftOut = { names: string[]; reason: string };
+/** Leave one of a device's updates out of a review. */
+export type LeaveOut = (name: string, reason: string) => void;
 
 /** The updates that a part asks the reader to confirm. */
 export type Review<T> = {
@@ -54,7 +56,7 @@ export type UpdatesHost = {
   focusTrigger(): void;
 };
 
-/** Name the devices that are left out, and say why. */
+/** Name what is left out, and say why. */
 export function leftOutText({ names, reason }: LeftOut): string {
   return `${names.join(", ")}: ${reason}`;
 }
@@ -318,13 +320,13 @@ export class UpdatesController {
 
   /**
    * Read the devices before asking about their updates, a few at a time. A
-   * device whose read fails is left out, so it does not hold back the others.
-   * The result is null when no update is left, which the dialog explains, and
-   * when the connection was lost.
+   * device whose read fails is left out, so it does not hold back the others,
+   * and so is an update that `read` leaves out. The result is null when nothing
+   * remains, which the dialog explains, and when the connection was lost.
    */
   async prepare<T>(
     devices: string[],
-    read: (device: string) => Promise<T[]>,
+    read: (device: string, leaveOut: LeaveOut) => Promise<T[]>,
   ): Promise<Review<T> | null> {
     if (this.locked || !devices.length) return null;
     const { mode, limit } = this.pace;
@@ -341,45 +343,49 @@ export class UpdatesController {
     const current = this.latest.watch();
     this.pending = true;
     this.error = "";
-    const found = new Map<string, T[]>();
-    const failed = new Map<string, string>();
-    const waiting = devices.values();
+    // Devices answer in any order, but are shown in the one that was given.
+    const answers = devices.map((device) => ({
+      device,
+      updates: [] as T[],
+      problems: [] as { name: string; reason: string }[],
+    }));
+    const waiting = answers.values();
     const work = async () => {
-      for (const device of waiting) {
+      for (const answer of waiting) {
         if (!current()) return;
+        const { device, problems } = answer;
         try {
-          found.set(device, await read(device));
+          answer.updates = await read(device, (name, reason) =>
+            problems.push({ name, reason }),
+          );
         } catch (error) {
-          failed.set(device, (error as Error).message);
+          const reason = (error as Error).message;
+          problems.push({ name: this.name(device), reason });
         }
       }
     };
     await Promise.all(Array.from({ length: DEVICES_AT_ONCE }, work));
     this.pending = false;
     if (!current()) return null;
-    const leftOut = this.explain(devices, failed);
-    if (!found.size) {
+    // Each reason is said once, with everything that it holds for.
+    const leftOut: LeftOut[] = [];
+    for (const { name, reason } of answers.flatMap(
+      ({ problems }) => problems,
+    )) {
+      const same = leftOut.find((item) => item.reason === reason);
+      if (same) same.names.push(name);
+      else leftOut.push({ names: [name], reason });
+    }
+    const included = answers.filter(({ updates }) => updates.length);
+    if (!included.length) {
       this.error = leftOut.map(leftOutText).join(" ");
       return null;
     }
     return {
-      updates: devices.flatMap((device) => found.get(device) ?? []),
+      updates: included.flatMap(({ updates }) => updates),
       leftOut,
-      concurrency: Math.min(most, found.size),
+      concurrency: Math.min(most, included.length),
     };
-  }
-
-  /** Say each reason once, with every device that it holds for. */
-  private explain(devices: string[], reasons: Map<string, string>): LeftOut[] {
-    const leftOut: LeftOut[] = [];
-    for (const device of devices) {
-      const reason = reasons.get(device);
-      if (reason === undefined) continue;
-      const same = leftOut.find((item) => item.reason === reason);
-      if (same) same.names.push(this.name(device));
-      else leftOut.push({ names: [this.name(device)], reason });
-    }
-    return leftOut;
   }
 
   /** Send a confirmed batch, once; whatever is answered ends the review. */

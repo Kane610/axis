@@ -18,8 +18,9 @@ if TYPE_CHECKING:
 class DeviceApplications:
     """The applications on one device, and what decides which packages suit it.
 
-    Each application needs ``name``, ``nice_name``, ``version`` and ``status``.
-    An architecture or AXIS OS version that is not known is an empty string.
+    Each application needs ``name``, ``nice_name``, ``version`` and ``status``,
+    and has a ``vendor`` when that is known. An architecture or AXIS OS version
+    that is not known is an empty string.
     """
 
     serial: str
@@ -56,7 +57,7 @@ def compare_applications(
 
     The same application on several devices keeps the order of the devices.
     """
-    ordered = _newest_first(packages)
+    ordered = newest_first(packages)
     rows = [
         InstalledApplication(
             device.serial,
@@ -64,7 +65,7 @@ def compare_applications(
             app["nice_name"],
             app["version"],
             app["status"],
-            *_newer_package(app["name"], app["version"], device, ordered),
+            *newer_package(app, device, ordered),
         )
         for device in devices
         for app in device.applications
@@ -77,12 +78,12 @@ def compare_applications(
 def newest_packages(packages: Iterable[Package]) -> dict[str, str]:
     """Return the newest version in the folder of each application."""
     newest: dict[str, str] = {}
-    for package in _newest_first(packages):
+    for package in newest_first(packages):
         newest.setdefault(package.name, package.version)
     return newest
 
 
-def _newest_first(packages: Iterable[Package]) -> list[Package]:
+def newest_first(packages: Iterable[Package]) -> list[Package]:
     """Sort packages by version, with versions that cannot be compared last."""
     return sorted(
         packages,
@@ -91,10 +92,16 @@ def _newest_first(packages: Iterable[Package]) -> list[Package]:
     )
 
 
-def _newer_package(
-    name: str, version: str, device: DeviceApplications, packages: list[Package]
+def newer_package(
+    app: Mapping[str, Any], device: DeviceApplications, packages: Iterable[Package]
 ) -> tuple[str, str]:
-    """Return the newest version that suits the device, and why a newer one does not."""
+    """Return the newest version that suits the device, and why a newer one does not.
+
+    ``app`` is one application of the device, and ``packages`` are in the order
+    of ``newest_first``. This is the one rule for what may be updated without a
+    closer look, whether the device was read just now or some time ago.
+    """
+    name, version = app["name"], app["version"]
     installed = version_key(version)
     refused = reason = ""
     for package in packages:
@@ -109,7 +116,7 @@ def _newer_package(
             continue
         if candidate <= installed:
             continue
-        problem = _problem(package, version, device)
+        problem = _problem(package, version, app.get("vendor", ""), device)
         if not problem:
             # The same release for another architecture needs no explanation.
             return package.version, reason if refused != package.version else ""
@@ -118,8 +125,10 @@ def _newer_package(
     return "", reason
 
 
-def _problem(package: Package, version: str, device: DeviceApplications) -> str:
-    """Return why the device could not run a package, as the end of a sentence."""
+def _problem(
+    package: Package, version: str, vendor: str, device: DeviceApplications
+) -> str:
+    """Return why the device should not get a package, as the end of a sentence."""
     assessment = assess_update(
         package,
         package.name,
@@ -127,9 +136,12 @@ def _problem(package: Package, version: str, device: DeviceApplications) -> str:
         device.architecture,
         device.firmware_version,
         None,
+        vendor,
     )
     if assessment is None:
         return f"is built for {package.architecture}, not {device.architecture}."
+    if assessment.other_vendor:
+        return f"is from another vendor, {package.vendor}."
     for finding in assessment.findings:
         if finding.kind == "incompatible":
             return f"does not suit: {finding.message}"

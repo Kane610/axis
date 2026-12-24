@@ -200,7 +200,7 @@ function renderLimit(updates: UpdatesController) {
     }`;
 }
 
-/** The selected devices that a review does not include. */
+/** What was selected but is not included in a review. */
 export function renderLeftOut({ leftOut }: Review<unknown>) {
   return leftOut.map(
     (item) => html`<p class="warning">Left out ${leftOutText(item)}</p>`,

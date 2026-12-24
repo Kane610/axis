@@ -182,6 +182,22 @@ async def test_an_update_that_cannot_be_settled_has_an_unknown_outcome(
     upload.assert_awaited_once()
 
 
+async def test_a_login_that_no_upload_can_use_is_not_waited_for(
+    job: updates.ApplicationUpdate,
+    upload: AsyncMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The package never reached the device, so its first answer decides."""
+    upload.side_effect = OperationError(
+        "Needs auth-int.", kind=ErrorKind.UNSUPPORTED, outcome_unknown=True
+    )
+    read = report(monkeypatch, "1.0.0")
+    await updates.carry_out_update(job, str(tmp_path))
+    assert (job.stage, job.upload_message) == ("failed", "Needs auth-int.")
+    read.assert_awaited_once()
+
+
 async def test_an_older_device_may_write_the_version_in_its_own_way(
     job: updates.ApplicationUpdate, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -240,33 +256,37 @@ async def test_nothing_is_sent_when_the_update_no_longer_holds(
     read.assert_not_awaited()
 
 
-async def test_a_review_asks_each_device_and_leaves_out_those_that_changed(
+async def test_a_review_takes_what_each_device_has_now(
     job: updates.ApplicationUpdate, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Take what the device has now, and only the version that was listed."""
-    older = replace(job.package, version="1.5.0", filename="older.eap")
+    """Leave out single applications, and devices that do not answer."""
+    unsure = replace(job.package, version="1.5.0", filename="unsure.eap")
 
-    def answer(version: str) -> list[dict[str, Any]]:
+    def answer(update: str, reason: str = "", name: str = "example") -> dict[str, Any]:
         candidates = [
             {"package": package.public(), "warnings": ("Unknown.",)}
-            for package in (job.package, older)
-            if package.version != version
+            for package in (unsure, job.package)
         ]
-        return [
-            {
-                "name": "example",
-                "version": version,
-                "status": "Stopped",
-                "vendor": "Vendor",
-                "candidates": candidates,
-            }
-        ]
+        return {
+            "name": name,
+            "version": "1.2.0",
+            "status": "Stopped",
+            "vendor": "Vendor",
+            "update": update,
+            "reason": reason,
+            "candidates": candidates,
+        }
 
     away = OperationError("Away.", kind=ErrorKind.CONNECTION)
-    answers = {"A": answer("1.2.0"), "B": answer("2.0.0"), "C": [], "D": away}
+    answers = {
+        "A": [answer("2.0.0"), answer("", "Another vendor.", "other")],
+        "B": [answer("")],
+        "C": away,
+        "D": [],
+    }
 
     async def ask(record: DeviceRecord, packages: list[Any]) -> list[dict[str, Any]]:
-        assert packages == [job.package, older]
+        assert packages == [job.package]
         result = answers[record.serial]
         if isinstance(result, OperationError):
             raise result
@@ -275,23 +295,25 @@ async def test_a_review_asks_each_device_and_leaves_out_those_that_changed(
     monkeypatch.setattr(updates.operations, "application_updates", ask)
     records = {serial: DeviceRecord(serial, job.record.config) for serial in answers}
     rows = [
-        InstalledApplication(serial, "example", "Example", "1.0.0", "Running", "2.0.0")
+        InstalledApplication(serial, name, "", "1.0.0", "Running", "2.0.0")
+        for name in ("example", "other")
         for serial in answers
+        if name == "example" or serial == "A"
     ]
-    found, failed = await updates.review_updates(records, rows, [job.package, older])
-    assert found == [
-        updates.ApplicationUpdate(
-            records["A"],
-            job.package,
-            "1.2.0",
-            "Stopped",
-            "Vendor",
-            ("Unknown.",),
-            id=found[0].id,
-        )
+    review = await updates.review_updates(records, rows, [job.package])
+    [update] = review.updates
+    assert update == updates.ApplicationUpdate(
+        records["A"],
+        job.package,
+        "1.2.0",
+        "Stopped",
+        "Vendor",
+        ("Unknown.",),
+        id=update.id,
+    )
+    assert [(row.device, row.name, reason) for row, reason in review.left_out] == [
+        ("A", "other", "Another vendor."),
+        ("B", "example", updates.NO_LONGER_NEWER),
+        ("D", "example", updates.NO_LONGER_NEWER),
     ]
-    assert {serial: str(error) for serial, error in failed.items()} == {
-        "B": "example can no longer be updated to 2.0.0. List it to see why.",
-        "C": "example can no longer be updated to 2.0.0. List it to see why.",
-        "D": "Away.",
-    }
+    assert review.failed == {"C": away}
