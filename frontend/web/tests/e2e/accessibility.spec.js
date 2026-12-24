@@ -321,7 +321,7 @@ for (const scheme of ["light", "dark"]) {
       await expect.poll(() => requests.length).toBe(6);
       await respond(page, requests[5], { lights: [] });
       await expect(
-        page.getByRole("dialog", { name: "Interface: light_control" }),
+        page.getByRole("dialog", { name: "light_control" }),
       ).toBeVisible();
       await expectAccessible(page, "interface details");
       await page.keyboard.press("Escape");
@@ -355,7 +355,7 @@ for (const scheme of ["light", "dark"]) {
         ],
       });
       const sirens = page.getByRole("dialog", {
-        name: "Interface: siren_and_light",
+        name: "siren_and_light",
       });
       await expect(
         sirens.getByRole("list", { name: "Running now" }),
@@ -403,7 +403,7 @@ for (const scheme of ["light", "dark"]) {
         },
       });
       const configured = page.getByRole("dialog", {
-        name: "Interface: Siren and light configuration",
+        name: "Siren and light configuration",
       });
       await expect(
         configured.getByRole("list", { name: "Running now" }),
@@ -416,6 +416,8 @@ for (const scheme of ["light", "dark"]) {
         .getByRole("button", { name: "Remove profile Alarm" })
         .click();
       await expectAccessible(page, "siren and light profile removal");
+      // Escape answers the confirmation first, then closes the dialog.
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
 
       await dialog.getByRole("button", { name: "Applications" }).click();

@@ -1,6 +1,7 @@
 /** Render device data that needs no view state: events, configuration APIs, temperatures. */
 import { html, nothing } from "lit";
 import { sortByName } from "../components/axis-button-list";
+import { message } from "../components/messages";
 import type { ConfigurationResource } from "../data/devices";
 import { configurationApiName } from "./interfaces";
 
@@ -57,7 +58,7 @@ export function renderEventInstances(
   });
   return html`
     <p>Select a topic to see its event definition.</p>
-    <label class="event-search">
+    <label>
       Search events
       <input
         type="search"
@@ -80,10 +81,10 @@ export function renderEventInstances(
             data-event-topic=${topic}
             .pressed=${selected === topic}
             @click=${() => openEvent(topic)}
-            ><span class="application-info">
+            ><span class="row-text">
               <span>${title}</span>
-              ${subtitle ? html`<span class="application-meta">${subtitle}</span>` : nothing}
-              ${name ? html`<span class="application-meta">${name}</span>` : nothing}
+              ${subtitle ? html`<span class="meta">${subtitle}</span>` : nothing}
+              ${name ? html`<span class="meta">${name}</span>` : nothing}
             </span></axis-button
           >
         </li>`;
@@ -113,10 +114,8 @@ export function isConfigurationApi(value: unknown): value is Record<
 export function renderConfigurationApis(
   value: unknown,
   selected: string | null,
-  showRaw: boolean,
   search: string,
   open: (id: string) => void,
-  toggleRaw: () => void,
   setSearch: (value: string) => void,
   eventContext: HTMLElement,
 ) {
@@ -143,7 +142,7 @@ export function renderConfigurationApis(
     <p>Select an API to see its discovery details.</p>
     ${
       valid.length
-        ? html`<label class="configuration-search">
+        ? html`<label>
             Search APIs
             <input
               type="search"
@@ -183,9 +182,9 @@ export function renderConfigurationApis(
                     .pressed=${selected === id}
                     @click=${() => open(id)}
                   >
-                    <span class="application-info">
+                    <span class="row-text">
                       <span>${configurationApiName(api.api_id)}</span>
-                      <span class="application-meta">
+                      <span class="meta">
                         ${api.major_version}${typeof api.version === "string" && api.version ? ` · ${api.version}` : ""}${typeof api.state === "string" && api.state ? ` · ${api.state}` : ""}
                       </span>
                     </span>
@@ -195,24 +194,16 @@ export function renderConfigurationApis(
           ></axis-button-list>`
         : nothing
     }
-    <div class="actions">
-      <axis-button .expanded=${showRaw} @click=${toggleRaw}
-        >${showRaw ? "Hide raw data" : "Show raw data"}</axis-button
-      >
-    </div>
-    ${
-      showRaw
-        ? html`<p>Raw library result; sensitive fields may be omitted.</p>
-            <pre>${JSON.stringify(value, null, 2)}</pre>`
-        : nothing
-    }
+    <details>
+      <summary>Raw data</summary>
+      <p>Raw library result; sensitive fields may be omitted.</p>
+      <pre>${JSON.stringify(value, null, 2)}</pre>
+    </details>
   `;
 }
 
 export function renderConfigurationApiDetails(
   value: Record<string, unknown>,
-  showRaw: boolean,
-  toggleRaw: () => void,
   connected: boolean,
   resource: {
     kind: ConfigurationResource;
@@ -283,17 +274,11 @@ ${typeof resource.result === "string" ? resource.result : JSON.stringify(resourc
           </section>`
         : nothing
     }
-    <div class="actions">
-      <axis-button .expanded=${showRaw} @click=${toggleRaw}
-        >${showRaw ? "Hide raw data" : "Show raw data"}</axis-button
-      >
-    </div>
-    ${
-      showRaw
-        ? html`<p>Raw library result; sensitive fields may be omitted.</p>
-            <pre>${JSON.stringify(value, null, 2)}</pre>`
-        : nothing
-    }
+    <details>
+      <summary>Raw data</summary>
+      <p>Raw library result; sensitive fields may be omitted.</p>
+      <pre>${JSON.stringify(value, null, 2)}</pre>
+    </details>
   `;
 }
 
@@ -329,10 +314,10 @@ function renderEventItems(label: string, value: unknown) {
   return html`
     <section>
       <h3>${label}</h3>
-      <ul class="event-items">
+      <ul class="group-list" role="list" aria-label=${label}>
         ${value.items.map((item: unknown) => {
           if (!item || typeof item !== "object" || Array.isArray(item))
-            return html`<li>
+            return html`<li class="group">
               Unexpected item format; see the raw event definition.
             </li>`;
           const fields: Record<string, unknown> = Object.fromEntries(
@@ -341,8 +326,8 @@ function renderEventItems(label: string, value: unknown) {
           const text = (value: unknown) =>
             typeof value === "string" && value ? value : "Not reported";
           const values = fields.values;
-          return html`<li>
-            <strong>${text(fields.nice_name || fields.name)}</strong>
+          return html`<li class="group">
+            <h4>${text(fields.nice_name || fields.name)}</h4>
             <dl>
               <dt>Name</dt>
               <dd>${text(fields.name)}</dd>
@@ -387,11 +372,6 @@ export function renderEventDefinition(value: unknown) {
   const yesNo = (value: unknown) =>
     typeof value === "boolean" ? (value ? "Yes" : "No") : "Not reported";
   return html`
-    <div class="event-badges" aria-label="Event status">
-      <span class="event-badge">Available: ${yesNo(fields.is_available)}</span>
-      <span class="event-badge">Stateful: ${yesNo(fields.stateful)}</span>
-      <span class="event-badge">Stateless: ${yesNo(fields.stateless)}</span>
-    </div>
     <dl>
       <dt>Name</dt>
       <dd>${text(fields.name)}</dd>
@@ -401,11 +381,17 @@ export function renderEventDefinition(value: unknown) {
       <dd>${text(fields.topic_filter)}</dd>
       <dt>Application data</dt>
       <dd>${yesNo(fields.is_application_data)}</dd>
+      <dt>Available</dt>
+      <dd>${yesNo(fields.is_available)}</dd>
+      <dt>Stateful</dt>
+      <dd>${yesNo(fields.stateful)}</dd>
+      <dt>Stateless</dt>
+      <dd>${yesNo(fields.stateless)}</dd>
     </dl>
     ${renderEventItems("Sources", fields.source)}
     ${renderEventItems("Data", fields.data)}
     <details>
-      <summary>Raw event definition</summary>
+      <summary>Raw data</summary>
       <pre>${JSON.stringify(value, null, 2)}</pre>
     </details>
   `;
@@ -483,10 +469,10 @@ export function renderTemperatureControl(value: unknown) {
     return html`
       <section>
         <h3>${label}</h3>
-        <ul class="interface-item-list" role="list" aria-label=${label}>
+        <ul class="group-list" role="list" aria-label=${label}>
           ${items.map(([id, item]) => {
             const fields = item as Record<string, unknown>;
-            return html`<li>
+            return html`<li class="group">
               <h4>
                 ${prefix === "Sensor" && fields.name ? text(fields.name) : id}
               </h4>
@@ -532,14 +518,7 @@ export function documentationUrl(value: string): URL | null {
   return null;
 }
 
-/** A write outcome: an alert when it failed, a status message otherwise. */
-export function outcome(message: string, failed: boolean) {
-  return message
-    ? html`<p
-        class=${failed ? "error" : ""}
-        role=${failed ? "alert" : "status"}
-      >
-        ${message}
-      </p>`
-    : nothing;
+/** A write outcome: an error when it failed, a status message otherwise. */
+export function outcome(text: string, failed: boolean) {
+  return message(failed ? "error" : "status", text);
 }

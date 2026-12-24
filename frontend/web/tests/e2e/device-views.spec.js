@@ -1153,7 +1153,7 @@ test("APIs combine discovery sources and filter them without fetching", async ({
   await expect(list.locator("axis-button")).toHaveCount(2);
   expect(requests).toHaveLength(3);
   await mdns.click();
-  const details = page.getByRole("dialog", { name: "API: mDNS-SD (v2)" });
+  const details = page.getByRole("dialog", { name: "mDNS-SD" });
   await expect(details).toContainText("/config/discover/apis/mdnssd/v2/doc.md");
   await details.getByRole("button", { name: "Close" }).click();
   await expect(mdns).toBeFocused();
@@ -1277,25 +1277,23 @@ test("API buttons without an implementation open only safe documentation URLs in
   ]);
   const list = dialog.getByRole("list", { name: "APIs", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(8);
-  await expect(list.locator(".application-info > span:first-child")).toHaveText(
-    [
-      "Application",
-      "Credentials",
-      "File",
-      "HTTP",
-      "id-only",
-      "Invalid",
-      "Missing",
-      "Relative",
-    ],
-  );
+  await expect(list.locator(".row-text > span:first-child")).toHaveText([
+    "Application",
+    "Credentials",
+    "File",
+    "HTTP",
+    "id-only",
+    "Invalid",
+    "Missing",
+    "Relative",
+  ]);
   const link = list.getByRole("link", { name: /^Application / });
   const application = list.getByRole("listitem").filter({
     has: page.getByRole("link", { name: /^Application / }),
   });
-  await expect(application).toContainText("ID: custom-api");
-  await expect(application).toContainText("Version 1.2");
-  await expect(application).toContainText("Status: released");
+  await expect(application).toContainText(
+    "API Discovery · custom-api v1.2 · released",
+  );
   await expect(application).toContainText(documentation);
   await expect(link).toHaveAttribute("href", documentation);
   await expect(link).toHaveAttribute("target", "_blank");
@@ -1319,8 +1317,6 @@ test("API buttons without an implementation open only safe documentation URLs in
       has: page.getByRole("button", { name: new RegExp(`^${name} `) }),
     });
     await expect(row).toContainText("Documentation unavailable");
-    await expect(row).toContainText("Version Unknown");
-    await expect(row).toContainText("Status: Unknown");
   }
   await expect(dialog.locator("pre")).toHaveCount(0);
   const bounds = await link.boundingBox();
@@ -1375,11 +1371,8 @@ test("implemented APIs open their dedicated views instead of documentation", asy
     "Application",
     "Basic Device Information",
   ]);
-  const basic = list.getByRole("button", {
-    name: "Basic Device Information",
-    exact: true,
-  });
-  await expect(basic).toHaveAccessibleDescription("Opens Device information");
+  const basic = list.getByRole("button", { name: /^Basic Device Information/ });
+  await expect(basic).toHaveAccessibleName(/Opens Device information$/);
   await expect(list.getByRole("link")).toHaveCount(0);
   await basic.click();
   await expect(
@@ -1389,11 +1382,12 @@ test("implemented APIs open their dedicated views instead of documentation", asy
   expect(requests).toHaveLength(2);
   await apis.click();
   await list
-    .getByRole("button", { name: "API Discovery", exact: true })
+    .getByRole("button", { name: /^API Discovery/ })
+    .first()
     .click();
   await expect(apis).toBeFocused();
   expect(requests).toHaveLength(2);
-  await list.getByRole("button", { name: "Application", exact: true }).click();
+  await list.getByRole("button", { name: /^Application/ }).click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({
     type: "device/applications",
@@ -1437,9 +1431,7 @@ test("older API records use supported interface IDs without guessing destination
   ]);
   const list = dialog.getByRole("list", { name: "APIs", exact: true });
   await expect(list.getByRole("link")).toHaveCount(2);
-  await list
-    .getByRole("button", { name: "Light control", exact: true })
-    .click();
+  await list.getByRole("button", { name: /^Light control/ }).click();
   await expect.poll(() => requests.length).toBe(4);
   expect(requests[3]).toMatchObject({
     type: "device/read",
@@ -1475,13 +1467,10 @@ test("API and interface entry points share result dialogs, errors, focus, and re
       doc_link: "https://example.com/light",
     },
   ]);
-  const light = dialog.getByRole("button", {
-    name: "Light control",
-    exact: true,
-  });
+  const light = dialog.getByRole("button", { name: /^Light control/ });
   const status = viewStatus(dialog, "Light control");
-  await expect(light).toHaveAccessibleDescription(
-    "Opens read-only details: light_control",
+  await expect(light).toHaveAccessibleName(
+    /Opens read-only details: light_control$/,
   );
   await light.focus();
   await light.press("Enter");
@@ -1521,7 +1510,7 @@ test("API and interface entry points share result dialogs, errors, focus, and re
   );
   expect(requests).toHaveLength(4);
   await interfaceDetails(page)
-    .getByRole("button", { name: "Refresh interface", exact: true })
+    .getByRole("button", { name: "Refresh", exact: true })
     .click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], undefined, {

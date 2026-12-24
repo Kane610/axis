@@ -14,9 +14,7 @@ const VARIANTS = [
 
 // Screens that break a rule today, and in which variants. The step that fixes
 // a screen removes it here; a listed screen that passes fails the run.
-const NOT_YET = {
-  APIs: "light dark phone",
-};
+const NOT_YET = {};
 
 /** Buttons, fields and boxes that touch the one above them. */
 function touching() {

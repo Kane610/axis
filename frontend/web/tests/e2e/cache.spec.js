@@ -360,9 +360,7 @@ test("reuses loaded views and interface results until explicitly refreshed", asy
   await expect(result).toContainText("Cached model");
   expect(requests).toHaveLength(5);
 
-  await interfaceDetails(page)
-    .getByRole("button", { name: "Refresh interface" })
-    .click();
+  await interfaceDetails(page).getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(6);
   await expect(info).toHaveAttribute("aria-busy", "true");
   await expect(interfaces).not.toHaveAttribute("aria-busy", "true");

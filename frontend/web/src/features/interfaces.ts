@@ -94,6 +94,23 @@ export type InterfaceFact = {
   text: string;
 };
 
+/** What an interface is: its source, API and version, without the item count. */
+export function interfaceIdentity(item: DeviceInterface): string {
+  const presentation = interfacePresentation(
+    item.name,
+    item.configuration_api_id,
+  );
+  const id = item.configuration_api_id || item.api_id;
+  const version = item.api_version ? `v${item.api_version}` : "";
+  return [
+    presentation.description,
+    presentation.source,
+    [id, version].filter(Boolean).join(" "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 /**
  * An interface list row's two lines: what the interface is (source, API and
  * version, item count), then the library's view of it in a fixed order
@@ -173,8 +190,6 @@ export class InterfacesController implements InterfaceContext {
     showDiscoveryApis: true,
     showConfigurationApis: true,
     configurationSearch: "",
-    configurationRaw: false,
-    configurationApiRaw: false,
     configurationResource: null,
     restartConfirming: false,
     restartPending: false,
@@ -255,8 +270,6 @@ export class InterfacesController implements InterfaceContext {
         configurationApi: null,
         configurationApiPage: false,
         configurationSearch: "",
-        configurationRaw: false,
-        configurationApiRaw: false,
         configurationResource: null,
         ...this.mdns.discard(),
         ...this.pir.discard(),
@@ -356,7 +369,6 @@ export class InterfacesController implements InterfaceContext {
     this.configurationResourceRequest.cancel();
     this.update({
       configurationApi: id,
-      configurationApiRaw: false,
       configurationResource: null,
     });
   };
@@ -373,7 +385,6 @@ export class InterfacesController implements InterfaceContext {
     this.update({
       configurationApi: null,
       configurationApiPage: false,
-      configurationApiRaw: false,
       configurationResource: null,
     });
     restoreFocus(this.host.updateComplete(), () => this.host.root(), {

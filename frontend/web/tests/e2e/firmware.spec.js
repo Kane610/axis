@@ -1147,7 +1147,7 @@ test("firmware management shows status first and only the actions that apply", a
   await danger.getByRole("button", { name: "Cancel" }).click();
   await expect(danger.getByRole("alert")).toHaveCount(0);
 
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], {
     status: {
@@ -1175,7 +1175,7 @@ test("device actions open firmware upgrade and factory default in Interfaces", a
   await select(page, "A", requests, 1);
   await respond(page, requests[0], health("Camera"));
   const device = page.getByRole("dialog", { name: "Camera A" });
-  const actions = device.locator("axis-card.device-actions");
+  const actions = device.locator("axis-card");
   const status = {
     active_firmware_version: "12",
     active_firmware_part: "part",

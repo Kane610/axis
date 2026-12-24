@@ -212,7 +212,7 @@ export function renderInterfaceItems(
         : `${view.singular} ${id}`;
   return html`
     <h3>${view.label}</h3>
-    <ul class="interface-item-list" role="list" aria-label=${view.label}>
+    <ul class="group-list" role="list" aria-label=${view.label}>
       ${sortByName(entries, ([id, item]) => title(id, item)).map(
         ([id, item]) => {
           const sensitivity = item.sensitivity;
@@ -318,20 +318,20 @@ export function renderInterfaceItems(
               : port.states?.[id];
             const enabled = port.enabled && !managed?.readonly;
             if (!editable.length && !output)
-              return html`<li>
+              return html`<li class="group">
                 <h4>${title(id, item)}</h4>
                 ${fields}
               </li>`;
             const edit = port.edit?.id === id ? port.edit : null;
             const valid = edit ? validPortChanges(edit) : true;
-            return html`<li class="pir-item">
-              <div class="pir-values">
-                <div class="pir-header">
+            return html`<li class="edit-pair">
+              <div class="group">
+                <div class="split">
                   <h4>${title(id, item)}</h4>
-                  <div class="port-actions">
+                  <div class="actions">
                     ${
                       output
-                        ? html`<label class="port-toggle">
+                        ? html`<label>
                             <input
                               type="checkbox"
                               role="switch"
@@ -369,7 +369,7 @@ export function renderInterfaceItems(
               ${
                 edit
                   ? html`<section
-                      class="pir-controls"
+                      class="group"
                       aria-label=${`Port ${id} configuration controls`}
                     >
                       <h4>Configure port</h4>
@@ -412,8 +412,9 @@ export function renderInterfaceItems(
                             </label>`,
                       )}
                       ${!valid ? html`<p class="error" role="alert">Enter valid port settings.</p>` : null}
-                      <div class="pir-actions">
+                      <div class="actions">
                         <axis-button
+                          variant="brand"
                           ?disabled=${!enabled || !valid || !Object.keys(portChanges(edit)).length}
                           @click=${port.save}
                           >Save configuration</axis-button
@@ -444,9 +445,9 @@ export function renderInterfaceItems(
               Number.isFinite(value) &&
               value >= 0 &&
               value <= 1;
-            return html`<li class="pir-item">
-              <div class="pir-values">
-                <div class="pir-header">
+            return html`<li class="edit-pair">
+              <div class="group">
+                <div class="split">
                   <h4>${title(id, item)}</h4>
                   ${
                     !edit
@@ -464,7 +465,7 @@ export function renderInterfaceItems(
               ${
                 edit
                   ? html`<section
-                      class="pir-controls"
+                      class="group"
                       aria-label=${`Sensor ${id} sensitivity controls`}
                     >
                       <h4>Configure sensitivity</h4>
@@ -482,7 +483,7 @@ export function renderInterfaceItems(
                           @input=${(event: Event) => pir.change((event.target as HTMLInputElement).value)}
                         />
                       </label>
-                      <label class="pir-control-value">
+                      <label>
                         Value
                         <input
                           type="text"
@@ -505,8 +506,9 @@ export function renderInterfaceItems(
                         />
                       </label>
                       ${!valid ? html`<p class="error" role="alert">Enter a sensitivity from 0 to 1.</p>` : null}
-                      <div class="pir-actions">
+                      <div class="actions">
                         <axis-button
+                          variant="brand"
                           ?disabled=${!pir.enabled || !valid || value === Number(formatPirSensitivity(edit.previous))}
                           @click=${pir.save}
                           >Save sensitivity</axis-button
@@ -522,7 +524,7 @@ export function renderInterfaceItems(
               }
             </li>`;
           }
-          return html`<li>
+          return html`<li class="group">
             <h4>${title(id, item)}</h4>
             ${fields}
           </li>`;

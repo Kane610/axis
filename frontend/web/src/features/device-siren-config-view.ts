@@ -12,6 +12,7 @@ import {
   type SirenConfigTask,
   sirenConfiguration,
 } from "./interface-siren-config";
+import { confirmation } from "../components/axis-confirmation";
 import type { InterfacesController } from "./interfaces";
 
 export class DeviceSirenConfigView {
@@ -30,14 +31,10 @@ export class DeviceSirenConfigView {
     );
     return html`
       <h3>Running now</h3>
-      <p>As of the last read; Refresh interface reads it again.</p>
+      <p>As of the last read; Refresh reads it again.</p>
       ${
         tasks.length
-          ? html`<ul
-              class="interface-item-list"
-              role="list"
-              aria-label="Running now"
-            >
+          ? html`<ul class="group-list" role="list" aria-label="Running now">
               ${tasks.map(({ function: item, task }) => this.task(device, enabled, item, task))}
             </ul>`
           : html`<p>Nothing is running.</p>`
@@ -51,7 +48,7 @@ export class DeviceSirenConfigView {
       </div>
       ${this.startForm(device, enabled, data.functions)}
       <h3>Functions</h3>
-      <ul class="interface-item-list" role="list" aria-label="Functions">
+      <ul class="group-list" role="list" aria-label="Functions">
         ${data.functions.map((item) => this.function(device, enabled, item))}
       </ul>
       ${
@@ -82,11 +79,7 @@ export class DeviceSirenConfigView {
       <h3>Profiles</h3>
       ${
         data.profiles.length
-          ? html`<ul
-              class="interface-item-list"
-              role="list"
-              aria-label="Profiles"
-            >
+          ? html`<ul class="group-list" role="list" aria-label="Profiles">
               ${data.profiles.map((profile) => this.profile(device, enabled, profile, data.functions))}
             </ul>`
           : html`<p>No profiles are stored on the device.</p>`
@@ -120,7 +113,7 @@ export class DeviceSirenConfigView {
       setting.options.some(([option]) => option === setting.current)
         ? setting.options
         : [[setting.current, setting.current], ...setting.options];
-    return html`<div class="siren-start">
+    return html`<div class="field-action">
       <label
         >${setting.label}
         <select
@@ -141,23 +134,21 @@ export class DeviceSirenConfigView {
           ${options.map(([option, label]) => html`<option value=${option} ?selected=${option === value}>${label}</option>`)}
         </select>
       </label>
-      <div class="actions">
-        <axis-button
-          ?disabled=${
-            !enabled ||
-            value === setting.current ||
-            (value === "" && setting.empty === undefined)
-          }
-          aria-label=${`Change ${setting.label.toLowerCase()} of ${setting.target}`}
-          @click=${() =>
-            void siren.send(
-              device.serial,
-              setting.change(value),
-              `Changed ${setting.label.toLowerCase()} of ${setting.target}`,
-            )}
-          >Change</axis-button
-        >
-      </div>
+      <axis-button
+        ?disabled=${
+          !enabled ||
+          value === setting.current ||
+          (value === "" && setting.empty === undefined)
+        }
+        aria-label=${`Change ${setting.label.toLowerCase()} of ${setting.target}`}
+        @click=${() =>
+          void siren.send(
+            device.serial,
+            setting.change(value),
+            `Changed ${setting.label.toLowerCase()} of ${setting.target}`,
+          )}
+        >Change</axis-button
+      >
     </div>`;
   }
 
@@ -171,7 +162,7 @@ export class DeviceSirenConfigView {
     const label = `${name} task ${task.id}`;
     const pattern = item.patterns.find((entry) => entry.name === task.pattern);
     const levels = pattern?.intensities ?? [];
-    return html`<li>
+    return html`<li class="group">
       <h4>${task.pattern}</h4>
       <dl>
         <dt>Function</dt>
@@ -245,7 +236,7 @@ export class DeviceSirenConfigView {
     item: SirenConfigFunction,
   ) {
     const siren = this.interfaces.sirenConfig;
-    return html`<li>
+    return html`<li class="group">
       <h4>${item.name}</h4>
       <dl>
         <dt>Kind</dt>
@@ -299,7 +290,20 @@ export class DeviceSirenConfigView {
   }
 
   /** Ask inside the card before removing; otherwise show the Remove button. */
-  private remove(
+  private remove(enabled: boolean, key: string, name: string) {
+    const siren = this.interfaces.sirenConfig;
+    return html`<axis-button
+      data-confirms=${key}
+      variant="danger"
+      ?disabled=${!enabled || this.interfaces.state.sirenConfigRemoving === key}
+      aria-label=${`Remove ${name}`}
+      @click=${() => siren.confirmRemove(key)}
+      >Remove</axis-button
+    >`;
+  }
+
+  /** The question under the card's actions while its removal is confirmed. */
+  private removing(
     device: Device,
     enabled: boolean,
     key: string,
@@ -307,25 +311,17 @@ export class DeviceSirenConfigView {
     change: SirenConfigAction,
   ) {
     const siren = this.interfaces.sirenConfig;
-    if (this.interfaces.state.sirenConfigRemoving !== key)
-      return html`<axis-button
-        variant="danger"
-        ?disabled=${!enabled}
-        aria-label=${`Remove ${name}`}
-        @click=${() => siren.confirmRemove(key)}
-        >Remove</axis-button
-      >`;
-    return html`<p>Remove ${name} from the device?</p>
-      <axis-button
-        variant="danger"
-        ?disabled=${!enabled}
-        aria-label=${`Remove ${name}`}
-        @click=${() => void siren.send(device.serial, change, `Removed ${name}`)}
-        >Remove</axis-button
-      >
-      <axis-button @click=${() => siren.confirmRemove(null)}
-        >Cancel</axis-button
-      >`;
+    if (this.interfaces.state.sirenConfigRemoving !== key) return nothing;
+    return confirmation({
+      id: key,
+      question: `Remove ${name} from the device?`,
+      confirm: "Confirm removal",
+      variant: "danger",
+      disabled: !enabled,
+      onConfirm: () =>
+        void siren.send(device.serial, change, `Removed ${name}`),
+      onCancel: () => siren.confirmRemove(null),
+    });
   }
 
   private profile(
@@ -342,7 +338,7 @@ export class DeviceSirenConfigView {
         item.patterns.length &&
         !profile.functions.some((used) => used.function === item.name),
     );
-    return html`<li>
+    return html`<li class="group">
       <h4>${profile.name}</h4>
       <dl>
         <dt>Description</dt>
@@ -353,7 +349,7 @@ export class DeviceSirenConfigView {
       ${
         profile.functions.length
           ? html`<ul
-              class="interface-item-list"
+              class="group-list"
               role="list"
               aria-label=${`Functions in ${profile.name}`}
             >
@@ -394,14 +390,15 @@ export class DeviceSirenConfigView {
               >`
             : nothing
         }
-        ${this.remove(
-          device,
-          enabled,
-          `profile:${profile.name}`,
-          `profile ${profile.name}`,
-          { action: "remove-profile", profile: profile.name },
-        )}
+        ${this.remove(enabled, `profile:${profile.name}`, `profile ${profile.name}`)}
       </div>
+      ${this.removing(
+        device,
+        enabled,
+        `profile:${profile.name}`,
+        `profile ${profile.name}`,
+        { action: "remove-profile", profile: profile.name },
+      )}
     </li>`;
   }
 
@@ -417,7 +414,7 @@ export class DeviceSirenConfigView {
       item?.patterns.find((entry) => entry.name === used.pattern)
         ?.intensities ?? [];
     const target = `${used.function} in ${profile}`;
-    return html`<li>
+    return html`<li class="group">
       <h5>${used.function}: ${used.pattern || "Not reported"}</h5>
       <dl>
         <dt>Priority</dt>
@@ -461,18 +458,19 @@ export class DeviceSirenConfigView {
           : nothing
       }
       <div class="actions">
-        ${this.remove(
-          device,
-          enabled,
-          `function:${profile}:${used.function}`,
-          `${used.function} from profile ${profile}`,
-          {
-            action: "remove-profile-function",
-            profile,
-            function: used.function,
-          },
-        )}
+        ${this.remove(enabled, `function:${profile}:${used.function}`, `${used.function} from profile ${profile}`)}
       </div>
+      ${this.removing(
+        device,
+        enabled,
+        `function:${profile}:${used.function}`,
+        `${used.function} from profile ${profile}`,
+        {
+          action: "remove-profile-function",
+          profile,
+          function: used.function,
+        },
+      )}
     </li>`;
   }
 
@@ -502,7 +500,7 @@ export class DeviceSirenConfigView {
           (event.currentTarget as HTMLSelectElement).value,
         );
     return html`<div
-      class="siren-start"
+      class="stack"
       role="group"
       aria-label=${`Add a function to ${profile}`}
     >
@@ -558,7 +556,7 @@ export class DeviceSirenConfigView {
     const draft = this.interfaces.state.sirenConfigProfileDraft;
     const siren = this.interfaces.sirenConfig;
     return html`<h3>Add a profile</h3>
-      <div class="siren-start" role="group" aria-label="Add a profile">
+      <div class="stack" role="group" aria-label="Add a profile">
         <label
           >Name
           <input
@@ -585,7 +583,7 @@ export class DeviceSirenConfigView {
               )}
           />
         </label>
-        <label class="siren-check"
+        <label
           ><input
             type="checkbox"
             .checked=${draft.resumeOnStartup}
@@ -635,7 +633,7 @@ export class DeviceSirenConfigView {
         siren.change(field, (event.currentTarget as HTMLSelectElement).value);
     return html`
       <h3>Start a pattern</h3>
-      <div class="siren-start" role="group" aria-label="Start a pattern">
+      <div class="stack" role="group" aria-label="Start a pattern">
         <label
           >Function
           <select ?disabled=${!enabled} @change=${select("function")}>
@@ -687,6 +685,7 @@ export class DeviceSirenConfigView {
         </p>
         <div class="actions">
           <axis-button
+            variant="brand"
             ?disabled=${!enabled || !draft.pattern}
             @click=${() => void siren.start(device.serial)}
             >Start</axis-button

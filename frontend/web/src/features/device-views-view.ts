@@ -7,6 +7,9 @@ import type {
 } from "../data/devices";
 import { deviceName } from "../device-name";
 import { sortByName } from "../components/axis-button-list";
+import { confirmation } from "../components/axis-confirmation";
+import { failedRead, message } from "../components/messages";
+import { joinFacts } from "../format";
 import {
   deviceViewLabel,
   type DeviceViews,
@@ -16,6 +19,7 @@ import {
   configurationApiName,
   interfaceView,
   interfacePresentation,
+  interfaceIdentity,
   interfaceSummary,
   type InterfaceFact,
   type InterfacesController,
@@ -175,7 +179,7 @@ export class DeviceViewsView {
   private readonly portDefinition: InterfaceDefinition = {
     description:
       "Configure I/O ports and control outputs. Output state is shown as last read; refresh to check for external changes.",
-    opens: "Opens read-only details",
+    opens: "Opens port controls",
     notices: () =>
       outcome(
         this.interfaces.state.portMessage,
@@ -194,13 +198,8 @@ export class DeviceViewsView {
         renderConfigurationApis(
           result,
           this.interfaces.state.configurationApi,
-          this.interfaces.state.configurationRaw,
           this.interfaces.state.configurationSearch,
           this.interfaces.openConfigurationApi,
-          () =>
-            this.interfaces.update({
-              configurationRaw: !this.interfaces.state.configurationRaw,
-            }),
           (value) => this.interfaces.update({ configurationSearch: value }),
           this.host.eventContext,
         ),
@@ -258,13 +257,10 @@ export class DeviceViewsView {
       render: ({ device, connected, result }) =>
         this.firmware.renderFirmware(device, connected, result),
     },
-    io_port_management: {
-      ...this.portDefinition,
-      opens: "Opens port controls",
-    },
+    io_port_management: this.portDefinition,
     pir_sensor_configuration: {
       description: "View and configure PIR sensor sensitivity.",
-      opens: "Opens read-only details",
+      opens: "Opens PIR sensor settings",
       notices: () =>
         outcome(
           this.interfaces.state.pirMessage,
@@ -291,13 +287,7 @@ export class DeviceViewsView {
       ...this.portDefinition,
       notices: (device) => {
         const error = this.views.data(device.serial).portStateError;
-        return html`${
-          error
-            ? html`<p class="error" role="alert">
-                Could not read output states: ${error}
-              </p>`
-            : nothing
-        }${this.portDefinition.notices?.(device)}`;
+        return html`${message("error", error && `Could not read output states: ${error}`)}${this.portDefinition.notices?.(device)}`;
       },
     },
     siren_and_light: {
@@ -367,7 +357,8 @@ export class DeviceViewsView {
         class="interface-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"interface-details-dialog"}
-        .heading=${name ? `Interface: ${displayName}` : "Interface details"}
+        .heading=${displayName || "Interface details"}
+        .subheading=${name ? joinFacts("Interface", interfaceItem && interfaceIdentity(interfaceItem)) : ""}
         .covered=${definition.covered?.() ?? false}
         .autofocusClose=${true}
         .closeDisabled=${this.interfaces.state.firmwarePending}
@@ -378,23 +369,20 @@ export class DeviceViewsView {
             .busy=${pending}
             ?disabled=${!connected || pending || !name || this.interfaces.state.mdnsPending || this.interfaces.state.mdnsScanPending || this.interfaces.state.pirPending || this.interfaces.state.portPending || this.interfaces.state.sirenPending || this.interfaces.state.sirenConfigPending || this.interfaces.state.firmwarePending}
             @click=${() => name && this.interfaces.show(device.serial, name, true)}
-            >Refresh interface</axis-button
+            >Refresh</axis-button
           >
         `}
         .content=${html`
           <p>${definition.description}</p>
           ${definition.notices?.(device) ?? nothing}
-          ${pending && !(name && results?.has(name)) ? html`<p role="status">Reading interface…</p>` : nothing}
-          ${
-            error
-              ? html`<p class="error" role="alert">${error}</p>
-                  <axis-button
-                    ?disabled=${!connected || pending}
-                    @click=${() => name && this.interfaces.show(device.serial, name, true)}
-                    >Retry ${displayName}</axis-button
-                  >`
-              : nothing
-          }
+          ${message("status", pending && !(name && results?.has(name)) && "Reading interface…")}
+          ${failedRead({
+            error,
+            retry: `Retry ${displayName}`,
+            disabled: !connected || pending,
+            onRetry: () =>
+              name && void this.interfaces.show(device.serial, name, true),
+          })}
           ${
             name && results?.has(name)
               ? (definition.render ?? this.renderItems)({
@@ -412,7 +400,8 @@ export class DeviceViewsView {
         class="configuration-api-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"configuration-api-details-dialog"}
-        .heading=${configurationEntry ? `API: ${configurationApiName(configurationEntry.api_id)} (${configurationEntry.major_version})` : "API details"}
+        .heading=${configurationEntry ? configurationApiName(configurationEntry.api_id) : "API details"}
+        .subheading=${configurationEntry ? joinFacts("Device Configuration API", `${configurationEntry.api_id} ${configurationEntry.major_version}`) : ""}
         .autofocusClose=${true}
         @axis-close=${this.interfaces.closeConfigurationApi}
         @axis-cancel=${this.interfaces.closeConfigurationApi}
@@ -420,12 +409,6 @@ export class DeviceViewsView {
           configurationEntry
             ? renderConfigurationApiDetails(
                 configurationEntry,
-                this.interfaces.state.configurationApiRaw,
-                () =>
-                  this.interfaces.update({
-                    configurationApiRaw:
-                      !this.interfaces.state.configurationApiRaw,
-                  }),
                 connected,
                 this.interfaces.state.configurationResource,
                 (kind) =>
@@ -444,12 +427,8 @@ export class DeviceViewsView {
         class="event-instance-details"
         .eventContext=${this.host.eventContext}
         .dialogClass=${"event-instance-details-dialog"}
-        .heading=${eventLabel ? `Event: ${eventLabel.title}` : "Event details"}
-        .extraHeader=${
-          eventLabel?.subtitle
-            ? html`<p class="application-meta">${eventLabel.subtitle}</p>`
-            : nothing
-        }
+        .heading=${eventLabel?.title ?? "Event details"}
+        .subheading=${eventLabel ? joinFacts("Event definition", eventLabel.subtitle) : ""}
         .autofocusClose=${true}
         @axis-close=${this.interfaces.closeEvent}
         @axis-cancel=${this.interfaces.closeEvent}
@@ -472,76 +451,73 @@ export class DeviceViewsView {
     const state = this.interfaces.state;
     const disabled =
       !connected || state.restartPending || state.firmwarePending;
-    return html`<axis-card class="device-actions">
+    return html`<axis-card>
       <h3>Device actions</h3>
+      <div class="actions">
+        <axis-button
+          data-confirms="restart"
+          ?disabled=${disabled || state.restartConfirming}
+          @click=${() =>
+            this.interfaces.update({
+              restartMessage: "",
+              restartConfirming: true,
+            })}
+          >Restart device</axis-button
+        >
+        <axis-button
+          ?disabled=${disabled || state.restartConfirming}
+          @click=${() => void this.interfaces.firmware.start(device.serial, "upgrade")}
+          >Upgrade firmware…</axis-button
+        >
+        <axis-button
+          variant="danger"
+          ?disabled=${disabled || state.restartConfirming}
+          @click=${() => void this.interfaces.firmware.start(device.serial, "factory_default")}
+          >Factory default…</axis-button
+        >
+      </div>
       ${
         state.restartConfirming
-          ? html`<p>Restart ${deviceName(device)} (${device.serial})?</p>
-              <div class="actions">
-                <axis-button
-                  variant="brand"
-                  .busy=${state.restartPending}
-                  ?disabled=${state.restartPending || !connected}
-                  @click=${() => this.interfaces.restart(device)}
-                  >Confirm restart</axis-button
-                >
-                <axis-button
-                  ?disabled=${state.restartPending}
-                  @click=${() => this.interfaces.update({ restartConfirming: false })}
-                  >Cancel</axis-button
-                >
-              </div>`
-          : html`<div class="actions">
-              <axis-button
-                ?disabled=${disabled}
-                @click=${() =>
-                  this.interfaces.update({
-                    restartMessage: "",
-                    restartConfirming: true,
-                  })}
-                >Restart device</axis-button
-              >
-              <axis-button
-                ?disabled=${disabled}
-                @click=${() => void this.interfaces.firmware.start(device.serial, "upgrade")}
-                >Upgrade firmware…</axis-button
-              >
-              <axis-button
-                ?disabled=${disabled}
-                @click=${() => void this.interfaces.firmware.start(device.serial, "factory_default")}
-                >Factory default…</axis-button
-              >
-            </div>`
-      }
-      ${
-        state.restartMessage
-          ? html`<p role=${state.restartFailed ? "alert" : "status"}>
-              ${state.restartMessage}
-            </p>`
+          ? confirmation({
+              id: "restart",
+              question: `Restart ${deviceName(device)} (${device.serial})?`,
+              confirm: "Confirm restart",
+              busy: state.restartPending,
+              disabled: !connected,
+              onConfirm: () => void this.interfaces.restart(device),
+              onCancel: () =>
+                this.interfaces.update({ restartConfirming: false }),
+            })
           : nothing
       }
+      ${outcome(state.restartMessage, state.restartFailed)}
     </axis-card>`;
   }
 
   renderSavedView(device: Device, connected: boolean) {
     if (this.host.state.deviceView === "Health") {
       const error = this.views.refresh(device.serial, "Health")?.error;
+      const health = this.views.data(device.serial).health ?? null;
       return html`
-        ${
-          error
-            ? html`<p class="error" role="alert">${error}</p>
-                <axis-button
-                  ?disabled=${!connected || this.host.state.loading === "view"}
-                  @click=${() => this.host.showView(device.serial, "Health", true)}
-                  >Retry device information</axis-button
-                >`
-            : nothing
-        }
-        <axis-device-health
-          .device=${device}
-          .health=${this.views.data(device.serial).health ?? null}
-          .loading=${this.host.state.loading === "view"}
-        ></axis-device-health>
+        <axis-card>
+          <h3>Device information</h3>
+          ${failedRead({
+            error,
+            retry: "Retry device information",
+            disabled: !connected || this.host.state.loading === "view",
+            onRetry: () =>
+              void this.host.showView(device.serial, "Health", true),
+          })}
+          ${
+            error && !health
+              ? nothing
+              : html`<axis-device-health
+                  .device=${device}
+                  .health=${health}
+                  .loading=${this.host.state.loading === "view"}
+                ></axis-device-health>`
+          }
+        </axis-card>
         ${this.renderDeviceActions(device, connected)}
       `;
     }
@@ -624,7 +600,7 @@ export class DeviceViewsView {
           ?disabled=${!connected || (!item.supported && !unknown && item.name !== "firmware_management") || this.interfaces.state.restartPending}
           @click=${() => this.interfaces.show(device.serial, item.name)}
         >
-          <span class="application-info">
+          <span class="row-text">
             <span class="view-label">
               ${presentation.title}
               ${
@@ -637,8 +613,8 @@ export class DeviceViewsView {
                     ></axis-view-status>`
               }
             </span>
-            <span class="application-meta">${identity}</span>
-            <span class="application-meta"
+            <span class="meta">${identity}</span>
+            <span class="meta"
               >${facts.map(
                 (fact, index) =>
                   html`${index ? " · " : ""}<span aria-hidden="true"
@@ -650,7 +626,7 @@ export class DeviceViewsView {
             ${
               opens === DEFAULT_INTERFACE.opens
                 ? nothing
-                : html`<span class="application-meta">${opens}</span>`
+                : html`<span class="meta">${opens}</span>`
             }
           </span>
         </axis-button>
@@ -660,10 +636,10 @@ export class DeviceViewsView {
       <axis-card>
         ${
           this.host.state.deviceView === "APIs"
-            ? html`<div class="api-heading">
+            ? html`<div class="split">
                 <h3>APIs</h3>
                 <div
-                  class="api-source-filters"
+                  class="actions api-source-filters"
                   role="group"
                   aria-label="API sources"
                 >
@@ -693,19 +669,15 @@ export class DeviceViewsView {
               </div>`
             : html`<h3>${this.host.state.deviceView}</h3>`
         }
-        ${
-          this.host.state.deviceView === "APIs" &&
-          this.views.refresh(device.serial, "APIs")?.error
-            ? html`<p class="error" role="alert">
-                  ${this.views.refresh(device.serial, "APIs")?.error}
-                </p>
-                <axis-button
-                  ?disabled=${!connected || this.host.state.loading === "view"}
-                  @click=${() => this.host.showView(device.serial, "APIs", true)}
-                  >Retry APIs</axis-button
-                >`
-            : nothing
-        }
+        ${failedRead({
+          error:
+            this.host.state.deviceView === "APIs"
+              ? this.views.refresh(device.serial, "APIs")?.error
+              : "",
+          retry: "Retry APIs",
+          disabled: !connected || this.host.state.loading === "view",
+          onRetry: () => void this.host.showView(device.serial, "APIs", true),
+        })}
         ${this.host.state.deviceView === "APIs" && apis?.length === 0 ? html`<p>No APIs reported by the device.</p>` : nothing}
         ${
           this.host.state.deviceView === "APIs" &&
@@ -752,19 +724,19 @@ export class DeviceViewsView {
               </p>`
             : nothing
         }
-        ${
-          this.host.state.deviceView === "Interfaces" &&
-          this.views.refresh(device.serial, "Interfaces")?.error
-            ? html`<p class="error" role="alert">
-                  ${this.views.refresh(device.serial, "Interfaces")?.error}
-                </p>
-                <axis-button
-                  ?disabled=${!connected || this.host.state.loading === "view" || this.interfaces.state.restartPending}
-                  @click=${() => this.host.showView(device.serial, "Interfaces", true)}
-                  >Retry interfaces</axis-button
-                >`
-            : nothing
-        }
+        ${failedRead({
+          error:
+            this.host.state.deviceView === "Interfaces"
+              ? this.views.refresh(device.serial, "Interfaces")?.error
+              : "",
+          retry: "Retry interfaces",
+          disabled:
+            !connected ||
+            this.host.state.loading === "view" ||
+            this.interfaces.state.restartPending,
+          onRetry: () =>
+            void this.host.showView(device.serial, "Interfaces", true),
+        })}
         ${this.host.state.deviceView === "Interfaces" && interfaces?.length === 0 ? html`<p>No interfaces reported by the device.</p>` : nothing}
         ${
           this.host.state.deviceView === "Interfaces" &&
@@ -804,17 +776,16 @@ export class DeviceViewsView {
                         data-configuration-api=${id}
                         @click=${() => this.interfaces.openConfigurationApiFromPage(id)}
                       >
-                        <span class="application-info">
+                        <span class="row-text">
                           <span>${row.name}</span>
-                          <span class="application-meta">
-                            Device Configuration · ID: ${api.api_id} — Version
-                            ${typeof api.version === "string" && api.version ? api.version : api.major_version}
-                            — Status:
-                            ${typeof api.state === "string" && api.state ? api.state : "Unknown"}
+                          <span class="meta">
+                            ${joinFacts(
+                              "Device Configuration",
+                              `${api.api_id} v${(typeof api.version === "string" && api.version ? api.version : api.major_version).replace(/^v/, "")}`,
+                              typeof api.state === "string" && api.state,
+                            )}
                           </span>
-                          <span class="application-meta"
-                            >Opens discovery details</span
-                          >
+                          <span class="meta">Opens discovery details</span>
                         </span>
                       </axis-button>
                     </li>`;
@@ -841,8 +812,6 @@ export class DeviceViewsView {
                   return html`<li>
                     <axis-button
                       data-interface=${name ?? nothing}
-                      aria-label=${name ? api.name || api.id : nothing}
-                      title=${name ? action : nothing}
                       href=${!name && url ? url.href : nothing}
                       target=${!name && url ? "_blank" : nothing}
                       rel=${!name && url ? "noopener noreferrer" : nothing}
@@ -850,7 +819,7 @@ export class DeviceViewsView {
                       ?disabled=${name ? !connected || this.interfaces.state.restartPending : !url}
                       @click=${() => name && this.interfaces.show(device.serial, name)}
                     >
-                      <span class="application-info">
+                      <span class="row-text">
                         <span class="view-label">
                           ${api.name || api.id}
                           ${
@@ -863,12 +832,10 @@ export class DeviceViewsView {
                               : nothing
                           }
                         </span>
-                        <span class="application-meta">
-                          API Discovery · ID: ${api.id} — Version
-                          ${api.version || "Unknown"} — Status:
-                          ${api.status || "Unknown"}
+                        <span class="meta">
+                          ${joinFacts("API Discovery", [api.id, api.version && `v${api.version}`].filter(Boolean).join(" "), api.status)}
                         </span>
-                        <span class="application-meta"> ${action} </span>
+                        <span class="meta"> ${action} </span>
                       </span>
                     </axis-button>
                   </li>`;

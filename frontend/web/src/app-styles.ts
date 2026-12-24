@@ -176,9 +176,11 @@ export const appStyles = css`
     background: var(--axis-color-surface-muted);
     color: var(--axis-color-primary);
   }
+  /* The status line is as wide as the name above it. */
   .view-label {
     position: relative;
     display: inline-block;
+    justify-self: start;
   }
   .view-label axis-view-status {
     position: absolute;

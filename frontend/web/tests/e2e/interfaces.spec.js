@@ -51,7 +51,7 @@ test("interface results keep separate status, errors, and cached values", async 
   ]);
   const list = dialog.getByRole("list", { name: "Interfaces", exact: true });
   await expect(
-    list.locator("axis-button > .application-info > .view-label"),
+    list.locator("axis-button > .row-text > .view-label"),
   ).toHaveText(["applications", "Light", "Sensor"]);
   await dialog.locator(".unsupported-interfaces summary").click();
   const light = dialog.getByRole("button", interfaceRow("Light"));
@@ -92,7 +92,7 @@ test("interface results keep separate status, errors, and cached values", async 
 
   await light.click();
   const details = interfaceDetails(page);
-  await expect(details).toHaveAccessibleName("Interface: Light");
+  await expect(details).toHaveAccessibleName("Light");
   const modalBounds = await details.boundingBox();
   expect(modalBounds.x).toBeGreaterThanOrEqual(0);
   expect(modalBounds.x + modalBounds.width).toBeLessThanOrEqual(390);
@@ -141,7 +141,7 @@ test("interface results keep separate status, errors, and cached values", async 
 
   await light.click();
   expect(requests).toHaveLength(5);
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(6);
   await expect(details.locator("pre")).toHaveText("null");
   await respond(page, requests[5], undefined, {
@@ -421,7 +421,7 @@ test("configuration catalog shows API details and raw results without extra read
   await search.fill("");
   const entry = list.getByRole("button", { name: /mDNS-SD v2/ });
   await entry.click();
-  const api = page.getByRole("dialog", { name: "API: mDNS-SD (v2)" });
+  const api = page.getByRole("dialog", { name: "mDNS-SD" });
   await expect(api).toContainText("/config/rest/mdnssd/v2");
   await expect(api).toContainText("/config/discover/apis/mdnssd/v2/model.json");
   await expect
@@ -431,27 +431,22 @@ test("configuration catalog shows API details and raw results without extra read
         .evaluate((element) => element.scrollWidth <= element.clientWidth),
     )
     .toBe(true);
-  await expect(api.locator("pre")).toHaveCount(0);
-  const rawApi = api.getByRole("button", { name: "Show raw data" });
-  await expect(rawApi).toHaveAttribute("aria-expanded", "false");
-  await rawApi.click();
+  await expect(api.locator("pre")).toBeHidden();
+  await api.getByText("Raw data", { exact: true }).click();
   await expect(api.locator("pre")).toContainText('"api_id": "mdnssd"');
-  await expect(
-    api.getByRole("button", { name: "Hide raw data" }),
-  ).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
   await expect(api).not.toBeVisible();
   await expect(entry).toBeFocused();
-  await details.getByRole("button", { name: "Show raw data" }).click();
+  await details.getByText("Raw data", { exact: true }).click();
   await expect(details.locator("pre")).toContainText('"mdnssd/v2"');
   await expect(
     details.getByText("Raw library result; sensitive fields may be omitted."),
   ).toBeVisible();
-  await details.getByRole("button", { name: "Hide raw data" }).click();
-  await expect(details.locator("pre")).toHaveCount(0);
+  await details.getByText("Raw data", { exact: true }).click();
+  await expect(details.locator("pre")).toBeHidden();
   expect(requests).toHaveLength(3);
 
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await entry.click();
   await respond(page, requests[3], {});
@@ -463,11 +458,9 @@ test("configuration catalog shows API details and raw results without extra read
   await expect(
     details.getByText("No Device Configuration APIs reported."),
   ).toBeVisible();
-  await expect(
-    details.getByRole("button", { name: "Refresh interface" }),
-  ).toBeFocused();
+  await expect(details.getByRole("button", { name: "Refresh" })).toBeFocused();
 
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], { invalid: { unexpected: true } });
   await expect(
@@ -475,9 +468,9 @@ test("configuration catalog shows API details and raw results without extra read
       "Some API data could not be displayed; inspect the raw data.",
     ),
   ).toBeVisible();
-  await details.getByRole("button", { name: "Show raw data" }).click();
+  await details.getByText("Raw data", { exact: true }).click();
   await expect(details.locator("pre")).toContainText('"unexpected": true');
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], undefined, {
     code: "connection",
@@ -495,7 +488,6 @@ test("configuration catalog shows API details and raw results without extra read
   await dialog
     .getByRole("button", interfaceRow("Device Configuration APIs"))
     .click();
-  await expect(details.locator("pre")).toHaveCount(0);
   expect(requests).toHaveLength(7);
 });
 
@@ -528,7 +520,7 @@ test("configuration resources can be fetched individually and show read errors",
   });
   const details = interfaceDetails(page);
   await details.getByRole("button", { name: /mDNS-SD v2/ }).click();
-  const api = page.getByRole("dialog", { name: "API: mDNS-SD (v2)" });
+  const api = page.getByRole("dialog", { name: "mDNS-SD" });
   let requestCount = 3;
   for (const [label, resource, result] of [
     ["REST API", "rest_api", { status: "success", data: { enabled: true } }],
@@ -616,9 +608,7 @@ test("configuration interface with unknown availability can be retried", async (
   await expect(interfaceDetails(page).getByRole("alert")).toHaveText(
     "Permission denied",
   );
-  await expect(interfaceDetails(page)).toHaveAccessibleName(
-    `Interface: ${label}`,
-  );
+  await expect(interfaceDetails(page)).toHaveAccessibleName(`${label}`);
   await interfaceDetails(page)
     .getByRole("button", { name: `Retry ${label}` })
     .click();
@@ -764,7 +754,7 @@ test("mDNS-SD settings can be edited one property at a time", async ({
     0: { id: "0", enabled: true, friendly_name: "Camera" },
   });
   const details = interfaceDetails(page);
-  await expect(details).toHaveAccessibleName("Interface: mDNS-SD");
+  await expect(details).toHaveAccessibleName("mDNS-SD");
   await expect(details.getByLabel("Enable mDNS-SD")).toBeChecked();
   await expect(details.getByLabel("Friendly name")).toHaveValue("Camera");
   await expect(
@@ -870,7 +860,7 @@ test("mDNS-SD preserves a draft but blocks saving after a reconnect changes sett
   });
   const details = interfaceDetails(page);
   await details.getByLabel("Friendly name").fill("My draft");
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], {
     0: { id: "0", enabled: true, friendly_name: "Camera" },
@@ -924,9 +914,11 @@ test("mDNS-SD confirmed device discovery", async ({ page }) => {
   ).toBeDisabled();
   await duration.fill("3");
   await scan.getByRole("button", { name: "Review scan" }).click();
-  await expect(scan).toContainText("Confirm a 3-second scan");
+  await expect(
+    scan.getByRole("group", { name: /^Scan for 3 seconds/ }),
+  ).toBeFocused();
   expect(requests).toHaveLength(3);
-  await scan.getByRole("button", { name: "Cancel scan" }).click();
+  await scan.getByRole("button", { name: "Cancel" }).click();
   await scan.getByRole("button", { name: "Review scan" }).click();
   await scan.getByRole("button", { name: "Confirm scan" }).click();
   await expect.poll(() => requests.length).toBe(4);
@@ -1122,14 +1114,14 @@ test("event topic buttons format namespaces, paths, and acronyms", async ({
   const ptz = list.getByRole("button", {
     name: "PTZ Power Failure Device Hardware Failure Power Supply Failure",
   });
-  await expect(buttons.first().locator(".application-meta")).toHaveText(
+  await expect(buttons.first().locator(".meta")).toHaveText(
     "Device Hardware Failure Power Supply Failure",
   );
-  await expect(buttons.nth(1).locator(".application-meta")).toHaveCount(0);
-  await expect(buttons.nth(3).locator(".application-meta")).toHaveCount(0);
+  await expect(buttons.nth(1).locator(".meta")).toHaveCount(0);
+  await expect(buttons.nth(3).locator(".meta")).toHaveCount(0);
   await ptz.click();
   const eventDialog = page.getByRole("dialog", {
-    name: "Event: PTZ Power Failure",
+    name: "PTZ Power Failure",
   });
   await expect(
     eventDialog.getByText("Device Hardware Failure Power Supply Failure"),
@@ -1222,7 +1214,7 @@ test("event instance buttons open a separate definition modal", async ({
   });
   await pir.focus();
   await page.keyboard.press("Enter");
-  const eventDialog = page.getByRole("dialog", { name: "Event: Sensor PIR" });
+  const eventDialog = page.getByRole("dialog", { name: "Sensor PIR" });
   await expect(eventDialog).toBeVisible();
   await expect(eventDialog.locator("dl").first()).toContainText("PIR sensor");
   await expect(eventDialog.locator("dl").first()).toContainText(
@@ -1231,15 +1223,14 @@ test("event instance buttons open a separate definition modal", async ({
   await expect(
     eventDialog.getByText("Application data", { exact: true }).locator("+ dd"),
   ).toHaveText("No");
-  await expect(
-    eventDialog.getByText("Available: Yes", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    eventDialog.getByText("Stateful: Yes", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    eventDialog.getByText("Stateless: No", { exact: true }),
-  ).toBeVisible();
+  for (const [label, value] of [
+    ["Available", "Yes"],
+    ["Stateful", "Yes"],
+    ["Stateless", "No"],
+  ])
+    await expect(
+      eventDialog.getByText(label, { exact: true }).locator("+ dd"),
+    ).toHaveText(value);
   const sources = eventDialog
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: "Sources" }) });
@@ -1252,12 +1243,12 @@ test("event instance buttons open a separate definition modal", async ({
       .locator("section")
       .filter({ has: page.getByRole("heading", { name: "Data" }) }),
   ).toContainText("xsd:boolean");
-  await eventDialog.getByText("Raw event definition").click();
+  await eventDialog.getByText("Raw data").click();
   await expect(eventDialog.locator("pre")).toContainText('"name": "sensor"');
   await page.keyboard.press("Escape");
   await expect(eventDialog).not.toBeVisible();
   await expect(pir).toBeFocused();
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await pir.click();
   await respond(page, requests[3], {
@@ -1277,15 +1268,17 @@ test("event instance buttons open a separate definition modal", async ({
     "Sensor PIR Device Updated",
   ]);
   await list.getByRole("button", { name: "aaa:New New" }).click();
-  const otherEvent = page.getByRole("dialog", { name: "Event: aaa:New" });
-  await expect(otherEvent.getByText("Available: Not reported")).toBeVisible();
+  const otherEvent = page.getByRole("dialog", { name: "aaa:New" });
+  await expect(
+    otherEvent.getByText("Available", { exact: true }).locator("+ dd"),
+  ).toHaveText("Not reported");
   await expect(otherEvent.getByText("None reported.")).toBeVisible();
   await expect(
     otherEvent.getByText("Unexpected format; see the raw event definition."),
   ).toBeVisible();
   await otherEvent.getByRole("button", { name: "Close" }).click();
 
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], undefined, {
     code: "connection",
@@ -1296,7 +1289,7 @@ test("event instance buttons open a separate definition modal", async ({
   await expect(eventDialog.locator("dl").first()).toContainText("Updated");
   await eventDialog.getByRole("button", { name: "Close" }).click();
 
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(6);
   await pir.click();
   await respond(page, requests[5], {});
@@ -1305,10 +1298,8 @@ test("event instance buttons open a separate definition modal", async ({
   ).toBeVisible();
   await eventDialog.getByRole("button", { name: "Close" }).click();
   await expect(details.getByText("No event instances reported.")).toBeVisible();
-  await expect(
-    details.getByRole("button", { name: "Refresh interface" }),
-  ).toBeFocused();
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await expect(details.getByRole("button", { name: "Refresh" })).toBeFocused();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(7);
   await respond(page, requests[6], ["unexpected"]);
   await expect(details.locator("pre")).toContainText('"unexpected"');
@@ -1369,7 +1360,7 @@ test("temperature control shows grouped readings and retains them on refresh fai
   );
   await expect(details.locator("pre")).toHaveCount(0);
 
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], undefined, {
     code: "connection",
@@ -1380,13 +1371,13 @@ test("temperature control shows grouped readings and retains them on refresh fai
   );
   await expect(sensors).toContainText("Main");
 
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], {});
   await expect(
     details.getByText("No temperature devices reported."),
   ).toBeVisible();
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], { "Sensor.S0": { unexpected: 1 } });
   await expect(details.locator("pre")).toContainText('"unexpected"');
@@ -1589,7 +1580,7 @@ for (const example of [
       await expect(list.locator("h4")).toHaveText(["alice", "zoe"]);
 
     if (example.name !== "light_control") return;
-    await details.getByRole("button", { name: "Refresh interface" }).click();
+    await details.getByRole("button", { name: "Refresh" }).click();
     await expect.poll(() => requests.length).toBe(4);
     await respond(page, requests[3], undefined, {
       code: "connection",
@@ -1597,11 +1588,11 @@ for (const example of [
     });
     await expect(details.getByRole("alert")).toHaveText("Read failed");
     await expect(item).toBeVisible();
-    await details.getByRole("button", { name: "Refresh interface" }).click();
+    await details.getByRole("button", { name: "Refresh" }).click();
     await expect.poll(() => requests.length).toBe(5);
     await respond(page, requests[4], {});
     await expect(details.getByText("No lights reported.")).toBeVisible();
-    await details.getByRole("button", { name: "Refresh interface" }).click();
+    await details.getByRole("button", { name: "Refresh" }).click();
     await expect.poll(() => requests.length).toBe(6);
     await respond(page, requests[5], { 0: { id: "0", unexpected: "visible" } });
     await expect(details.locator("pre")).toContainText(
@@ -1631,8 +1622,8 @@ test("PIR sensitivity is edited only for configurable sensors and refreshed afte
     1: { id: "1", sensitivity: 0.9999, configurable: false },
   });
   const details = interfaceDetails(page);
-  const sensor = details.locator(".pir-item");
-  const values = sensor.locator(".pir-values");
+  const sensor = details.locator(".edit-pair");
+  const values = sensor.locator(".group:first-child");
   const controls = sensor.getByRole("region", {
     name: "Sensor 0 sensitivity controls",
   });
@@ -1962,7 +1953,7 @@ test("legacy port configuration edits reported settings and refreshes after savi
   await expect(
     details.getByRole("button", { name: "Edit configuration" }),
   ).toBeDisabled();
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(9);
   await respond(page, requests[8], { 0: { ...port, port_settings: settings } });
   await expect(
@@ -2603,9 +2594,7 @@ test("the siren and light configuration adds, edits and removes profiles", async
   await expect(
     alarm.getByText("Remove Light from profile Alarm from the device?"),
   ).toBeVisible();
-  await alarm
-    .getByRole("button", { name: "Remove Light from profile Alarm" })
-    .click();
+  await alarm.getByRole("button", { name: "Confirm removal" }).click();
   await expect.poll(() => requests.length).toBe(10);
   expect(requests[9]).toMatchObject({
     action: "remove-profile-function",
@@ -2622,7 +2611,7 @@ test("the siren and light configuration adds, edits and removes profiles", async
     profiles.getByText("Remove profile Alarm from the device?"),
   ).toHaveCount(0);
   await profiles.getByRole("button", { name: "Remove profile Alarm" }).click();
-  await profiles.getByRole("button", { name: "Remove profile Alarm" }).click();
+  await profiles.getByRole("button", { name: "Confirm removal" }).click();
   await expect.poll(() => requests.length).toBe(12);
   expect(requests[11]).toMatchObject({
     action: "remove-profile",

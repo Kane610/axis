@@ -1,7 +1,7 @@
 import { LitElement, html, nothing } from "lit";
 import type { BasicDeviceInformation, Device, Health } from "../data/devices";
+import { formatMoment } from "../format";
 import { contentStyles } from "../resources/theme";
-import "./axis-card";
 
 const additionalFields: [keyof BasicDeviceInformation, string][] = [
   ["architecture", "Architecture"],
@@ -34,46 +34,43 @@ export class AxisDeviceHealth extends LitElement {
     const matches = this.health?.serial === this.device.serial;
     const information = this.health?.device_information;
     return html`
-      <axis-card>
-        <h3>Device information</h3>
-        ${!this.loading && !this.health ? html`<p>No live device information available. Check the connection and select Device information again to retry.</p>` : nothing}
-        ${
-          this.health
-            ? html`
-                ${!matches ? html`<p class="warning">Warning: the connected device serial does not match the saved target.</p>` : nothing}
-                <dl>
-                  ${
-                    matches
-                      ? html`<dt>Serial</dt>
-                          <dd>${this.health.serial || "Not reported"}</dd>`
-                      : html`<dt>Saved serial</dt>
-                          <dd>${this.device.serial}</dd>
-                          <dt>Reported serial</dt>
-                          <dd>${this.health.serial || "Not reported"}</dd>`
-                  }
-                  <dt>Product</dt>
-                  <dd>${this.health.product || "Not reported"}</dd>
-                  <dt>Model</dt>
-                  <dd>${this.health.model || "Not reported"}</dd>
-                  <dt>Firmware</dt>
-                  <dd>${this.health.firmware_version || "Not reported"}</dd>
-                  ${
-                    information
-                      ? additionalFields.map(
-                          ([key, label]) => html`
-                            <dt>${label}</dt>
-                            <dd>${information[key] || "Not reported"}</dd>
-                          `,
-                        )
-                      : nothing
-                  }
-                  <dt>Read at</dt>
-                  <dd>${this.health.observed_at}</dd>
-                </dl>
-              `
-            : nothing
-        }
-      </axis-card>
+      ${!this.loading && !this.health ? html`<p>No live device information available. Check the connection and select Device information again to retry.</p>` : nothing}
+      ${
+        this.health
+          ? html`
+              ${!matches ? html`<p class="warning">Warning: the connected device serial does not match the saved target.</p>` : nothing}
+              <dl>
+                ${
+                  matches
+                    ? html`<dt>Serial</dt>
+                        <dd>${this.health.serial || "Not reported"}</dd>`
+                    : html`<dt>Saved serial</dt>
+                        <dd>${this.device.serial}</dd>
+                        <dt>Reported serial</dt>
+                        <dd>${this.health.serial || "Not reported"}</dd>`
+                }
+                <dt>Product</dt>
+                <dd>${this.health.product || "Not reported"}</dd>
+                <dt>Model</dt>
+                <dd>${this.health.model || "Not reported"}</dd>
+                <dt>Firmware</dt>
+                <dd>${this.health.firmware_version || "Not reported"}</dd>
+                ${
+                  information
+                    ? additionalFields.map(
+                        ([key, label]) => html`
+                          <dt>${label}</dt>
+                          <dd>${information[key] || "Not reported"}</dd>
+                        `,
+                      )
+                    : nothing
+                }
+                <dt>Read at</dt>
+                <dd>${formatMoment(this.health.observed_at)}</dd>
+              </dl>
+            `
+          : nothing
+      }
     `;
   }
 }

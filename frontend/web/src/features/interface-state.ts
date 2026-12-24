@@ -33,8 +33,6 @@ export type InterfacesState = {
   showDiscoveryApis: boolean;
   showConfigurationApis: boolean;
   configurationSearch: string;
-  configurationRaw: boolean;
-  configurationApiRaw: boolean;
   configurationResource: {
     kind: ConfigurationResource;
     pending: boolean;
