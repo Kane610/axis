@@ -225,6 +225,44 @@ The implementation follows the documentation and has not been tested on a real
 device yet. The documentation does not say how the WebSocket is signed in to. The
 library uses the same login as for the device's other addresses.
 
+### Call service
+
+`device.vapix.call_service` has every method of the
+[Call service](https://developer.axis.com/vapix/intercom/call-service-api/): it
+makes, ends and follows calls, and sets up SIP and its accounts, what DTMF tones
+do, calls to a video management system, and the audio codecs.
+
+```python
+from axis.models.call_service import VMS_CALL, SIPAccount, SIPConfiguration
+
+calls = device.vapix.call_service
+call_id = await calls.make_call("sip:6002@example.com")  # or VMS_CALL
+print((await calls.get_call_status(call_id)).call_state)  # such as "Calling"
+await calls.terminate_call(call_id)
+
+await calls.set_sip_configuration(SIPConfiguration(sip_enabled=True))
+account_id = await calls.set_sip_account(
+    SIPAccount(user_id="6001", password="secret", registrar="192.0.2.1")
+)
+```
+
+- It works as the Intercom service does: nothing is read at startup, a field that
+  is `None` is left out, `other` has what the library does not know, a refused call
+  raises `DeviceFault`, and a method that changes something is sent once.
+- `make_call()` is the service's method `Call`, as `call()` calls any method by the
+  service's own names.
+- A method for several things, such as `get_sip_accounts()`, reads all of them when
+  it gets no IDs. Those that write return the IDs that the device gave.
+- Read an account before you change it, and write all of it. Axis does not document
+  what happens with a field that is left out, nor for the settings of VMS calls.
+  `set_sip_configuration()` keeps what is left out.
+- What is read can have the passwords of accounts, proxies and TURN servers.
+- Subscribe to `EventTopic.CALL_STATE` to follow calls; see
+  [Events of intercoms](#events-of-intercoms).
+
+The implementation follows the documentation and has not been tested on a real
+device yet.
+
 ### Firmware management
 
 The device library exposes `device.vapix.firmware_management` for status,

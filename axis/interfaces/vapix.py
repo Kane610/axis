@@ -36,6 +36,7 @@ from .applications.motion_guard import MotionGuardHandler
 from .applications.object_analytics import ObjectAnalyticsHandler
 from .applications.vmd4 import Vmd4Handler
 from .basic_device_info import BasicDeviceInfoHandler
+from .call_service import CallServiceHandler
 from .device_configuration.device_configuration import DeviceConfiguration
 from .device_configuration.device_configuration_handler import (
     DeviceConfigurationHandler,
@@ -276,6 +277,7 @@ class Vapix:
         self.params: Params = Params(self)
 
         self.basic_device_info = BasicDeviceInfoHandler(self)
+        self.call_service = CallServiceHandler(self)
         self.firmware_management = FirmwareManagementHandler(self)
         self.intercom = IntercomHandler(self)
         self.io_port_management = IoPortManagement(self)

@@ -38,13 +38,20 @@ class PropertyApiPtzParamT(TypedDict):
     Presets: PropertyApiPtzPresetsParamT
 
 
+class PropertyApiSipParamT(TypedDict):
+    """Whether the device has the Call service."""
+
+    SIP: bool
+
+
 class PropertyApiParamT(TypedDict):
-    """HTTP, metadata, and optional intercom and PTZ API properties."""
+    """HTTP, metadata, and optional intercom, PTZ and SIP API properties."""
 
     HTTP: PropertyApiHttpParamT
     Intercom: NotRequired[PropertyApiIntercomParamT]
     Metadata: PropertyApiMetadataParamT
     PTZ: NotRequired[PropertyApiPtzParamT]
+    SIP: NotRequired[PropertyApiSipParamT]
 
 
 class PropertyEmbeddedDevelopmentRuleEngineParamT(TypedDict):
@@ -200,6 +207,9 @@ class PropertyParam(ParamItem):
     api_intercom: bool = False
     """Whether the device has the Intercom service."""
 
+    api_sip: bool = False
+    """Whether the device has the Call service."""
+
     @classmethod
     def decode(cls, data: PropertyParamT) -> Self:
         """Convert the Properties group into normalized version and capability fields."""
@@ -229,4 +239,5 @@ class PropertyParam(ParamItem):
             virtual_input=data.get("VirtualInput", {}).get("VirtualInput", False),
             system_architecture=data["System"].get("Architecture", ""),
             api_intercom=data["API"].get("Intercom", {}).get("Intercom") is True,
+            api_sip=data["API"].get("SIP", {}).get("SIP") is True,
         )
