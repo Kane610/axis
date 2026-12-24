@@ -43,6 +43,8 @@ class ApiId(enum.StrEnum):
     FIRMWARE_MANAGER = "fwmgr"
     GUARD_TOUR = "guard-tour"
     IMAGE_SIZE = "image-size"
+    INTERCOM = "intercom-api"
+    INTERCOM_READER = "intercom-reader"
     IO_PORT_MANAGEMENT = "io-port-management"
     LIGHT_CONTROL = "light-control"
     MEDIA_CGI = "media-cgi"

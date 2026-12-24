@@ -41,6 +41,7 @@ from .device_configuration.device_configuration_handler import (
 )
 from .events.event_instances import EventInstanceHandler
 from .firmware_management import FirmwareManagementHandler
+from .intercom import IntercomHandler
 from .light_control import LightHandler
 from .mqtt import MqttClientHandler
 from .parameters.param_cgi import Params
@@ -248,6 +249,7 @@ class Vapix:
 
         self.basic_device_info = BasicDeviceInfoHandler(self)
         self.firmware_management = FirmwareManagementHandler(self)
+        self.intercom = IntercomHandler(self)
         self.io_port_management = IoPortManagement(self)
         self.light_control = LightHandler(self)
         self.mqtt = MqttClientHandler(self)

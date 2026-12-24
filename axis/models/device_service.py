@@ -99,6 +99,14 @@ class ServiceType:
 
 
 @dataclass
+class Attribute(ServiceType):
+    """A name and a value, for settings that have no field of their own."""
+
+    name: str | None = named("Name", str)
+    value: str | None = named("Value", str)
+
+
+@dataclass
 class ServiceResponse(ApiResponse[dict[str, Any]]):
     """The result of a call, which is empty when there is nothing to tell."""
 
@@ -171,12 +179,12 @@ def read_fault(error: HttpError) -> DeviceFault | None:
     )
 
 
-def read_object[T: ServiceType](data: Mapping[str, Any], name: str, kind: type[T]) -> T:
-    """Read a field that a reply must have, as one of the service's types."""
-    value = data.get(name)
-    if not isinstance(value, dict):
+def read_value[T](data: Mapping[str, Any], name: str, kind: type[T]) -> T:
+    """Read a field that a reply must have: a plain value or one of the types."""
+    value: T | None = _read(data.get(name), kind, many=False)
+    if value is None:
         raise ResponseError(INVALID_RESPONSE)
-    return kind.decode(value)
+    return value
 
 
 def read_list[T](data: Mapping[str, Any], name: str, kind: type[T]) -> list[T]:

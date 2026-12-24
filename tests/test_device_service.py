@@ -26,7 +26,7 @@ from axis.models.device_service import (
     named_list,
     read_fault,
     read_list,
-    read_object,
+    read_value,
 )
 
 if TYPE_CHECKING:
@@ -206,10 +206,11 @@ def test_fault_without_details() -> None:
 def test_required_parts_of_a_reply() -> None:
     """A reply that lacks what it is about is invalid."""
     reply = {"Whole": {"Gain": 1}, "Names": ["a"], "Parts": [{"Pin": "I1"}]}
-    assert read_object(reply, "Whole", Whole) == Whole(gain=1)
+    assert read_value(reply, "Whole", Whole) == Whole(gain=1)
+    assert read_value({"Done": False}, "Done", bool) is False
     assert read_list(reply, "Names", str) == ["a"]
     assert read_list(reply, "Parts", Part) == [Part("I1")]
     with pytest.raises(ResponseError):
-        read_object(reply, "Names", Whole)
+        read_value(reply, "Names", Whole)
     with pytest.raises(ResponseError):
         read_list(reply, "Whole", str)

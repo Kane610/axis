@@ -164,6 +164,52 @@ their values come from the event declarations of a real intercom and from the
 [Intercom service](https://developer.axis.com/vapix/intercom/intercom-service/)
 documentation. No call has been followed on a real device yet.
 
+### Intercom service
+
+`device.vapix.intercom` has every method of the
+[Intercom service](https://developer.axis.com/vapix/intercom/intercom-service/):
+the settings of an intercom and its card reader, the cards and keys that were
+used last, registered readers, a door controller, and the lights, sounds and
+pictures that a visitor gets.
+
+```python
+from axis.models.intercom import (
+    CardReaderConfiguration,
+    Configuration,
+    PinConfiguration,
+    UIHighLevelFeedback,
+)
+
+intercom = device.vapix.intercom
+configuration = await intercom.get_configuration()
+
+# Change two settings and leave the others as they are.
+await intercom.update_configuration(
+    Configuration(
+        presence_timeout=20,
+        card_reader_configuration=CardReaderConfiguration(
+            pin_configuration=PinConfiguration(pin_length=6)
+        ),
+    )
+)
+await intercom.set_ui_feedback(highlevel_feedbacks=[UIHighLevelFeedback.ACCESS_GRANTED])
+```
+
+- Nothing is read when the device is initialized. Each method contacts the device,
+  and `intercom.supported` tells whether the device lists the service.
+- A field that is `None` was not sent by the device, or is left out of a call. A
+  field that the library does not know is in `other`, and is sent back.
+- Fields hold the device's own text. The enumerations in `axis.models.intercom`
+  name the values that Axis documents, and `get_service_capabilities()` tells
+  which of them the device supports.
+- A refused call raises `DeviceFault` with the device's reason.
+- `inject_tag()` and `inject_key_sequence()` act as a card and as key presses, so
+  they can open a door or make a call. They are sent once, as is every method that
+  changes something.
+
+The implementation follows the documentation and has not been tested on a real
+device yet.
+
 ### Firmware management
 
 The device library exposes `device.vapix.firmware_management` for status,

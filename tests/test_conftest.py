@@ -45,6 +45,7 @@ from axis.models.device_configuration.siren_and_light import (
     _RemoveRequest,
     _SetPropertyRequest,
 )
+from axis.models.device_service import ServiceRequest
 
 from tests.conftest import (
     MOCK_API_REQUEST_DIRECT_CONTENT_TYPES,
@@ -435,6 +436,7 @@ class TestMockApiRequestFixture:
             SetFriendlyNameRequest: SetFriendlyNameRequest(
                 "/config/rest/mdnssd/v2", "Camera"
             ),
+            ServiceRequest: ServiceRequest("/vapix/intercom", "GetConfiguration", {}),
             GetSirenAndLightRequest: GetSirenAndLightRequest(siren_root),
             StartPatternRequest: StartPatternRequest(siren_root, "Light", "Steady"),
             StartProfileRequest: StartProfileRequest(siren_root, "Alarm"),

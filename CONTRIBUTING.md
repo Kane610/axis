@@ -516,6 +516,23 @@ device initialization. When adding an API:
    outcomes, and cover any new CLI or web interactions. Use existing fixtures;
    distinguish mocked results from real-device validation.
 
+### Adding to a device service
+
+The Intercom service takes a call as `{"Method": {arguments}}` and answers without
+an envelope. A service like it is a `DeviceServiceHandler`:
+
+- Add a method for each of the service's methods, by the same name in snake case.
+  Use `_read` for one that only reads, and `_send`, which sends once, for one that
+  changes the device or makes it do something. When the documentation does not say
+  which it is, use `_send`.
+- Declare its types as `ServiceType` with `named` and `named_list`, which hold the
+  device's name for each field. Type every documented field, and leave a field with
+  a list of values as text beside an enumeration, since Axis can add values.
+- Do not read a service at startup. Home Assistant asks for the password again on an
+  error that a handler does not tolerate, and these services refuse with HTTP 400.
+- Test each method against its documented call and reply, and keep a sample that
+  has every field, so that a field that is missed fails a test.
+
 ### Terminal UX guidelines
 
 - Resolve the device before other inputs; keep its identity visible.
