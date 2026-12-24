@@ -20,9 +20,15 @@ import click
 from click.shell_completion import CompletionItem, ZshComplete, add_completion_class
 
 from app.application import operations
-from app.application.acap_catalog import Package, PackageError, scan_folder
+from app.application.acap_catalog import (
+    Package,
+    PackageError,
+    same_version,
+    scan_folder,
+)
 from app.application.application_overview import (
     InstalledApplication,
+    PackageChoice,
     compare_applications,
 )
 from app.application.application_updates import (
@@ -1983,6 +1989,21 @@ def applications_list(runtime: Runtime, device: str | None, as_json: bool) -> No
 
 @applications.command("update")
 @click.argument("names", nargs=-1, metavar="[NAME]...")
+@click.option(
+    "--version",
+    help=(
+        "Install this version of the application NAME instead of the newest, also "
+        "if it is from another vendor."
+    ),
+)
+@click.option(
+    "--replace",
+    is_flag=True,
+    help=(
+        "If a device refuses a package because the vendor differs, remove its "
+        "application first. This deletes the application's data and settings."
+    ),
+)
 @device_option
 @click.option("--yes", is_flag=True, help="Update without asking, for scripts.")
 @json_option
@@ -1990,6 +2011,8 @@ def applications_list(runtime: Runtime, device: str | None, as_json: bool) -> No
 def applications_update(
     runtime: Runtime,
     names: tuple[str, ...],
+    version: str | None,
+    replace: bool,
     device: str | None,
     yes: bool,
     as_json: bool,
@@ -2001,6 +2024,9 @@ def applications_update(
     --device. What will change is shown first. The devices are updated one at a
     time, and each is read again to see whether it has the new version.
     """
+    if version is not None and len(names) != 1:
+        msg = "Name the one application that --version is for."
+        raise click.UsageError(msg)
     folder = runtime.registry.web_acap_folder()
     if not folder:
         raise click.ClickException(NO_ACAP_FOLDER)
@@ -2014,10 +2040,15 @@ def applications_update(
         if not any(named(row, (name,)) for row in found.rows):
             msg = f"No device that was read has an application called {name!r}."
             raise click.ClickException(msg)
-    rows = [
-        row for row in found.rows if row.update and (not names or named(row, names))
+    chosen = [
+        (row, choice)
+        for row in found.rows
+        if not names or named(row, names)
+        for choice in chosen_package(row, version)
     ]
-    review = runtime.run(review_updates(found.records, rows, packages))
+    review = runtime.run(
+        review_updates(found.records, chosen, packages, replace=replace)
+    )
     updates = review.updates
     found.report(review.failed)
     for row, reason in review.left_out:
@@ -2027,16 +2058,27 @@ def applications_update(
         carry_out_updates(runtime, found, updates, folder, yes=yes)
     if updates or as_json:
         render(update_results(found, updates, as_json=as_json), as_json)
-    if not rows:
-        click.echo(
-            "No application has a newer package that suits its device.", err=True
-        )
+    if not chosen:
+        which = f"version {version}" if version else "a newer package"
+        msg = f"No application can be updated to {which} on its device."
+        click.echo(msg, err=True)
     updated = sum(update.stage == "updated" for update in updates)
     problems = [found.summary] if found.errors else []
-    if updated < len(rows):
-        problems.append(f"{updated} of {len(rows)} applications were updated.")
+    if updated < len(chosen):
+        problems.append(f"{updated} of {len(chosen)} applications were updated.")
     if problems:
         raise click.ClickException(" ".join(problems))
+
+
+def chosen_package(
+    row: InstalledApplication, version: str | None
+) -> list[PackageChoice]:
+    """Return the package to install: this version, or the one taken by default."""
+    return [
+        choice
+        for choice in row.choices
+        if (same_version(choice.version, version) if version else not choice.caution)
+    ][:1]
 
 
 def named(row: InstalledApplication, names: tuple[str, ...]) -> bool:
@@ -2074,11 +2116,15 @@ def carry_out_updates(
         about = f" for {which}" if len(updates) > 1 else ""
         click.echo(f"Note{about}: {warning}", err=True)
     count = "1 application" if len(updates) == 1 else f"{len(updates)} applications"
-    confirm(
-        runtime,
-        yes,
-        f"Update {count}? An interrupted or failed update can remove both versions.",
+    question = (
+        f"Update {count}? An interrupted or failed update can remove both versions."
     )
+    if any(update.replace for update in updates):
+        question += (
+            " If a device refuses a package because the vendor differs, its application "
+            "is removed first, with its data and settings."
+        )
+    confirm(runtime, yes, question)
 
     async def execute(update: ApplicationUpdate) -> None:
         click.echo(f"Updating {title(update)}...", err=True)
@@ -2087,10 +2133,10 @@ def carry_out_updates(
     waiting = list(updates)
 
     def report() -> None:
-        """Say why an update did not succeed as soon as it is over."""
+        """Say what there is to know about an update as soon as it is over."""
         while waiting and waiting[0].finished_at is not None:
             update = waiting.pop(0)
-            if update.stage != "updated":
+            if update.stage != "updated" or update.replaced:
                 reason = interactive.display_text(update_message(update))
                 click.echo(f"  {update.stage.capitalize()}: {reason}", err=True)
 
@@ -2112,7 +2158,7 @@ def carry_out_updates(
 
 def update_message(update: ApplicationUpdate) -> str:
     """Say what the device answered, and what it has after that."""
-    if update.stage == "updated":
+    if update.stage == "updated" and not update.replaced:
         return update.message
     return " ".join(filter(None, (update.upload_message, update.message)))
 

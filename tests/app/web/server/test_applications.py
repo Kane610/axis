@@ -101,10 +101,10 @@ async def test_lists_saved_applications_without_contacting_devices(
     await socket.close()
 
 
-async def test_the_saved_vendor_decides_which_packages_are_offered(
+async def test_the_saved_vendor_decides_which_package_is_taken_by_default(
     client: TestClient, registry: DeviceRegistry, packages: Path
 ) -> None:
-    """Say that a package is from another vendor, unless the vendor is not known."""
+    """Leave another vendor's package to the reader, when the vendor is known."""
     cache = DeviceViewCache(registry.path)
     details = operations.normalize_payload(health(registry.resolve("SERIAL")))
     cache.write_view("SERIAL", "health", details, READ_AT)
@@ -115,7 +115,9 @@ async def test_the_saved_vendor_decides_which_packages_are_offered(
         cache.write_view("SERIAL", "applications", saved, READ_AT)
         listed = (await command(socket, type="applications/overview"))["result"]
         [row] = listed["applications"]
-        offered.append((row["update"], row["reason"]))
+        [choice] = row["choices"]
+        assert (choice["filename"], choice["version"]) == ("example.eap", "2.0.0")
+        offered.append((row["update"], choice["caution"]))
     assert offered == [
         ("2.0.0", ""),
         ("2.0.0", ""),

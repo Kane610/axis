@@ -33,6 +33,7 @@ class Devices:
         self.versions: dict[str, str] = {}
         self.uploads: list[str] = []
         self.answer: OperationError | None = None
+        self.replaced: list[str] = []
         self.began = asyncio.Event()
         self.release = asyncio.Event()
         self.release.set()
@@ -46,6 +47,13 @@ class Devices:
         await self.release.wait()
         if self.answer is not None:
             raise self.answer
+        self.versions[record.serial] = "2.0.0"
+
+    async def replace(
+        self, record: DeviceRecord, _package: IO[bytes], *_args: Any, **_kwargs: Any
+    ) -> None:
+        """Remove the application and install the package."""
+        self.replaced.append(record.serial)
         self.versions[record.serial] = "2.0.0"
 
     async def read(
@@ -79,6 +87,7 @@ def devices(monkeypatch: pytest.MonkeyPatch) -> Devices:
     """Update and read devices without contacting them."""
     fake = Devices()
     monkeypatch.setattr(operations, "update_application", fake.update)
+    monkeypatch.setattr(operations, "replace_catalog_application", fake.replace)
     monkeypatch.setattr(operations, "read_applications", fake.read)
     monkeypatch.setattr(application_updates, "VERIFY_INTERVAL", 0)
     return fake
@@ -107,11 +116,13 @@ async def reviewed(
         "status": "Running",
         "vendor": "Vendor",
         "warnings": [],
+        "install_warnings": [],
     }
     return {
         "type": "updates/start-applications",
         "confirmed": True,
         "concurrency": 1,
+        "replace": False,
         "updates": [{"device": serial, **update, **changes} for serial in serials],
     }
 
@@ -180,6 +191,8 @@ async def test_a_batch_updates_devices_and_the_saved_list(
         ({"updates": [{"device": "SERIAL"}] * 1001}, "at most 1000 updates"),
         ({"status": None}, "Invalid command"),
         ({"warnings": [1]}, "Invalid command"),
+        ({"install_warnings": None}, "Invalid command"),
+        ({"replace": None}, "Invalid command"),
         ({"digest": "b" * 64}, "no longer in the ACAP folder"),
         ({"device": "MISSING"}, "Device not found"),
     ],
@@ -288,6 +301,26 @@ async def test_an_unknown_result_is_checked_without_sending_again(
     saved = DeviceViewCache(registry.path).read()["devices"]["SERIAL"]
     assert saved["applications"]["data"][0]["version"] == "2.0.0"
     assert devices.uploads == ["SERIAL"]
+    await socket.close()
+
+
+async def test_an_application_is_replaced_only_when_the_batch_allows_it(
+    client: TestClient, devices: Devices, folder: Path
+) -> None:
+    """The reader agrees to it once for the batch."""
+    devices.answer = OperationError(
+        "The vendor differs.", outcome_unknown=True, device_code=27
+    )
+    socket = await connect(client)
+    request = await reviewed(socket, "SERIAL")
+    await command(socket, **request)
+    [job] = await finished(socket)
+    assert (job["stage"], job["replaced"]) == ("failed", False)
+    assert "allow the application to be removed" in job["upload_message"]
+    await command(socket, **(request | {"replace": True}))
+    [job] = await finished(socket)
+    assert (job["stage"], job["replaced"]) == ("updated", True)
+    assert devices.replaced == ["SERIAL"]
     await socket.close()
 
 

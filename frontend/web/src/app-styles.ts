@@ -208,6 +208,10 @@ export const appStyles = css`
     align-items: baseline;
     gap: var(--axis-space-2);
   }
+  /* A long label takes a second line instead of shrinking the box. */
+  label > input:is([type="checkbox"], [type="radio"]) {
+    flex: none;
+  }
   /* A field and the button that acts on it, side by side. */
   .field-action {
     display: flex;

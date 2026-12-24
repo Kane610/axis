@@ -138,9 +138,9 @@ test("groups devices by application, and shows those with a newer package first"
         device: "B",
         name: "counter",
         nice_name: "Counter",
-        update: "",
+        choices: [],
       },
-      { ...row, device: "A", name: "vmd", nice_name: "", update: "" },
+      { ...row, device: "A", name: "vmd", nice_name: "", choices: [] },
     ],
   });
   await list.load();
@@ -195,6 +195,14 @@ test("says something about every device that the groups leave out", async () => 
   expect(list.oldestRead).toBe(1000);
 });
 
+const [own] = row.choices;
+const other = {
+  filename: "other.eap",
+  version: "3.0.0",
+  vendor: "Other",
+  caution: "Version 3.0.0 is from another vendor, Other.",
+};
+
 /** A list with an update for each device, and what the devices answer. */
 function updates(...serials: string[]) {
   const context = setup(serials);
@@ -207,30 +215,33 @@ function updates(...serials: string[]) {
     command === "device/acap-updates" ? installed : progress,
   );
   batch.progress = progress;
+  const nothing = { name: "other", update: "", choices: [] };
+  const rows = serials.map((device) => ({ ...row, device }));
   list.result = {
     ...overview,
-    applications: serials.flatMap((device) => [
-      { ...row, device },
-      { ...row, device, name: "other", update: "" },
-    ]),
+    applications: rows.flatMap((item) => [item, { ...item, ...nothing }]),
   };
-  return { ...context, batch, installed };
+  const started = () =>
+    request.mock.calls.filter(
+      ([command]) => command === "updates/start-applications",
+    );
+  return { ...context, batch, installed, rows, started };
 }
 
 test("updates are selected from the start, and stay as the reader left them", async () => {
-  const { list } = updates("A", "B");
+  const { list, rows } = updates("A", "B");
   const selected = () => list.selected.map((item) => item.device);
   expect(selected()).toEqual(["A", "B"]);
-  list.include(list.updatable[0], false);
+  list.include(rows[0], false);
   expect(selected()).toEqual(["B"]);
   list.result = { ...list.result! };
   expect(selected()).toEqual(["B"]);
-  list.include(list.updatable[0], true);
+  list.include(rows[0], true);
   expect(selected()).toEqual(["A", "B"]);
   list.selectAll(false);
   expect(selected()).toEqual([]);
   // Devices that are read after the reader cleared the selection stay out of it.
-  list.include(list.updatable[1], true);
+  list.include(rows[1], true);
   list.result = {
     ...list.result!,
     applications: [...list.result!.applications, { ...row, device: "C" }],
@@ -242,8 +253,80 @@ test("updates are selected from the start, and stay as the reader left them", as
   expect(list.included(list.result.applications[1])).toBe(false);
 });
 
+test("a package from another vendor is only taken when the reader chooses it", () => {
+  const { list } = updates("A", "B");
+  const both = { ...row, device: "A", choices: [other, own] };
+  const alone = { ...row, device: "B", update: "", choices: [other] };
+  list.result = { ...list.result!, applications: [both, alone] };
+  const chosen = () =>
+    list.selected.map((item) => [item.device, list.packageFor(item)?.version]);
+  // Both need attention, but nothing is chosen for the second.
+  expect(list.groups[0].rows).toEqual([both, alone]);
+  expect(chosen()).toEqual([["A", "2.0.0"]]);
+  expect(list.packageFor(alone)).toBeNull();
+  list.include(alone, true);
+  expect(chosen()).toEqual([["A", "2.0.0"]]);
+
+  list.choose(both, other.filename);
+  list.choose(alone, other.filename);
+  expect(chosen()).toEqual([
+    ["A", "3.0.0"],
+    ["B", "3.0.0"],
+  ]);
+  // Clear selection keeps what was chosen, and Select all eligible does not.
+  list.selectAll(false);
+  list.include(alone, true);
+  expect(chosen()).toEqual([["B", "3.0.0"]]);
+  list.selectAll(true);
+  expect(chosen()).toEqual([["A", "2.0.0"]]);
+});
+
+test("a release can be chosen for all devices of an application", () => {
+  const { list } = updates("A", "B", "C", "D");
+  const show = (...applications: typeof overview.applications) => {
+    list.result = { ...list.result!, applications };
+    return list.groups[0];
+  };
+  const on = (device: string, ...choices: typeof row.choices) => ({
+    ...row,
+    device,
+    choices,
+  });
+  const labels = (group: (typeof list.groups)[0]) =>
+    list.groupChoices(group).map(({ label }) => label);
+  // One device, or the same default everywhere, leaves nothing to choose.
+  expect(labels(show(on("A", other, own)))).toEqual([]);
+  expect(labels(show(on("A", own), on("B", own)))).toEqual([]);
+  expect(labels(show(on("A", other), on("B", other)))).toEqual([
+    "3.0.0 · Other",
+  ]);
+
+  // The same release has another file on B, and D already has the newest.
+  const file = { ...other, filename: "other_aarch64.eap", caution: "" };
+  const middle = { ...own, filename: "middle.eap", version: "2.5.0" };
+  const group = show(
+    on("A", other, own),
+    on("B", file, middle),
+    on("C", own),
+    on("D"),
+  );
+  expect(labels(group)).toEqual(["3.0.0 · Other", "2.5.0", "2.0.0"]);
+  expect(list.groupChoice(group)).toBe("");
+  list.selectAll(false);
+  list.chooseForAll(group, list.groupChoices(group)[0].key);
+  expect(
+    list.selected.map((item) => [item.device, list.packageFor(item)?.filename]),
+  ).toEqual([
+    ["A", "other.eap"],
+    ["B", "other_aarch64.eap"],
+  ]);
+  expect(list.groupChoice(show(on("A", other, own), on("B", file)))).toBe(
+    "3.0.0 Other",
+  );
+});
+
 test("sends what the devices answered in the review, once", async () => {
-  const { list, batch, request, installed, asked } = updates("A", "B");
+  const { list, batch, installed, started, asked } = updates("A", "B");
   const [found] = installed;
   batch.choose("application");
   batch.setPace({ mode: "parallel" });
@@ -255,10 +338,7 @@ test("sends what the devices answered in the review, once", async () => {
   await list.confirm();
   await list.confirm();
   const [candidate] = found.candidates;
-  const sent = request.mock.calls.filter(
-    ([command]) => command === "updates/start-applications",
-  );
-  expect(sent).toEqual([
+  expect(started()).toEqual([
     [
       "updates/start-applications",
       {
@@ -270,8 +350,10 @@ test("sends what the devices answered in the review, once", async () => {
           status: "Running",
           vendor: "Vendor",
           warnings: [],
+          install_warnings: [],
         })),
         concurrency: 2,
+        replace: false,
         confirmed: true,
       },
     ],
@@ -280,10 +362,46 @@ test("sends what the devices answered in the review, once", async () => {
   batch.dispose();
 });
 
+test("removing an application first is agreed to for one review at a time", async () => {
+  const { list, batch, installed, rows, started } = updates("A");
+  const [found] = installed;
+  const [candidate] = found.candidates;
+  found.choices.push(other);
+  found.candidates.push({
+    ...candidate,
+    package: { ...candidate.package, filename: other.filename },
+    warnings: ["Vendor differs."],
+    replacement: { warnings: ["Unsigned."], findings: [] },
+  });
+  const both = { ...rows[0], choices: [other, own] };
+  list.result = { ...list.result!, applications: [both] };
+  list.choose(both, other.filename);
+  await list.prepare();
+  list.replace = true;
+  await list.confirm();
+  expect(started()[0][1]).toMatchObject({
+    updates: [
+      {
+        filename: other.filename,
+        warnings: ["Vendor differs."],
+        install_warnings: ["Unsigned."],
+      },
+    ],
+    replace: true,
+  });
+  await list.prepare();
+  expect(list.replace).toBe(false);
+  // A package that cannot be installed as a new one has nothing to agree to.
+  delete found.candidates[1].replacement;
+  await list.prepare();
+  expect(list.review?.updates[0].selection.install_warnings).toEqual([]);
+  batch.dispose();
+});
+
 test("asks about one row, whatever is selected", async () => {
-  const { list, batch } = updates("A", "B");
+  const { list, batch, rows } = updates("A", "B");
   list.selectAll(false);
-  await list.prepare(list.updatable[1]);
+  await list.prepare(rows[1]);
   expect(list.reviewedFrom).toBe("B/example");
   expect(list.review?.updates.map(({ title }) => title)).toEqual([
     "Example on Camera B",
@@ -296,36 +414,29 @@ test("asks about one row, whatever is selected", async () => {
 });
 
 test("leaves out only the application that can no longer be updated", async () => {
-  const { list, batch, installed } = updates("A");
+  const { list, batch, installed, rows } = updates("A");
   const [found] = installed;
-  installed.push({ ...found, name: "other", update: "" });
-  list.result = {
-    ...list.result!,
-    applications: list.result!.applications.map((item) => ({
-      ...item,
-      nice_name: "",
-      update: "2.0.0",
-    })),
-  };
+  installed.push({ ...found, name: "other", choices: [] });
+  const applications = ["example", "other"].map((name) => ({
+    ...rows[0],
+    name,
+    nice_name: "",
+  }));
+  list.result = { ...list.result!, applications };
   await list.prepare();
+  const reason = "Version 2.0.0 is no longer an update for it.";
   expect(list.review).toMatchObject({
     updates: [{ title: "example on Camera A", version: "2.0.0" }],
-    leftOut: [
-      {
-        names: ["other on Camera A"],
-        reason: "No newer package suits the device any longer.",
-      },
-    ],
+    leftOut: [{ names: ["other on Camera A"], reason }],
     concurrency: 1,
   });
   // The server says why, when it knows; the application may also be gone.
-  found.update = "";
-  found.reason = "Version 2.0.0 is from another vendor, Other.";
+  found.choices = [];
+  found.reason = "Version 2.0.0 is built for armv7hf, not aarch64.";
   installed.pop();
   await list.prepare();
   expect(list.review).toBeNull();
   expect(batch.error).toBe(
-    "example on Camera A: Version 2.0.0 is from another vendor, Other. " +
-      "other on Camera A: No newer package suits the device any longer.",
+    `example on Camera A: ${reason} ${found.reason} other on Camera A: ${reason}`,
   );
 });

@@ -25,9 +25,12 @@ from app.application.operations.application_install import CHECK_APPLICATIONS
 from app.application.update_queue import UpdateJob
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Iterable, Mapping, Sequence
 
-    from app.application.application_overview import InstalledApplication
+    from app.application.application_overview import (
+        InstalledApplication,
+        PackageChoice,
+    )
     from app.application.records import DeviceRecord
 
 VERIFY_TIMEOUT = 120
@@ -35,7 +38,8 @@ VERIFY_INTERVAL = 2
 VERIFY_READ_TIMEOUT = 15
 # The device gave up waiting for the installation, which may still finish.
 INSTALLATION_TIMED_OUT = 15
-NO_LONGER_NEWER = "No newer package suits the device any longer."
+# The application on the device has another vendor ID than the package.
+VENDOR_DIFFERS = 27
 
 
 @dataclass
@@ -43,7 +47,11 @@ class ApplicationUpdate(UpdateJob):
     """One reviewed package for one application that a device has.
 
     ``version``, ``status``, ``vendor`` and ``warnings`` are what was reviewed.
-    Nothing is sent if they no longer hold.
+    Nothing is sent if they no longer hold. With ``replace``, the application is
+    removed first if the device refuses the package because the vendor differs.
+    That deletes its data and settings, so somebody must have agreed to it.
+    ``install_warnings`` are the ones to review for that, and ``replaced`` says
+    that it happened.
     """
 
     kind = "application"
@@ -53,6 +61,9 @@ class ApplicationUpdate(UpdateJob):
     status: str
     vendor: str
     warnings: tuple[str, ...]
+    install_warnings: tuple[str, ...] = ()
+    replace: bool = False
+    replaced: bool = False
 
     @property
     def target(self) -> tuple[str, ...]:
@@ -66,6 +77,7 @@ class ApplicationUpdate(UpdateJob):
             "filename": self.package.filename,
             "version": self.package.version,
             "previous_version": self.version or None,
+            "replaced": self.replaced,
         }
 
 
@@ -73,8 +85,9 @@ class ApplicationUpdate(UpdateJob):
 class ReviewedUpdates:
     """The updates that can be carried out now, and what is left out of them.
 
-    ``left_out`` has each application that can no longer be updated, with the
-    reason, and ``failed`` each device that could not be read, by its serial.
+    ``left_out`` has each application whose package can no longer be installed,
+    with the reason, and ``failed`` each device that could not be read, by its
+    serial.
     """
 
     updates: list[ApplicationUpdate]
@@ -84,17 +97,19 @@ class ReviewedUpdates:
 
 async def review_updates(
     records: Mapping[str, DeviceRecord],
-    rows: Iterable[InstalledApplication],
+    chosen: Iterable[tuple[InstalledApplication, PackageChoice]],
     packages: list[Package],
+    *,
+    replace: bool = False,
 ) -> ReviewedUpdates:
-    """Ask the devices again about the applications in ``rows``, a few at a time.
+    """Ask the devices again about the chosen packages, a few at a time.
 
-    The rows may be old. An application gets the newest package that suits its
-    device now, which is what ``rows`` said unless something has changed.
+    The list that they were chosen from may be old. ``replace`` is explained at
+    ``ApplicationUpdate``.
     """
-    wanted: dict[str, list[InstalledApplication]] = {}
-    for row in rows:
-        wanted.setdefault(row.device, []).append(row)
+    wanted: dict[str, list[tuple[InstalledApplication, PackageChoice]]] = {}
+    for row, choice in chosen:
+        wanted.setdefault(row.device, []).append((row, choice))
     answers: dict[str, dict[str, dict[str, Any]]] = {}
     failed: dict[str, OperationError] = {}
 
@@ -111,14 +126,17 @@ async def review_updates(
     await for_each(wanted, ask)
     updates = []
     left_out = []
-    for row in (row for serial in wanted for row in wanted[serial]):
+    for row, choice in (item for items in wanted.values() for item in items):
         if row.device in failed:
             continue
-        app = answers[row.device].get(row.name, {})
-        if app.get("update"):
-            updates.append(_reviewed(records[row.device], app))
+        app = answers[row.device].get(row.name, {"choices": [], "reason": ""})
+        if choice.filename in {item["filename"] for item in app["choices"]}:
+            updates.append(
+                _reviewed(records[row.device], app, choice.filename, replace)
+            )
         else:
-            left_out.append((row, app.get("reason") or NO_LONGER_NEWER))
+            reason = f"Version {choice.version} is no longer an update for it."
+            left_out.append((row, f"{reason} {app['reason']}".strip()))
     return ReviewedUpdates(
         updates,
         left_out,
@@ -126,12 +144,14 @@ async def review_updates(
     )
 
 
-def _reviewed(record: DeviceRecord, app: Mapping[str, Any]) -> ApplicationUpdate:
+def _reviewed(
+    record: DeviceRecord, app: Mapping[str, Any], filename: str, replace: bool
+) -> ApplicationUpdate:
     """Describe the update of an application, as its device answered just now."""
     candidate = next(
         candidate
         for candidate in app["candidates"]
-        if candidate["package"]["version"] == app["update"]
+        if candidate["package"]["filename"] == filename
     )
     return ApplicationUpdate(
         record,
@@ -140,6 +160,8 @@ def _reviewed(record: DeviceRecord, app: Mapping[str, Any]) -> ApplicationUpdate
         app["status"],
         app["vendor"],
         candidate["warnings"],
+        candidate["replacement"]["warnings"],
+        replace,
     )
 
 
@@ -151,30 +173,14 @@ async def carry_out_update(
 ) -> Sequence[Mapping[str, Any]]:
     """Send the reviewed package once, and return what the device then has.
 
-    ``before_sending`` is called when the package is copied from the folder,
-    and stops the update by raising. ``check_update`` says how the update ends.
+    A package that is refused because the vendor differs is sent once more if
+    the application may be replaced. ``before_sending`` is called each time the
+    package is copied from the folder, and stops the update by raising.
+    ``check_update`` says how the update ends.
     """
-    try:
-        with TemporaryFile() as snapshot:
-            await asyncio.to_thread(
-                snapshot_package,
-                folder,
-                job.package.filename,
-                job.package.digest,
-                snapshot,
-            )
-            before_sending()
-            finished = await _send(job, snapshot)
-    except (PackageError, OSError) as exc:
-        msg = f"Cannot prepare the update: {exc}"
-        raise OperationError(msg, kind=ErrorKind.VALIDATION) from None
-    return await check_update(job, finished=finished)
 
-
-async def _send(job: ApplicationUpdate, package: IO[bytes]) -> bool:
-    """Send the package, and say whether the device has certainly refused it."""
-    job.update("uploading")
-    try:
+    async def update(package: IO[bytes]) -> None:
+        job.update("uploading")
         await operations.update_application(
             job.record,
             package,
@@ -185,17 +191,76 @@ async def _send(job: ApplicationUpdate, package: IO[bytes]) -> bool:
             reviewed_warnings=job.warnings,
             reviewed_vendor=job.vendor,
         )
+
+    async def replace(package: IO[bytes]) -> None:
+        job.update("replacing")
+        await operations.replace_catalog_application(
+            job.record,
+            package,
+            job.package,
+            job.version,
+            job.status,
+            remove=True,
+            confirmed=True,
+            reviewed_warnings=job.warnings,
+            reviewed_install_warnings=job.install_warnings,
+            reviewed_vendor=job.vendor,
+        )
+
+    refusal = await _send(job, folder, before_sending, update)
+    if refusal is not None and refusal.device_code == VENDOR_DIFFERS:
+        if job.replace:
+            refusal = await _send(job, folder, before_sending, replace)
+            job.replaced = refusal is None
+        else:
+            job.upload_message += (
+                " To install it anyway, update again and allow the application to be "
+                "removed first."
+            )
+    if job.replaced:
+        job.upload_message = (
+            "The application was removed first, because the vendor differs."
+        )
+    return await check_update(job, finished=refusal is not None and _is_final(refusal))
+
+
+async def _send(
+    job: ApplicationUpdate,
+    folder: str,
+    before_sending: Callable[[], None],
+    install: Callable[[IO[bytes]], Awaitable[None]],
+) -> OperationError | None:
+    """Copy the package and send it, and return a refusal that needs a check."""
+    try:
+        with TemporaryFile() as snapshot:
+            await asyncio.to_thread(
+                snapshot_package,
+                folder,
+                job.package.filename,
+                job.package.digest,
+                snapshot,
+            )
+            before_sending()
+            await install(snapshot)
+    except (PackageError, OSError) as exc:
+        msg = f"Cannot prepare the update: {exc}"
+        raise OperationError(msg, kind=ErrorKind.VALIDATION) from None
     except OperationError as exc:
         if not exc.outcome_unknown:
             raise
-        # What the device then has is read below, so nobody needs to be told to.
+        # What the device then has is read afterwards, so nobody needs to be told to.
         job.upload_message = str(exc).removesuffix(CHECK_APPLICATIONS).strip()
-        return (
-            # The device wants a login that no upload can use.
-            exc.kind == ErrorKind.UNSUPPORTED
-            or exc.device_code not in {None, INSTALLATION_TIMED_OUT}
-        )
-    return False
+        return exc
+    return None
+
+
+def _is_final(refusal: OperationError) -> bool:
+    """Tell whether the device is certainly done with a package it did not accept."""
+    return (
+        # The device wants a login that no upload can use.
+        refusal.kind == ErrorKind.UNSUPPORTED
+        or refusal.device_code not in {None, INSTALLATION_TIMED_OUT}
+    )
 
 
 async def check_update(
@@ -215,10 +280,11 @@ async def check_update(
                 job.update("verifying")
                 applications = await _read_applications(job)
                 if applications is not None:
-                    versions = {app["name"]: app["version"] for app in applications}
-                    version = versions.get(job.package.name)
-                    if version and same_version(version, job.package.version):
-                        job.update("updated", "The device reports the new version.")
+                    found = {app["name"]: app for app in applications}
+                    app = found.get(job.package.name)
+                    version = app["version"] if app else None
+                    if app and version and same_version(version, job.package.version):
+                        job.update("updated", _success(job, app))
                         return applications
                     state = (
                         "The application is no longer installed."
@@ -233,6 +299,14 @@ async def check_update(
     except TimeoutError:
         msg = f"{state} Check the device before trying again."
         raise OperationError(msg, outcome_unknown=True) from None
+
+
+def _success(job: ApplicationUpdate, app: Mapping[str, Any]) -> str:
+    """Say that the version is new, and whether a new application is running."""
+    message = "The device reports the new version."
+    if job.replaced and app["status"] in {"Idle", "Stopped"}:
+        message += f" The application is {app['status'].lower()}."
+    return message
 
 
 async def _read_applications(

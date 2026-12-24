@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import click
 from prompt_toolkit.completion import CompleteEvent
@@ -214,9 +214,12 @@ def test_guided_arguments_that_take_several_values(
     """Applications to update are optional, and their names may have spaces."""
     runtime.selected = "SERIAL"
     command = cli.commands["applications"].commands["update"]
-    with patch.object(click, "prompt", return_value=answer) as prompt:
+    with (
+        patch.object(click, "prompt", side_effect=[answer, ""]) as prompt,
+        patch.object(click, "confirm", return_value=False),
+    ):
         assert interactive.guided_arguments(runtime, command) == values
-    prompt.assert_called_once_with("Names", default="")
+    assert prompt.call_args_list[0] == call("Names", default="")
 
 
 def test_guided_unknown_parameter_is_ignored(runtime: Runtime) -> None:

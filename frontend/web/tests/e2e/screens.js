@@ -118,6 +118,7 @@ const job = (id, device, stage, message = "", other = {}) => ({
   message,
   upload_message: "",
   responded_at: null,
+  replaced: false,
   ...other,
 });
 export const packageJob = (id, device, stage, message, upload_message = "") =>
@@ -326,6 +327,10 @@ const candidate = (name, version, extra) => ({
   downgrade: false,
   ...extra,
 });
+const differs = {
+  kind: "review",
+  message: "Vendor differs from the installed application.",
+};
 const unsure = {
   warnings: ["AXIS OS compatibility is unknown."],
   findings: [{ kind: "unknown", message: "AXIS OS compatibility is unknown." }],
@@ -352,6 +357,23 @@ const event = (id, state, support) => ({
   received_at: Date.UTC(2026, 0, 2, 10, 0, Number(id)),
 });
 
+/** The newer packages for an application; another vendor's takes a choice. */
+const newer = (name, version, vendor = "") => {
+  const caution =
+    vendor && `Version ${version} is from another vendor, ${vendor}.`;
+  return {
+    update: vendor ? "" : version,
+    reason: caution,
+    choices: [
+      {
+        filename: `${name}_${version}.eap`,
+        version,
+        vendor: vendor || "Example Ltd",
+        caution,
+      },
+    ],
+  };
+};
 /** The answer to each command; a function gets the message. */
 const installed = (device, name, nice_name, version, other = {}) => ({
   device,
@@ -361,6 +383,7 @@ const installed = (device, name, nice_name, version, other = {}) => ({
   status: "Running",
   update: "",
   reason: "",
+  choices: [],
   ...other,
 });
 const readAt = Date.parse("2026-01-02T10:00:00Z");
@@ -370,9 +393,13 @@ export const overview = {
   remaining: 0,
   applications: [
     installed("A1", "objectanalytics", "AXIS Object Analytics", "1.10.0"),
-    installed("A1", "people_counter", "People Counter", "2.0.0", {
-      update: "3.0.0",
-    }),
+    installed(
+      "A1",
+      "people_counter",
+      "People Counter",
+      "2.0.0",
+      newer("people_counter", "3.0.0"),
+    ),
     installed("A2", "people_counter", "People Counter", "2.0.0", {
       status: "Stopped",
       reason: "Version 3.0.0 is built for armv7hf, not aarch64.",
@@ -398,30 +425,56 @@ export const updatable = {
   ...overview,
   applications: overview.applications.map((row) => ({
     ...row,
-    update: row.name === "people_counter" ? "3.0.0" : "1.12.0",
-    reason: "",
+    ...newer(row.name, row.name === "people_counter" ? "3.0.0" : "1.12.0"),
   })),
   packages: { people_counter: "3.0.0", objectanalytics: "1.12.0" },
 };
-/** What a device answers when it is asked before its applications are updated. */
-export const newerPackages = ({ device: serial }) =>
-  updatable.applications
-    .filter((row) => row.device === serial)
-    .map((row) => ({
-      name: row.name,
-      version: row.version,
-      status: row.status,
-      vendor: "Example Ltd",
-      update: row.update,
-      reason: "",
-      candidates: [
-        candidate(
-          row.name,
-          row.update,
-          row.name === "people_counter" && unsure,
+/** A list where People Counter 4.0.0 is from another vendor than on the devices. */
+export const otherVendor = {
+  ...updatable,
+  applications: updatable.applications
+    .filter((row) => row.name === "people_counter")
+    .map((row) => {
+      const other = newer(row.name, "4.0.0", "Other Ltd");
+      // Entrance has nothing but the package from the other vendor.
+      return row.device === "A2"
+        ? { ...row, ...other }
+        : {
+            ...row,
+            reason: other.reason,
+            choices: [...other.choices, ...row.choices],
+          };
+    }),
+  packages: { people_counter: "4.0.0" },
+};
+/** Answer for a device whose applications are about to be updated. */
+const asked =
+  (list) =>
+  ({ device: serial }) =>
+    list.applications
+      .filter((row) => row.device === serial)
+      .map((row) => ({
+        name: row.name,
+        version: row.version,
+        status: row.status,
+        vendor: "Example Ltd",
+        update: row.update,
+        reason: row.reason,
+        choices: row.choices,
+        candidates: row.choices.map((choice) =>
+          candidate(row.name, choice.version, {
+            ...(choice.caution
+              ? {
+                  warnings: [differs.message],
+                  findings: [differs],
+                }
+              : row.name === "people_counter" && unsure),
+            replacement: { warnings: [], findings: [] },
+          }),
         ),
-      ],
-    }));
+      }));
+export const newerPackages = asked(updatable);
+export const otherPackages = asked(otherVendor);
 const ANSWERS = {
   "applications/check": overview,
   "applications/overview": overview,
@@ -441,8 +494,7 @@ const ANSWERS = {
       version: "2.0.1",
       status: "Stopped",
       vendor: "Example Ltd",
-      update: "2.1.0",
-      reason: "",
+      ...newer("licensed", "2.1.0"),
       candidates: [
         candidate("licensed", "2.1.0", {
           replacement: {
@@ -971,6 +1023,28 @@ export const SCREENS = [
     },
   ],
   [
+    "Updates, applications from another vendor",
+    openApplicationUpdates,
+    { "applications/check": otherVendor },
+  ],
+  [
+    "Updates, replacing applications review",
+    async (page) => {
+      await openApplicationUpdates(page);
+      await top(page)
+        .getByRole("combobox", { name: "Version of People Counter on all" })
+        .selectOption({ label: "4.0.0 · Other Ltd" });
+      await press(page, "Update selected (2)");
+      await top(page)
+        .getByRole("checkbox", { name: /^Remove the old application/ })
+        .check();
+    },
+    {
+      "applications/check": otherVendor,
+      "device/acap-updates": otherPackages,
+    },
+  ],
+  [
     "Updates, applications running",
     openUpdates,
     {
@@ -993,6 +1067,16 @@ export const SCREENS = [
           "The device has version 2.0.0, not 3.0.0.",
           "The package is incompatible with this device.",
         ),
+        {
+          ...packageJob(
+            "3",
+            "A3",
+            "updated",
+            "The device reports the new version. The application is stopped.",
+            "The application was removed first, because the vendor differs.",
+          ),
+          replaced: true,
+        },
       ),
     },
   ],

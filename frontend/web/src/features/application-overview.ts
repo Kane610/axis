@@ -7,6 +7,7 @@
  * devices again, and follows the progress until every device is read. Before an
  * update it asks each device itself, as the list may be old.
  */
+import { compareApplicationVersions } from "../application-versions";
 import { LatestRequest } from "../controllers/latest-request";
 import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection } from "../data/connection";
@@ -16,7 +17,9 @@ import type {
   ApplicationUpdateSelection,
   Device,
   InstalledApplication,
+  PackageChoice,
 } from "../data/devices";
+import { joinFacts } from "../format";
 import type {
   LeaveOut,
   Review,
@@ -46,6 +49,19 @@ export type ReviewedApplication = {
   findings: AcapCandidate["findings"];
 };
 
+/** A version to choose for all devices of an application at once. */
+export type GroupChoice = { key: string; label: string };
+
+/** The same release has a file for each architecture, but one key. */
+function releaseKey({ version, vendor }: PackageChoice): string {
+  return `${version} ${vendor}`;
+}
+
+/** Name a package by its version, and by its vendor when that needs caution. */
+export function choiceLabel({ version, vendor, caution }: PackageChoice) {
+  return joinFacts(version, caution && vendor);
+}
+
 /** Tell one application on one device from all others. */
 export function rowKey(row: InstalledApplication): string {
   return `${row.device}/${row.name}`;
@@ -60,6 +76,10 @@ export class ApplicationOverviewController implements UpdatePart {
   selectsRows = true;
   /** The rows that the reader chose otherwise for, by key; replaced when changed. */
   chosen = new Map<string, boolean>();
+  /** The package files that the reader chose, by row key; replaced when changed. */
+  files = new Map<string, string>();
+  /** Remove an application first if its device refuses the vendor's package. */
+  replace = false;
   review: Review<ReviewedApplication> | null = null;
   /** The key of the row whose Update asked for the review, or "selected". */
   reviewedFrom = "selected";
@@ -79,7 +99,16 @@ export class ApplicationOverviewController implements UpdatePart {
     updates.add("application", this);
     observeFields(
       this,
-      ["result", "error", "chosenAll", "selectsRows", "chosen", "review"],
+      [
+        "result",
+        "error",
+        "chosenAll",
+        "selectsRows",
+        "chosen",
+        "files",
+        "replace",
+        "review",
+      ],
       changed,
     );
   }
@@ -93,7 +122,7 @@ export class ApplicationOverviewController implements UpdatePart {
   get groups(): ApplicationGroup[] {
     const groups = new Map<string, ApplicationGroup>();
     for (const row of this.result?.applications ?? []) {
-      if (!this.showAll && !row.update) continue;
+      if (!this.showAll && !row.choices.length) continue;
       const group = groups.get(row.name);
       if (group) group.rows.push(row);
       else
@@ -106,19 +135,79 @@ export class ApplicationOverviewController implements UpdatePart {
     return [...groups.values()];
   }
 
-  /** Every application with a newer package that suits its device. */
-  get updatable(): InstalledApplication[] {
-    return (this.result?.applications ?? []).filter((row) => row.update);
+  /**
+   * The package a row is updated with: the one the reader chose, or the newest
+   * that needs no caution. A package from another vendor is never the default.
+   */
+  packageFor(row: InstalledApplication): PackageChoice | null {
+    const file = this.files.get(rowKey(row));
+    return (
+      row.choices.find((choice) => choice.filename === file) ??
+      row.choices.find((choice) => !choice.caution) ??
+      null
+    );
   }
 
-  /** What Update selected updates: all of them, unless the reader opted out. */
+  /** Choose a package for a row, which also selects the row. */
+  choose(row: InstalledApplication, filename: string): void {
+    this.files = new Map(this.files).set(rowKey(row), filename);
+    this.include(row, true);
+  }
+
+  /**
+   * The releases to choose from for a whole group, the newest first. There are
+   * none unless several devices have something to choose.
+   */
+  groupChoices(group: ApplicationGroup): GroupChoice[] {
+    const rows = group.rows.filter((row) => row.choices.length);
+    const releases = new Map<string, PackageChoice>();
+    for (const choice of rows.flatMap((row) => row.choices)) {
+      const key = releaseKey(choice);
+      // A release may need caution on some of the devices only.
+      if (!releases.get(key)?.caution) releases.set(key, choice);
+    }
+    if (rows.length < 2 || (releases.size < 2 && rows.every(this.hasDefault)))
+      return [];
+    return [...releases]
+      .sort(
+        ([, a], [, b]) =>
+          compareApplicationVersions(a.version, b.version) ||
+          Number(a.caution !== "") - Number(b.caution !== ""),
+      )
+      .map(([key, choice]) => ({ key, label: choiceLabel(choice) }));
+  }
+
+  private hasDefault = (row: InstalledApplication): boolean =>
+    row.choices.some((choice) => !choice.caution);
+
+  /** The release that every row of a group is updated with, or "". */
+  groupChoice(group: ApplicationGroup): string {
+    const keys = group.rows
+      .filter((row) => row.choices.length)
+      .map((row) => this.packageFor(row))
+      .map((choice) => (choice ? releaseKey(choice) : ""));
+    return keys.every((key) => key === keys[0]) ? keys[0] : "";
+  }
+
+  /** Choose a release for the devices of a group that can have it. */
+  chooseForAll(group: ApplicationGroup, key: string): void {
+    for (const row of group.rows) {
+      const choice = row.choices.find((item) => releaseKey(item) === key);
+      if (choice) this.choose(row, choice.filename);
+    }
+  }
+
+  /** What Update selected updates: all it can, unless the reader opted out. */
   get selected(): InstalledApplication[] {
-    return this.updatable.filter((row) => this.included(row));
+    return (this.result?.applications ?? []).filter((row) =>
+      this.included(row),
+    );
   }
 
   included(row: InstalledApplication): boolean {
     return (
-      row.update !== "" && (this.chosen.get(rowKey(row)) ?? this.selectsRows)
+      this.packageFor(row) !== null &&
+      (this.chosen.get(rowKey(row)) ?? this.selectsRows)
     );
   }
 
@@ -126,10 +215,14 @@ export class ApplicationOverviewController implements UpdatePart {
     this.chosen = new Map(this.chosen).set(rowKey(row), included);
   }
 
-  /** Select every row or none. Rows may still be on their way from devices. */
+  /**
+   * Select every row or none. All rows get their default package again, so that
+   * nothing that needs a caution is among them. Rows may still be on their way.
+   */
   selectAll(included: boolean): void {
     this.selectsRows = included;
     this.chosen = new Map();
+    if (included) this.files = new Map();
   }
 
   /** What there is to say about devices that the groups say nothing about. */
@@ -183,6 +276,7 @@ export class ApplicationOverviewController implements UpdatePart {
   /** Ask the devices about one row, or all selected ones, before updating. */
   prepare = async (row?: InstalledApplication): Promise<void> => {
     this.reviewedFrom = row ? rowKey(row) : "selected";
+    this.replace = false;
     const rows = row ? [row] : this.selected;
     this.review = await this.updates.prepare(
       [...new Set(rows.map((item) => item.device))],
@@ -196,8 +290,8 @@ export class ApplicationOverviewController implements UpdatePart {
   };
 
   /**
-   * Take the newest package that suits a device now. That is what the list
-   * said, unless something has changed since the device was read for it.
+   * Ask a device what the chosen packages would replace. A package that is not
+   * among its choices any longer is left out, as the list may be old.
    */
   private async ask(
     device: string,
@@ -208,18 +302,26 @@ export class ApplicationOverviewController implements UpdatePart {
       device,
     });
     return rows.flatMap((row) => {
+      const chosen = this.packageFor(row);
       const app = installed.find((item) => item.name === row.name);
-      const candidate = app?.candidates.find(
-        (item) => item.package.version === app.update,
-      );
+      const candidate =
+        app?.choices.some(({ filename }) => filename === chosen?.filename) &&
+        app.candidates.find(
+          (item) => item.package.filename === chosen?.filename,
+        );
       if (!app || !candidate) {
         leaveOut(
           this.title(row),
-          app?.reason || "No newer package suits the device any longer.",
+          [
+            `Version ${chosen?.version} is no longer an update for it.`,
+            app?.reason,
+          ]
+            .filter(Boolean)
+            .join(" "),
         );
         return [];
       }
-      const { findings, warnings, package: file } = candidate;
+      const { findings, warnings, package: file, replacement } = candidate;
       return {
         title: this.title(row),
         selection: {
@@ -230,6 +332,7 @@ export class ApplicationOverviewController implements UpdatePart {
           status: app.status,
           vendor: app.vendor,
           warnings,
+          install_warnings: replacement?.warnings ?? [],
         },
         version: file.version,
         findings,
@@ -244,6 +347,7 @@ export class ApplicationOverviewController implements UpdatePart {
       this.connection.callWS("updates/start-applications", {
         updates: updates.map(({ selection }) => selection),
         concurrency,
+        replace: this.replace,
         confirmed: true,
       }),
     );

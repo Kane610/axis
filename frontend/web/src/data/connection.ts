@@ -116,6 +116,8 @@ type Commands = {
     args: {
       updates: ApplicationUpdateSelection[];
       concurrency: number;
+      /** Remove an application first if the device refuses its new vendor. */
+      replace: boolean;
       confirmed: true;
     };
     result: UpdateProgress;

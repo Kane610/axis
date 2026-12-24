@@ -30,6 +30,7 @@ function job(
     message: "",
     upload_message: "",
     responded_at: null,
+    replaced: false,
   };
 }
 

@@ -492,16 +492,24 @@ devices**; a device that cannot be read says why and keeps what was read before.
 **Open** opens the application on that device, where it can be started, licensed
 or removed, and closing the device leads back to the list.
 
-Applications with a newer package are selected from the start. **Update
-selected (N)** updates them on all their devices, and **Update** on a row only
-that one. Each device is read again first. The confirmation lists every update
+Applications with a newer package are selected from the start, with the newest
+version that suits the device. Another version can be chosen on the row, or for
+all devices in the heading of the application. **Update selected (N)** updates
+them on all their devices, and **Update** on a row only that one. Each device is read again first. The confirmation lists every update
 with what is known about its package, such as a missing signature, and names the
 devices that are left out because they did not answer. The device makes the
 last checks itself, and an interrupted or failed update can remove both versions.
-An update counts as done when the device reports the new version. Installing an
-application that a device does not have, downgrading, and replacing one from
-another vendor are done on the device. `axis applications list` and `axis
-applications update` do the same from the command line.
+An update counts as done when the device reports the new version.
+
+A package from another vendor has a warning triangle. It is never chosen by
+itself, but it can be chosen like any other. A device refuses such an update when the
+vendor ID differs. **Remove the old application first if the vendor differs** in
+the confirmation then removes the application, with its data and settings, and
+installs the package. The new application may have to be started afterwards.
+
+Installing an application that a device does not have and downgrading are done on
+the device. `axis applications list` and `axis applications update` do the same
+as this part from the command line.
 
 **Firmware** groups devices by model: each model card shows the latest
 published version, whether it is in the firmware folder, its releases, and the
@@ -1342,7 +1350,13 @@ listed or as the package calls them, to update only those applications.
 axis applications update
 axis applications update --yes
 axis applications update "People Counter" --device front --yes
+axis applications update counter --version 2.1.0 --replace --yes
 ```
+
+`--version` installs another newer version of one application than the one in the
+**update** column, also from another vendor. A device refuses a package whose
+vendor ID differs. With `--replace`, its application is then removed first, with
+its data and settings.
 
 It reads each device again and prints on stderr what will change, with what is
 known about each package. It then asks, or needs `--yes` when it is not run from

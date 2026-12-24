@@ -419,7 +419,7 @@ test("sends the read commands and accepts the shared server responses", async ()
     { type: "device/acap-updates", device },
     [found],
   );
-  const [{ package: file, warnings }] = found.candidates;
+  const [{ package: file, warnings, replacement }] = found.candidates;
   const batch = {
     updates: [
       {
@@ -430,9 +430,11 @@ test("sends the read commands and accepts the shared server responses", async ()
         status: found.status,
         vendor: found.vendor,
         warnings,
+        install_warnings: replacement!.warnings,
       },
     ],
     concurrency: 1,
+    replace: false,
     confirmed: true as const,
   };
   await check(

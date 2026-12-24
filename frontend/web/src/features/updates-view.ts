@@ -30,8 +30,9 @@ export const updatesStyles = css`
     padding: 0;
   }
   /*
-   * One device: a checkbox, what it is, its versions, and what to do with it.
-   * The actions have a fixed width, so the versions stand in one column.
+   * One device: a checkbox, what it is, its version and the one to install, and
+   * what to do with it. The actions and the choice have a fixed width, so they
+   * stand in columns. A note about the choice has a line of its own.
    */
   .update-device {
     display: grid;
@@ -44,15 +45,31 @@ export const updatesStyles = css`
   .update-device > .actions {
     justify-content: end;
   }
+  /* The choice keeps its place in a row that has none. */
+  .update-target {
+    display: grid;
+    grid-template-columns: auto 12rem;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
+  .update-installed {
+    white-space: nowrap;
+  }
+  .update-note {
+    grid-area: 2 / 2 / auto / -1;
+  }
   @media (max-width: 40rem) {
     .update-device {
       grid-template-columns: auto minmax(0, 1fr);
     }
-    .update-device > :is(.update-target, .actions) {
-      grid-column: 2;
+    .update-device > :is(.update-target, .update-note, .actions) {
+      grid-area: auto / 2;
     }
     .update-device > .actions {
       justify-content: start;
+    }
+    .update-target {
+      grid-template-columns: auto minmax(0, 1fr);
     }
   }
 `;

@@ -11,6 +11,7 @@ from app.application.acap_catalog import inspect_package
 from app.application.application_overview import (
     DeviceApplications,
     InstalledApplication,
+    PackageChoice,
 )
 from app.application.errors import ErrorKind, OperationError
 from app.application.records import ConnectionSettings, DeviceRecord
@@ -53,15 +54,17 @@ def upload(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     return request
 
 
-def report(monkeypatch: pytest.MonkeyPatch, *answers: Answer) -> AsyncMock:
+def report(
+    monkeypatch: pytest.MonkeyPatch, *answers: Answer, status: str = "Running"
+) -> AsyncMock:
     """Answer each read with a version, None for no application, or an error."""
 
     def result(answer: Answer) -> tuple[list[DeviceApplications], dict[str, Any]]:
         if isinstance(answer, OperationError):
             return [], {"SERIAL": answer}
-        installed = [{"name": "other", "version": "9.0.0"}]
+        installed = [{"name": "other", "version": "9.0.0", "status": "Running"}]
         if answer is not None:
-            installed.append({"name": "example", "version": answer})
+            installed.append({"name": "example", "version": answer, "status": status})
         return [DeviceApplications("SERIAL", "armv7hf", "12.10", installed)], {}
 
     read = AsyncMock(side_effect=[result(answer) for answer in answers])
@@ -105,11 +108,16 @@ async def test_sends_the_reviewed_package_once_and_waits_for_its_version(
     assert upload.sent == (tmp_path / "example.eap").read_bytes()
     assert read.await_count == 4
     assert stages == ["uploading", *["verifying"] * 4, "updated"]
-    assert result[-1] == {"name": "example", "version": "2.0.0"}
+    assert result[-1] == {
+        "name": "example",
+        "version": "2.0.0",
+        "status": "Running",
+    }
     assert job.responded_at is not None
     assert job.target == ("SERIAL", "example")
     assert job.public()["name"] == "Example"
     assert job.public()["previous_version"] == "1.0.0"
+    assert job.public()["replaced"] is False
 
 
 @pytest.mark.parametrize(
@@ -129,7 +137,7 @@ async def test_a_refused_package_has_failed_at_the_first_answer(
     message: str,
 ) -> None:
     """The device is done with a package that it refused, so nothing is waited for."""
-    upload.side_effect = refused(27)
+    upload.side_effect = refused(5)
     away = OperationError("Away.", kind=ErrorKind.TIMEOUT)
     read = report(monkeypatch, away, version)
     await updates.carry_out_update(job, str(tmp_path))
@@ -139,6 +147,129 @@ async def test_a_refused_package_has_failed_at_the_first_answer(
         "Refused.",
     )
     assert read.await_count == 2
+
+
+@pytest.fixture
+def replacement(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    """Remove an application and install the package without a device."""
+
+    async def replace(_record: DeviceRecord, package: IO[bytes], *_: Any, **__: Any):
+        request.sent = package.read()
+
+    request = AsyncMock(side_effect=replace)
+    monkeypatch.setattr(updates.operations, "replace_catalog_application", request)
+    return request
+
+
+@pytest.mark.parametrize(
+    ("status", "message"),
+    [
+        ("Running", "The device reports the new version."),
+        (
+            "Stopped",
+            "The device reports the new version. The application is stopped.",
+        ),
+    ],
+)
+async def test_an_application_is_removed_first_when_that_is_agreed_to(
+    job: updates.ApplicationUpdate,
+    upload: AsyncMock,
+    replacement: AsyncMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    status: str,
+    message: str,
+) -> None:
+    """Only a device that refuses the vendor loses its application."""
+    job.replace, job.install_warnings = True, ("Install warning.",)
+    upload.side_effect = refused(updates.VENDOR_DIFFERS)
+    report(monkeypatch, "2.0.0", status=status)
+    stages: list[str] = []
+    job.on_change = lambda: stages.append(job.stage)
+    ready = MagicMock()
+    await updates.carry_out_update(job, str(tmp_path), before_sending=ready)
+    assert stages == ["uploading", "replacing", "verifying", "updated"]
+    assert job.message == message
+    assert job.upload_message == (
+        "The application was removed first, because the vendor differs."
+    )
+    assert job.public()["replaced"] is True
+    assert ready.call_count == 2
+    replacement.assert_awaited_once()
+    record, _package, *reviewed = replacement.await_args.args
+    assert (record, reviewed) == (job.record, [job.package, "1.0.0", "Running"])
+    assert replacement.await_args.kwargs == {
+        "remove": True,
+        "confirmed": True,
+        "reviewed_warnings": ("Reviewed warning.",),
+        "reviewed_install_warnings": ("Install warning.",),
+        "reviewed_vendor": "Vendor",
+    }
+    assert replacement.sent == (tmp_path / "example.eap").read_bytes()
+
+
+async def test_nothing_is_removed_from_a_device_that_takes_the_package(
+    job: updates.ApplicationUpdate,
+    upload: AsyncMock,
+    replacement: AsyncMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The vendor's name may differ without its ID, or the package be refused for more."""
+    job.replace = True
+    report(monkeypatch, "2.0.0", "1.0.0")
+    await updates.carry_out_update(job, str(tmp_path))
+    assert (job.stage, job.replaced, job.upload_message) == ("updated", False, "")
+    upload.side_effect = refused(5)
+    await updates.carry_out_update(job, str(tmp_path))
+    assert (job.stage, job.upload_message) == ("failed", "Refused.")
+    replacement.assert_not_awaited()
+
+
+async def test_a_refused_vendor_says_how_to_go_on(
+    job: updates.ApplicationUpdate,
+    upload: AsyncMock,
+    replacement: AsyncMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The application stays when nobody has agreed to lose it."""
+    upload.side_effect = refused(updates.VENDOR_DIFFERS)
+    report(monkeypatch, "1.0.0")
+    await updates.carry_out_update(job, str(tmp_path))
+    assert job.stage == "failed"
+    assert job.upload_message == (
+        "Refused. To install it anyway, update again and allow the application to be "
+        "removed first."
+    )
+    replacement.assert_not_awaited()
+
+
+async def test_an_application_may_be_gone_when_its_replacement_fails(
+    job: updates.ApplicationUpdate,
+    upload: AsyncMock,
+    replacement: AsyncMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Say what is left, or keep the reason that nothing was removed."""
+    job.replace = True
+    upload.side_effect = refused(updates.VENDOR_DIFFERS)
+    replacement.side_effect = OperationError(
+        "Removal was accepted, but installation failed: No space.",
+        outcome_unknown=True,
+        device_code=3,
+    )
+    report(monkeypatch, None)
+    await updates.carry_out_update(job, str(tmp_path))
+    assert (job.stage, job.replaced) == ("failed", False)
+    assert job.message == "The application is no longer installed."
+    assert job.upload_message.endswith("installation failed: No space.")
+
+    replacement.side_effect = OperationError("The device rejected the action.")
+    with pytest.raises(OperationError, match="rejected the action"):
+        await updates.carry_out_update(job, str(tmp_path))
+    assert job.upload_message == "Refused."
 
 
 @pytest.mark.parametrize("code", [None, updates.INSTALLATION_TIMED_OUT])
@@ -260,29 +391,35 @@ async def test_a_review_takes_what_each_device_has_now(
     job: updates.ApplicationUpdate, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Leave out single applications, and devices that do not answer."""
-    unsure = replace(job.package, version="1.5.0", filename="unsure.eap")
+    other = replace(job.package, version="1.5.0", filename="other.eap")
 
-    def answer(update: str, reason: str = "", name: str = "example") -> dict[str, Any]:
-        candidates = [
-            {"package": package.public(), "warnings": ("Unknown.",)}
-            for package in (unsure, job.package)
-        ]
+    def answer(name: str, *packages: Any, reason: str = "") -> dict[str, Any]:
         return {
             "name": name,
             "version": "1.2.0",
             "status": "Stopped",
             "vendor": "Vendor",
-            "update": update,
+            "update": "",
             "reason": reason,
-            "candidates": candidates,
+            "choices": [{"filename": package.filename} for package in packages],
+            "candidates": [
+                {
+                    "package": package.public(),
+                    "warnings": ("Unknown.",),
+                    "replacement": {"warnings": ("New.",)},
+                }
+                for package in (other, job.package)
+            ],
         }
 
     away = OperationError("Away.", kind=ErrorKind.CONNECTION)
     answers = {
-        "A": [answer("2.0.0"), answer("", "Another vendor.", "other")],
-        "B": [answer("")],
-        "C": away,
-        "D": [],
+        "A": [
+            answer("example", other, job.package),
+            answer("other", other, reason="Version 2.0.0 is built for armv7hf."),
+        ],
+        "B": away,
+        "C": [],
     }
 
     async def ask(record: DeviceRecord, packages: list[Any]) -> list[dict[str, Any]]:
@@ -294,13 +431,14 @@ async def test_a_review_takes_what_each_device_has_now(
 
     monkeypatch.setattr(updates.operations, "application_updates", ask)
     records = {serial: DeviceRecord(serial, job.record.config) for serial in answers}
-    rows = [
-        InstalledApplication(serial, name, "", "1.0.0", "Running", "2.0.0")
+    choice = PackageChoice(job.package.filename, "2.0.0", "Vendor")
+    chosen = [
+        (InstalledApplication(serial, name, "", "1.0.0", "Running"), choice)
         for name in ("example", "other")
         for serial in answers
         if name == "example" or serial == "A"
     ]
-    review = await updates.review_updates(records, rows, [job.package])
+    review = await updates.review_updates(records, chosen, [job.package], replace=True)
     [update] = review.updates
     assert update == updates.ApplicationUpdate(
         records["A"],
@@ -309,11 +447,13 @@ async def test_a_review_takes_what_each_device_has_now(
         "Stopped",
         "Vendor",
         ("Unknown.",),
+        ("New.",),
+        replace=True,
         id=update.id,
     )
+    gone = "Version 2.0.0 is no longer an update for it."
     assert [(row.device, row.name, reason) for row, reason in review.left_out] == [
-        ("A", "other", "Another vendor."),
-        ("B", "example", updates.NO_LONGER_NEWER),
-        ("D", "example", updates.NO_LONGER_NEWER),
+        ("A", "other", f"{gone} Version 2.0.0 is built for armv7hf."),
+        ("C", "example", gone),
     ]
-    assert review.failed == {"C": away}
+    assert review.failed == {"B": away}

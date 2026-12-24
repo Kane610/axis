@@ -112,4 +112,5 @@ class FirmwareUpdate(UpdateJob):
             "filename": self.image.filename,
             "version": self.image.version,
             "previous_version": self.previous.get("active_firmware_version"),
+            "replaced": False,
         }

@@ -1,5 +1,5 @@
 /** The Firmware part of Updates: each model, its devices and their images. */
-import { css, html, nothing } from "lit";
+import { html, nothing } from "lit";
 import "../components/axis-button";
 import { confirmation } from "../components/axis-confirmation";
 import { message } from "../components/messages";
@@ -13,25 +13,6 @@ import {
 import type { FirmwareUpdatesController, ModelGroup } from "./firmware-updates";
 import { renderBulkBar, renderLeftOut } from "./update-batch-view";
 import type { Review } from "./updates";
-
-export const firmwareUpdatesStyles = css`
-  .firmware-device-target {
-    display: flex;
-    align-items: center;
-    gap: var(--axis-space-2);
-  }
-  .firmware-device-installed {
-    white-space: nowrap;
-  }
-  .firmware-device-target select {
-    inline-size: 12rem;
-  }
-  @media (max-width: 40rem) {
-    .firmware-device-target select {
-      flex: 1 1 0;
-    }
-  }
-`;
 
 function renderReview(
   firmware: FirmwareUpdatesController,
@@ -162,10 +143,10 @@ function renderDevice(firmware: FirmwareUpdatesController, device: Device) {
     <span class="row-text">
       <span>${name}</span>
       <span class="meta">${deviceAddress(device)}</span>
-      ${firmware.isParked(serial) ? html`<span class="meta">Parked until newer than ${firmware.parked(serial)}</span>` : nothing}
     </span>
-    <span class="update-target firmware-device-target">
-      <span class="firmware-device-installed"
+    ${firmware.isParked(serial) ? html`<span class="update-note meta">Parked until newer than ${firmware.parked(serial)}</span>` : nothing}
+    <span class="update-target">
+      <span class="update-installed"
         >${firmware.installed(serial) || "Unknown"} →</span
       >
       <select

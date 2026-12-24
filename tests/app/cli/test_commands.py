@@ -6,11 +6,12 @@ import asyncio
 import errno
 import json
 import logging
+from pathlib import Path
 import signal
 import ssl
 import sys
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import IO, TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
@@ -20,7 +21,10 @@ from click.testing import CliRunner, Result
 import pytest
 
 from app.application import operations
-from app.application.application_overview import DeviceApplications
+from app.application.application_overview import (
+    DeviceApplications,
+    compare_applications,
+)
 from app.application.diagnostics import (
     DeviceRequest,
     RequestLog,
@@ -39,7 +43,6 @@ from tests.app.application.helpers import create_package
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
-    from pathlib import Path
     from typing import Any
 
     from app.application.acap_catalog import Package
@@ -1866,6 +1869,7 @@ def counter(serial: str, version: str) -> DeviceApplications:
         "nice_name": "Example",
         "version": version,
         "status": "Running",
+        "vendor": "Vendor",
     }
     return DeviceApplications(serial, "armv7hf", "12.10", [app])
 
@@ -1908,6 +1912,14 @@ def test_applications_of_all_devices(two_devices: Runtime) -> None:
         "status": "Running",
         "update": "2.0.0",
         "reason": "",
+        "choices": [
+            {
+                "filename": "example.eap",
+                "version": "2.0.0",
+                "vendor": "Vendor",
+                "caution": "",
+            }
+        ],
         "alias": "front door",
     }
 
@@ -1980,6 +1992,8 @@ class UpdatedDevices:
         self.refused: dict[str, operations.OperationError] = {}
         self.interrupted = ""
         self.sent: list[str] = []
+        self.packages: list[str] = []
+        self.replaced: list[str] = []
 
     async def read(self, records: list[DeviceRecord]) -> tuple[list[Any], dict]:
         """List the application on each device that answers."""
@@ -1999,32 +2013,57 @@ class UpdatedDevices:
     async def review(
         self, record: DeviceRecord, packages: list[Package]
     ) -> list[dict[str, Any]]:
-        """Offer the package unless the device already has its version."""
-        [package] = packages
+        """Offer what the list offers, unless the test has a reason not to."""
+        installed = counter(record.serial, self.versions[record.serial])
+        [row] = compare_applications([installed], packages)
         reason = self.refusals.get(record.serial, "")
         warnings = self.warnings.get(record.serial, ())
-        candidate = {"package": package.public(), "warnings": warnings}
         return [
             {
-                "name": "example",
-                "version": self.versions[record.serial],
-                "status": "Running",
+                **row.public(),
                 "vendor": "Vendor",
-                "update": "" if reason else package.version,
                 "reason": reason,
-                "candidates": [candidate],
+                "choices": [] if reason else row.public()["choices"],
+                "candidates": [
+                    {
+                        "package": package.public(),
+                        "warnings": warnings,
+                        "replacement": {"warnings": ()},
+                    }
+                    for package in packages
+                ],
             }
         ]
 
-    async def update(self, record: DeviceRecord, *_args: Any, **_kwargs: Any) -> None:
+    async def update(
+        self,
+        record: DeviceRecord,
+        _stream: IO[bytes],
+        package: Package,
+        *_args: Any,
+        **_kwargs: Any,
+    ) -> None:
         """Install the package, or answer as the test asks."""
         self.sent.append(record.serial)
+        self.packages.append(package.filename)
         if record.serial == self.interrupted:
             signal.raise_signal(signal.SIGINT)
             await asyncio.Event().wait()
         if record.serial in self.refused:
             raise self.refused[record.serial]
-        self.versions[record.serial] = "2.0.0"
+        self.versions[record.serial] = package.version
+
+    async def replace(
+        self,
+        record: DeviceRecord,
+        _stream: IO[bytes],
+        package: Package,
+        *_args: Any,
+        **_kwargs: Any,
+    ) -> None:
+        """Remove the application and install the package."""
+        self.replaced.append(record.serial)
+        self.versions[record.serial] = package.version
 
 
 @pytest.fixture
@@ -2034,6 +2073,7 @@ def updated(monkeypatch: pytest.MonkeyPatch) -> UpdatedDevices:
     monkeypatch.setattr(operations, "read_applications", devices.read)
     monkeypatch.setattr(operations, "application_updates", devices.review)
     monkeypatch.setattr(operations, "update_application", devices.update)
+    monkeypatch.setattr(operations, "replace_catalog_application", devices.replace)
     return devices
 
 
@@ -2094,7 +2134,7 @@ def test_updates_applications_one_device_at_a_time(
     ]
     done = invoke(two_devices, [*UPDATE, "--yes", "--json"])
     assert (done.exit_code, json.loads(done.stdout)) == (0, [])
-    assert "No application has a newer package" in done.stderr
+    assert "No application can be updated to a newer package" in done.stderr
 
 
 def test_updates_only_the_named_device_and_application(
@@ -2128,14 +2168,79 @@ def test_an_application_that_changed_is_left_out(
     two_devices: Runtime, updated: UpdatedDevices
 ) -> None:
     """Say why, update the others, and exit with 1."""
-    updated.refusals["SERIAL"] = "Version 2.0.0 is from another vendor, Other."
+    updated.refusals["SERIAL"] = "Version 2.0.0 is built for armv7hf, not aarch64."
     result = invoke(two_devices, [*UPDATE, "--yes"])
     assert result.exit_code == 1
     assert updated.sent == ["SECOND"]
     assert (
-        "Left out Example on front door: Version 2.0.0 is from another vendor, Other.\n"
+        "Left out Example on front door: Version 2.0.0 is no longer an update for it. "
+        "Version 2.0.0 is built for armv7hf, not aarch64.\n"
     ) in result.stderr
     assert result.stderr.endswith("Error: 1 of 2 applications were updated.\n")
+
+
+@pytest.fixture
+def other_vendor(two_devices: Runtime) -> None:
+    """Add a newer package from another vendor to the ACAP folder."""
+    setup = {
+        "appName": "example",
+        "friendlyName": "Example",
+        "version": "3.0.0",
+        "architecture": "armv7hf",
+        "vendor": "Other",
+        "vendorId": "9876543210",
+        "compatibleOsVersions": [{"min": "12.10", "max": "13"}],
+    }
+    folder = Path(two_devices.registry.web_acap_folder() or "")
+    create_package(folder / "other.eap", setup, signed=True)
+
+
+@pytest.mark.usefixtures("other_vendor")
+def test_another_vendor_takes_a_version_to_choose_it(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """Take the vendor's own package by default, and the named version when asked."""
+    listed = invoke(two_devices, ["applications", "list"])
+    assert "Version 3.0.0 is from another vendor, Other." in listed.stdout
+    own = invoke(two_devices, [*UPDATE, "--device", "SECOND", "--yes"])
+    assert own.exit_code == 0
+    named = invoke(two_devices, [*UPDATE, "example", "--version", "3.0.0", "--yes"])
+    assert named.exit_code == 0
+    assert updated.packages == ["example.eap", "other.eap", "other.eap"]
+    assert updated.versions == {"SERIAL": "3.0.0", "SECOND": "3.0.0"}
+
+    none = invoke(two_devices, [*UPDATE, "example", "--version", "2.5.0", "--yes"])
+    assert none.exit_code == 0
+    assert "No application can be updated to version 2.5.0" in none.stderr
+    every = invoke(two_devices, [*UPDATE, "--version", "3.0.0", "--yes"])
+    assert every.exit_code == 2
+    assert "Name the one application that --version is for." in every.stderr
+
+
+@pytest.mark.usefixtures("other_vendor")
+def test_an_application_is_removed_first_with_replace(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """Say so in the question, and afterwards."""
+    updated.refused["SERIAL"] = operations.OperationError(
+        "The vendor differs.", outcome_unknown=True, device_code=27
+    )
+    args = [*UPDATE, "example", "--version", "3.0.0", "--device", "SERIAL"]
+    refused = invoke(two_devices, [*args, "--yes"])
+    assert refused.exit_code == 1
+    assert "allow the application to be removed first" in refused.stderr
+    assert not updated.replaced
+
+    asked = invoke(two_devices, [*args, "--replace"])
+    assert asked.exit_code == 2
+    assert "is removed first, with its data and settings." in asked.stderr
+    replaced = invoke(two_devices, [*args, "--replace", "--yes"])
+    assert replaced.exit_code == 0
+    assert updated.replaced == ["SERIAL"]
+    assert (
+        "  Updated: The application was removed first, because the vendor differs. "
+        "The device reports the new version.\n"
+    ) in replaced.stderr
 
 
 def test_an_update_that_fails_does_not_stop_the_others(

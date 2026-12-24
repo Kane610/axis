@@ -13,7 +13,6 @@ import { ServerSettingsController } from "./features/server-settings";
 import { DiscoveryController } from "./features/discovery";
 import { FirmwareUpdatesController } from "./features/firmware-updates";
 import { renderPublishedReleasesDialog } from "./features/firmware-online-view";
-import { firmwareUpdatesStyles } from "./features/firmware-updates-view";
 import { ApplicationOverviewController } from "./features/application-overview";
 import { applicationOverviewStyles } from "./features/application-overview-view";
 import { updateBatchStyles, updateGraphic } from "./features/update-batch-view";
@@ -106,7 +105,6 @@ class AxisApp extends LitElement {
     deviceViewsStyles,
     updatesStyles,
     updateBatchStyles,
-    firmwareUpdatesStyles,
     applicationOverviewStyles,
     deviceRequestsStyles,
     appStyles,

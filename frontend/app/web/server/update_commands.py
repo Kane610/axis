@@ -58,6 +58,9 @@ def _confirmed_batch(message: dict[str, Any]) -> tuple[list[dict[str, Any]], int
 async def _start_applications(request: _Request) -> object:
     """Queue the reviewed updates if every package is still in the folder."""
     selected, concurrency = _confirmed_batch(request.message)
+    replace = request.message.get("replace")
+    if not isinstance(replace, bool):
+        raise ValueError
     packages = {
         (package.filename, package.digest): package
         for package in await _available_packages(request)
@@ -87,6 +90,8 @@ async def _start_applications(request: _Request) -> object:
                 status,
                 vendor,
                 _warnings(item.get("warnings")),
+                _warnings(item.get("install_warnings")),
+                replace,
             )
         )
     return request.server.updates.start(jobs, concurrency)

@@ -53,9 +53,10 @@ class UpdateJob(ABC):
 
     @abstractmethod
     def details(self) -> dict[str, object]:
-        """Return what is installed: name, filename, version and previous_version.
+        """Return ``name``, ``filename``, ``version``, ``previous_version`` and ``replaced``.
 
-        ``name`` is empty when the update is of the device itself.
+        ``name`` is empty when the update is of the device itself, and
+        ``replaced`` says that what was there had to be removed first.
         """
 
     def update(self, stage: str, message: str = "") -> None:

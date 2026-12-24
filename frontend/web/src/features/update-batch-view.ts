@@ -15,6 +15,7 @@ const STAGES: Record<UpdateStage, string> = {
   queued: "Queued",
   checking: "Checking device",
   uploading: "Uploading firmware",
+  replacing: "Replacing application",
   waiting: "Waiting for device",
   responding: "Device responding",
   verifying: "Verifying firmware",
@@ -244,7 +245,8 @@ function renderJob(
   details: (job: UpdateJob) => string,
 ) {
   const over = terminal.has(job.stage);
-  const problem = job.stage === "failed" || job.stage === "unknown";
+  const notable =
+    job.stage === "failed" || job.stage === "unknown" || (over && job.replaced);
   const texts = [job.upload_message, job.message].filter(Boolean);
   const device = updates.name(job.device);
   const title = job.name ? `${job.name} on ${device}` : device;
@@ -266,7 +268,7 @@ function renderJob(
         >${!over && job.started_at !== null ? updates.elapsed(job) : nothing}</span
       >
     </div>
-    ${problem ? message(job.stage === "failed" ? "error" : "warning", texts.join(" ")) : nothing}
+    ${notable ? message(job.stage === "failed" ? "error" : "warning", texts.join(" ")) : nothing}
     ${
       job.stage === "queued"
         ? html`<div class="actions">
@@ -282,7 +284,7 @@ function renderJob(
     <details>
       <summary>Details</summary>
       <p>${job.filename}</p>
-      ${problem ? nothing : texts.map((text) => html`<p>${text}</p>`)}
+      ${notable ? nothing : texts.map((text) => html`<p>${text}</p>`)}
       ${job.responded_at !== null ? html`<p>Last response: ${new Date(job.responded_at).toLocaleTimeString()}</p>` : nothing}
       ${job.started_at !== null && over ? html`<p>Elapsed time: ${updates.elapsed(job)}</p>` : nothing}
     </details>

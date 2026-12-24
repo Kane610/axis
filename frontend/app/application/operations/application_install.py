@@ -1,6 +1,7 @@
 """Install, update, and replace ACAP applications from files or the catalog."""
 
 import asyncio
+from dataclasses import asdict
 from typing import IO, TYPE_CHECKING, Any
 
 from app.application.acap_catalog import (
@@ -12,7 +13,7 @@ from app.application.acap_catalog import (
 )
 from app.application.application_overview import (
     DeviceApplications,
-    newer_package,
+    newer_packages,
     newest_first,
 )
 from app.application.errors import ErrorKind, OperationError, _failure
@@ -128,9 +129,9 @@ async def application_updates(
     """Compare local packages with installed applications on a verified device.
 
     Each result lists every package for one application under ``candidates``,
-    also those that need a closer look. ``update`` is the version that the
-    application can be updated to without one, or empty with the ``reason``,
-    by the same rule as in ``compare_applications``.
+    also older ones and those that the device may refuse. ``update``, ``reason``
+    and ``choices`` say what the application can be updated with, by the same
+    rule as in ``compare_applications``.
     """
     if not packages:
         return []
@@ -168,7 +169,7 @@ async def application_updates(
                     replacement = replacements.get(candidate["package"]["digest"])
                     if replacement is not None:
                         candidate["replacement"] = _assessment_details(replacement)
-                update, reason = newer_package(
+                update, reason, choices = newer_packages(
                     {"name": app.name, "version": app.version, "vendor": app.vendor},
                     target,
                     ordered,
@@ -181,6 +182,7 @@ async def application_updates(
                         "vendor": _text(app.vendor, device.config.password),
                         "update": update,
                         "reason": _text(reason, device.config.password),
+                        "choices": [asdict(choice) for choice in choices],
                         "candidates": ranked,
                     }
                 )
@@ -402,7 +404,10 @@ async def replace_catalog_application(
                 raise
             msg = f"Removal was accepted, but installation failed: {exc}"
             raise OperationError(
-                msg, kind=exc.kind, outcome_unknown=exc.outcome_unknown
+                msg,
+                kind=exc.kind,
+                outcome_unknown=exc.outcome_unknown,
+                device_code=exc.device_code,
             ) from None
 
 

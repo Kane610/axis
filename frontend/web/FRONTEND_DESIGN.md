@@ -455,8 +455,8 @@ filtering. Keep device metadata compact, show the version transition, and put a
 fixed-size state graphic before the status label and right-aligned elapsed
 timer. Hide terminal timers without shifting the graphic or row layout; retain
 durations, filenames, response times, and technical messages in expandable
-details. An update that failed or could not be verified says why in its card,
-outside the details. Respect reduced motion and do not invent percentage
+details. An update that failed, could not be verified or replaced what was there
+says so in its card, outside the details. Respect reduced motion and do not invent percentage
 progress.
 
 The server owns batch execution independently of browser requests. Keep
@@ -492,7 +492,7 @@ never resumes interrupted writes. Explain this lifecycle in the modal.
 
 An application update is sent once in the same way, after checking that the
 application, its vendor and the findings about the package are the reviewed
-ones. It is updated when the device lists the new version. A package that the
+ones. It is only sent again to replace an application, when the reader agreed. It is updated when the device lists the new version. A package that the
 device refuses has failed, and its card says which version is left or that the
 application is gone. After a lost answer the device may still be installing, so
 its list is read for up to two minutes before the outcome is unknown. Updates of
@@ -1013,18 +1013,31 @@ starting and stopping stay in the device's own Applications view.
   and the newest version in the folder. Under it one row per device: name,
   address, status, and the installed version with an arrow to the newer one.
 - When a newer package does not suit a device, the row says why, such as another
-  architecture or vendor, also when an older one than that does. Such a package
-  can still be reviewed in the device's own Applications view.
-- A row with a newer package is selected from the start. Its checkbox leaves it
-  out of Update selected, in the same bar as in Firmware, and its own Update
-  updates it alone. Without a newer package both are disabled. Select all and
-  Clear selection also hold for rows that are read after them.
+  architecture, also when an older one than that does.
+- A row with newer packages has a version selector like the one in Firmware,
+  newest first, and is selected from the start with the newest that needs no
+  caution. Its checkbox leaves it out of Update selected, in the same bar as in
+  Firmware, and its own Update updates it alone. Without a newer package both
+  are disabled. Select all eligible and Clear selection also hold for rows that
+  are read after them.
+- A package from another vendor is never blocked and never the default. The row
+  says so after a warning triangle (`warningMark`), the selector names the
+  vendor, and choosing it selects the row. Select all eligible goes back to the
+  packages that need no caution.
+- When several devices have something to choose, the card's heading has a
+  selector that chooses a version for all of them, whatever file their
+  architecture needs. Rows that cannot have that version stay as they are.
 - Before the question, each device is asked about its applications and the
   packages again, as the list may be old. The server uses the same rule as for
   the list, and an application that no longer has an update is left out alone.
   The question lists every update with its versions, then each finding to look
   out for once, with the updates that it is about. What was not checked, such as
   the vendor ID, is one sentence.
+- The question offers to remove the old application first if the vendor differs.
+  It is off for every new question, and the confirm button turns into a danger
+  button with it, because data and settings are lost. The server removes an
+  application only after its device has refused the package for that reason. The
+  card of a replaced application says so, and whether the new one is stopped.
 - _Needs attention | All applications_ works like the choice in Firmware. Needs
   attention keeps the rows with a newer package. Without an ACAP folder there is
   nothing to compare with, so All applications is chosen until the reader

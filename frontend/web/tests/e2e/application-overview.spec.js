@@ -4,6 +4,8 @@ import {
   fail,
   newerPackages,
   openSample,
+  otherPackages,
+  otherVendor,
   overview,
   packageJob,
   updatable,
@@ -108,7 +110,7 @@ test("an application opens over the list, and its device is read again after it"
       ...overview,
       applications: overview.applications.map((row) =>
         row.device === "A1" && row.name === "people_counter"
-          ? { ...row, version, update: version === "3.0.0" ? "" : "3.0.0" }
+          ? { ...row, version, choices: version === "3.0.0" ? [] : row.choices }
           : row,
       ),
     }),
@@ -173,7 +175,7 @@ test("selected applications are reviewed and updated in one batch", async ({
       ...updatable,
       applications: updatable.applications.map((row) =>
         row.name === "objectanalytics"
-          ? { ...row, version: "1.12.0", update: "" }
+          ? { ...row, version: "1.12.0", update: "", choices: [] }
           : row,
       ),
     },
@@ -297,6 +299,79 @@ test("Update on a row asks about that application, and focus returns to it", asy
   await expect(update).toBeFocused();
 });
 
+test("a package from another vendor is chosen by hand, and may replace the old one", async ({
+  page,
+}) => {
+  let progress = batch();
+  const started = [];
+  const { updates } = await openApplications(page, {
+    "applications/check": otherVendor,
+    "device/acap-updates": otherPackages,
+    "updates/progress": () => progress,
+    "updates/start-applications": (message) => {
+      started.push(message);
+      return (progress = {
+        ...batch(packageJob("1", "A2", "replacing")),
+        revision: 2,
+      });
+    },
+  });
+  const row = updates.getByRole("listitem", {
+    name: "People Counter on Entrance",
+  });
+  const caution = "Version 4.0.0 is from another vendor, Other Ltd.";
+  await expect(row).toContainText(caution);
+  await expect(row.locator(".warning-mark")).toBeVisible();
+  const include = row.getByRole("checkbox");
+  const update = row.getByRole("button", { name: "Update People" });
+  await expect(include).toBeDisabled();
+  await expect(update).toBeDisabled();
+  // Front door has a package from its own vendor, which is taken by default.
+  const versions = updates.getByRole("combobox", { name: /^Version of/ });
+  const front = updates.getByRole("combobox", {
+    name: "Version of People Counter on Front door",
+  });
+  await expect(front).toHaveValue("people_counter_3.0.0.eap");
+  await expect(front.getByRole("option")).toHaveText([
+    "4.0.0 · Other Ltd",
+    "3.0.0",
+  ]);
+  await expect(
+    updates.getByRole("button", { name: "Update selected (1)" }),
+  ).toBeEnabled();
+
+  // One choice in the heading is enough for all devices of the application.
+  await versions.first().selectOption({ label: "4.0.0 · Other Ltd" });
+  await expect(include).toBeChecked();
+  for (const select of await versions.all())
+    await expect(select).toHaveValue(/4\.0\.0/);
+  await expect(
+    updates.getByRole("button", { name: "Update selected (2)" }),
+  ).toBeEnabled();
+  await update.click();
+  const question = updates.getByRole("group", {
+    name: /^Update 1 application/,
+  });
+  await expect(question).toContainText(
+    "Review: Vendor differs from the installed application.",
+  );
+  const remove = question.getByRole("checkbox", {
+    name: "Remove the old application first if the vendor differs",
+  });
+  await expect(remove).not.toBeChecked();
+  await remove.check();
+  await question.getByRole("button", { name: "Confirm updates (1)" }).click();
+  await expect(
+    updates.getByRole("region", { name: "People Counter on Entrance" }),
+  ).toContainText("Replacing application");
+  expect(started).toMatchObject([
+    {
+      replace: true,
+      updates: [{ device: "A2", filename: "people_counter_4.0.0.eap" }],
+    },
+  ]);
+});
+
 test("an application that changed since the list was read is not updated", async ({
   page,
 }) => {
@@ -309,7 +384,7 @@ test("an application that changed since the list was read is not updated", async
     .click();
   await expect(
     updates.getByText(
-      "People Counter on Entrance: No newer package suits the device any longer.",
+      "People Counter on Entrance: Version 3.0.0 is no longer an update for it.",
     ),
   ).toBeVisible();
   await expect(updates.getByRole("listitem")).toHaveCount(3);

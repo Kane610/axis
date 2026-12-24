@@ -2,13 +2,14 @@
 import { css, html, nothing } from "lit";
 import "../components/axis-button";
 import { confirmation } from "../components/axis-confirmation";
-import { failedRead, message } from "../components/messages";
+import { failedRead, message, warningMark } from "../components/messages";
 import { deviceAddress } from "../device-details";
 import { deviceName } from "../device-name";
 import { formatMoment, joinFacts } from "../format";
-import type { InstalledApplication } from "../data/devices";
+import type { InstalledApplication, PackageChoice } from "../data/devices";
 import { FINDING_LABELS } from "./application-candidates-view";
 import {
+  choiceLabel,
   rowKey,
   type ApplicationGroup,
   type ApplicationOverviewController,
@@ -18,9 +19,6 @@ import { renderBulkBar, renderLeftOut } from "./update-batch-view";
 import type { Review } from "./updates";
 
 export const applicationOverviewStyles = css`
-  .application-version {
-    inline-size: 10rem;
-  }
   .other-device {
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -51,7 +49,10 @@ function renderDevice(
   const device = overview.updates.registered(row.device);
   const name = overview.updates.name(row.device);
   const label = overview.title(row);
-  const disabled = overview.updates.locked || !row.update;
+  const chosen = overview.packageFor(row);
+  const disabled = overview.updates.locked || !chosen;
+  const note = chosen?.caution || row.reason;
+  const caution = row.choices.some((choice) => choice.caution === note);
   return html`<li class="update-device" aria-label=${label}>
     <input
       type="checkbox"
@@ -65,11 +66,14 @@ function renderDevice(
       <span class="meta"
         >${joinFacts(device && deviceAddress(device), row.status)}</span
       >
-      ${row.reason ? html`<span class="meta">${row.reason}</span>` : nothing}
     </span>
-    <span class="update-target application-version"
-      >${row.version || "Unknown version"}${row.update ? ` → ${row.update}` : nothing}</span
-    >
+    ${note ? html`<span class=${`update-note meta${caution ? " warning" : ""}`}>${caution ? warningMark : nothing} ${note}</span>` : nothing}
+    <span class="update-target">
+      <span class="update-installed"
+        >${row.version || "Unknown version"}${row.choices.length ? " →" : nothing}</span
+      >
+      ${row.choices.length ? renderChoices(overview, row, chosen) : nothing}
+    </span>
     <span class="actions">
       ${openButton(overview, label, () => open(row.device, row.name))}
       <axis-button
@@ -83,6 +87,54 @@ function renderDevice(
   </li>`;
 }
 
+/** The newer packages for a row; one from another vendor names it. */
+function renderChoices(
+  overview: ApplicationOverviewController,
+  row: InstalledApplication,
+  chosen: PackageChoice | null,
+) {
+  return html`<select
+    aria-label=${`Version of ${overview.title(row)}`}
+    .value=${chosen?.filename ?? ""}
+    ?disabled=${overview.updates.locked}
+    @change=${(event: Event) => overview.choose(row, (event.target as HTMLSelectElement).value)}
+  >
+    ${
+      chosen
+        ? nothing
+        : html`<option value="" disabled hidden selected>
+            Choose a version
+          </option>`
+    }
+    ${row.choices.map((choice) => html`<option value=${choice.filename} ?selected=${choice === chosen}>${choiceLabel(choice)}</option>`)}
+  </select>`;
+}
+
+/** Choose a release for all devices of an application, when there is a choice. */
+function renderGroupChoices(
+  overview: ApplicationOverviewController,
+  group: ApplicationGroup,
+) {
+  const choices = overview.groupChoices(group);
+  if (!choices.length) return nothing;
+  const chosen = overview.groupChoice(group);
+  return html`<select
+    aria-label=${`Version of ${group.title} on all devices`}
+    .value=${chosen}
+    ?disabled=${overview.updates.locked}
+    @change=${(event: Event) => overview.chooseForAll(group, (event.target as HTMLSelectElement).value)}
+  >
+    ${
+      chosen
+        ? nothing
+        : html`<option value="" disabled hidden selected>
+            Version for all
+          </option>`
+    }
+    ${choices.map(({ key, label }) => html`<option value=${key} ?selected=${key === chosen}>${label}</option>`)}
+  </select>`;
+}
+
 function renderGroup(
   overview: ApplicationOverviewController,
   group: ApplicationGroup,
@@ -93,11 +145,14 @@ function renderGroup(
     ? `${newest} in ACAP folder`
     : overview.result?.folder && "not in ACAP folder";
   return html`<section class="group" aria-label=${group.title}>
-    <div class="row-text">
-      <h3>${group.title}</h3>
-      <p class="meta">
-        ${joinFacts(group.name !== group.title && group.name, inFolder)}
-      </p>
+    <div class="split">
+      <div class="row-text">
+        <h3>${group.title}</h3>
+        <p class="meta">
+          ${joinFacts(group.name !== group.title && group.name, inFolder)}
+        </p>
+      </div>
+      ${renderGroupChoices(overview, group)}
     </div>
     <ul class="update-devices" aria-label="Devices">
       ${group.rows.map((row) => renderDevice(overview, row, open))}
@@ -180,8 +235,24 @@ function renderReview(
       <ul>
         ${review.updates.map(({ title, selection, version }) => html`<li>${title}: ${selection.version || "Unknown version"} → ${version}</li>`)}
       </ul>
-      ${renderFindings(review.updates)} ${renderLeftOut(review)}`,
+      ${renderFindings(review.updates)} ${renderLeftOut(review)}
+      <label>
+        <input
+          type="checkbox"
+          .checked=${overview.replace}
+          ?disabled=${updates.pending}
+          @change=${(event: Event) => {
+            overview.replace = (event.target as HTMLInputElement).checked;
+          }}
+        />
+        Remove the old application first if the vendor differs
+      </label>
+      <p class="meta">
+        Devices refuse a package with another vendor ID. Only then is the old
+        application removed, with its data and settings.
+      </p>`,
     confirm: `Confirm updates (${count})`,
+    variant: overview.replace ? "danger" : "brand",
     cancel: "Back to selection",
     busy: updates.pending,
     disabled: updates.locked,
