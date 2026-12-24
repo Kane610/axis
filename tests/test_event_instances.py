@@ -527,6 +527,57 @@ def test_simple_item_values(
 
 
 @pytest.mark.parametrize(
+    ("topic", "item", "state"),
+    [
+        # A real intercom lists the active state of its relays first, with names.
+        (
+            "tns1:Device/Trigger/Relay",
+            {
+                "@Name": "LogicalState",
+                "Value": [
+                    {"@NiceName": "Active", "#text": "active"},
+                    {"@NiceName": "Inactive", "#text": "inactive"},
+                ],
+            },
+            "inactive",
+        ),
+        ("tns1:Device/Trigger/Relay", {"@Name": "LogicalState"}, "inactive"),
+        ("tns1:Device/tnsaxis:Light/Status", {"@Name": "state"}, "OFF"),
+        ("tnsaxis:Unknown/Event", {"@Name": "state", "Value": ["on", "off"]}, "off"),
+        # These only tell that something happened, so no value says that it did not.
+        ("tns1:VideoSource/tnsaxis:Tampering", {"@Name": "t", "Value": "1"}, "0"),
+        ("tnsaxis:Unknown/Event", {"@Name": "result", "Value": ["OK", "Failed"]}, "0"),
+        ("tnsaxis:Unknown/Event", {"@Name": "state", "Value": [None, "0"]}, "0"),
+        ("tnsaxis:Unknown/Event", None, "0"),
+    ],
+)
+def test_events_from_declarations_start_inactive(
+    topic: str, item: dict | None, state: str
+) -> None:
+    """The declared values say what can be sent, not what the state is now."""
+    declaration = EventInstance.decode(
+        {
+            "topic": topic,
+            "data": {
+                "MessageInstance": {
+                    "SourceInstance": {
+                        "SimpleItemInstance": {
+                            "@Name": "token",
+                            "Value": [{"@NiceName": "Relay 1", "#text": "3"}, "4"],
+                        }
+                    },
+                    "DataInstance": {"SimpleItemInstance": item},
+                }
+            },
+        }
+    )
+    events = declaration.to_events()
+    assert [event.id for event in events] == ["3", "4"]
+    assert {event.state for event in events} == {state}
+    assert not any(event.is_tripped for event in events)
+
+
+@pytest.mark.parametrize(
     "value",
     [
         {"@NiceName": "Call button", "#text": "0"},
