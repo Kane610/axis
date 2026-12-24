@@ -78,7 +78,7 @@ type Commands = {
   "acap/catalog": { args: Record<string, never>; result: AcapCatalog };
   "acap/scan": { args: Record<string, never>; result: AcapCatalog };
   "applications/check": {
-    args: Record<string, never>;
+    args: { device?: string };
     result: ApplicationOverview;
   };
   "applications/overview": {

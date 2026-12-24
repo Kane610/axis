@@ -5,7 +5,7 @@ import { fail, openSample, overview } from "./screens.js";
 async function openApplications(page, answers = {}) {
   const asked = [];
   const record = (type, answer) => (message) => {
-    asked.push(type);
+    asked.push([type, message.device].filter(Boolean).join(" "));
     return typeof answer === "function" ? answer(message) : answer;
   };
   await openSample(page, {
@@ -82,7 +82,7 @@ test("Updates shows what needs attention first, and then every application", asy
   ]);
 });
 
-test("an application opens over the list, which is read again when it closes", async ({
+test("an application opens over the list, and its device is read again after it", async ({
   page,
 }) => {
   const counter = {
@@ -96,7 +96,7 @@ test("an application opens over the list, which is read again when it closes", a
   let version = "2.0.0";
   const { updates, asked } = await openApplications(page, {
     "device/applications": () => [{ ...counter, version }],
-    "applications/overview": () => ({
+    "applications/check": () => ({
       ...overview,
       applications: overview.applications.map((row) =>
         row.device === "A1" && row.name === "people_counter"
@@ -123,7 +123,7 @@ test("an application opens over the list, which is read again when it closes", a
   await device.getByRole("button", { name: "Close" }).click();
   await expect(device).toHaveCount(0);
   await expect(updates).toBeVisible();
-  await expect.poll(() => asked).toEqual(["overview"]);
+  await expect.poll(() => asked).toEqual(["check A1"]);
   await expect(updates.getByText("No application has a newer")).toBeVisible();
   await updates.getByRole("button", { name: "All applications" }).click();
   await expect(open).toBeVisible();

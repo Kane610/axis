@@ -161,6 +161,55 @@ async def test_a_check_reads_all_devices_a_few_at_a_time(
     await socket.close()
 
 
+async def test_a_check_of_one_device_leaves_the_others(
+    client: TestClient, registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Read a device that may have changed, also while another one is read."""
+    registry.upsert(
+        DeviceRecord("SECOND", ConnectionSettings("second.local", "root", "secret"))
+    )
+    started, release = asyncio.Event(), asyncio.Event()
+    calls = []
+
+    async def read(record: DeviceRecord) -> HealthSnapshot:
+        calls.append(record.serial)
+        started.set()
+        await release.wait()
+        return health(record)
+
+    scan = AsyncMock(return_value={})
+    monkeypatch.setattr(operations, "read_health", read)
+    monkeypatch.setattr(
+        operations, "list_applications", AsyncMock(return_value=[application("1.0.0")])
+    )
+    socket = await connect(client)
+    await command(socket, type="acap/catalog")
+    monkeypatch.setattr("app.web.server.catalogs._AcapCatalog.scan", scan)
+    answer = await command(socket, type="applications/check", device="SECOND")
+    assert answer["result"]["remaining"] == 1
+    await asyncio.wait_for(started.wait(), 2)
+    # Asked for twice, it is read once more; then all devices are asked for.
+    for _ in range(2):
+        answer = await command(socket, type="applications/check", device="SECOND")
+        assert answer["result"]["remaining"] == 2
+    answer = await command(socket, type="applications/check")
+    assert answer["result"]["remaining"] == 3
+    release.set()
+    result = await finished(socket)
+    assert sorted(calls) == ["SECOND", "SECOND", "SERIAL"]
+    assert {row["device"] for row in result["applications"]} == {"SECOND", "SERIAL"}
+    scan.assert_not_awaited()
+
+    # Finished, the next one starts anew and reads only what is named.
+    calls.clear()
+    await command(socket, type="applications/check", device="Front")
+    await finished(socket)
+    assert calls == ["SERIAL"]
+    answer = await command(socket, type="applications/check", device="MISSING")
+    assert "error" in answer
+    await socket.close()
+
+
 @pytest.mark.parametrize(
     ("failure", "error", "supported"),
     [

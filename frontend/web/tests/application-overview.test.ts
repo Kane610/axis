@@ -63,7 +63,7 @@ test("rests while it is hidden or the server is away", async () => {
   list.resume();
   expect(asked()).toEqual(["applications/check"]);
 
-  // The answer was dropped, so the devices are asked for again.
+  // The server is reading the devices, so its list is enough from here.
   connected.mockReturnValue(false);
   list.show(true);
   list.connectionChanged(false);
@@ -71,7 +71,36 @@ test("rests while it is hidden or the server is away", async () => {
   connected.mockReturnValue(true);
   list.connectionChanged(true);
   await vi.advanceTimersByTimeAsync(0);
+  expect(asked()).toEqual(["applications/check", "applications/overview"]);
+});
+
+test("reads a device again after its dialog, unless it was removed there", async () => {
+  const { list, request } = setup();
+  list.show(true);
+  await vi.advanceTimersByTimeAsync(0);
+  for (const serial of ["SERIAL", "REMOVED"]) {
+    list.leaveFor(serial);
+    list.show(false);
+    list.show(true);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(request.mock.calls).toEqual([
+    ["applications/check", {}],
+    ["applications/check", { device: "SERIAL" }],
+    ["applications/overview", {}],
+  ]);
+});
+
+test("a failed first read asks for the devices again", async () => {
+  const { list, request, asked } = setup();
+  request.mockRejectedValueOnce(new Error("No answer."));
+  list.show(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(list.error).toBe("No answer.");
+  list.resume();
+  await vi.advanceTimersByTimeAsync(0);
   expect(asked()).toEqual(["applications/check", "applications/check"]);
+  expect(list.error).toBe("");
 });
 
 test("a failed read keeps the list and stops following", async () => {

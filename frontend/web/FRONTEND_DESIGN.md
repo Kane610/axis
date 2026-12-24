@@ -991,7 +991,7 @@ Applications view.
   and the newest version in the folder. Under it one row per device: name,
   address, status, and the installed version with an arrow to the newer one.
 - When a newer package does not suit a device, the row says why, such as another
-  architecture, instead of leaving the reader to wonder.
+  architecture, also when an older one than that does.
 - _Needs attention | All applications_ works like the choice in Firmware. Needs
   attention keeps the rows with a newer package. Without an ACAP folder there is
   nothing to compare with, so All applications is chosen until the reader
@@ -1001,7 +1001,8 @@ Applications view.
   read keeps the rows it had. Needs attention only counts the failures.
 - Open on a row opens that application on that device, in the device's dialog
   over the list, and Open on a row under Other devices opens the device. Closing
-  the dialog leads back to the row, and the list is read again.
+  the dialog leads back to the row, and that device is read again, so an update
+  or a new password shows.
 - The first time the part is opened on a page, all devices are read. After that
   only Check devices reads them again. While they are read, the list fills in
   and says how many are left. It rests when it is hidden or a device's dialog
@@ -1017,12 +1018,13 @@ possible separate improvement, not a prerequisite for this refactor.
 
 Two commands cover all saved devices at once. `applications/overview` compares
 each device's saved applications, architecture and AXIS OS version with the
-folder, and contacts no device, so a package that was just added counts at
-once. `applications/check` scans the folder and then reads the identity and the
-applications of every saved device, four at a time, whether or not a browser
-waits; `remaining` counts the devices left. It saves the same views as opening
-a device does, so the list and the device never disagree. Only the reason why a
-device could not be read is kept apart, in memory, until the device is read.
+latest folder scan, and contacts no device. `applications/check` scans the
+folder and then reads the identity and the applications of every saved device,
+four at a time, whether or not a browser waits; `remaining` counts the devices
+left. With `device` it reads only that one, without a scan. Both use the views
+that opening a device saves, so the list and the device never disagree. Only
+the reason why a device could not be read is kept apart, in memory, until the
+device is read.
 
 ## Ownership
 

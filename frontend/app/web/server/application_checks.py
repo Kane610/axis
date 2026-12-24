@@ -44,8 +44,14 @@ class _ApplicationChecks:
     def __init__(self) -> None:
         """Start without reading anything."""
         self._failures: dict[str, _Failure] = {}
-        self._remaining = 0
         self._task: asyncio.Task[None] | None = None
+        self._finish()
+
+    def _finish(self) -> None:
+        """Forget what was to be read, as when a check ends or is stopped."""
+        self._waiting: list[str] = []
+        self._remaining = 0
+        self._all = False
 
     async def read(self, server: _ServerState) -> dict[str, Any]:
         """Compare the saved applications with the package folder.
@@ -95,12 +101,18 @@ class _ApplicationChecks:
             "devices": devices,
         }
 
-    async def start(self, server: _ServerState) -> dict[str, Any]:
-        """Read all devices again, unless that is already being done."""
-        if self._task is None or self._task.done():
-            serials = list(server.registry.load())
-            self._remaining = len(serials)
-            self._task = asyncio.create_task(self._check(server, serials))
+    async def start(
+        self, server: _ServerState, serial: str | None = None
+    ) -> dict[str, Any]:
+        """Read one device again, or all of them unless that is being done."""
+        if serial is not None or not self._all:
+            wanted = [serial] if serial is not None else server.registry.load()
+            added = [item for item in wanted if item not in self._waiting]
+            self._waiting += added
+            self._remaining += len(added)
+            self._all = self._all or serial is None
+            if self._task is None or self._task.done():
+                self._task = asyncio.create_task(self._check(server))
         return await self.read(server)
 
     async def stop(self) -> None:
@@ -108,10 +120,11 @@ class _ApplicationChecks:
         if self._task is not None:
             self._task.cancel()
             await asyncio.gather(self._task, return_exceptions=True)
-        self._remaining = 0
+        # A task that never started has not done this itself.
+        self._finish()
         self._failures.clear()
 
-    async def _check(self, server: _ServerState, serials: list[str]) -> None:
+    async def _check(self, server: _ServerState) -> None:
         async def read(serial: str) -> None:
             self._failures.pop(serial, None)
             failure = await _read_device(server, serial)
@@ -120,14 +133,21 @@ class _ApplicationChecks:
             self._remaining -= 1
 
         try:
-            # A package that was just added to the folder should count.
-            await server.catalog.scan()
-        except (OperationError, StorageError) as exc:
-            LOGGER.warning("Could not scan the ACAP folder: %s", exc)
-        try:
-            await for_each(serials, read)
+            if self._all:
+                await _scan_folder(server)
+            while self._waiting:
+                serials, self._waiting = self._waiting, []
+                await for_each(serials, read)
         finally:
-            self._remaining = 0
+            self._finish()
+
+
+async def _scan_folder(server: _ServerState) -> None:
+    """Look in the folder now, so that a package that was just added counts."""
+    try:
+        await server.catalog.scan()
+    except (OperationError, StorageError) as exc:
+        LOGGER.warning("Could not scan the ACAP folder: %s", exc)
 
 
 async def _read_device(server: _ServerState, serial: str) -> _Failure | None:

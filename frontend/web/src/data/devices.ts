@@ -202,7 +202,7 @@ export type InstalledApplication = {
   status: string;
   /** The newest version in the ACAP folder that suits the device, or "". */
   update: string;
-  /** Why a newer version in the folder does not suit the device, or "". */
+  /** Why a version there that is newer still does not suit it, or "". */
   reason: string;
 };
 

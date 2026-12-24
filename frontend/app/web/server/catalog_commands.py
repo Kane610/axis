@@ -204,8 +204,9 @@ async def _read_applications(request: _Request) -> object:
 
 
 async def _check_applications(request: _Request) -> object:
-    """Start reading all saved devices, and return the list as it is now."""
-    return await request.server.application_checks.start(request.server)
+    """Start reading all saved devices, or one, and return the list as it is now."""
+    serial = request.device().serial if "device" in request.message else None
+    return await request.server.application_checks.start(request.server, serial)
 
 
 async def _available_packages(request: _Request) -> list[Package]:

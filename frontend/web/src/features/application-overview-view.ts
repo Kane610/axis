@@ -130,7 +130,7 @@ export function renderApplicationOverview(
     error: overview.error,
     retry: "Retry applications",
     disabled: !connected,
-    onRetry: () => void overview.load(),
+    onRetry: overview.resume,
   });
   const disconnected = message(
     "warning",
@@ -166,7 +166,7 @@ export function renderApplicationOverview(
         <axis-button
           .busy=${remaining > 0}
           ?disabled=${!connected || remaining > 0}
-          @click=${overview.check}
+          @click=${() => overview.check()}
           >Check devices</axis-button
         >
       </div>

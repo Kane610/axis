@@ -727,6 +727,7 @@ class AxisApp extends LitElement {
 
   /** Open a device over the dialog that lists it, at one of its applications. */
   private openDevice = (serial: string, application?: string): void => {
+    this.applicationOverview.leaveFor(serial);
     void this.deviceViewReads.show(serial, "Health");
     if (application)
       void this.applications.openApplication(serial, application);

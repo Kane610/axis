@@ -43,6 +43,8 @@ export class ApplicationOverviewController {
   private shown = false;
   /** The devices have been read since the page was opened. */
   private checked = false;
+  /** The device that was opened from the list, or "". */
+  private opened = "";
 
   constructor(
     private readonly connection: AxisConnection,
@@ -123,28 +125,50 @@ export class ApplicationOverviewController {
     else this.stop();
   }
 
-  /** Read the list again, as when a device may have changed. */
-  resume(): void {
-    if (this.shown) void (this.checked ? this.load() : this.check());
+  /**
+   * A device's dialog opens over the list. Whatever is done there, such as an
+   * update or a new password, shows when the list is back.
+   */
+  leaveFor(serial: string): void {
+    this.opened = serial;
   }
 
-  load = (): Promise<void> => this.request("applications/overview");
+  /** Read the list again, as when a device may have changed. */
+  resume = (): void => {
+    if (!this.shown) return;
+    const { opened } = this;
+    this.opened = "";
+    if (!this.checked) void this.check();
+    // A device that was removed meanwhile has nothing to read.
+    else if (this.registered(opened)) void this.check(opened);
+    else void this.load();
+  };
 
-  /** Ask the server to read all devices, and follow its progress. */
-  check = (): Promise<void> => this.request("applications/check");
+  load = (): Promise<void> =>
+    this.request(() => this.connection.callWS("applications/overview", {}));
+
+  /** Ask the server to read all devices, or one, and follow its progress. */
+  check = (device?: string): Promise<void> =>
+    this.request(async () => {
+      const result = await this.connection.callWS(
+        "applications/check",
+        device ? { device } : {},
+      );
+      if (!device) this.checked = true;
+      return result;
+    });
 
   private async request(
-    command: "applications/overview" | "applications/check",
+    read: () => Promise<ApplicationOverview>,
   ): Promise<void> {
     if (!this.connected) return;
     clearTimeout(this.timer);
     const current = this.latest.start();
     try {
-      const result = await this.connection.callWS(command, {});
+      const result = await read();
       if (!current()) return;
       this.result = result;
       this.error = "";
-      if (command === "applications/check") this.checked = true;
       if (result.remaining)
         this.timer = setTimeout(() => void this.load(), OVERVIEW_POLL_MS);
     } catch (error) {
