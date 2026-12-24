@@ -2,6 +2,7 @@
 import { html, nothing } from "lit";
 import { sortByName } from "../components/axis-button-list";
 import { message } from "../components/messages";
+import { matchesSearch, searchField } from "../components/search-field";
 import type { ConfigurationResource } from "../data/devices";
 import { configurationApiName } from "./interfaces";
 
@@ -48,24 +49,13 @@ export function renderEventInstances(
   }
   const entries: [string, unknown][] = Object.entries(value);
   if (!entries.length) return html`<p>No event instances reported.</p>`;
-  const query = search.trim().toLocaleLowerCase();
   const matches = entries.filter(([topic, data]) => {
     const { title, subtitle } = eventTopicLabel(topic);
-    const name = eventName(data);
-    return [topic, title, subtitle, name].some((text) =>
-      text.toLocaleLowerCase().includes(query),
-    );
+    return matchesSearch(search, topic, title, subtitle, eventName(data));
   });
   return html`
     <p>Select a topic to see its event definition.</p>
-    <label>
-      Search events
-      <input
-        type="search"
-        .value=${search}
-        @input=${(event: Event) => setSearch((event.target as HTMLInputElement).value)}
-      />
-    </label>
+    ${searchField({ label: "Search events", value: search, onSearch: setSearch })}
     ${matches.length === 0 ? html`<p>No matching event topics.</p>` : nothing}
     <axis-button-list
       .eventContext=${eventContext}
@@ -125,31 +115,25 @@ export function renderConfigurationApis(
   const valid = entries.flatMap(([id, api]) =>
     isConfigurationApi(api) ? [{ id, api }] : [],
   );
-  const query = search.trim().toLocaleLowerCase();
   const matches = valid.filter(({ api }) =>
-    [
+    matchesSearch(
+      search,
       api.api_id,
       configurationApiName(api.api_id),
       api.major_version,
       api.version,
       api.state,
-    ].some(
-      (value) =>
-        typeof value === "string" && value.toLocaleLowerCase().includes(query),
     ),
   );
   return html`
     <p>Select an API to see its discovery details.</p>
     ${
       valid.length
-        ? html`<label>
-            Search APIs
-            <input
-              type="search"
-              .value=${search}
-              @input=${(event: Event) => setSearch((event.target as HTMLInputElement).value)}
-            />
-          </label>`
+        ? searchField({
+            label: "Search APIs",
+            value: search,
+            onSearch: setSearch,
+          })
         : nothing
     }
     ${

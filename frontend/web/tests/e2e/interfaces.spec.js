@@ -10,6 +10,85 @@ import {
   interfaceRow,
 } from "./helpers.js";
 
+test("Interfaces and APIs narrow to what is typed until the dialog closes", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const views = dialog.getByRole("navigation", { name: "Device views" });
+  await views.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [
+    { name: "light_control", api_id: "light-control", supported: true },
+    { name: "param_cgi", supported: true },
+    { name: "siren_and_light", api_id: "siren-and-light", supported: false },
+  ]);
+
+  const interfaces = dialog.getByRole("searchbox", {
+    name: "Search interfaces",
+  });
+  const rows = dialog
+    .getByRole("list", { name: "Interfaces", exact: true })
+    .getByRole("button");
+  await expect(rows).toHaveCount(2);
+  await interfaces.fill("LIGHT-");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAccessibleName(/^light_control/);
+  await expect(dialog.getByText("Unsupported interfaces (0)")).toHaveCount(0);
+  await interfaces.fill("light");
+  await expect(dialog.getByText("Unsupported interfaces (1)")).toBeVisible();
+  await interfaces.fill("nothing like it");
+  await expect(dialog.getByText("No matching interfaces.")).toBeVisible();
+  await expect(dialog.getByText(/^Unsupported interfaces/)).toHaveCount(0);
+
+  // Opening a result keeps the search, so the next match is one step away.
+  await interfaces.fill("light");
+  await rows.click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {});
+  await closeInterfaceDetails(page);
+  await expect(interfaces).toHaveValue("light");
+  await expect(rows).toBeFocused();
+
+  await views.getByRole("button", { name: "APIs", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  await respond(page, requests[3], [
+    {
+      id: "light-control",
+      name: "Illumination",
+      interface_name: "light_control",
+    },
+    { id: "param-cgi", name: "Legacy Parameter Handling" },
+  ]);
+  const apis = dialog.getByRole("searchbox", { name: "Search APIs" });
+  const list = dialog
+    .getByRole("list", { name: "APIs", exact: true })
+    .getByRole("listitem");
+  await expect(apis).toHaveValue("");
+  await expect(list).toHaveCount(2);
+  for (const [text, name] of [
+    ["illum", "Illumination"],
+    ["light-control", "Illumination"],
+    ["light_control", "Illumination"],
+    ["param-", "Legacy Parameter Handling"],
+  ]) {
+    await apis.fill(text);
+    await expect(list).toHaveCount(1);
+    await expect(list).toContainText(name);
+  }
+  await apis.fill("nothing like it");
+  await expect(dialog.getByText("No matching APIs.")).toBeVisible();
+
+  // Opening the dialog again starts without a search.
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await select(page, "A", requests, 5);
+  await respond(page, requests[4], health("Camera"));
+  await views.getByRole("button", { name: "APIs", exact: true }).click();
+  await expect(apis).toHaveValue("");
+});
+
 test("interface results keep separate status, errors, and cached values", async ({
   page,
 }) => {

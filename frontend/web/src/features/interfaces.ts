@@ -189,6 +189,8 @@ export class InterfacesController implements InterfaceContext {
     configurationApiPage: false,
     showDiscoveryApis: true,
     showConfigurationApis: true,
+    apiSearch: "",
+    interfaceSearch: "",
     configurationSearch: "",
     configurationResource: null,
     restartConfirming: false,
@@ -297,6 +299,8 @@ export class InterfacesController implements InterfaceContext {
       detailsOpen: false,
       restartConfirming: false,
       restartMessage: "",
+      apiSearch: "",
+      interfaceSearch: "",
     });
   }
 

@@ -703,7 +703,8 @@ properties are shown as **Not reported**; older devices retain their
 parameter-based identity summary when Basic Device Info is unavailable.
 Use **Applications**, **APIs**, or
 **Interfaces** below the device name to switch views; individual interface
-buttons are inside **Interfaces**. The `basic_device_info` interface opens
+buttons are inside **Interfaces**. Type in **Search APIs** or **Search
+interfaces** to narrow a list by name or ID. The `basic_device_info` interface opens
 **Device information**, sharing its data and refresh state rather than reading a
 separate interface result. In **APIs**, an implemented API opens its existing
 tab or interface modal. Basic Device Information opens **Device

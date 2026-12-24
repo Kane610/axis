@@ -9,6 +9,7 @@ import { deviceName } from "../device-name";
 import { sortByName } from "../components/axis-button-list";
 import { confirmation } from "../components/axis-confirmation";
 import { failedRead, message } from "../components/messages";
+import { matchesSearch, searchField } from "../components/search-field";
 import { joinFacts } from "../format";
 import {
   deviceViewLabel,
@@ -536,12 +537,21 @@ export class DeviceViewsView {
       device.serial,
       "device_configuration",
     )?.error;
-    const apiRows = [
+    const allApis = [
       ...(this.interfaces.state.showDiscoveryApis
         ? (apis ?? []).map((api) => ({
             source: "discovery" as const,
             name: api.name || api.id,
+            id: api.id,
             api,
+            /** The interface that implements the API, if one does. */
+            implementation:
+              api.interface_name ||
+              (api.id
+                ? interfaces?.find(
+                    (item) => item.api_id === api.id && item.supported,
+                  )?.name
+                : undefined),
           }))
         : []),
       ...(this.interfaces.state.showConfigurationApis
@@ -559,10 +569,28 @@ export class DeviceViewsView {
           )
         : []),
     ];
+    const { apiSearch, interfaceSearch } = this.interfaces.state;
+    const apiRows = allApis.filter((row) =>
+      matchesSearch(
+        apiSearch,
+        row.name,
+        row.id,
+        row.source === "discovery" && row.implementation,
+      ),
+    );
+    const interfaceTitle = (item: DeviceInterface) =>
+      interfacePresentation(item.name, item.configuration_api_id).title;
     const sortedInterfaces = sortByName(
-      interfaces ?? [],
-      (item) =>
-        interfacePresentation(item.name, item.configuration_api_id).title,
+      (interfaces ?? []).filter((item) =>
+        matchesSearch(
+          interfaceSearch,
+          interfaceTitle(item),
+          item.name,
+          item.api_id,
+          item.configuration_api_id,
+        ),
+      ),
+      interfaceTitle,
     );
     const availableInterfaces = sortedInterfaces.filter(
       (item) =>
@@ -740,6 +768,17 @@ export class DeviceViewsView {
         })}
         ${this.host.state.deviceView === "Interfaces" && interfaces?.length === 0 ? html`<p>No interfaces reported by the device.</p>` : nothing}
         ${
+          this.host.state.deviceView === "Interfaces" && interfaces?.length
+            ? searchField({
+                label: "Search interfaces",
+                value: interfaceSearch,
+                onSearch: (text) =>
+                  this.interfaces.update({ interfaceSearch: text }),
+              })
+            : nothing
+        }
+        ${this.host.state.deviceView === "Interfaces" && interfaces?.length && !sortedInterfaces.length ? html`<p>No matching interfaces.</p>` : nothing}
+        ${
           this.host.state.deviceView === "Interfaces" &&
           availableInterfaces.length
             ? html`<axis-button-list
@@ -764,6 +803,16 @@ export class DeviceViewsView {
               </details>`
             : nothing
         }
+        ${
+          this.host.state.deviceView === "APIs" && allApis.length
+            ? searchField({
+                label: "Search APIs",
+                value: apiSearch,
+                onSearch: (text) => this.interfaces.update({ apiSearch: text }),
+              })
+            : nothing
+        }
+        ${this.host.state.deviceView === "APIs" && allApis.length && !apiRows.length ? html`<p>No matching APIs.</p>` : nothing}
         ${
           this.host.state.deviceView === "APIs" && apis
             ? html`<axis-button-list
@@ -791,14 +840,7 @@ export class DeviceViewsView {
                       </axis-button>
                     </li>`;
                   }
-                  const { api } = row;
-                  const name =
-                    api.interface_name ||
-                    (api.id
-                      ? interfaces?.find(
-                          (item) => item.api_id === api.id && item.supported,
-                        )?.name
-                      : undefined);
+                  const { api, implementation: name } = row;
                   const destination = name ? interfaceView(name) : null;
                   const url = documentationUrl(api.doc_link);
                   const action = name
