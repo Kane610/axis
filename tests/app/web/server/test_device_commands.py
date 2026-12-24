@@ -428,7 +428,7 @@ async def test_application_support_command(
     assert result["error"]["code"] == "unsupported"
     assert result["error"]["message"] == (
         "Application support could not be determined. The device may not offer "
-        "this API; check the APIs it lists."
+        "this API, or not to this account; check the APIs it lists."
     )
 
 

@@ -72,9 +72,7 @@ class OperationError(Exception):
 
 
 _NEXT_STEPS = {
-    ErrorKind.AUTHENTICATION: (
-        "Check the username and password saved for this device."
-    ),
+    ErrorKind.AUTHENTICATION: "Check the username and password for this device.",
     ErrorKind.PERMISSION: (
         "Use an account with more rights on this device, such as an administrator."
     ),
@@ -83,7 +81,8 @@ _NEXT_STEPS = {
         "certificate verification in the device's connection settings."
     ),
     ErrorKind.UNSUPPORTED: (
-        "The device may not offer this API; check the APIs it lists."
+        "The device may not offer this API, or not to this account; check the "
+        "APIs it lists."
     ),
     ErrorKind.CONNECTION: (
         "Check that the device is powered on, that this computer can reach its "

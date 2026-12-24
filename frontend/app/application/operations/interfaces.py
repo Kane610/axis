@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 from app.application.operations.connection import (
     _device,
     _row,
+    _unavailable,
     normalize_payload,
 )
 from app.application.operations.siren_and_light import read_siren_and_light
@@ -56,8 +57,7 @@ async def list_apis(record: DeviceRecord) -> list[dict[str, object]]:
     """List advertised APIs and their implemented interface names, without probing."""
     async with _device(record.config) as device:
         if not await device.vapix.api_discovery.update():
-            msg = "API discovery is unavailable."
-            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+            raise await _unavailable(device, "API discovery is unavailable.")
         return _api_rows(device)
 
 
@@ -248,8 +248,7 @@ async def read_interface(
         elif await _read_handler(device, handler):
             items = dict(handler.items())
         else:
-            msg = "Device interface is unavailable."
-            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+            raise await _unavailable(device, "Device interface is unavailable.")
         payload = normalize_payload(items, device.config.password)
         return _traverse(payload, path) if path else payload
 
@@ -330,8 +329,7 @@ async def parameters(record: DeviceRecord) -> object:
     """Read device parameters with credentials and private fields removed."""
     async with _device(record.config) as device:
         if not await device.vapix.params.update():
-            msg = "Device parameters are unavailable."
-            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+            raise await _unavailable(device, "Device parameters are unavailable.")
         return normalize_payload(
             dict(device.vapix.params.items()), device.config.password
         )

@@ -18,6 +18,8 @@ from axis.device import AxisDevice
 from axis.errors import (
     ApiError,
     AxisException,
+    Forbidden,
+    Unauthorized,
 )
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
 
@@ -140,6 +142,33 @@ def _row(value: object, password: str) -> dict[str, object]:
     return {str(key): item for key, item in result.items()}
 
 
+async def _refused_login(device: AxisDevice, message: str) -> OperationError | None:
+    """Return ``message`` as a login failure if the device refuses the login.
+
+    Every account can read its own user groups, so a device that refuses that
+    refuses the login. Newer devices do it with 403 once failed logins trigger
+    their brute force protection.
+    """
+    try:
+        await device.vapix.user_groups.get_user_groups()
+    except (Unauthorized, Forbidden) as exc:
+        return _failure(Unauthorized(*exc.args), message=message)
+    except AxisException:
+        pass
+    return None
+
+
+async def _unavailable(device: AxisDevice, message: str) -> OperationError:
+    """Return ``message`` as an error for data that a handler could not update.
+
+    Its ``update`` answers no alike to a refused login and to an API that the
+    device does not have, so this tells them apart.
+    """
+    return await _refused_login(device, message) or OperationError(
+        message, kind=ErrorKind.UNSUPPORTED
+    )
+
+
 async def _identity(device: AxisDevice) -> None:
     try:
         if await device.vapix.basic_device_info.update():
@@ -147,8 +176,7 @@ async def _identity(device: AxisDevice) -> None:
     except AxisException:
         pass
     if not await device.vapix.params.property_handler.update():
-        msg = "Device identity is unavailable."
-        raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+        raise await _unavailable(device, "Device identity is unavailable.")
     with suppress(AxisException):
         await device.vapix.params.brand_handler.update()
 

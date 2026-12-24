@@ -464,7 +464,7 @@ async def test_application_upload_reports_temporary_storage_failure(
     [
         (
             ErrorKind.AUTHENTICATION,
-            "Upload failed. Check the username and password saved for this device.",
+            "Upload failed. Check the username and password for this device.",
         ),
         (ErrorKind.CONNECTION, "Cannot reach the device. Check that it is powered on"),
         (ErrorKind.TIMEOUT, "The device did not respond in time. Check its connection"),

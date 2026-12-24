@@ -354,13 +354,19 @@ but 401, 403, 404 and 405, `ServerError` included) is `ErrorKind.RESPONSE`,
 and the message ends with "The device answered HTTP <status>."
 `OperationError.http_status` keeps that status.
 
+A handler's `update()` returns False alike for a refused login and for an API
+the device does not have. When an operation cannot go on without the data, raise
+`await _unavailable(device, message)` from `operations/connection.py`: it asks
+the device once more, and names the login when that is what failed.
+
 `next_step(error, request_log=...)` gives the one thing to try after a failure,
 by kind (and by status for 5xx replies), or None for invalid input, conflicts
 and unknown outcomes. Each frontend shows it after the error: the CLI prints
 `Next step: …` under `Error: …`, and the web server appends it to the message
 with `device_error_text`, for commands and uploads alike, unless the command
 replaced the message with its own advice, or the failure is a connection or
-timeout, whose web messages already say what to check.
+timeout, whose web messages already say what to check. An event stream keeps
+its own words for those as well, so it uses `with_next_step`.
 `request_log` names that frontend's request log in its own words. Write an
 operation's message to say what failed, and leave the advice to `next_step`;
 when a new kind needs advice, add it there, not to individual messages.

@@ -1108,7 +1108,7 @@ def test_main_error_contract(error: BaseException, code: int) -> None:
     [
         (
             operations.OperationError("Refused.", kind="authentication"),
-            "Next step: Check the username and password saved for this device.\n",
+            "Next step: Check the username and password for this device.\n",
         ),
         (
             operations.OperationError("Refused.", kind="response", http_status=400),

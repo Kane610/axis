@@ -135,10 +135,14 @@ async def test_verification_waits_for_matching_identity_and_version(
             },
         ]
     )
+    # A device may refuse every login while it is starting.
+    refused = OperationError("no access", kind=ErrorKind.AUTHENTICATION)
     monkeypatch.setattr(updates, "VERIFY_INTERVAL", 0)
     monkeypatch.setattr(updates.operations, "read_firmware", read)
     monkeypatch.setattr(
-        updates.operations, "read_health", AsyncMock(return_value=health)
+        updates.operations,
+        "read_health",
+        AsyncMock(side_effect=[refused, health, health, health]),
     )
     assert await updates.verify_update(item) == health
     assert item.stage == ("updated" if committed is True else "awaiting_commit")

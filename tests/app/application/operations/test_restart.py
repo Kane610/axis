@@ -94,7 +94,7 @@ async def test_restart_failure_never_falls_back(
     if unknown:
         assert "Restart outcome is unknown" in str(raised.value)
     elif kind == ErrorKind.PERMISSION:
-        assert "Administrator permission" in str(raised.value)
+        assert "may not restart" in str(raised.value)
     elif kind == ErrorKind.AUTHENTICATION:
         assert "authentication failed" in str(raised.value)
     device.vapix.firmware_management.reboot.assert_awaited_once()

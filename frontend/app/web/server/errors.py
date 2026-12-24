@@ -11,6 +11,12 @@ if TYPE_CHECKING:
 WEB_REQUEST_LOG = "open Device requests at the bottom of the device dialog"
 
 
+def with_next_step(err: OperationError) -> str:
+    """Add one thing to try to an error's own text, when something fits."""
+    hint = next_step(err, request_log=WEB_REQUEST_LOG)
+    return f"{err} {hint}" if hint else str(err)
+
+
 def device_error_text(err: OperationError) -> str:
     """Say what failed and what to try, for commands and uploads alike.
 
@@ -23,5 +29,4 @@ def device_error_text(err: OperationError) -> str:
         return DEVICE_UNREACHABLE
     if err.kind == ErrorKind.TIMEOUT:
         return DEVICE_TIMED_OUT
-    hint = next_step(err, request_log=WEB_REQUEST_LOG)
-    return f"{err} {hint}" if hint else str(err)
+    return with_next_step(err)

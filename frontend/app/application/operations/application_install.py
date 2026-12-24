@@ -97,7 +97,7 @@ async def _upload_application(device: AxisDevice, package: IO[bytes]) -> None:
             msg = "Device authentication failed."
             raise OperationError(msg, kind=failure.kind) from None
         if failure.kind == ErrorKind.PERMISSION:
-            msg = "Administrator permission is required to install applications."
+            msg = "This account may not install applications."
             raise OperationError(msg, kind=failure.kind) from None
         raise failure from None
 

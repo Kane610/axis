@@ -7,10 +7,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.application import operations
-from app.application.errors import OperationError
-from axis.errors import (
-    RequestError,
-)
+from app.application.errors import ErrorKind, OperationError
+from axis.errors import Forbidden, RequestError, Unauthorized
 from axis.models.event import Event, EventOperation, EventTopic
 from axis.rtsp import Signal
 
@@ -149,6 +147,25 @@ async def test_live_events_fall_back_to_rtsp(
     assert device.event.subscribe_all.call_count == 2
     assert device.stream.stop.call_count == 2
     assert device.stream.connection_status_callback == []
+
+
+@pytest.mark.parametrize("refusal", [Unauthorized(401), Forbidden(403)])
+async def test_live_events_name_a_refused_login(
+    record: DeviceRecord, device: MagicMock, refusal: Exception
+) -> None:
+    """A stream only says that it failed; RTSP would refuse the login as well."""
+    device.vapix.user_groups.get_user_groups.side_effect = refusal
+    device.stream.use_websocket = True
+    device.stream.start.side_effect = lambda: device.stream.connection_status_callback[
+        0
+    ](Signal.FAILED)
+    with pytest.raises(
+        OperationError, match=f"connection failed.*{refusal.status}"
+    ) as caught:
+        await operations.listen_live(record, lambda _: None, lambda: None)
+    assert caught.value.kind == ErrorKind.AUTHENTICATION
+    assert device.stream.start.call_count == 1
+    assert device.stream.stop.call_count == 1
 
 
 async def test_live_events_do_not_retry_rtsp_or_callback_failure(

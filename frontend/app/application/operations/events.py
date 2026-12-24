@@ -19,7 +19,9 @@ if TYPE_CHECKING:
 from app.application.operations.connection import (
     _device,
     _private,
+    _refused_login,
     _row,
+    _unavailable,
     normalize_payload,
 )
 
@@ -30,8 +32,9 @@ async def list_events(record: DeviceRecord) -> list[dict[str, object]]:
     """List the event types and sources advertised by the device."""
     async with _device(record.config) as device:
         if not await device.vapix.event_instances.update():
-            msg = "Device event definitions are unavailable."
-            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+            raise await _unavailable(
+                device, "Device event definitions are unavailable."
+            )
         return [
             _row(event, device.config.password)
             for event in device.vapix.event_instances.values()
@@ -179,6 +182,14 @@ async def listen(
             except TimeoutError:
                 msg = "Event stream startup timed out."
                 raise OperationError(msg, kind=ErrorKind.TIMEOUT) from None
+            except OperationError as err:
+                # A stream does not say why it could not connect.
+                refused = (
+                    await _refused_login(device, str(err))
+                    if err.kind == ErrorKind.CONNECTION
+                    else None
+                )
+                raise refused or err from None
             await finished
         finally:
             device.stream.connection_status_callback.remove(on_signal)

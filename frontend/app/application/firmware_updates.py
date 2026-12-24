@@ -48,7 +48,12 @@ async def verify_update(job: FirmwareUpdate) -> HealthSnapshot:
                 except TimeoutError:
                     pass
                 except OperationError as exc:
-                    if exc.kind not in {
+                    # A device may refuse every login while it is starting.
+                    starting = (
+                        job.stage == "responding"
+                        and exc.kind == ErrorKind.AUTHENTICATION
+                    )
+                    if not starting and exc.kind not in {
                         ErrorKind.CONNECTION,
                         ErrorKind.TIMEOUT,
                         ErrorKind.RESPONSE,

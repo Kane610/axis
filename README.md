@@ -1217,7 +1217,7 @@ read; streamed downloads are left out. Values whose name looks secret
 unchanged.
 
 When a command fails, a `Next step:` line under the error suggests one thing to
-try, such as checking the saved password or running the command again with
+try, such as checking the password or running the command again with
 `--trace`.
 
 ### Sirens and lights

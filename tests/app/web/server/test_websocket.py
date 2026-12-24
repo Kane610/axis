@@ -116,10 +116,7 @@ async def test_invalid_commands(client: TestClient, message: dict[str, object]) 
         ),
         (
             ErrorKind.AUTHENTICATION,
-            (
-                "Device unavailable. Check the username and password saved for "
-                "this device."
-            ),
+            "Device unavailable. Check the username and password for this device.",
         ),
         (
             ErrorKind.OPERATION,
