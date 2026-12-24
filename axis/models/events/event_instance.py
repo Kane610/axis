@@ -1,6 +1,6 @@
 """Models for the VAPIX Event Service GetEventInstances SOAP operation."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import enum
 from typing import Any, Self
 
@@ -77,6 +77,17 @@ def _as_dict(data: object) -> dict[str, Any]:
     return {}
 
 
+def _value_and_name(raw: object) -> tuple[str, str]:
+    """Read a declared value and its display name, or "" when it has none.
+
+    ``<Value NiceName="Call button">0</Value>`` is parsed into a dictionary, and
+    a value without a name into its text.
+    """
+    if isinstance(raw, dict):
+        return str(raw.get("#text", "")), str(raw.get("@NiceName", ""))
+    return "" if raw is None else str(raw), ""
+
+
 @dataclass(frozen=True)
 class EventInstanceSimpleItem:
     """Name, display name, value type, and values of one event simple item."""
@@ -86,25 +97,25 @@ class EventInstanceSimpleItem:
     value_type: str = ""
     values: tuple[str, ...] = ()
     is_property_state: bool = False
+    value_names: dict[str, str] = field(default_factory=dict, hash=False)
+    """Display names of the values that have one, such as {"0": "Call button"}."""
 
     @classmethod
     def from_raw(cls, data: object) -> Self:
         """Decode a raw simple-item payload into a typed item."""
         item = _as_dict(data)
         raw_values = item.get("Value", "")
-        if isinstance(raw_values, list):
-            values = tuple(str(value) for value in raw_values)
-        elif raw_values in (None, ""):
-            values = ()
-        else:
-            values = (str(raw_values),)
+        if not isinstance(raw_values, list):
+            raw_values = [] if raw_values in (None, "") else [raw_values]
+        values = [_value_and_name(value) for value in raw_values]
 
         return cls(
             name=str(item.get("@Name", "")),
             nice_name=str(item.get("@NiceName", "")),
             value_type=str(item.get("@Type", "")),
-            values=values,
+            values=tuple(value for value, _ in values),
             is_property_state=item.get("@isPropertyState") == "true",
+            value_names={value: name for value, name in values if name},
         )
 
     @property
@@ -120,9 +131,13 @@ class EventInstanceSimpleItem:
             "@Type": self.value_type,
         }
         if self.values:
-            data["Value"] = (
-                self.values[0] if len(self.values) == 1 else list(self.values)
-            )
+            values = [
+                {"@NiceName": self.value_names[value], "#text": value}
+                if value in self.value_names
+                else value
+                for value in self.values
+            ]
+            data["Value"] = values[0] if len(values) == 1 else values
         if self.is_property_state:
             data["@isPropertyState"] = "true"
         return {key: value for key, value in data.items() if value != ""}
