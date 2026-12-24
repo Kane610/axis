@@ -35,6 +35,7 @@ class ParameterGroup(enum.StrEnum):
     INPUT = "Input"
     IOPORT = "IOPort"
     LAYOUT = "Layout"
+    LIGHTCONTROL = "LightControl"
     MEDIACLIP = "MediaClip"
     NETWORK = "Network"
     OUTPUT = "Output"
