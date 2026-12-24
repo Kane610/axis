@@ -42,6 +42,11 @@ UPLOAD = (
             '{"id": 1, "reply": "{\\"pwd\\": \\"s3cret\\", \\"x\\": 1',
             '{"id": 1, "reply": "{\\"pwd\\": "[redacted]"',
         ),
+        # An ID that tells which credential it is does not log anybody in.
+        (
+            '{"CredentialId": "card-17", "Credential": "s3cret"}',
+            '{"CredentialId":"card-17","Credential":"[redacted]"}',
+        ),
         # Names keep their own alphabet.
         ('{"name": "K\\u00f6k", "id": "Kök"}', '{"name":"Kök","id":"Kök"}'),
         # XML elements and attributes, whole and cut.

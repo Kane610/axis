@@ -426,7 +426,8 @@ The stream stops when you leave the view. After a connection failure, select
 **Retry** to start it again.
 Event values may contain device data; login details and sensitive fields are
 redacted before they are sent to the browser. ONVIF reference tokens that
-identify a source or profile, such as `VideoSourceConfigurationToken`, are shown.
+identify a source or profile, such as `VideoSourceConfigurationToken`, are shown,
+and so is the `CredentialId` of an intercom's entry list.
 
 Interface inspection errors identify the failing model decoder and source line
 when available, without including device parameter values.

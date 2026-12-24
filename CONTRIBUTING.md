@@ -385,7 +385,9 @@ device address, with the request body and the reply's body once it is read,
 while `record_device_requests(log)` is active. `redact_body` in
 `app.application.redaction` hides the secrets of requests and replies alike.
 A body may be cut short, so it finds them without parsing. When a new shape can
-carry credentials, add it there with a case in `test_redaction.py`. The CLI's
+carry credentials, add it there with a case in `test_redaction.py`. An ID whose
+name only looks like a secret, such as `CredentialId`, is named in `_IDENTIFIERS`
+there, and then shows everywhere. The CLI's
 `--trace` and the web server's Device requests panel both read such a log.
 
 Application functions can be awaited directly: they do not prompt, print, exit,
