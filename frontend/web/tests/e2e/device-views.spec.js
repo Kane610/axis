@@ -1739,6 +1739,39 @@ test("the Device requests panel lists the device's requests and clears them", as
   ).toEqual([]);
 });
 
+test("the Device requests panel rests while Settings takes its place", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const panel = dialog.locator("details.device-requests");
+  await panel.getByText("Device requests", { exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], []);
+  const settings = dialog.getByRole("button", {
+    name: "Settings",
+    exact: true,
+  });
+  await settings.click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    device: devices[0],
+    username: "operator",
+  });
+  await expect(panel).toHaveCount(0);
+  await page.clock.fastForward(10_000);
+  expect(requests).toHaveLength(3);
+
+  // Back in the view, it is open as before and reads again.
+  await settings.click();
+  await expect(panel).toHaveAttribute("open", "");
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/requests", device: "A" });
+});
+
 test("the Device requests panel stops reading when its device is gone", async ({
   page,
 }) => {

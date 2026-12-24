@@ -4,8 +4,8 @@ import "./axis-button";
 /**
  * The frame of an inline confirmation. It takes focus when it appears, so a
  * keyboard or screen-reader user lands on the question, and gives focus back
- * to the button that asked for it when it goes away. Escape answers Cancel
- * before it can close the dialog. Render it with `confirmation()`.
+ * to the button that asked for it when it goes away. The dialog it stands in
+ * answers Escape with its Cancel button. Render it with `confirmation()`.
  */
 export class AxisConfirmation extends HTMLElement {
   /** The `data-confirms` value of the button that asks for this. */
@@ -14,30 +14,21 @@ export class AxisConfirmation extends HTMLElement {
 
   connectedCallback(): void {
     this.root = this.getRootNode() as Document | ShadowRoot;
-    this.addEventListener("keydown", this.cancelOnEscape);
     this.focus();
   }
 
   disconnectedCallback(): void {
-    this.removeEventListener("keydown", this.cancelOnEscape);
     const { root, confirms } = this;
     // The button is shown or enabled again by the update that removes this.
     requestAnimationFrame(() => {
-      if (!root || root.activeElement) return;
+      // A click beside the controls gives focus to the dialog, which is no choice.
+      const active = root?.activeElement;
+      if (!root || (active && !(active instanceof HTMLDialogElement))) return;
       root
         .querySelector<HTMLElement>(`[data-confirms="${CSS.escape(confirms)}"]`)
         ?.focus();
     });
   }
-
-  private readonly cancelOnEscape = (event: KeyboardEvent): void => {
-    const cancel = this.querySelector<HTMLElement>("[data-cancel]");
-    if (event.key !== "Escape" || !cancel || cancel.hasAttribute("disabled"))
-      return;
-    event.preventDefault();
-    event.stopPropagation();
-    cancel.click();
-  };
 }
 
 customElements.define("axis-confirmation", AxisConfirmation);

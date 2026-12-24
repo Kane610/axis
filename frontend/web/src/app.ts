@@ -411,6 +411,8 @@ class AxisApp extends LitElement {
   protected willUpdate(): void {
     const serial = this.deviceRequests.serial;
     if (serial && serial !== this.state.selected) this.deviceRequests.reset();
+    // Settings takes the panel's place in the dialog.
+    this.deviceRequests.show(!this.deviceSettings.settings);
   }
 
   protected updated(): void {

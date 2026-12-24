@@ -3,7 +3,8 @@
  * can see exactly which VAPIX calls an action made and what the device
  * answered. The list lives on the server, which records the requests of every
  * command; this controller only reads it, every two seconds while the panel
- * is open and the server is connected, and can ask the server to clear it.
+ * is open and on the page and the server is connected, and can ask the server
+ * to clear it.
  */
 import type { AxisConnection } from "../data/connection";
 import type { DeviceRequest } from "../data/devices";
@@ -26,6 +27,7 @@ export class DeviceRequestsController {
   error = "";
   private readonly request = new LatestRequest();
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private shown = true;
 
   constructor(
     private readonly connection: AxisConnection,
@@ -47,7 +49,15 @@ export class DeviceRequestsController {
 
   /** Read again now, for example after reconnecting. */
   resume(): void {
-    if (this.open && this.serial) void this.load();
+    if (this.open && this.serial && this.shown) void this.load();
+  }
+
+  /** Follow whether the panel is on the page. It stays open while it is not. */
+  show(shown: boolean): void {
+    if (shown === this.shown) return;
+    this.shown = shown;
+    if (shown) this.resume();
+    else this.stop();
   }
 
   /** Stop reading and forget the device, as when the device dialog closes. */

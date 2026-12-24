@@ -21,6 +21,15 @@ test("an inline confirmation takes focus, answers Escape, and gives focus back",
   await expect(dialog).toBeVisible();
   await expect(restart).toBeFocused();
 
+  // Also when focus has left the question.
+  await restart.press("Enter");
+  await dialog.getByRole("heading", { name: "Device information" }).click();
+  await expect(question).not.toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(restart).toBeFocused();
+
   await restart.press("Enter");
   await question.getByRole("button", { name: "Cancel" }).click();
   await expect(restart).toBeFocused();

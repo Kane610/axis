@@ -55,6 +55,24 @@ test("reads again every two seconds only while open", async () => {
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+test("rests while the panel is off the page, and reads when it is back", async () => {
+  const { requests, request } = setup();
+  request.mockResolvedValue([entry]);
+  requests.toggle("SERIAL", true);
+  await vi.advanceTimersByTimeAsync(0);
+  requests.show(false);
+  requests.resume();
+  await vi.advanceTimersByTimeAsync(REQUEST_POLL_MS * 3);
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(requests.open).toBe(true);
+  requests.show(true);
+  requests.show(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(request).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(REQUEST_POLL_MS);
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
 test("does not read while disconnected, and resumes on reconnect", async () => {
   let connected = false;
   const { requests, request, host } = setup();
