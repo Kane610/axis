@@ -47,6 +47,7 @@ from app.application.storage import (
 )
 from app.application.update_queue import UpdateQueue
 from app.cli import interactive
+from app.cli.call import call_commands
 from app.cli.intercom import intercom
 from app.cli.runtime import (
     Runtime,
@@ -2252,6 +2253,7 @@ def doctor(runtime: Runtime, selected_check: str, as_json: bool) -> None:
         raise click.exceptions.Exit(1)
 
 
+cli.add_command(call_commands)
 cli.add_command(intercom)
 
 

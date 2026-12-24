@@ -1533,6 +1533,42 @@ axis intercom keys inject '1234#' --device front-door
 - `tag inject` and `keys inject` can open a door or make a call.
 - The device decides what it accepts, and its reason for refusing is shown.
 
+### Calls
+
+`axis call` has every method of the
+[Call service](https://developer.axis.com/vapix/intercom/call-service-api/),
+with the names and values that Axis documents:
+
+| Command | Does |
+| --- | --- |
+| `start`, `stop`, `status` | Makes a call to a SIP address or `VMS_CALL`, ends it, and shows calls |
+| `sip show\|set\|attributes` | The SIP settings that all accounts share |
+| `account list\|show\|set\|remove\|status\|options` | The accounts to call from, and whether they are registered |
+| `dtmf event\|trigger\|config list\|show\|set\|remove` | What tones that somebody enters in a call do |
+| `vms show\|set` | When a call to a video management system is active |
+| `codecs show\|set` | The audio codecs of calls, the preferred one first |
+| `capabilities` | Which of these the device has |
+
+```bash
+axis call start sip:6002@example.com --device front-door
+axis call status --device front-door
+axis call sip set SIPEnabled=true AllowIncomingCalls=true --device front-door
+axis call account set UserId=6001 Registrar=192.0.2.1 Password=@password.txt \
+  --device front-door
+axis call account set --id sip_account_0 CallerId="Front door" --device front-door
+axis call codecs set opus PCMU --device front-door
+```
+
+- Settings are written, passwords hidden, and changes confirmed and sent once as for
+  [intercoms](#intercoms).
+- `set` for an account or for DTMF adds a new one, and prints the ID that it got.
+  With `--id` it changes one: the rest is read from the device and written back,
+  since Axis does not document what happens with settings that are left out.
+- The output of `list --json` can be edited and written with `set --file`.
+- An event for tones needs three things: `dtmf event set Name="Open the door"`, a
+  trigger with its tones, and a configuration that has the trigger. An account
+  uses the configuration in `DTMFConfigurationId`.
+
 ### Applications on your devices
 
 `axis applications list` reads the installed applications (ACAPs) on all saved
