@@ -49,7 +49,7 @@ requirements-test = [
     "types-xmltodict==1.1.1.20261217",
 ]
 requirements-dev = [
-    "prek==0.6.1",
+    "prek==0.6.2",
     "uv==0.14.0",
 ]
 
