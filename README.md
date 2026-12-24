@@ -369,6 +369,9 @@ The view keeps the latest 1,000 events in memory, not in the saved device cache.
 Select **View all events** or a topic button to inspect that history. Topic
 buttons remain available while the view is open even if their events age out of
 the history. Unrecognized topic bases are listed by their full topic.
+**Download events**, above the log and in each topic, saves what the view holds
+as a JSON file with one event on each line, for example to attach to an issue
+about a topic that the library does not support.
 The status line shows whether events arrive over WebSocket or RTSP, including
 when the view fell back to RTSP. Events missed during a disconnection cannot be
 recovered. If events arrive faster than the browser receives them, the oldest
