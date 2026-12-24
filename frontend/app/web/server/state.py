@@ -3,6 +3,8 @@
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from app.application.diagnostics import RequestLog
+
 if TYPE_CHECKING:
     import asyncio
     from collections.abc import Awaitable, Callable
@@ -33,7 +35,8 @@ class _ServerState:
 
     ``startup_errors`` maps a device serial to the reason its information could
     not be refreshed when the server started. Setting ``startup_cancel`` stops
-    that refresh.
+    that refresh. ``request_log`` keeps the latest requests sent to each device,
+    by commands and by the work the server starts on its own.
     """
 
     cache: DeviceViewCache
@@ -45,6 +48,7 @@ class _ServerState:
     registry: DeviceRegistry
     startup_cancel: asyncio.Event
     startup_errors: dict[str, str]
+    request_log: RequestLog = field(default_factory=RequestLog)
 
 
 @dataclass(frozen=True, slots=True)

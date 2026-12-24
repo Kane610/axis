@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from aiohttp import web
 
+from app.application.diagnostics import RequestLog, record_device_requests
 from app.application.firmware_updates import FirmwareUpdates
 from app.application.sessions import DeviceSessions
 from app.web.cache import DeviceViewCache
@@ -101,7 +102,8 @@ def create_app(
         await sessions.close()
 
     app = web.Application(
-        client_max_size=MAX_MESSAGE_SIZE, middlewares=[_access_check(access)]
+        client_max_size=MAX_MESSAGE_SIZE,
+        middlewares=[_access_check(access), _record_requests(state.request_log)],
     )
     app.router.add_get("/", _static_file("index.html", "text/html"))
     app.router.add_get("/app.js", _static_file("app.js", "application/javascript"))
@@ -131,6 +133,22 @@ def _static_file(
         )
 
     return serve
+
+
+def _record_requests(
+    log: RequestLog,
+) -> Callable[..., Awaitable[web.StreamResponse]]:
+    """Record the device requests made while answering a page or WebSocket request."""
+
+    @web.middleware
+    async def record(
+        request: web.Request,
+        handler: Callable[[web.Request], Awaitable[web.StreamResponse]],
+    ) -> web.StreamResponse:
+        with record_device_requests(log):
+            return await handler(request)
+
+    return record
 
 
 def _access_check(

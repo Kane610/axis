@@ -1,6 +1,7 @@
 import { observeFields } from "../controllers/observe-fields";
 import { LatestRequest } from "../controllers/latest-request";
 import { restoreFocus } from "../components/focus";
+import { capitalize } from "../format";
 import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
@@ -43,14 +44,14 @@ export function interfaceView(
   return name === "basic_device_info" ? "Health" : null;
 }
 
+/** A readable name for an API's ID, such as "Siren and Light". */
 export function configurationApiName(id: string): string {
   if (id === "mdnssd") return "mDNS-SD";
-  if (id === "basic-device-info") return "Basic Device Info";
   return (
     id
       .split(/[-_.]+/)
       .filter(Boolean)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .map((word) => (word === "and" ? word : capitalize(word)))
       .join(" ") || id
   );
 }
@@ -93,6 +94,23 @@ export type InterfaceFact = {
   state: "yes" | "no" | "failed" | "unknown";
   text: string;
 };
+
+/** What an interface is: its source, API and version, without the item count. */
+export function interfaceIdentity(item: DeviceInterface): string {
+  const presentation = interfacePresentation(
+    item.name,
+    item.configuration_api_id,
+  );
+  const id = item.configuration_api_id || item.api_id;
+  const version = item.api_version ? `v${item.api_version}` : "";
+  return [
+    presentation.description,
+    presentation.source,
+    [id, version].filter(Boolean).join(" "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 /**
  * An interface list row's two lines: what the interface is (source, API and
@@ -172,9 +190,9 @@ export class InterfacesController implements InterfaceContext {
     configurationApiPage: false,
     showDiscoveryApis: true,
     showConfigurationApis: true,
+    apiSearch: "",
+    interfaceSearch: "",
     configurationSearch: "",
-    configurationRaw: false,
-    configurationApiRaw: false,
     configurationResource: null,
     restartConfirming: false,
     restartPending: false,
@@ -255,8 +273,6 @@ export class InterfacesController implements InterfaceContext {
         configurationApi: null,
         configurationApiPage: false,
         configurationSearch: "",
-        configurationRaw: false,
-        configurationApiRaw: false,
         configurationResource: null,
         ...this.mdns.discard(),
         ...this.pir.discard(),
@@ -284,6 +300,8 @@ export class InterfacesController implements InterfaceContext {
       detailsOpen: false,
       restartConfirming: false,
       restartMessage: "",
+      apiSearch: "",
+      interfaceSearch: "",
     });
   }
 
@@ -356,7 +374,6 @@ export class InterfacesController implements InterfaceContext {
     this.configurationResourceRequest.cancel();
     this.update({
       configurationApi: id,
-      configurationApiRaw: false,
       configurationResource: null,
     });
   };
@@ -373,7 +390,6 @@ export class InterfacesController implements InterfaceContext {
     this.update({
       configurationApi: null,
       configurationApiPage: false,
-      configurationApiRaw: false,
       configurationResource: null,
     });
     restoreFocus(this.host.updateComplete(), () => this.host.root(), {
@@ -433,14 +449,11 @@ export class InterfacesController implements InterfaceContext {
         view === "Applications"
           ? this.host.openApplications(serial)
           : this.host.showView(serial, view, forceRefresh);
-      void this.host
-        .updateComplete()
-        .then(() =>
-          this.host
-            .root()
-            .querySelector<HTMLElement>(".device-views axis-button.active")
-            ?.focus(),
-        );
+      restoreFocus(
+        this.host.updateComplete(),
+        () => this.host.root(),
+        ".device-views axis-button.active",
+      );
       return opening;
     }
     const refresh =

@@ -11,11 +11,18 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, patch
 
+import aiohttp
+from aiohttp import web
 import click
 from click.testing import CliRunner, Result
 import pytest
 
 from app.application import operations
+from app.application.diagnostics import (
+    DeviceRequest,
+    RequestLog,
+    request_trace_configs,
+)
 from app.application.errors import StorageError
 from app.application.firmware_online import ROOTS, OnlineFirmware
 from app.application.records import ConnectionSettings, DeviceRecord
@@ -1096,6 +1103,33 @@ def test_main_error_contract(error: BaseException, code: int) -> None:
     assert caught.value.code == code
 
 
+@pytest.mark.parametrize(
+    ("error", "hint"),
+    [
+        (
+            operations.OperationError("Refused.", kind="authentication"),
+            "Next step: Check the username and password for this device.\n",
+        ),
+        (
+            operations.OperationError("Refused.", kind="response", http_status=400),
+            (
+                "Next step: To see what was sent and what the device answered, "
+                "run the command again with axis --trace.\n"
+            ),
+        ),
+        (operations.OperationError("Bad input.", kind="validation"), ""),
+        (StorageError("Registry failed."), ""),
+    ],
+)
+def test_main_prints_a_next_step(
+    error: Exception, hint: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A failure is followed by one thing to try, when one fits."""
+    with patch.object(cli, "main", side_effect=error), pytest.raises(SystemExit):
+        commands.main()
+    assert capsys.readouterr().err == f"Error: {error}\n{hint}"
+
+
 def test_main_success_and_explicit_failure() -> None:
     """Explicit diagnostic failure remains nonzero outside Click's standalone mode."""
     with patch.object(cli, "main", return_value=None):
@@ -1925,3 +1959,107 @@ def test_firmware_download_uses_the_configured_folder(
         with patch.object(commands, "download_firmware", moved):
             changed = invoke(runtime, args)
         assert "setting changed" in changed.output
+
+
+def _device_server_request(port: int, *, fail: bool = False) -> AsyncMock:
+    """Fake an operation that sends one request to a local device server."""
+
+    async def health(*_args: object, **_kwargs: object) -> dict[str, bool]:
+        async def reply(request: web.Request) -> web.Response:
+            return web.json_response({"ok": True}, status=503 if fail else 200)
+
+        app = web.Application()
+        app.router.add_post("/axis-cgi/basicdeviceinfo.cgi", reply)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        await web.TCPSite(runner, "127.0.0.1", port).start()
+        try:
+            async with aiohttp.ClientSession(
+                trace_configs=request_trace_configs()
+            ) as session:
+                response = await session.post(
+                    f"http://127.0.0.1:{port}/axis-cgi/basicdeviceinfo.cgi?pwd=hunter2",
+                    json={"method": "getAllProperties"},
+                )
+                await response.read()
+        finally:
+            await runner.cleanup()
+        if fail:
+            msg = "The device is busy."
+            raise operations.OperationError(msg)
+        return {"healthy": True}
+
+    return AsyncMock(side_effect=health)
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_trace_prints_device_requests(
+    runtime: Runtime, unused_tcp_port: int, fail: bool
+) -> None:
+    """--trace prints redacted requests to stderr, also when the command fails."""
+    with patch.object(
+        operations, "health", new=_device_server_request(unused_tcp_port, fail=fail)
+    ):
+        result = invoke(
+            runtime, ["--trace", "device", "health", "--device", "front door", "--json"]
+        )
+    assert result.exit_code == (1 if fail else 0), result.output
+    if not fail:
+        assert json.loads(result.stdout) == {"healthy": True}
+    assert result.stderr.startswith(
+        f"Requests sent to 127.0.0.1:{unused_tcp_port}:\n"
+        "  POST /axis-cgi/basicdeviceinfo.cgi?pwd=[redacted] -> "
+        f"{503 if fail else 200} ("
+    )
+    assert '    sent: {"method":"getAllProperties"}\n' in result.stderr
+    assert '    received: {"ok":true}\n' in result.stderr
+    assert "hunter2" not in result.output
+
+
+def test_trace_prints_failed_requests() -> None:
+    """A request that got no answer shows the error name in place of a status."""
+    log = RequestLog()
+    log.add(
+        "camera.local:443",
+        DeviceRequest(0.0, "GET", "/axis-cgi/x.cgi", "", None, "TimeoutError", 5, None),
+    )
+    runner = CliRunner()
+    with runner.isolation() as (_out, err, _both):
+        commands._print_requests(log)
+    assert err.getvalue().decode() == (
+        "Requests sent to camera.local:443:\n"
+        "  GET /axis-cgi/x.cgi -> TimeoutError (5 ms)\n"
+    )
+
+
+def test_trace_never_sends_control_sequences_to_the_terminal() -> None:
+    """A reply keeps its lines, but cannot clear the screen or rewrite them."""
+    log = RequestLog()
+    log.add(
+        "camera.local:443",
+        DeviceRequest(
+            0.0, "GET", "/x\x1b[2J", "a\rb", 200, "", 5, 9, "one\r\ntwo\x1b]0;t\x07"
+        ),
+    )
+    runner = CliRunner()
+    with runner.isolation() as (_out, err, _both):
+        commands._print_requests(log)
+    assert err.getvalue().decode() == (
+        "Requests sent to camera.local:443:\n"
+        "  GET /x\\x1b[2J -> 200 (5 ms)\n"
+        "    sent: a\\rb\n"
+        "    received: one\ntwo\\x1b]0;t\\x07\n"
+    )
+
+
+def test_without_trace_nothing_is_recorded(
+    runtime: Runtime, unused_tcp_port: int
+) -> None:
+    """Without --trace, commands record nothing and stderr stays empty."""
+    with patch.object(
+        operations, "health", new=_device_server_request(unused_tcp_port)
+    ):
+        result = invoke(runtime, ["device", "health", "--device", "front door"])
+    assert result.exit_code == 0, result.output
+    assert result.stderr == ""
+    assert runtime.request_log is None

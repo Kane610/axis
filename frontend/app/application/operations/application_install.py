@@ -94,10 +94,10 @@ async def _upload_application(device: AxisDevice, package: IO[bytes]) -> None:
             msg = "Installation outcome is unknown. Check applications before trying again."
             raise OperationError(msg, kind=failure.kind, outcome_unknown=True) from None
         if failure.kind == ErrorKind.AUTHENTICATION:
-            msg = "Device authentication failed. Check the saved credentials."
+            msg = "Device authentication failed."
             raise OperationError(msg, kind=failure.kind) from None
         if failure.kind == ErrorKind.PERMISSION:
-            msg = "Administrator permission is required to install applications."
+            msg = "This account may not install applications."
             raise OperationError(msg, kind=failure.kind) from None
         raise failure from None
 

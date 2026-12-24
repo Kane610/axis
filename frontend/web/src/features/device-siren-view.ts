@@ -29,14 +29,10 @@ export class DeviceSirenView {
     const siren = this.interfaces.siren;
     return html`
       <h3>Running now</h3>
-      <p>As of the last read; Refresh interface reads it again.</p>
+      <p>As of the last read; Refresh reads it again.</p>
       ${
         data.status.length
-          ? html`<ul
-              class="interface-item-list"
-              role="list"
-              aria-label="Running now"
-            >
+          ? html`<ul class="group-list" role="list" aria-label="Running now">
               ${data.status.map((operation) => this.operation(device, enabled, operation))}
             </ul>`
           : html`<p>Nothing is running.</p>`
@@ -52,14 +48,10 @@ export class DeviceSirenView {
       <h3>Profiles</h3>
       ${
         data.profiles.length
-          ? html`<ul
-              class="interface-item-list"
-              role="list"
-              aria-label="Profiles"
-            >
+          ? html`<ul class="group-list" role="list" aria-label="Profiles">
               ${data.profiles.map(
                 (profile) =>
-                  html`<li>
+                  html`<li class="group">
                     <h4>${profile.name}</h4>
                     <dl>
                       <dt>Description</dt>
@@ -103,7 +95,7 @@ export class DeviceSirenView {
         : operation.function === "siren"
           ? { siren_id: operation.id }
           : null;
-    return html`<li>
+    return html`<li class="group">
       <h4>${operation.pattern}</h4>
       <dl>
         <dt>Function</dt>
@@ -152,7 +144,7 @@ export class DeviceSirenView {
       value === null ? "Device default" : `Device default (${value})`;
     return html`
       <h3>Sound the siren</h3>
-      <div class="siren-start" role="group" aria-label="Sound the siren">
+      <div class="stack" role="group" aria-label="Sound the siren">
         <label
           >Pattern
           <select
@@ -201,6 +193,7 @@ export class DeviceSirenView {
         </p>
         <div class="actions">
           <axis-button
+            variant="brand"
             ?disabled=${!enabled || !draft.pattern}
             @click=${() => void siren.start(device.serial)}
             >Start</axis-button

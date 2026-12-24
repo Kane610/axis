@@ -10,11 +10,14 @@ export function sortByName<T>(
 }
 
 export const buttonListStyles = css`
+  axis-button-list {
+    display: block;
+  }
   .button-list {
     display: grid;
     gap: var(--axis-space-2);
     list-style: none;
-    margin-block: var(--axis-space-2) 0;
+    margin: 0;
     padding: 0;
   }
   .button-list li {

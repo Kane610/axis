@@ -73,7 +73,7 @@ test("discovers automatically and shows distinct discovered tiles in the saved d
   await expect(discovered.locator(".device-name")).toHaveText(
     "<b>Entrance camera</b>",
   );
-  await expect(discovered.locator(".device-meta")).toHaveText(
+  await expect(discovered.locator(".meta")).toHaveText(
     "Test camera · 192.0.2.2 · 00:40:8c:01:02:03",
   );
   await expect(discovered).toContainText("Discovered");
@@ -89,7 +89,7 @@ test("discovers automatically and shows distinct discovered tiles in the saved d
   });
   await expect(secondSaved).toBeVisible();
   const deviceNameBox = await discovered.locator(".device-name").boundingBox();
-  const deviceMetaBox = await discovered.locator(".device-meta").boundingBox();
+  const deviceMetaBox = await discovered.locator(".meta").boundingBox();
   expect(deviceMetaBox.y).toBeGreaterThanOrEqual(
     deviceNameBox.y + deviceNameBox.height,
   );
@@ -213,13 +213,7 @@ test("saves a discovered device with a custom port and protocol and opens Device
     password: "dummy-test-password",
   });
   await respond(page, requests.pop(), "NEW");
-  await expect(testConnection).toHaveAttribute("variant", "success");
-  await expect(testConnection.getByRole("button")).toHaveCSS(
-    "border-top-color",
-    "rgb(0, 107, 60)",
-  );
-  await expect(testConnection).toHaveAttribute(
-    "title",
+  await expect(dialog.getByRole("status")).toHaveText(
     "Connection successful (serial: NEW).",
   );
   expect(await testConnection.boundingBox()).toEqual(testBounds);
@@ -261,7 +255,9 @@ test("saves a discovered device with a custom port and protocol and opens Device
   await testConnection.click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests.pop(), "NEW");
-  await expect(testConnection).toHaveAttribute("variant", "success");
+  await expect(dialog.getByRole("status")).toContainText(
+    "Connection successful",
+  );
   await page.getByRole("button", { name: "Save device" }).click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({
@@ -562,7 +558,7 @@ test("edits a saved device in Settings without reloading health for an alias cha
   });
   await expect(dialog.getByRole("alert")).toHaveText("Could not connect.");
   await protocol.selectOption("http");
-  await expect(dialog.getByRole("alert")).toBeEmpty();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(port).toHaveValue("80");
   await protocol.selectOption("https");
   await expect(port).toHaveValue("443");
@@ -644,27 +640,31 @@ test("refreshes the saved device view after validated connection settings change
     code: "connection",
     message: "Could not connect.",
   });
-  await expect(testConnection).toHaveAttribute("variant", "danger");
-  await expect(testConnection.getByRole("button")).toHaveCSS(
-    "border-top-color",
-    "rgb(160, 0, 0)",
-  );
+  await expect(dialog.getByRole("alert")).toHaveText("Could not connect.");
   await expect(testConnection).toHaveText("Test connection");
   await expect(save).toBeDisabled();
   await testConnection.click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests.pop(), "A");
-  await expect(testConnection).toHaveAttribute("variant", "success");
+  await expect(dialog.getByRole("status")).toContainText(
+    "Connection successful",
+  );
   await expect(save).toBeEnabled();
   await dialog.getByLabel("Port").fill("9443");
-  await expect(testConnection).toHaveAttribute("variant", "neutral");
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Test the connection before saving.",
+  );
   await expect(save).toBeDisabled();
   await testConnection.click();
   await expect.poll(() => requests.length).toBe(3);
   await respond(page, requests.pop(), "A");
-  await expect(testConnection).toHaveAttribute("variant", "success");
+  await expect(dialog.getByRole("status")).toContainText(
+    "Connection successful",
+  );
   await dialog.getByLabel("Alias").fill("New name");
-  await expect(testConnection).toHaveAttribute("variant", "success");
+  await expect(dialog.getByRole("status")).toContainText(
+    "Connection successful",
+  );
   await save.click();
   await expect.poll(() => requests.length).toBe(3);
   await page.mouse.click(2, 2);

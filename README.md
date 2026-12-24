@@ -548,7 +548,7 @@ may use a different format. License contents are not sent over the WebSocket.
 If a license change has an unknown outcome, check the app before retrying.
 
 To install an application, open **Install application**, choose or drag and drop
-an `.eap` package (up to 1024 MB / 1 GiB), or select an applicable package
+an `.eap` package (up to 1 GiB), or select an applicable package
 from the configured server catalog, and confirm. Suggested applications use
 compact list rows showing vendor, version, signature information, and any need
 for review. Select an application row to see its versions, then select a
@@ -690,8 +690,8 @@ by default. Both forms show the port number (443 for HTTPS or 80 for HTTP by
 default) and remember the last port for each protocol while the form is open.
 Use **Test connection** in either form to check the current connection
 settings without saving. For a saved device, the test also checks that the
-reported serial matches the registration. The button turns green on success
-or red on failure without changing its label or moving the form. A successful
+reported serial matches the registration. The result stands under the buttons;
+a failure is red and says what went wrong. A successful
 test is required to register a device or save changed connection settings.
 Editing a connection field clears the result; changing only the alias does not
 require a test.
@@ -703,7 +703,8 @@ properties are shown as **Not reported**; older devices retain their
 parameter-based identity summary when Basic Device Info is unavailable.
 Use **Applications**, **APIs**, or
 **Interfaces** below the device name to switch views; individual interface
-buttons are inside **Interfaces**. The `basic_device_info` interface opens
+buttons are inside **Interfaces**. Type in **Search APIs** or **Search
+interfaces** to narrow a list by name or ID. The `basic_device_info` interface opens
 **Device information**, sharing its data and refresh state rather than reading a
 separate interface result. In **APIs**, an implemented API opens its existing
 tab or interface modal. Basic Device Information opens **Device
@@ -711,6 +712,7 @@ information**, Application opens **Applications**, and other implemented APIs
 share the same results, errors, and refresh state as their interface buttons.
 The PIR sensor configuration modal also lets you edit a configurable sensor's
 sensitivity from 0 to 1; after saving, it refreshes the device's reported value.
+**Enter** in a field saves in this and the other editors.
 The Siren and light modal shows what is running, with a Stop button for each
 operation and Stop all; a form that sounds the siren with a pattern, intensity,
 priority and duration chosen from what the device reports; and the stored
@@ -730,7 +732,7 @@ when the port reports that it is configurable. Saving verifies the device and
 previously displayed settings, then refreshes the port data.
 Output ports also have an active-state switch. It shows the last device read,
 checks the output and its state again before changing it, and refreshes after
-the action; use Refresh interface to check for changes made elsewhere.
+the action; use Refresh to check for changes made elsewhere.
 I/O Port Management also supports editing name, usage, direction, and normal
 circuit state and switching outputs. Read-only ports cannot be changed; fixed
 ports retain their direction. Changing direction or normal state cancels a
@@ -741,8 +743,8 @@ The API list stays behind a result modal, and closing it returns focus to the
 API button. APIs without an implementation link to the device-provided HTTP or
 HTTPS documentation URL in a new tab; those without a usable link remain visible
 but disabled. While the modal is open, switching back to
-a view or interface reuses its last successful result. Select the active button
-again to refresh it. API and interface inspection results are also kept in
+a view or interface reuses its last successful result. Select **Refresh**, or the
+active button again, to read it anew. API and interface inspection results are also kept in
 browser memory when the modal is closed, and reused after a fresh identity read
 confirms the saved serial and unchanged AXIS OS version. Application support
 is checked using API Discovery, with legacy device properties as a fallback;
@@ -755,8 +757,8 @@ snapshots. Installed applications and individual interface data are not retained
 across modal sessions. A moving dashed outline marks the button while it loads
 without moving the existing content. The modal starts at the top of the
 **Devices** box and scrolls independently. Use **Close** or click outside the
-modal to return to the list. **Esc** returns from Settings to the current view,
-or closes the modal otherwise.
+modal to return to the list. **Esc** cancels an open question or returns from
+Settings to the current view, and closes the modal otherwise.
 
 Use **Settings** next to **Close** to edit a saved device's local alias,
 address, port, credentials, protocol, or certificate verification. Clearing
@@ -776,7 +778,7 @@ to register devices at manual addresses or with other connection settings.
 
 Live reads can take up to 60 seconds. If a device cannot be reached, check its
 saved address and port and network access from the computer running the server,
-then select **Device information** again to retry or refresh that view.
+then select **Retry device information**, or **Refresh** in any view.
 
 The frontend follows Home Assistant's TypeScript/Lit web-component approach,
 using its Web Awesome fork for Axis controls, semantic CSS tokens, and automatic
@@ -1200,6 +1202,23 @@ diagnostics go to stderr. Failures do not emit empty success results.
 Exit statuses are 0 (success), 1 (operation failure), 2 (usage error), and 130
 (interrupted). Sensitive values are redacted from reads. `--debug` enables
 safe CLI lifecycle diagnostics, not raw credential-bearing HTTP logging.
+
+To see exactly what a command asked the device, add `--trace`
+(`uv run axis --trace device health --device front-door`). When the command
+ends, also when it fails, stderr lists each request sent to each device, oldest
+first: method, path with query, status (or the error name when no answer
+came), time in milliseconds, and under it the body sent and the body received.
+A reply shows only when it was read whole, which is how device API replies are
+read; streamed downloads are left out. Values whose name looks secret
+(passwords, tokens, keys, usernames), in query strings, JSON, form fields,
+`name=value` lines and XML, and Basic or Bearer tokens are replaced with
+`[redacted]`, and files in an uploaded form with `[file]`. Bodies are cut at
+2 KiB, and binary bodies show only their size. `--json` output on stdout is
+unchanged.
+
+When a command fails, a `Next step:` line under the error suggests one thing to
+try, such as checking the password or running the command again with
+`--trace`.
 
 ### Sirens and lights
 

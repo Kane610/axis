@@ -20,6 +20,7 @@ import click
 from click.shell_completion import CompletionItem, ZshComplete, add_completion_class
 
 from app.application import operations
+from app.application.diagnostics import RequestLog, record_device_requests
 from app.application.discovery import discover_axis_devices
 from app.application.firmware_download import download_firmware
 from app.application.firmware_online import OnlineFirmware
@@ -72,6 +73,34 @@ class AxisZshComplete(ZshComplete):
     )
 
 
+async def _recorded[T](coroutine: Coroutine[Any, Any, T], log: RequestLog) -> T:
+    """Await ``coroutine`` with its device requests recorded in ``log``."""
+    with record_device_requests(log):
+        return await coroutine
+
+
+def _print_requests(log: RequestLog) -> None:
+    """Write the recorded device requests to stderr, grouped by device, oldest first.
+
+    A device chooses what it answers, so nothing it sent reaches the terminal as
+    a control sequence.
+    """
+    show = interactive.display_lines
+    for address in log.addresses():
+        click.echo(f"Requests sent to {address}:", err=True)
+        for entry in log.read(address):
+            outcome = entry.error if entry.status is None else str(entry.status)
+            click.echo(
+                f"  {entry.method} {show(entry.path)} -> {outcome} "
+                f"({entry.duration_ms} ms)",
+                err=True,
+            )
+            if entry.body:
+                click.echo(f"    sent: {show(entry.body)}", err=True)
+            if entry.response:
+                click.echo(f"    received: {show(entry.response)}", err=True)
+
+
 @dataclass
 class Runtime:
     """Keep settings, the selected device, and an async runner for one CLI invocation."""
@@ -84,6 +113,7 @@ class Runtime:
     guided: bool = False
     interface_target: DeviceSummary | None = None
     interface_choices: list[dict[str, object]] = field(default_factory=list)
+    request_log: RequestLog | None = None
 
     @property
     def registry(self) -> DeviceRegistry:
@@ -91,8 +121,10 @@ class Runtime:
         return DeviceRegistry(self.config_path)
 
     def run[T](self, coroutine: Coroutine[Any, Any, T]) -> T:
-        """Run an async device operation using this CLI invocation's runner."""
-        return self.runner.run(coroutine)
+        """Run an async device operation, recording its requests with ``--trace``."""
+        if self.request_log is None:
+            return self.runner.run(coroutine)
+        return self.runner.run(_recorded(coroutine, self.request_log))
 
     def device(self, identifier: str | None) -> DeviceRecord:
         """Find the requested serial or alias, using menu selection only in interactive mode."""
@@ -236,9 +268,17 @@ def confirm(runtime: Runtime, yes: bool, message: str) -> None:
         "command took and how many device requests it sent."
     ),
 )
+@click.option(
+    "--trace",
+    is_flag=True,
+    help=(
+        "Print each request sent to a device, with its status and time, to "
+        "stderr when the command ends. Passwords and tokens are redacted."
+    ),
+)
 @click.version_option(package_name="axis")
 @click.pass_context
-def cli(ctx: click.Context, config: Path | None, debug: bool) -> None:
+def cli(ctx: click.Context, config: Path | None, debug: bool, trace: bool) -> None:
     """Explore and manage Axis devices.
 
     Run without arguments for guided navigation. Direct commands never prompt.
@@ -247,6 +287,9 @@ def cli(ctx: click.Context, config: Path | None, debug: bool) -> None:
     runtime = ctx.ensure_object(Runtime)
     if config is not None:
         runtime.config_path = config
+    if trace:
+        log = runtime.request_log = RequestLog()
+        ctx.call_on_close(lambda: _print_requests(log))
     level = logging.DEBUG if debug else logging.WARNING
     logging.getLogger("app.cli").setLevel(level)
     logging.getLogger("app.web.timing").setLevel(level)
@@ -2004,7 +2047,7 @@ def main() -> None:
             if isinstance(result, int) and result:
                 raise SystemExit(result)
     except (operations.OperationError, StorageError) as exc:
-        click.echo(f"Error: {exc}", err=True)
+        interactive.report_error(exc)
         raise SystemExit(1) from exc
     except click.ClickException as exc:
         exc.show()

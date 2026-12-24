@@ -94,7 +94,7 @@ test("shows saved-cache warnings without failing the view", async ({
   );
   await select(page, "A", requests, 1);
   const dialog = page.getByRole("dialog", { name: "Camera A" });
-  await expect(dialog.locator(".cache-warning")).toHaveText(
+  await expect(dialog.locator("p.warning")).toHaveText(
     "Saved view data is unavailable.",
   );
   await expect(viewStatus(dialog, "Device information")).toHaveAttribute(
@@ -117,7 +117,7 @@ test("shows cache-save warnings while keeping refreshed view data usable", async
   );
   const dialog = page.getByRole("dialog", { name: "Camera A" });
   await expect(dialog.getByText("Live product")).toBeVisible();
-  await expect(dialog.locator(".cache-warning")).toHaveText(
+  await expect(dialog.locator("p.warning")).toHaveText(
     "This Health refresh may not survive a server restart.",
   );
   await expect(viewStatus(dialog, "Device information")).toHaveAttribute(
@@ -148,10 +148,12 @@ test("clearing cached data requires confirmation and reports success", async ({
   });
 
   await dialog.getByRole("button", { name: "Clear cached data" }).click();
-  await expect(dialog.getByRole("status")).toContainText(
-    "This cannot be undone",
-  );
-  await dialog.getByRole("button", { name: "Keep cached data" }).click();
+  const question = dialog.getByRole("group", {
+    name: "Clear all saved device-view data?",
+  });
+  await expect(question).toBeFocused();
+  await expect(question).toHaveAccessibleDescription("This cannot be undone.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(requests).toHaveLength(1);
 
   await dialog.getByRole("button", { name: "Clear cached data" }).click();
@@ -358,9 +360,7 @@ test("reuses loaded views and interface results until explicitly refreshed", asy
   await expect(result).toContainText("Cached model");
   expect(requests).toHaveLength(5);
 
-  await interfaceDetails(page)
-    .getByRole("button", { name: "Refresh interface" })
-    .click();
+  await interfaceDetails(page).getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(6);
   await expect(info).toHaveAttribute("aria-busy", "true");
   await expect(interfaces).not.toHaveAttribute("aria-busy", "true");

@@ -4,6 +4,7 @@ import { DeviceViews } from "../src/controllers/device-views";
 import { AxisConnection } from "../src/data/connection";
 import {
   InterfacesController,
+  configurationApiName,
   interfaceSummary,
 } from "../src/features/interfaces";
 import wireResults from "./fixtures/websocket.json";
@@ -1072,4 +1073,15 @@ test("siren configuration profiles are added, extended and removed through confi
     sirenConfigFunctionDraft: { profile: "" },
     sirenConfigProfileDraft: { name: "" },
   });
+});
+
+test("an API's ID becomes a readable name", () => {
+  for (const [id, name] of [
+    ["siren-and-light", "Siren and Light"],
+    ["basic-device-info", "Basic Device Info"],
+    ["mdnssd", "mDNS-SD"],
+    ["some_new.api", "Some New Api"],
+    ["--", "--"],
+  ])
+    expect(configurationApiName(id)).toBe(name);
 });

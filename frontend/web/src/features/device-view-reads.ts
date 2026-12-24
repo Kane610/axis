@@ -111,7 +111,7 @@ export class DeviceViewReadsController {
     this.host.interfaces.hide();
     if (view === "Events") {
       if (this.host.applications.applicationsOpen)
-        this.host.applications.closeApplications(false);
+        this.host.applications.closeApplications();
       this.host.state.selected = serial;
       this.host.state.error = "";
       this.host.state.loading = null;
@@ -122,7 +122,7 @@ export class DeviceViewReadsController {
     if (view === "Applications")
       return this.host.applications.openApplications(serial, refresh);
     if (this.host.applications.applicationsOpen)
-      this.host.applications.closeApplications(false);
+      this.host.applications.closeApplications();
     if (this.host.state.selected !== serial) {
       this.host.state.selected = serial;
       this.host.interfaces.update({ selected: null });

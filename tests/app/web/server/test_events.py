@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.application import operations
-from app.application.errors import OperationError
+from app.application.errors import ErrorKind, OperationError
 from app.web.server import (
     connections as server_connections,
     events as server_events,
@@ -23,6 +23,12 @@ if TYPE_CHECKING:
 
     from app.application.records import DeviceRecord
     from app.application.storage import DeviceRegistry
+
+
+CHECK_CONNECTION = (
+    "Check that the device is powered on, that this computer can reach its "
+    "network, and that its saved address and port are correct."
+)
 
 
 async def test_live_events_stop_and_disconnect(
@@ -80,7 +86,7 @@ async def test_live_events_stop_and_disconnect(
     await asyncio.wait_for(stopped.wait(), 1)
 
 
-@pytest.mark.parametrize("failure", ["ended", "operation", "unexpected"])
+@pytest.mark.parametrize("failure", ["ended", "connection", "login", "unexpected"])
 async def test_live_events_report_stream_failures(
     registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch, failure: str
 ) -> None:
@@ -96,9 +102,10 @@ async def test_live_events_report_stream_failures(
         retry: Callable[[], None],
         transport: Callable[[str], None],
     ) -> None:
-        if failure == "operation":
+        if failure in {"connection", "login"}:
             msg = "Safe stream error."
-            raise OperationError(msg)
+            kind = "authentication" if failure == "login" else failure
+            raise OperationError(msg, kind=ErrorKind(kind))
         if failure == "unexpected":
             msg = "private-password"
             raise RuntimeError(msg)
@@ -111,8 +118,11 @@ async def test_live_events_report_stream_failures(
     assert (
         error
         == {
-            "ended": "Event stream ended.",
-            "operation": "Safe stream error.",
+            "ended": f"Event stream ended. {CHECK_CONNECTION}",
+            "connection": f"Safe stream error. {CHECK_CONNECTION}",
+            "login": (
+                "Safe stream error. Check the username and password for this device."
+            ),
             "unexpected": "Event stream failed.",
         }[failure]
     )
@@ -207,7 +217,7 @@ async def test_live_events_drop_oldest_when_full(
         ("events/event", {"topic": "third"}),
         ("events/event", {"topic": "fourth"}),
     ]
-    assert sent[-1]["error"]["message"] == "Event stream ended."
+    assert sent[-1]["error"]["message"] == f"Event stream ended. {CHECK_CONNECTION}"
 
 
 async def test_live_events_reject_invalid_device(client: TestClient) -> None:

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
+from app.application.diagnostics import record_device_requests
 from app.application.errors import ErrorKind, OperationError, StorageError
 from app.web.server.commands import _execute
 from app.web.server.coordination import _WebResult
@@ -51,8 +52,13 @@ class _Background:
         return self._discovery
 
     async def start(self, _application: web.Application) -> None:
-        """Start the lasting work, then the work done once."""
+        """Start the lasting work, then the work done once, recording its requests."""
         state = self._state
+        with record_device_requests(state.request_log):
+            self._start(state)
+
+    def _start(self, state: _ServerState) -> None:
+        """Create the startup tasks, which keep the caller's request log."""
         self._services = [
             asyncio.create_task(self._notify_progress()),
             asyncio.create_task(state.catalog.run()),

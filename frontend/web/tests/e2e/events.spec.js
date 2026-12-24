@@ -37,7 +37,7 @@ test("shows live events only while the Events view is open and resumes on reconn
     dialog.getByRole("button", { name: "custom event" }),
   ).toBeVisible();
   await dialog.getByRole("button", { name: "View all events" }).click();
-  await expect(log.locator(".live-events")).toContainText("custom/event");
+  await expect(log.locator(".log")).toContainText("custom/event");
   await log.getByRole("button", { name: "Close" }).click();
   await expect(indicator).toHaveAttribute("state", "fresh");
   await expect(indicator).toHaveCSS("background-color", "rgb(0, 107, 60)");
@@ -55,7 +55,7 @@ test("shows live events only while the Events view is open and resumes on reconn
   );
   await expect(dialog.getByText("Live events")).toBeVisible();
   await dialog.getByRole("button", { name: "View all events" }).click();
-  await expect(log.locator(".live-events")).toContainText("custom/event");
+  await expect(log.locator(".log")).toContainText("custom/event");
   await log.getByRole("button", { name: "Close" }).click();
   await expect(indicator).toHaveAttribute("state", "fetching");
   requests[2].socket.send(
@@ -127,7 +127,7 @@ test("shows live events only while the Events view is open and resumes on reconn
       requests.some((request) => request.type === "device/events-stop"),
     )
     .toBe(true);
-  await expect(dialog.locator(".live-events")).toHaveCount(0);
+  await expect(dialog.locator("axis-card .log")).toHaveCount(0);
   await expect(indicator).toHaveAttribute("state", "none");
 });
 
@@ -193,7 +193,7 @@ test("groups live events by topic base and opens updating event histories", asyn
   const raw = modal.getByRole("region", { name: "Latest event" });
   await expect(raw).toContainText("Latest event from Sensor 1");
   await expect(raw.locator("pre")).toContainText('"state": "1"');
-  await expect(modal.locator(".live-events")).toHaveCount(0);
+  await expect(modal.locator(".log")).toHaveCount(0);
   await second.click();
   await expect(second.getByRole("button")).toHaveAttribute(
     "aria-pressed",
@@ -204,7 +204,7 @@ test("groups live events by topic base and opens updating event histories", asyn
   await expect(raw.locator("pre")).toContainText('"state": "1"');
   await expect(second).toContainText("2 events");
   const earlier = modal.getByRole("region", { name: "Earlier events" });
-  await expect(earlier.locator(".live-events li")).toHaveCount(1);
+  await expect(earlier.locator(".log li")).toHaveCount(1);
   await expect(earlier.locator("summary")).toContainText(
     'Sensor 2 · state "0" · Initialized · Library: inactive (from value)',
   );
@@ -217,11 +217,11 @@ test("groups live events by topic base and opens updating event histories", asyn
   await expect(sensor).toBeFocused();
   await list.getByRole("button", { name: "View all events" }).click();
   const all = page.getByRole("dialog", { name: "All events" });
-  await expect(all.locator(".live-events li")).toHaveCount(6);
-  await expect(all.locator(".live-events summary").first()).toContainText(
+  await expect(all.locator(".log li")).toHaveCount(6);
+  await expect(all.locator(".log summary").first()).toContainText(
     'Sensor PIR · Sensor 2 · state "1" · Changed',
   );
-  await expect(all.locator(".live-events")).toContainText('"state": "other"');
+  await expect(all.locator(".log")).toContainText('"state": "other"');
   await all.getByRole("button", { name: "Close" }).click();
   await expect(
     list.getByRole("button", { name: "View all events" }),

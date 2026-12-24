@@ -3,6 +3,8 @@
  * selected device and shows the device's reply as it is.
  */
 import { html, nothing } from "lit";
+import { submitOnEnter } from "../components/forms";
+import { message } from "../components/messages";
 import type { Device } from "../data/devices";
 import type { ApiProbeController } from "./api-probe";
 
@@ -24,7 +26,6 @@ export function renderApiProbeDialog(
       .eventContext=${eventContext}
       .dialogClass=${"api-probe-dialog"}
       .heading=${"Probe an API"}
-      .autofocusClose=${true}
       @axis-close=${probe.close}
       @axis-cancel=${(event: CustomEvent<Event>) => probe.close(event.detail)}
       .content=${html`
@@ -38,18 +39,7 @@ export function renderApiProbeDialog(
             event.preventDefault();
             if (!probe.pending) void probe.send(device.serial);
           }}
-          @keydown=${(event: KeyboardEvent) => {
-            // A custom-element submit button does not submit on Enter.
-            if (
-              event.key !== "Enter" ||
-              event.isComposing ||
-              !(event.target instanceof HTMLInputElement)
-            )
-              return;
-            event.preventDefault();
-            if (connected && event.currentTarget instanceof HTMLFormElement)
-              event.currentTarget.requestSubmit();
-          }}
+          @keydown=${submitOnEnter}
         >
           <fieldset ?disabled=${!connected}>
             <label
@@ -104,8 +94,8 @@ export function renderApiProbeDialog(
             </div>
           </fieldset>
         </form>
-        ${probe.pending ? html`<p role="status">Waiting for the device…</p>` : nothing}
-        ${probe.error ? html`<p class="error" role="alert">${probe.error}</p>` : nothing}
+        ${message("status", probe.pending && "Waiting for the device…")}
+        ${message("error", probe.error)}
         ${
           probe.reply
             ? html`<h3>Reply</h3>

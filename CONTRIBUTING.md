@@ -290,7 +290,7 @@ adding a feature to either of them:
 | Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
 | Start, stop and configure sirens and lights (Siren and light configuration API) | `app.application.operations` | `start_siren_light_pattern`, `start_siren_light_profile`, `stop_siren_light_tasks`, `change_siren_light_task`, `set_siren_light_default_beam_shape`, `check_siren_light_health`, `set_siren_light_maintenance_mode`, `add_siren_light_profile`, `remove_siren_light_profile`, `add_siren_light_profile_function`, `remove_siren_light_profile_function`, `change_siren_light_profile_function` |
 | Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
-| Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError` |
+| Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError`, `next_step` |
 
 `discover_axis_devices` only returns network observations. Applications that
 choose to trust local announcements can explicitly pass those results and the
@@ -352,6 +352,34 @@ The functions above follow these state and connection ownership rules.
 response from the device. An HTTP error status without its own kind (anything
 but 401, 403, 404 and 405, `ServerError` included) is `ErrorKind.RESPONSE`,
 and the message ends with "The device answered HTTP <status>."
+`OperationError.http_status` keeps that status.
+
+A handler's `update()` returns False alike for a refused login and for an API
+the device does not have. When an operation cannot go on without the data, raise
+`await _unavailable(device, message)` from `operations/connection.py`: it asks
+the device once more, and names the login when that is what failed.
+
+`next_step(error, request_log=...)` gives the one thing to try after a failure,
+by kind (and by status for 5xx replies), or None for invalid input, conflicts
+and unknown outcomes. Each frontend shows it after the error: the CLI prints
+`Next step: …` under `Error: …`, and the web server appends it to the message
+with `device_error_text`, for commands and uploads alike, unless the command
+replaced the message with its own advice, or the failure is a connection or
+timeout, whose web messages already say what to check. An event stream keeps
+its own words for those as well, so it uses `with_next_step`.
+`request_log` names that frontend's request log in its own words. Write an
+operation's message to say what failed, and leave the advice to `next_step`;
+when a new kind needs advice, add it there, not to individual messages.
+
+Device requests are recorded in the application layer, never in the device
+library: `app.application.diagnostics` traces the app's own aiohttp sessions,
+redacts secrets before anything is kept, and stores the latest requests per
+device address, with the request body and the reply's body once it is read,
+while `record_device_requests(log)` is active. `redact_body` in
+`app.application.redaction` hides the secrets of requests and replies alike.
+A body may be cut short, so it finds them without parsing. When a new shape can
+carry credentials, add it there with a case in `test_redaction.py`. The CLI's
+`--trace` and the web server's Device requests panel both read such a log.
 
 Application functions can be awaited directly: they do not prompt, print, exit,
 start an event loop, or choose a selected device. The CLI owns its runner; other

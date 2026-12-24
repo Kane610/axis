@@ -458,7 +458,9 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   await expect.poll(() => requests.length).toBe(2);
   await respond(page, requests[1], { status, versions: ["1.4"] });
   await expect(
-    dialog.getByRole("region", { name: "Review firmware updates" }),
+    dialog.getByRole("group", {
+      name: "Update the firmware of 2 devices?",
+    }),
   ).toContainText("2 devices will update simultaneously");
   expect(firmwareBatchRequests).toHaveLength(0);
   await dialog.getByRole("button", { name: "Confirm updates (2)" }).click();
@@ -675,10 +677,10 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
     .getByRole("list", { name: "Devices", exact: true })
     .getByRole("listitem")
     .filter({ hasText: "Camera A" });
-  await expect(savedRow.locator(".device-meta")).toHaveText(
+  await expect(savedRow.locator(".meta")).toHaveText(
     "P · 12.0 · camera-a · 00:40:8c:01:02:03",
   );
-  await expect(savedRow.locator(".device-meta")).toHaveCount(1);
+  await expect(savedRow.locator(".meta")).toHaveCount(1);
   await expect(savedRow).not.toContainText(
     /Unverified|Last known|last checked|refresh failed/i,
   );
@@ -708,7 +710,7 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
   await expect(
     dialog.getByText(/The device checks\s+signatures and compatibility/),
   ).toBeVisible();
-  await expect(dialog.locator(".firmware-choice-meta")).toContainText([
+  await expect(dialog.locator(".meta")).toContainText([
     "P_13_1.bin",
     "P_11_0.bin",
     "P_unknown.bin",
@@ -795,7 +797,7 @@ test("legacy firmware hides unsupported controls and uploads with default legacy
   await details.getByRole("button", { name: "Upgrade firmware" }).click();
   const upgrade = page.getByRole("dialog", { name: "Upgrade Camera A" });
   await upgrade.getByRole("button", { name: "Show options" }).click();
-  await expect(upgrade.getByLabel("Commit", { exact: true })).toHaveCount(0);
+  await expect(upgrade.getByLabel(/^Commit/)).toHaveCount(0);
   await expect(upgrade.getByLabel("Automatic rollback")).toHaveCount(0);
   await expect(
     upgrade.getByLabel("Settings").locator('option[value="soft"]'),
@@ -922,7 +924,7 @@ test("firmware upgrade uses a separate confirmed upload dialog", async ({
   await upgrade.getByRole("button", { name: "Show options" }).click();
   await upgrade.getByLabel("Settings").selectOption("hard");
   await expect(summary).toContainText("including the network address");
-  await upgrade.getByLabel("Commit", { exact: true }).selectOption("boot");
+  await upgrade.getByLabel(/^Commit/).selectOption("boot");
   await upgrade.getByLabel("Automatic rollback").selectOption("minutes");
   await confirm.click();
   await expect(upgrade.getByText(/valid rollback value/)).toBeVisible();
@@ -1059,7 +1061,7 @@ test("firmware rollback requires confirmation and refreshes the device status", 
     details.getByText(/restores the previous configuration/),
   ).toBeVisible();
   expect(requests).toHaveLength(3);
-  await details.getByRole("button", { name: "Confirm", exact: true }).click();
+  await details.getByRole("button", { name: "Confirm rollback" }).click();
   await expect.poll(() => requests.length).toBe(4);
   expect(requests[3]).toMatchObject({
     type: "device/firmware-action",
@@ -1076,7 +1078,7 @@ test("firmware rollback requires confirmation and refreshes the device status", 
   await respond(page, requests[4], { status, versions: ["1.4"] });
   await expect(details.getByText(/Firmware operation requested/)).toBeVisible();
   await details.getByRole("button", { name: "Roll back to 11" }).click();
-  await details.getByRole("button", { name: "Confirm", exact: true }).click();
+  await details.getByRole("button", { name: "Confirm rollback" }).click();
   await expect.poll(() => requests.length).toBe(6);
   await respond(page, requests[5], undefined, {
     code: "connection",
@@ -1141,13 +1143,16 @@ test("firmware management shows status first and only the actions that apply", a
     danger.getByRole("button", { name: "Purge previous firmware" }),
   ).toHaveCount(0);
   await danger.getByRole("button", { name: "Factory default" }).click();
-  await expect(danger.getByRole("alert")).toContainText(
-    "Confirm factory default for Camera A",
-  );
+  await expect(
+    danger.getByRole("group", { name: /^Factory default on Camera A/ }),
+  ).toBeFocused();
   await danger.getByRole("button", { name: "Cancel" }).click();
-  await expect(danger.getByRole("alert")).toHaveCount(0);
+  await expect(danger.getByRole("group")).toHaveCount(0);
+  await expect(
+    danger.getByRole("button", { name: "Factory default" }),
+  ).toBeFocused();
 
-  await details.getByRole("button", { name: "Refresh interface" }).click();
+  await details.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => requests.length).toBe(4);
   await respond(page, requests[3], {
     status: {
@@ -1175,7 +1180,7 @@ test("device actions open firmware upgrade and factory default in Interfaces", a
   await select(page, "A", requests, 1);
   await respond(page, requests[0], health("Camera"));
   const device = page.getByRole("dialog", { name: "Camera A" });
-  const actions = device.locator("axis-card.device-actions");
+  const actions = device.locator("axis-card");
   const status = {
     active_firmware_version: "12",
     active_firmware_part: "part",
@@ -1206,7 +1211,7 @@ test("device actions open firmware upgrade and factory default in Interfaces", a
   expect(requests[3]).toMatchObject({ type: "device/firmware" });
   await respond(page, requests[3], { status, versions: ["1.4"] });
   await expect(
-    interfaceDetails(page).getByText(/Confirm factory default for/),
+    interfaceDetails(page).getByRole("group", { name: /^Factory default on/ }),
   ).toBeVisible();
 });
 
@@ -1245,7 +1250,7 @@ test("published releases download a release's image in one step with progress on
     device: "A",
   });
   const dialog = page.getByRole("dialog", {
-    name: "Published releases for A9161",
+    name: "Published releases",
   });
   await expect(
     dialog.getByRole("link", { name: "Release folder" }),
@@ -1349,7 +1354,7 @@ test("published releases explain listing failures and a missing folder", async (
     .getByRole("button", { name: "Published releases", exact: true })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: "Published releases for A9161",
+    name: "Published releases",
   });
   await expect(dialog.getByRole("alert")).toHaveText(
     "The firmware repository could not be read. Try again later.",
@@ -1399,7 +1404,7 @@ test("Updates model cards open published releases without opening the device", a
     device: "A",
   });
   const dialog = page.getByRole("dialog", {
-    name: "Published releases for A9161",
+    name: "Published releases",
   });
   const tracks = dialog.getByRole("list", { name: "Release tracks" });
   const latest = tracks.locator(":scope > li").first();

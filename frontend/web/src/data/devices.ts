@@ -314,6 +314,36 @@ export type DeviceInterface = {
   supported: boolean;
 };
 
+/**
+ * One request the server sent to a device: when it started (seconds since
+ * the epoch), the path with its query, the request and response bodies, all
+ * with secrets redacted, and the HTTP status, or the error name when no
+ * answer came. The response is empty when the reply was not read whole.
+ */
+export type DeviceRequest = {
+  started_at: number;
+  method: string;
+  path: string;
+  body: string;
+  status: number | null;
+  error: string;
+  duration_ms: number;
+  response_bytes: number | null;
+  response: string;
+};
+
+/** The requests recorded for a device, oldest first. */
+export const fetchDeviceRequests = (
+  connection: AxisConnection,
+  device: string,
+) => connection.callWS("device/requests", { device });
+
+/** Forget the requests recorded for a device. */
+export const clearDeviceRequests = (
+  connection: AxisConnection,
+  device: string,
+) => connection.callWS("device/requests-clear", { device });
+
 export const fetchDevices = (connection: AxisConnection) =>
   connection.callWS("devices/list", {});
 

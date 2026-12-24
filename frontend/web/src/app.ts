@@ -29,12 +29,19 @@ import { InterfacesController } from "./features/interfaces";
 import { ApiProbeController } from "./features/api-probe";
 import { renderApiProbeDialog } from "./features/api-probe-view";
 import { EventsController } from "./features/events";
+import { DeviceRequestsController } from "./features/device-requests";
+import {
+  deviceRequestsStyles,
+  renderDeviceRequests,
+} from "./features/device-requests-view";
 import {
   DeviceViewReadsController,
   type DeviceCapabilities,
 } from "./features/device-view-reads";
 import { DeviceViewsView } from "./features/device-views-view";
 import { deviceViewsStyles } from "./features/device-views-styles";
+import { restoreFocus } from "./components/focus";
+import { message } from "./components/messages";
 import { deviceName } from "./device-name";
 import { appStyles } from "./app-styles";
 import { EventsView } from "./features/events-view";
@@ -97,6 +104,7 @@ class AxisApp extends LitElement {
     applicationsStyles,
     deviceViewsStyles,
     firmwareUpdatesStyles,
+    deviceRequestsStyles,
     appStyles,
   ];
 
@@ -194,13 +202,12 @@ class AxisApp extends LitElement {
       devices: () => this.devices,
       catalog: () => this.serverSettings.state.firmwareCatalog,
       refreshCatalog: () => this.serverSettings.loadFirmwareCatalog(),
-      focusTrigger: () => {
-        void this.updateComplete.then(() =>
-          this.renderRoot
-            .querySelector<HTMLButtonElement>(".updates-trigger")
-            ?.focus(),
-        );
-      },
+      focusTrigger: () =>
+        restoreFocus(
+          this.updateComplete,
+          () => this.renderRoot,
+          ".updates-trigger",
+        ),
     },
     this.connection,
   );
@@ -223,8 +230,6 @@ class AxisApp extends LitElement {
       },
       broadcastCacheMessage: (message) => this.broadcastCacheMessage(message),
       loadDeviceCache: (serial) => this.deviceViewReads.loadCache(serial),
-      showDeviceView: (serial, view, refresh) =>
-        this.deviceViewReads.show(serial, view, refresh),
     });
   private readonly applicationsView = new ApplicationsView(this.applications, {
     root: () => this.renderRoot,
@@ -237,6 +242,14 @@ class AxisApp extends LitElement {
     updateComplete: () => this.updateComplete,
     root: () => this.renderRoot,
   });
+
+  private readonly deviceRequests = new DeviceRequestsController(
+    this.connection,
+    {
+      requestUpdate: () => this.requestUpdate(),
+      connected: () => this.state.status === "connected",
+    },
+  );
 
   private readonly interfaces: InterfacesController = new InterfacesController(
     this.connection,
@@ -394,6 +407,14 @@ class AxisApp extends LitElement {
     }
   };
 
+  /** Stop reading device requests once their device is no longer shown. */
+  protected willUpdate(): void {
+    const serial = this.deviceRequests.serial;
+    if (serial && serial !== this.state.selected) this.deviceRequests.reset();
+    // Settings takes the panel's place in the dialog.
+    this.deviceRequests.show(!this.deviceSettings.settings);
+  }
+
   protected updated(): void {
     const dialog = this.renderRoot.querySelector("dialog");
     if (!dialog) return;
@@ -480,6 +501,7 @@ class AxisApp extends LitElement {
     this.deviceSettings.registration = null;
     this.serverSettings.close();
     this.apiProbe.reset();
+    this.deviceRequests.reset();
     this.deviceSettings.settings = null;
     this.deviceSettings.connectionTest = null;
     this.state.selected = "";
@@ -506,6 +528,7 @@ class AxisApp extends LitElement {
         : "";
     if (status === "connected") {
       if (this.events.open) this.events.start();
+      this.deviceRequests.resume();
       void this.refreshDevices(reconnected);
       void this.discovery.scan();
       this.applications.reconnect();
@@ -610,9 +633,7 @@ class AxisApp extends LitElement {
       : this.state.deviceView;
     const warnings = this.deviceViews.warnings(serial, view);
     if (!warnings.length) return nothing;
-    return warnings.map(
-      (warning) => html`<p class="cache-warning" role="status">${warning}</p>`,
-    );
+    return warnings.map((warning) => message("warning", warning));
   }
 
   private viewStatus(view: StatusView, serial: string): ViewStatus {
@@ -671,6 +692,15 @@ class AxisApp extends LitElement {
     );
   }
 
+  /** Open a view, or read it again when it is the one already shown. */
+  private openView(serial: string, view: DeviceNavigation): void {
+    const refresh = this.refreshOnSelect(view);
+    this.deviceSettings.settings = null;
+    this.deviceSettings.connectionTest = null;
+    this.interfaces.update({ restartConfirming: false });
+    void this.deviceViewReads.show(serial, view, refresh);
+  }
+
   /** The navigation button's view is waiting for a read or stream. */
   private viewBusy(view: DeviceNavigation, serial: string): boolean {
     if (view === "Events")
@@ -711,13 +741,15 @@ class AxisApp extends LitElement {
     );
     const connected = this.state.status === "connected";
     const status = CONNECTION_LABELS[this.state.status];
+    // Live events stream in, so the Events view has nothing to read again.
+    const readable = DEVICE_VIEWS.find(
+      (view) => view !== "Events" && this.viewOpen(view),
+    );
     const hasView =
       this.serverSettings.state.open ||
       this.deviceSettings.registration !== null ||
       this.state.selected !== "";
-    const error = this.state.error
-      ? html`<p class="error" role="alert">${this.state.error}</p>`
-      : nothing;
+    const error = message("error", this.state.error);
     return html`
       <main>
         <header class="app-heading">
@@ -725,8 +757,7 @@ class AxisApp extends LitElement {
             <h1 tabindex="-1">Axis devices</h1>
             ${this.renderConnectionStatus(status)}
           </div>
-          <button
-            type="button"
+          <axis-button
             class="updates-trigger"
             aria-label="Updates"
             aria-description=${this.firmwareUpdates.progressLabel}
@@ -734,10 +765,11 @@ class AxisApp extends LitElement {
             ?disabled=${!connected || this.deviceSettings.saving}
             @click=${this.firmwareUpdates.show}
           >
-            ${updateGraphic(this.firmwareUpdates.indicator)} Updates
-          </button>
-          <button
-            type="button"
+            <span class="updates-label"
+              >${updateGraphic(this.firmwareUpdates.indicator)} Updates</span
+            >
+          </axis-button>
+          <axis-button
             class="server-settings-trigger"
             ?disabled=${!connected || this.deviceSettings.saving}
             @click=${() => {
@@ -746,7 +778,7 @@ class AxisApp extends LitElement {
             }}
           >
             Server settings
-          </button>
+          </axis-button>
         </header>
         ${hasView ? nothing : error}
         <axis-device-list
@@ -772,8 +804,6 @@ class AxisApp extends LitElement {
         .heading=${this.serverSettings.state.open ? "Server settings" : this.deviceSettings.registration ? this.deviceSettings.registration.name.trim() || this.deviceSettings.registration.host : device ? deviceName(device) : "Device details"}
         .covered=${this.deviceDialogCovered}
         .closeDisabled=${this.deviceSettings.saving || this.serverSettings.state.pending || this.deviceWritePending}
-        .autofocusClose=${true}
-        .contentClass=${"panels"}
         @axis-close=${this.dismissDevice}
         @pointerdown=${(event: PointerEvent) => {
           const dialog = event.target;
@@ -802,24 +832,29 @@ class AxisApp extends LitElement {
               void this.deviceSettings.closeSettings();
             return;
           }
-          if (this.applications.applicationsOpen) {
-            event.preventDefault();
-            this.applications.closeApplications();
-            return;
-          }
           this.dismissDevice(event);
         }}
         .extraControls=${
           device
-            ? html`<button
-                type="button"
-                class="settings-trigger"
-                aria-pressed=${String(this.deviceSettings.settings !== null)}
-                ?disabled=${!connected || this.deviceWritePending}
-                @click=${() => (this.deviceSettings.settings ? this.deviceSettings.closeSettings() : this.deviceSettings.openSettings(device.serial))}
-              >
-                Settings
-              </button>`
+            ? html`${
+                  readable
+                    ? html`<axis-button
+                        class="refresh-trigger"
+                        .busy=${this.viewBusy(readable, device.serial)}
+                        ?disabled=${!connected || this.deviceWritePending}
+                        @click=${() => this.openView(device.serial, readable)}
+                        >Refresh</axis-button
+                      >`
+                    : nothing
+                }
+                <axis-button
+                  class="settings-trigger"
+                  .pressed=${this.deviceSettings.settings !== null}
+                  ?disabled=${!connected || this.deviceWritePending}
+                  @click=${() => (this.deviceSettings.settings ? this.deviceSettings.closeSettings() : this.deviceSettings.openSettings(device.serial))}
+                >
+                  Settings
+                </axis-button>`
             : nothing
         }
         .extraHeader=${
@@ -833,17 +868,7 @@ class AxisApp extends LitElement {
                       .pressed=${this.viewOpen(view)}
                       .busy=${this.viewBusy(view, device.serial)}
                       ?disabled=${!connected || this.deviceWritePending}
-                      @click=${() => {
-                        const refresh = this.refreshOnSelect(view);
-                        this.deviceSettings.settings = null;
-                        this.deviceSettings.connectionTest = null;
-                        this.interfaces.update({ restartConfirming: false });
-                        void this.deviceViewReads.show(
-                          device.serial,
-                          view,
-                          refresh,
-                        );
-                      }}
+                      @click=${() => this.openView(device.serial, view)}
                       >${html`<span class="view-label"
                         >${deviceViewLabel(view)}<axis-view-status
                           aria-hidden="true"
@@ -860,9 +885,10 @@ class AxisApp extends LitElement {
         .content=${html`
           ${hasView ? error : nothing}
           ${device && !this.deviceSettings.settings ? this.renderCacheWarnings(device.serial) : nothing}
-          ${this.serverSettings.state.open ? renderServerSettings(this.serverSettings) : nothing}
+          ${this.serverSettings.state.open ? html`<axis-card>${renderServerSettings(this.serverSettings)}</axis-card>` : nothing}
           ${this.deviceSettings.registration ? this.deviceSettingsView.renderRegistration(this.deviceSettings.registration) : nothing}
           ${this.deviceSettings.settings ? this.deviceSettingsView.renderSettings() : device && this.events.open ? this.eventsView.renderEvents() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
+          ${device && !this.deviceSettings.settings ? renderDeviceRequests(this.deviceRequests, device.serial, connected) : nothing}
         `}
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}

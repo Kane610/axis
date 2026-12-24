@@ -9,7 +9,7 @@ from app.application.diagnostics import count_device_requests
 from app.application.errors import ErrorKind, OperationError, StorageError
 from app.web.server.commands import _execute, _find_command
 from app.web.server.coordination import COMMAND_TIMEOUT, _WebResult
-from app.web.server.state import DEVICE_TIMED_OUT
+from app.web.server.errors import device_error_text
 
 if TYPE_CHECKING:
     from app.web.server.state import _Command, _Request
@@ -50,16 +50,14 @@ def _command_name(command: object) -> str:
 
 
 def _error_text(command: _Command, err: OperationError) -> str:
-    """Choose advice the user can act on, or keep the operation's own text."""
+    """Choose the command's own advice, or the operation's text and a next step."""
     if err.outcome_unknown:
         return str(err)
     if command.failure_message is not None and err.kind != ErrorKind.VALIDATION:
         return command.failure_message
-    if err.kind == ErrorKind.CONNECTION and command.connection_message is not None:
-        return command.connection_message
-    if err.kind == ErrorKind.TIMEOUT:
-        return DEVICE_TIMED_OUT
-    return str(err)
+    if err.kind == ErrorKind.CONNECTION:
+        return command.connection_message or str(err)
+    return device_error_text(err)
 
 
 async def _response(request: _Request) -> dict[str, Any]:

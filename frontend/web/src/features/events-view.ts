@@ -3,6 +3,7 @@ import { html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { sortByName } from "../components/axis-button-list";
 import { restoreFocus } from "../components/focus";
+import { failedRead, message } from "../components/messages";
 import type { AppState } from "../controllers/app-state";
 import {
   formatReceived,
@@ -28,20 +29,17 @@ export class EventsView {
 
   renderEvents() {
     return html`
-      <section>
+      <axis-card>
         <h3>Events</h3>
-        <p role=${this.events.state === "error" ? "alert" : "status"}>
-          ${this.events.status()}
-        </p>
         ${
           this.events.state === "error"
-            ? html`<axis-button
-                data-event-retry
-                ?disabled=${this.host.state.status !== "connected"}
-                @click=${() => this.events.start()}
-                >Retry</axis-button
-              >`
-            : nothing
+            ? failedRead({
+                error: this.events.status(),
+                retry: "Retry events",
+                disabled: this.host.state.status !== "connected",
+                onRetry: () => this.events.start(),
+              })
+            : message("status", this.events.status())
         }
         ${
           this.events.dropped
@@ -89,11 +87,11 @@ export class EventsView {
                   data-live-event-topic=${topic}
                   @click=${() => this.events.select(topic)}
                 >
-                  <span class="application-info"
+                  <span class="row-text"
                     ><span>${title}</span
-                    >${subtitle ? html`<span class="application-meta">${subtitle}</span>` : nothing}${
+                    >${subtitle ? html`<span class="meta">${subtitle}</span>` : nothing}${
                       latest
-                        ? html`<span class="application-meta"
+                        ? html`<span class="meta"
                             >${count.toLocaleString("en-US")}
                             ${count === 1 ? "event" : "events"}, last at
                             ${formatReceived(latest.received)}</span
@@ -101,9 +99,7 @@ export class EventsView {
                         : nothing
                     }${
                       status
-                        ? html`<span class="application-meta event-unsupported"
-                            >${status}</span
-                          >`
+                        ? html`<span class="meta warning">${status}</span>`
                         : nothing
                     }</span
                   >
@@ -112,7 +108,7 @@ export class EventsView {
             }),
           ]}
         ></axis-button-list>
-      </section>
+      </axis-card>
     `;
   }
 
@@ -156,7 +152,7 @@ export class EventsView {
         .eventContext=${this.host.eventContext}
         .dialogClass=${"event-log-dialog"}
         .heading=${topic === null ? "All events" : eventTopicLabel(topic).title}
-        .autofocusClose=${true}
+        .subheading=${"Live events"}
         @axis-close=${this.closeEventLog}
         @axis-cancel=${this.closeEventLog}
         .content=${topic === null ? this.renderAllEvents() : this.renderTopicEvents(topic)}
@@ -168,7 +164,7 @@ export class EventsView {
     const events = this.events.newestFirst(null);
     return html`
       ${events.length === 0 ? html`<p>No events received yet.</p>` : nothing}
-      <ol class="live-events">
+      <ol class="log">
         ${repeat(
           events,
           (entry) => entry.sequence,
@@ -197,14 +193,12 @@ export class EventsView {
               html`<li>
                 <axis-button
                   data-event-source=${event.sourceLabel}
-                  variant=${source === key ? "brand" : "neutral"}
-                  appearance=${source === key ? "accent" : "outlined"}
                   .pressed=${source === key}
                   @click=${() => this.events.selectSource(source)}
-                  ><span class="application-info">
+                  ><span class="row-text">
                     <span>${event.sourceLabel}</span>
-                    ${event.reading ? html`<span class="application-meta">${event.reading}</span>` : nothing}
-                    <span class="application-meta"
+                    ${event.reading ? html`<span class="meta">${event.reading}</span>` : nothing}
+                    <span class="meta"
                       >${[
                         event.state ? `state "${event.state}"` : "",
                         event.operation,
@@ -212,7 +206,7 @@ export class EventsView {
                         .filter(Boolean)
                         .join(" · ")}</span
                     >
-                    <span class="application-meta"
+                    <span class="meta"
                       >${formatReceived(event.received)} ·
                       ${count.toLocaleString("en-US")}
                       ${count === 1 ? "event" : "events"}</span
@@ -234,7 +228,7 @@ export class EventsView {
         earlier.length
           ? html`<section aria-label="Earlier events">
               <h3>Earlier events from ${latest.sourceLabel}</h3>
-              <ol class="live-events">
+              <ol class="log">
                 ${repeat(
                   earlier,
                   (entry) => entry.sequence,

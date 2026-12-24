@@ -17,9 +17,9 @@ const theme = css`
     --axis-color-pending: light-dark(#a94c00, #ffd08a);
     --axis-color-backdrop: rgb(0 0 0 / 55%);
     --axis-font-family: system-ui, sans-serif;
+    --axis-font-size-large: 1.125rem;
     --axis-font-size: 1rem;
     --axis-font-size-small: 0.875rem;
-    --axis-font-size-x-small: 0.75rem;
     --axis-font-weight-normal: 400;
     --axis-font-weight-medium: 600;
     --axis-line-height: 1.5;
@@ -34,6 +34,7 @@ const theme = css`
     --axis-control-height: 2.75rem;
     --axis-content-width: 62.5rem;
     --axis-focus-ring: 2px solid var(--axis-color-primary);
+    --axis-focus-ring-offset: 2px;
 
     --wa-font-family-body: var(--axis-font-family);
     --wa-font-size-m: var(--axis-font-size);
@@ -67,7 +68,7 @@ const theme = css`
     --wa-color-mix-hover: var(--axis-color-border) 20%;
     --wa-color-mix-active: var(--axis-color-border) 30%;
     --wa-focus-ring: var(--axis-focus-ring);
-    --wa-focus-ring-offset: var(--axis-space-1);
+    --wa-focus-ring-offset: var(--axis-focus-ring-offset);
 
     font-family: var(--axis-font-family);
     font-size: var(--axis-font-size);
@@ -94,23 +95,151 @@ export const contentStyles = css`
     display: block;
     min-inline-size: 0;
   }
-  h2 {
-    margin-block: 0 var(--axis-space-4);
+
+  /* Headings: h1 the page, h2 a dialog, h3 a section, h4 and h5 an item. */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  legend {
+    font-weight: var(--axis-font-weight-medium);
     overflow-wrap: anywhere;
   }
+  h3 {
+    font-size: var(--axis-font-size-large);
+  }
+  h4,
+  h5,
+  legend {
+    font-size: var(--axis-font-size);
+  }
+
+  /*
+   * One vertical rhythm. Blocks have no margins of their own; the container
+   * spaces its children, so no view adds margins to fit its neighbors. The
+   * rules have no specificity, so a class can still override them. Write
+   * :not(:first-child), never "* + *": with that, every new event makes the
+   * browser restyle the whole log.
+   */
+  :where(h1, h2, h3, h4, h5, p, dl, ul, ol, pre, legend, fieldset) {
+    margin: 0;
+  }
+  :where(
+      axis-card,
+      section,
+      form,
+      fieldset,
+      details,
+      .stack,
+      .group:not(.split, .choice, .row-text)
+    )
+    > :where(:not(:first-child)) {
+    margin-block-start: var(--axis-space-3);
+  }
+
+  ul,
+  ol {
+    padding-inline-start: var(--axis-space-6);
+  }
+
   .actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: var(--axis-space-2);
-    margin-block-start: var(--axis-space-2);
+  }
+  /* A title or text at the start and its controls at the end. */
+  .split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--axis-space-2) var(--axis-space-3);
+  }
+  .split > .row-text {
+    flex: 1 1 14rem;
+  }
+  /* A name and its supporting lines, as in a list row. */
+  .row-text {
+    display: grid;
+    gap: var(--axis-space-1);
+    min-inline-size: 0;
+  }
+  .meta {
+    font-size: var(--axis-font-size-small);
+    font-weight: var(--axis-font-weight-normal);
+    opacity: 0.9;
+    overflow-wrap: anywhere;
+  }
+  .error {
+    color: var(--axis-color-danger);
+  }
+  .success {
+    color: var(--axis-color-success);
   }
   .warning {
     color: var(--axis-color-warning);
+  }
+  .group {
+    min-inline-size: 0;
+    padding: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-border);
+    border-radius: var(--axis-radius-control);
+    background: var(--axis-color-surface-muted);
+    overflow-wrap: anywhere;
+  }
+  .badge {
+    font-size: var(--axis-font-size-small);
     font-weight: var(--axis-font-weight-medium);
+  }
+  .badge[data-kind="success"] {
+    color: var(--axis-color-success);
+  }
+  .badge[data-kind="warning"] {
+    color: var(--axis-color-warning);
+  }
+  axis-confirmation {
+    display: block;
+  }
+  .group .group {
+    background: var(--axis-color-surface);
+  }
+  .group[data-tone="danger"] {
+    border-color: var(--axis-color-danger);
+  }
+  /* A choice that is a whole row: the selected one is marked like a pressed button. */
+  .choice {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--axis-space-3);
+    max-inline-size: none;
+    background: var(--axis-color-surface);
+  }
+  .choice[data-selected] {
+    border-color: var(--axis-color-primary);
+    background: var(--axis-color-surface-muted);
+  }
+  /* Where one file can be dropped or chosen. */
+  .drop {
+    border-style: dashed;
+    border-color: var(--axis-color-control-border);
+    background: var(--axis-color-surface);
+  }
+  .drop[data-dragging] {
+    border-color: var(--axis-color-primary);
+    background: var(--axis-color-surface-muted);
+  }
+  .group-list {
+    display: grid;
+    gap: var(--axis-space-2);
+    list-style: none;
+    padding: 0;
   }
   dl {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-columns: fit-content(55%) minmax(0, 1fr);
     gap: var(--axis-space-2) var(--axis-space-4);
   }
   dd {
@@ -125,5 +254,15 @@ export const contentStyles = css`
     background: var(--axis-color-surface-muted);
     padding: var(--axis-space-4);
     border-radius: var(--axis-radius-control);
+  }
+  a {
+    color: var(--axis-color-primary);
+  }
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: var(--axis-focus-ring);
+    outline-offset: var(--axis-focus-ring-offset);
   }
 `;

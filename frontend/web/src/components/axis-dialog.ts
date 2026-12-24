@@ -1,7 +1,9 @@
 import { html, nothing, render, type TemplateResult } from "lit";
+import "./axis-button";
 
 export class AxisDialog extends HTMLElement {
   private titleText = "";
+  private subtitleText = "";
   private body: TemplateResult | typeof nothing = nothing;
   private kind = "";
   private disabled = false;
@@ -9,8 +11,6 @@ export class AxisDialog extends HTMLElement {
   private preventFileDrops = false;
   private controls: TemplateResult | typeof nothing = nothing;
   private header: TemplateResult | typeof nothing = nothing;
-  private bodyClass = "";
-  private focusClose = false;
   private eventHost: HTMLElement | null = null;
 
   set eventContext(value: HTMLElement) {
@@ -20,6 +20,12 @@ export class AxisDialog extends HTMLElement {
 
   set heading(value: string) {
     this.titleText = value;
+    this.renderDialog();
+  }
+
+  /** What the title names, such as its API and version; empty for none. */
+  set subheading(value: string) {
+    this.subtitleText = value;
     this.renderDialog();
   }
 
@@ -58,16 +64,6 @@ export class AxisDialog extends HTMLElement {
     this.renderDialog();
   }
 
-  set contentClass(value: string) {
-    this.bodyClass = value;
-    this.renderDialog();
-  }
-
-  set autofocusClose(value: boolean) {
-    this.focusClose = value;
-    this.renderDialog();
-  }
-
   connectedCallback(): void {
     this.renderDialog();
   }
@@ -86,9 +82,16 @@ export class AxisDialog extends HTMLElement {
   };
 
   private requestCancel = (event: Event): void => {
+    // A file input sends this too, when its picker closes without a choice.
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     event.stopPropagation();
-    this.dispatchEvent(new CustomEvent("axis-cancel", { detail: event }));
+    // An open question is answered first, wherever in the dialog focus is.
+    const cancel = this.querySelector<HTMLElement>(
+      "axis-confirmation [data-cancel]:not([disabled])",
+    );
+    if (cancel) cancel.click();
+    else this.dispatchEvent(new CustomEvent("axis-cancel", { detail: event }));
   };
 
   private preventDrop = (event: Event): void => {
@@ -102,6 +105,7 @@ export class AxisDialog extends HTMLElement {
         <dialog
           class="axis-dialog ${this.kind}"
           aria-labelledby=${`${this.kind || "axis-dialog"}-title`}
+          aria-describedby=${this.subtitleText ? `${this.kind || "axis-dialog"}-subtitle` : nothing}
           ?data-covered=${this.isCovered}
           @cancel=${this.requestCancel}
           @dragover=${this.preventDrop}
@@ -109,24 +113,25 @@ export class AxisDialog extends HTMLElement {
         >
           <div class="dialog-header">
             <header class="dialog-heading">
-              <h2 id=${`${this.kind || "axis-dialog"}-title`}>
-                ${this.titleText}
-              </h2>
+              <div class="dialog-title">
+                <h2 id=${`${this.kind || "axis-dialog"}-title`}>
+                  ${this.titleText}
+                </h2>
+                ${this.subtitleText ? html`<p class="meta" id=${`${this.kind || "axis-dialog"}-subtitle`}>${this.subtitleText}</p>` : nothing}
+              </div>
               <div class="dialog-controls">
                 ${this.controls}
-                <button
-                  type="button"
-                  ?autofocus=${this.focusClose}
+                <axis-button
+                  autofocus
                   ?disabled=${this.disabled}
                   @click=${this.requestClose}
+                  >Close</axis-button
                 >
-                  Close
-                </button>
               </div>
             </header>
             ${this.header}
           </div>
-          <div class="dialog-content ${this.bodyClass}">${this.body}</div>
+          <div class="dialog-content">${this.body}</div>
         </dialog>
       `,
       this,

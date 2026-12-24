@@ -91,7 +91,7 @@ def _write_failure(exc: Exception, action: str) -> OperationError:
         msg = f"The {action} outcome is unknown. Read the status before trying again."
         return OperationError(msg, kind=failure.kind, outcome_unknown=True)
     if failure.kind == ErrorKind.PERMISSION:
-        msg = f"An operator or administrator account is required to {action}."
+        msg = f"This account may not {action} the siren and light."
         return OperationError(msg, kind=failure.kind)
     return failure
 

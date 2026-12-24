@@ -3,6 +3,9 @@ import { html, nothing } from "lit";
 import type { Device } from "../data/devices";
 import { type DeviceViews } from "../controllers/device-views";
 import { mdnsSdSettings } from "./interface-mdnssd";
+import { confirmation } from "../components/axis-confirmation";
+import { submitOnEnter } from "../components/forms";
+import { message } from "../components/messages";
 import type { InterfacesController } from "./interfaces";
 import type { ViewHost } from "./device-views-view";
 
@@ -55,47 +58,63 @@ export class DeviceMdnsSdView {
       ${
         edit && edit.values.enabled !== edit.previous.enabled
           ? html` ${!edit.values.enabled ? html`<p>Disabling mDNS-SD may make this device harder to discover on the network.</p>` : nothing}
-              <axis-button
-                ?disabled=${!enabled}
-                @click=${() => this.interfaces.mdns.save("enabled")}
-                >Save enabled state</axis-button
-              >`
+              <div class="actions">
+                <axis-button
+                  variant="brand"
+                  ?disabled=${!enabled}
+                  @click=${() => this.interfaces.mdns.save("enabled")}
+                  >Save enabled state</axis-button
+                >
+              </div>`
           : nothing
       }
-      <label>
-        Friendly name
-        <input
-          type="text"
-          data-mdns-field="friendly_name"
-          .value=${edit && edit.values.friendly_name !== edit.previous.friendly_name ? edit.values.friendly_name : settings.friendly_name}
-          ?disabled=${!enabled}
-          @input=${(event: Event) => this.interfaces.mdns.change(device.serial, settings, { field: "friendly_name", value: (event.target as HTMLInputElement).value })}
-        />
-      </label>
-      ${
-        edit && edit.values.friendly_name !== edit.previous.friendly_name
-          ? html`<axis-button
+      <form
+        @submit=${(event: SubmitEvent) => {
+          event.preventDefault();
+          void this.interfaces.mdns.save("friendly_name");
+        }}
+        @keydown=${submitOnEnter}
+      >
+        <div class="field-action">
+          <label>
+            Friendly name
+            <input
+              type="text"
+              data-mdns-field="friendly_name"
+              .value=${edit && edit.values.friendly_name !== edit.previous.friendly_name ? edit.values.friendly_name : settings.friendly_name}
               ?disabled=${!enabled}
-              @click=${() => this.interfaces.mdns.save("friendly_name")}
-              >Save friendly name</axis-button
-            >`
-          : nothing
-      }
+              @input=${(event: Event) => this.interfaces.mdns.change(device.serial, settings, { field: "friendly_name", value: (event.target as HTMLInputElement).value })}
+            />
+          </label>
+          ${
+            edit && edit.values.friendly_name !== edit.previous.friendly_name
+              ? html`<axis-button
+                  type="submit"
+                  variant="brand"
+                  ?disabled=${!enabled}
+                  >Save friendly name</axis-button
+                >`
+              : nothing
+          }
+        </div>
+      </form>
       ${
         edit
-          ? html`<axis-button
-              ?disabled=${state.mdnsPending}
-              @click=${this.interfaces.mdns.cancel}
-              >Discard changes</axis-button
-            >`
+          ? html`<div class="actions">
+              <axis-button
+                ?disabled=${state.mdnsPending}
+                @click=${this.interfaces.mdns.cancel}
+                >Discard changes</axis-button
+              >
+            </div>`
           : nothing
       }
       ${
         changedSinceEdit && !edit?.conflict
-          ? html`<p class="error" role="alert">
-              Settings changed since editing. Discard changes and review the
-              latest values before trying again.
-            </p>`
+          ? message(
+              "error",
+              "Settings changed since editing. Discard changes and review the latest values before trying again.",
+            )
           : nothing
       }
       <section aria-label="mDNS-SD discovery">
@@ -103,76 +122,71 @@ export class DeviceMdnsSdView {
         <p>
           The device will scan its network; this does not change its settings.
         </p>
-        <label>
-          Service types (comma-separated)
-          <input
-            type="text"
-            placeholder="_axis-video._tcp"
-            .value=${state.mdnsScanServices}
-            ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
-            @input=${(event: Event) => this.interfaces.update({ mdnsScanServices: (event.target as HTMLInputElement).value })}
-          />
-        </label>
-        <p>Leave blank to send an empty service list to the device.</p>
-        <label>
-          Scan duration (seconds)
-          <input
-            type="number"
-            min="1"
-            max="15"
-            step="1"
-            .value=${state.mdnsScanSeconds}
-            ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
-            @input=${(event: Event) => this.interfaces.update({ mdnsScanSeconds: (event.target as HTMLInputElement).value })}
-          />
-        </label>
-        ${
-          !validScan
-            ? html`<p>Enter a whole number from 1 to 15 seconds.</p>`
-            : nothing
-        }
+        <form
+          @submit=${(event: SubmitEvent) => {
+            event.preventDefault();
+            this.interfaces.update({
+              mdnsScanConfirming: true,
+              mdnsScanError: "",
+            });
+          }}
+          @keydown=${submitOnEnter}
+        >
+          <label>
+            Service types (comma-separated)
+            <input
+              type="text"
+              placeholder="_axis-video._tcp"
+              .value=${state.mdnsScanServices}
+              ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
+              @input=${(event: Event) => this.interfaces.update({ mdnsScanServices: (event.target as HTMLInputElement).value })}
+            />
+          </label>
+          <p>Leave blank to send an empty service list to the device.</p>
+          <label>
+            Scan duration (seconds)
+            <input
+              type="number"
+              min="1"
+              max="15"
+              step="1"
+              .value=${state.mdnsScanSeconds}
+              ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
+              @input=${(event: Event) => this.interfaces.update({ mdnsScanSeconds: (event.target as HTMLInputElement).value })}
+            />
+          </label>
+          ${message("error", !validScan && "Enter a whole number from 1 to 15 seconds.")}
+          <div class="actions">
+            <axis-button
+              type="submit"
+              data-confirms="mdns-scan"
+              ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending || state.mdnsScanConfirming || !!edit || !validScan}
+              >Review scan</axis-button
+            >
+          </div>
+        </form>
         ${
           state.mdnsScanConfirming
-            ? html`<p>
-                  Confirm a ${scanSeconds}-second scan for
-                  ${state.mdnsScanServices.trim() || "an empty service list"}.
-                </p>
-                <div class="actions">
-                  <axis-button
-                    ?disabled=${!connected || state.mdnsScanPending}
-                    @click=${() => this.interfaces.mdns.scan(device.serial)}
-                    >Confirm scan</axis-button
-                  >
-                  <axis-button
-                    @click=${() => this.interfaces.update({ mdnsScanConfirming: false })}
-                    >Cancel scan</axis-button
-                  >
-                </div>`
-            : html`<axis-button
-                ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending || !!edit || !validScan}
-                @click=${() => this.interfaces.update({ mdnsScanConfirming: true, mdnsScanError: "" })}
-                >Review scan</axis-button
-              >`
-        }
-        ${
-          state.mdnsScanPending
-            ? html`<p role="status">
-                ${state.mdnsScanSerial === device.serial ? "The device is scanning…" : "A scan on another device is still running…"}
-              </p>`
+            ? confirmation({
+                id: "mdns-scan",
+                question: `Scan for ${scanSeconds} seconds for ${state.mdnsScanServices.trim() || "an empty service list"}?`,
+                confirm: "Confirm scan",
+                disabled: !connected || state.mdnsScanPending,
+                onConfirm: () => void this.interfaces.mdns.scan(device.serial),
+                onCancel: () =>
+                  this.interfaces.update({ mdnsScanConfirming: false }),
+              })
             : nothing
         }
-        ${
-          state.mdnsScanError
-            ? html`<p class="error" role="alert">${state.mdnsScanError}</p>`
-            : nothing
-        }
+        ${message("status", state.mdnsScanPending && (state.mdnsScanSerial === device.serial ? "The device is scanning…" : "A scan on another device is still running…"))}
+        ${message("error", state.mdnsScanError)}
         ${
           state.mdnsScanResults
             ? state.mdnsScanResults.length
-              ? html`<ul>
+              ? html`<ul class="group-list" role="list">
                   ${state.mdnsScanResults.map(
                     (item) =>
-                      html`<li>
+                      html`<li class="group">
                         <h4>
                           ${item.friendly_name || item.hostname || "Unnamed device"}
                         </h4>
@@ -191,10 +205,10 @@ export class DeviceMdnsSdView {
                         <h5>Services</h5>
                         ${
                           item.device_services.length
-                            ? html`<ul>
+                            ? html`<ul class="group-list" role="list">
                                 ${item.device_services.map(
                                   (service) =>
-                                    html`<li>
+                                    html`<li class="group">
                                       <dl>
                                         <dt>Name</dt>
                                         <dd>${service.name}</dd>

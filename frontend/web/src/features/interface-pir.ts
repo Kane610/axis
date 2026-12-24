@@ -27,19 +27,21 @@ export class PirController {
       },
       pirMessage: "",
     });
-    void this.context.host
-      .updateComplete()
-      .then(() =>
-        this.context.host
-          .root()
-          .querySelector<HTMLInputElement>("[data-pir-slider]")
-          ?.focus(),
-      );
+    restoreFocus(
+      this.context.host.updateComplete(),
+      () => this.context.host.root(),
+      "[data-pir-slider]",
+    );
   }
 
   cancel(): void {
     const id = this.context.state.pirEdit?.id;
     this.context.update({ pirEdit: null, pirMessage: "" });
+    this.focusEdit(id);
+  }
+
+  /** Focus the button that opens the editor, once the editor has closed. */
+  private focusEdit(id: string | undefined, onlyIfLost = false): void {
     restoreFocus(
       this.context.host.updateComplete(),
       () => this.context.host.root(),
@@ -48,6 +50,7 @@ export class PirController {
         attribute: "data-pir-edit",
         value: id,
       },
+      { onlyIfLost },
     );
   }
 
@@ -119,6 +122,7 @@ export class PirController {
       );
       await this.context.read(edit.serial, "pir_sensor_configuration");
       this.context.update({ pirPending: false });
+      this.focusEdit(edit.id, true);
     }
   }
 }

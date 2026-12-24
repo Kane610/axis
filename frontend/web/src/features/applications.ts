@@ -28,11 +28,7 @@ import {
   type Device,
 } from "../data/devices";
 import { compareApplicationVersions } from "../application-versions";
-import type {
-  DeviceViews,
-  ReadKey,
-  StatusView,
-} from "../controllers/device-views";
+import type { DeviceViews, ReadKey } from "../controllers/device-views";
 import type { ViewStatus } from "../components/axis-view-status";
 import type { DeviceCapabilities } from "./device-view-reads";
 
@@ -52,11 +48,6 @@ export type ApplicationsHost = {
     serial: string;
   }): void;
   loadDeviceCache(serial: string): Promise<void>;
-  showDeviceView(
-    serial: string,
-    view: StatusView,
-    refresh?: boolean,
-  ): Promise<void>;
   clearRestartConfirmation(): void;
 };
 
@@ -783,7 +774,7 @@ export class ApplicationsController {
     }
   }
 
-  closeApplications(restore = true): void {
+  closeApplications(): void {
     if (this.applicationPending) return;
     this.updates.recoveryRequest.cancel();
     this.applicationsOpen = false;
@@ -808,25 +799,6 @@ export class ApplicationsController {
     this.installation.error = "";
     this.installation.dragging = false;
     this.applicationMessage = "";
-    if (restore) {
-      void this.host
-        .updateComplete()
-        .then(() =>
-          (
-            this.host
-              .root()
-              .querySelector<HTMLElement>(".application-trigger") ??
-            this.host
-              .root()
-              .querySelector<HTMLElement>(".device-views axis-button.active")
-          )?.focus(),
-        );
-      if (this.host.state.selected && this.host.state.status === "connected")
-        void this.host.showDeviceView(
-          this.host.state.selected,
-          this.host.state.deviceView,
-        );
-    }
   }
 
   async applyApplicationAction(

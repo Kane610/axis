@@ -3,6 +3,7 @@
  * the APIs view, and keeps the device's reply as it is. Only get… methods on
  * the device's own CGI paths reach the device; the server refuses the rest.
  */
+import { restoreFocus } from "../components/focus";
 import type { AxisConnection } from "../data/connection";
 import { probeJsonApi } from "../data/devices";
 import { LatestRequest } from "../controllers/latest-request";
@@ -70,14 +71,11 @@ export class ApiProbeController {
   close = (event?: Event): void => {
     event?.preventDefault();
     this.reset();
-    void this.host
-      .updateComplete()
-      .then(() =>
-        this.host
-          .root()
-          .querySelector<HTMLElement>(".api-probe-trigger")
-          ?.focus(),
-      );
+    restoreFocus(
+      this.host.updateComplete(),
+      () => this.host.root(),
+      ".api-probe-trigger",
+    );
   };
 
   /** Close without moving focus, as when the device dialog closes. */

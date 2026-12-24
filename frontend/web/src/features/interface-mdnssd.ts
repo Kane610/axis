@@ -2,6 +2,7 @@
  * Edits a device's mDNS-SD settings and runs mDNS-SD scans from the interface
  * details.
  */
+import { restoreFocus } from "../components/focus";
 import { LatestRequest } from "../controllers/latest-request";
 import {
   discoverMdnsSd,
@@ -77,14 +78,11 @@ export class MdnsSdController {
         ? "enabled"
         : "friendly_name";
     this.context.update({ mdnsEdit: null, mdnsMessage: "" });
-    void this.context.host
-      .updateComplete()
-      .then(() =>
-        this.context.host
-          .root()
-          .querySelector<HTMLInputElement>(`[data-mdns-field="${field}"]`)
-          ?.focus(),
-      );
+    restoreFocus(
+      this.context.host.updateComplete(),
+      () => this.context.host.root(),
+      `[data-mdns-field="${field}"]`,
+    );
   };
 
   async save(field: "enabled" | "friendly_name"): Promise<void> {
@@ -163,6 +161,12 @@ export class MdnsSdController {
         }
       }
       this.context.update({ mdnsPending: false });
+      restoreFocus(
+        this.context.host.updateComplete(),
+        () => this.context.host.root(),
+        `[data-mdns-field="${field}"]`,
+        { onlyIfLost: true },
+      );
     }
   }
 

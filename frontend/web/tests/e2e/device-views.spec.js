@@ -376,6 +376,43 @@ test("switches modal views while pending reads update their own cached content",
   await expect(outline).toHaveCount(0);
 });
 
+test("Refresh in the header reads the open view again and keeps its data in place", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const views = dialog.getByRole("navigation", { name: "Device views" });
+  const refresh = dialog.getByRole("button", { name: "Refresh", exact: true });
+
+  await refresh.click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({ type: "device/health", device: "A" });
+  await expect(refresh).toHaveAttribute("aria-busy", "true");
+  await expect(dialog.getByText("Camera", { exact: true })).toBeVisible();
+  await respond(page, requests[1], health("Newer"));
+  await expect(dialog.getByText("Newer", { exact: true })).toBeVisible();
+  await expect(refresh).not.toHaveAttribute("aria-busy");
+  await expect(refresh).toBeFocused();
+
+  // It follows the open view.
+  await views.getByRole("button", { name: "APIs", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], []);
+  await refresh.click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/apis", device: "A" });
+  await respond(page, requests[3], []);
+
+  // Events stream in, and Settings reads nothing from the device.
+  await views.getByRole("button", { name: "Events", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Events" })).toBeVisible();
+  await expect(refresh).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(refresh).toHaveCount(0);
+});
+
 test("Device information status preserves failed refreshes across navigation and retries", async ({
   page,
 }) => {
@@ -1153,7 +1190,7 @@ test("APIs combine discovery sources and filter them without fetching", async ({
   await expect(list.locator("axis-button")).toHaveCount(2);
   expect(requests).toHaveLength(3);
   await mdns.click();
-  const details = page.getByRole("dialog", { name: "API: mDNS-SD (v2)" });
+  const details = page.getByRole("dialog", { name: "mDNS-SD" });
   await expect(details).toContainText("/config/discover/apis/mdnssd/v2/doc.md");
   await details.getByRole("button", { name: "Close" }).click();
   await expect(mdns).toBeFocused();
@@ -1277,25 +1314,23 @@ test("API buttons without an implementation open only safe documentation URLs in
   ]);
   const list = dialog.getByRole("list", { name: "APIs", exact: true });
   await expect(list.getByRole("listitem")).toHaveCount(8);
-  await expect(list.locator(".application-info > span:first-child")).toHaveText(
-    [
-      "Application",
-      "Credentials",
-      "File",
-      "HTTP",
-      "id-only",
-      "Invalid",
-      "Missing",
-      "Relative",
-    ],
-  );
+  await expect(list.locator(".row-text > span:first-child")).toHaveText([
+    "Application",
+    "Credentials",
+    "File",
+    "HTTP",
+    "id-only",
+    "Invalid",
+    "Missing",
+    "Relative",
+  ]);
   const link = list.getByRole("link", { name: /^Application / });
   const application = list.getByRole("listitem").filter({
     has: page.getByRole("link", { name: /^Application / }),
   });
-  await expect(application).toContainText("ID: custom-api");
-  await expect(application).toContainText("Version 1.2");
-  await expect(application).toContainText("Status: released");
+  await expect(application).toContainText(
+    "API Discovery · custom-api v1.2 · released",
+  );
   await expect(application).toContainText(documentation);
   await expect(link).toHaveAttribute("href", documentation);
   await expect(link).toHaveAttribute("target", "_blank");
@@ -1319,8 +1354,6 @@ test("API buttons without an implementation open only safe documentation URLs in
       has: page.getByRole("button", { name: new RegExp(`^${name} `) }),
     });
     await expect(row).toContainText("Documentation unavailable");
-    await expect(row).toContainText("Version Unknown");
-    await expect(row).toContainText("Status: Unknown");
   }
   await expect(dialog.locator("pre")).toHaveCount(0);
   const bounds = await link.boundingBox();
@@ -1375,11 +1408,8 @@ test("implemented APIs open their dedicated views instead of documentation", asy
     "Application",
     "Basic Device Information",
   ]);
-  const basic = list.getByRole("button", {
-    name: "Basic Device Information",
-    exact: true,
-  });
-  await expect(basic).toHaveAccessibleDescription("Opens Device information");
+  const basic = list.getByRole("button", { name: /^Basic Device Information/ });
+  await expect(basic).toHaveAccessibleName(/Opens Device information$/);
   await expect(list.getByRole("link")).toHaveCount(0);
   await basic.click();
   await expect(
@@ -1389,11 +1419,12 @@ test("implemented APIs open their dedicated views instead of documentation", asy
   expect(requests).toHaveLength(2);
   await apis.click();
   await list
-    .getByRole("button", { name: "API Discovery", exact: true })
+    .getByRole("button", { name: /^API Discovery/ })
+    .first()
     .click();
   await expect(apis).toBeFocused();
   expect(requests).toHaveLength(2);
-  await list.getByRole("button", { name: "Application", exact: true }).click();
+  await list.getByRole("button", { name: /^Application/ }).click();
   await expect.poll(() => requests.length).toBe(3);
   expect(requests[2]).toMatchObject({
     type: "device/applications",
@@ -1437,9 +1468,7 @@ test("older API records use supported interface IDs without guessing destination
   ]);
   const list = dialog.getByRole("list", { name: "APIs", exact: true });
   await expect(list.getByRole("link")).toHaveCount(2);
-  await list
-    .getByRole("button", { name: "Light control", exact: true })
-    .click();
+  await list.getByRole("button", { name: /^Light control/ }).click();
   await expect.poll(() => requests.length).toBe(4);
   expect(requests[3]).toMatchObject({
     type: "device/read",
@@ -1475,13 +1504,10 @@ test("API and interface entry points share result dialogs, errors, focus, and re
       doc_link: "https://example.com/light",
     },
   ]);
-  const light = dialog.getByRole("button", {
-    name: "Light control",
-    exact: true,
-  });
+  const light = dialog.getByRole("button", { name: /^Light control/ });
   const status = viewStatus(dialog, "Light control");
-  await expect(light).toHaveAccessibleDescription(
-    "Opens read-only details: light_control",
+  await expect(light).toHaveAccessibleName(
+    /Opens read-only details: light_control$/,
   );
   await light.focus();
   await light.press("Enter");
@@ -1521,7 +1547,7 @@ test("API and interface entry points share result dialogs, errors, focus, and re
   );
   expect(requests).toHaveLength(4);
   await interfaceDetails(page)
-    .getByRole("button", { name: "Refresh interface", exact: true })
+    .getByRole("button", { name: "Refresh", exact: true })
     .click();
   await expect.poll(() => requests.length).toBe(5);
   await respond(page, requests[4], undefined, {
@@ -1638,4 +1664,143 @@ test("Probe an API sends one read and shows the device's reply as it is", async 
   await probe.getByRole("button", { name: "Close" }).click();
   await expect(trigger).toBeFocused();
   expect(requests).toHaveLength(5);
+});
+
+test("the Device requests panel lists the device's requests and clears them", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const panel = dialog.locator("details.device-requests");
+  await panel.getByText("Device requests", { exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
+    type: "device/requests",
+    device: "A",
+  });
+  const entry = {
+    started_at: 1766500000.123,
+    method: "POST",
+    path: "/axis-cgi/basicdeviceinfo.cgi",
+    body: '{"apiVersion":"1.0","method":"getAllProperties"}',
+    status: 200,
+    error: "",
+    duration_ms: 12,
+    response_bytes: 33,
+    response: '{"apiVersion":"1.0","data":{}}',
+  };
+  await respond(page, requests[1], [
+    {
+      ...entry,
+      path: "/axis-cgi/param.cgi?action=list",
+      body: "",
+      response: "",
+    },
+    { ...entry, status: 503 },
+  ]);
+  const rows = panel.getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText(
+    "POST /axis-cgi/basicdeviceinfo.cgi · HTTP 503 · 12 ms",
+  );
+  await rows.first().getByText("HTTP 503").click();
+  await expect(rows.first().locator("pre")).toHaveText([
+    entry.body,
+    entry.response,
+  ]);
+  await expect(rows.first()).toContainText("Received");
+  await expect(rows.nth(1)).toContainText("/axis-cgi/param.cgi?action=list");
+
+  // It reads again while open.
+  await expect.poll(() => requests.length, { timeout: 5000 }).toBe(3);
+  await respond(page, requests[2], [entry]);
+  await expect(rows).toHaveCount(1);
+
+  await panel.getByRole("button", { name: "Clear requests" }).click();
+  await expect
+    .poll(() => requests.map((request) => request.type))
+    .toContain("device/requests-clear");
+  const clear = requests.find(
+    (request) => request.type === "device/requests-clear",
+  );
+  await respond(page, clear, null);
+  await expect(panel.getByText("No requests recorded yet.")).toBeVisible();
+
+  // Closing the panel stops the reads.
+  await panel.getByText("Device requests", { exact: true }).click();
+  const count = requests.length;
+  await page.waitForTimeout(2500);
+  expect(
+    requests
+      .slice(count)
+      .filter((request) => request.type === "device/requests"),
+  ).toEqual([]);
+});
+
+test("the Device requests panel rests while Settings takes its place", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const panel = dialog.locator("details.device-requests");
+  await panel.getByText("Device requests", { exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], []);
+  const settings = dialog.getByRole("button", {
+    name: "Settings",
+    exact: true,
+  });
+  await settings.click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], {
+    device: devices[0],
+    username: "operator",
+  });
+  await expect(panel).toHaveCount(0);
+  await page.clock.fastForward(10_000);
+  expect(requests).toHaveLength(3);
+
+  // Back in the view, it is open as before and reads again.
+  await settings.click();
+  await expect(panel).toHaveAttribute("open", "");
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/requests", device: "A" });
+});
+
+test("the Device requests panel stops reading when its device is gone", async ({
+  page,
+}) => {
+  await page.clock.install();
+  const saved = [...devices];
+  const { requests, sockets, tokens } = await openApp(page, saved);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const panel = page
+    .getByRole("dialog", { name: "Camera A" })
+    .locator("details.device-requests");
+  await panel.getByText("Device requests", { exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], []);
+
+  // Device A was removed elsewhere; the list read after reconnecting lacks it.
+  saved.splice(0, 1);
+  sockets[0].close({ code: 1001 });
+  await page.clock.fastForward(2100);
+  await expect.poll(() => tokens.length).toBe(2);
+  await expect(page.getByRole("button", { name: /Camera A/ })).toHaveCount(0);
+  // Answer the read sent on reconnecting, which would schedule the next one.
+  for (const request of requests.slice(2))
+    if (request.type === "device/requests") await respond(page, request, []);
+  const count = requests.length;
+  await page.clock.fastForward(6000);
+  expect(
+    requests
+      .slice(count)
+      .filter((request) => request.type === "device/requests"),
+  ).toEqual([]);
 });

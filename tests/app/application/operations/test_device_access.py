@@ -1,11 +1,11 @@
 """Test reading device identity and health, and the errors shown when a device cannot be used."""
 
 import asyncio
-from dataclasses import FrozenInstanceError, asdict
+from dataclasses import FrozenInstanceError, asdict, replace
 from datetime import UTC, datetime
 import json
 from ssl import SSLError
-from typing import get_type_hints
+from typing import TYPE_CHECKING, get_type_hints
 from unittest.mock import AsyncMock, MagicMock
 
 from aiohttp import ClientConnectionError, ClientPayloadError, web
@@ -26,6 +26,9 @@ from axis.errors import (
     Unauthorized,
 )
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
+
+if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
 
 
 async def test_probe_device_only_checks_reachability(
@@ -228,13 +231,71 @@ async def test_identify_legacy_fallback(
     assert device.config.session.closed
 
 
-async def test_identify_unavailable(record: DeviceRecord, device: MagicMock) -> None:
+@pytest.mark.parametrize(
+    "login", [None, PathNotFound(404), RequestError("secret"), ServerError(503)]
+)
+async def test_identify_unavailable(
+    record: DeviceRecord, device: MagicMock, login: Exception | None
+) -> None:
     """Failed probes are errors rather than fictitious identification results."""
     device.vapix.basic_device_info.update.return_value = False
     device.vapix.params.property_handler.update.return_value = False
-    with pytest.raises(operations.OperationError, match="identity is unavailable"):
+    device.vapix.user_groups.get_user_groups.side_effect = login
+    with pytest.raises(
+        operations.OperationError, match=r"^Device identity is unavailable\.$"
+    ) as caught:
         await operations.identify(record.config)
+    assert caught.value.kind == ErrorKind.UNSUPPORTED
     assert device.config.session.closed
+
+
+@pytest.mark.parametrize("status", [401, 403])
+@pytest.mark.parametrize(
+    "read",
+    [
+        lambda record: operations.identify(record.config),
+        operations.health,
+        operations.read_firmware,
+        operations.application_support,
+        operations.list_apis,
+        operations.list_events,
+        operations.parameters,
+        lambda record: operations.read_interface(record, "io_port_management"),
+    ],
+    ids=[
+        "identify",
+        "health",
+        "firmware",
+        "applications",
+        "apis",
+        "events",
+        "parameters",
+        "interface",
+    ],
+)
+async def test_a_refused_login_is_not_a_missing_api(
+    record: DeviceRecord,
+    aiohttp_server,
+    read: Callable[[DeviceRecord], Awaitable[object]],
+    status: int,
+) -> None:
+    """Every read through the real handlers says that the login is at fault.
+
+    Newer devices answer 403 when failed logins trigger brute force protection.
+    """
+
+    async def refuse(_request: web.Request) -> web.Response:
+        return web.Response(status=status)
+
+    app = web.Application()
+    app.router.add_route("*", "/{tail:.*}", refuse)
+    server = await aiohttp_server(app)
+    record.config = replace(
+        record.config, host=server.host, port=server.port, web_proto="http"
+    )
+    with pytest.raises(OperationError, match=f"HTTP {status}") as caught:
+        await read(record)
+    assert caught.value.kind == ErrorKind.AUTHENTICATION
 
 
 @pytest.mark.parametrize("serial", ["", " ", "UNKNOWN", "<unknown>", "none", "N/A"])

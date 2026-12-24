@@ -1,6 +1,5 @@
 """Open device connections, share request timeouts, and keep passwords out of results."""
 
-from base64 import b64decode
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager, nullcontext, suppress
 from dataclasses import fields, is_dataclass, replace
@@ -8,17 +7,19 @@ from datetime import datetime
 from enum import Enum
 import re
 from typing import TYPE_CHECKING
-from urllib.parse import quote, quote_plus
 
 from aiohttp import ClientSession, TCPConnector
 
 from app.application.diagnostics import request_trace_configs
 from app.application.errors import ErrorKind, OperationError, _failure
+from app.application.redaction import _redact_text, _sensitive_key
 from app.application.sessions import shared_session
 from axis.device import AxisDevice
 from axis.errors import (
     ApiError,
     AxisException,
+    Forbidden,
+    Unauthorized,
 )
 from axis.models.configuration import AuthScheme, Configuration, WebProtocol
 
@@ -30,23 +31,6 @@ RESTART_PREFLIGHT_TIMEOUT = 20.0
 
 
 RESTART_REQUEST_TIMEOUT = 30.0
-
-
-_SENSITIVE = (
-    "password",
-    "passwd",
-    "pwd",
-    "secret",
-    "token",
-    "credential",
-    "auth",
-    "cookie",
-    "privatekey",
-    "apikey",
-    "accesskey",
-    "passphrase",
-    "username",
-)
 
 
 @asynccontextmanager
@@ -98,7 +82,7 @@ def _private(key: str) -> bool:
     return (
         any(part.startswith("_") for part in key.split("."))
         or normalized in {"config", "configuration", "session", "auth", "user"}
-        or any(part in normalized for part in _SENSITIVE)
+        or _sensitive_key(key)
     )
 
 
@@ -131,31 +115,6 @@ def _serialize(value: object, password: str = "") -> object:
     raise OperationError(msg, kind=ErrorKind.RESPONSE)
 
 
-def _redact_auth(match: re.Match[str]) -> str:
-    if match[1].casefold() == "basic":
-        token = match[2]
-        try:
-            credentials = b64decode(token + "=" * (-len(token) % 4), validate=True)
-        except ValueError:
-            return match[0]
-        if b":" not in credentials:
-            return match[0]
-    return f"{match[1]} [redacted]"
-
-
-def _redact_text(value: str, password: str) -> str:
-    value = re.sub(r"(://)[^/\s]+@", r"\1[redacted]@", value)
-    value = re.sub(
-        r"(?i)\b(Basic|Bearer)\s+([A-Za-z0-9+/._~-]+={0,2})",
-        _redact_auth,
-        value,
-    )
-    if password:
-        for secret in {password, quote(password, safe=""), quote_plus(password)}:
-            value = value.replace(secret, "[redacted]")
-    return value
-
-
 def normalize_payload(value: object, password: str = "") -> object:
     """Convert device data into JSON-compatible values and hide login details.
 
@@ -183,6 +142,33 @@ def _row(value: object, password: str) -> dict[str, object]:
     return {str(key): item for key, item in result.items()}
 
 
+async def _refused_login(device: AxisDevice, message: str) -> OperationError | None:
+    """Return ``message`` as a login failure if the device refuses the login.
+
+    Every account can read its own user groups, so a device that refuses that
+    refuses the login. Newer devices do it with 403 once failed logins trigger
+    their brute force protection.
+    """
+    try:
+        await device.vapix.user_groups.get_user_groups()
+    except (Unauthorized, Forbidden) as exc:
+        return _failure(Unauthorized(*exc.args), message=message)
+    except AxisException:
+        pass
+    return None
+
+
+async def _unavailable(device: AxisDevice, message: str) -> OperationError:
+    """Return ``message`` as an error for data that a handler could not update.
+
+    Its ``update`` answers no alike to a refused login and to an API that the
+    device does not have, so this tells them apart.
+    """
+    return await _refused_login(device, message) or OperationError(
+        message, kind=ErrorKind.UNSUPPORTED
+    )
+
+
 async def _identity(device: AxisDevice) -> None:
     try:
         if await device.vapix.basic_device_info.update():
@@ -190,8 +176,7 @@ async def _identity(device: AxisDevice) -> None:
     except AxisException:
         pass
     if not await device.vapix.params.property_handler.update():
-        msg = "Device identity is unavailable."
-        raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+        raise await _unavailable(device, "Device identity is unavailable.")
     with suppress(AxisException):
         await device.vapix.params.brand_handler.update()
 

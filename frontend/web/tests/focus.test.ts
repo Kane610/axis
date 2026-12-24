@@ -43,3 +43,32 @@ test("uses the fallback only when nothing matches", async () => {
   await Promise.resolve();
   expect(without.querySelector).not.toHaveBeenCalled();
 });
+
+test("after work that takes time, focus stays with what the reader chose", async () => {
+  for (const [chosen, calls] of [
+    [{}, 0],
+    [null, 1],
+  ] as const) {
+    const focus = vi.fn();
+    const scope = {
+      querySelector: (selector: string) =>
+        selector === ":focus-within" ? chosen : { focus },
+    } as unknown as ParentNode;
+    const updated = Promise.resolve();
+    restoreFocus(updated, () => scope, ".edit", { onlyIfLost: true });
+    await updated;
+    expect(focus).toHaveBeenCalledTimes(calls);
+  }
+});
+
+test("a selector string focuses the element that is there once", async () => {
+  const focus = vi.fn();
+  const querySelector = vi.fn(() => ({ focus }));
+  restoreFocus(
+    Promise.resolve(),
+    () => ({ querySelector }) as unknown as ParentNode,
+    ".license-trigger",
+  );
+  await vi.waitFor(() => expect(focus).toHaveBeenCalledOnce());
+  expect(querySelector).toHaveBeenCalledWith(".license-trigger");
+});

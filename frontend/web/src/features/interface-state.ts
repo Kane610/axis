@@ -32,9 +32,10 @@ export type InterfacesState = {
   configurationApiPage: boolean;
   showDiscoveryApis: boolean;
   showConfigurationApis: boolean;
+  /** What was typed over the APIs and Interfaces lists of the open device. */
+  apiSearch: string;
+  interfaceSearch: string;
   configurationSearch: string;
-  configurationRaw: boolean;
-  configurationApiRaw: boolean;
   configurationResource: {
     kind: ConfigurationResource;
     pending: boolean;

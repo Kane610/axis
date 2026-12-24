@@ -114,7 +114,18 @@ async def test_invalid_commands(client: TestClient, message: dict[str, object]) 
             ErrorKind.TIMEOUT,
             "The device did not respond in time. Check its connection and try again.",
         ),
-        (ErrorKind.AUTHENTICATION, "Device unavailable."),
+        (
+            ErrorKind.AUTHENTICATION,
+            "Device unavailable. Check the username and password for this device.",
+        ),
+        (
+            ErrorKind.OPERATION,
+            (
+                "Device unavailable. To see what was sent and what the device "
+                "answered, open Device requests at the bottom of the device dialog."
+            ),
+        ),
+        (ErrorKind.VALIDATION, "Device unavailable."),
     ],
 )
 async def test_safe_operation_error(
@@ -123,7 +134,7 @@ async def test_safe_operation_error(
     kind: ErrorKind,
     message: str,
 ) -> None:
-    """Network failures give recovery advice while other safe errors are preserved."""
+    """Network failures give recovery advice; other errors keep their text and a next step."""
     monkeypatch.setattr(
         operations,
         "read_health",

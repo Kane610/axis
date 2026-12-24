@@ -11,6 +11,7 @@ import { contentStyles } from "../resources/theme";
 import "./axis-button";
 import { buttonListStyles, sortByName } from "./axis-button-list";
 import "./axis-card";
+import { message } from "./messages";
 
 export type DiscoveryState =
   | { status: "scanning"; devices: DiscoveredDevice[] }
@@ -25,12 +26,12 @@ function deviceLabel(
   discovered = false,
 ) {
   return html`
-    <span class="device-info">
+    <span class="row-text">
       <span class="device-heading">
         <span class="device-name">${name || host}</span>
-        ${discovered ? html`<span class="warning">Discovered</span>` : nothing}
+        ${discovered ? html`<span class="badge" data-kind="warning">Discovered</span>` : nothing}
       </span>
-      ${details ? html`<span class="device-meta">${details}</span>` : nothing}
+      ${details ? html`<span class="meta">${details}</span>` : nothing}
     </span>
   `;
 }
@@ -64,24 +65,11 @@ export class AxisDeviceList extends LitElement {
     contentStyles,
     buttonListStyles,
     css`
-      .device-info {
-        display: grid;
-        gap: var(--axis-space-1);
-        min-inline-size: 0;
-      }
       .device-heading {
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
         gap: var(--axis-space-2);
-      }
-      .device-meta {
-        font-size: var(--axis-font-size-small);
-        font-weight: var(--axis-font-weight-normal);
-        opacity: 0.9;
-      }
-      .device-heading .warning {
-        font-size: var(--axis-font-size-x-small);
       }
       .discovered {
         --wa-color-neutral-border-quiet: var(--axis-color-warning);
@@ -96,7 +84,6 @@ export class AxisDeviceList extends LitElement {
         align-items: center;
         justify-content: flex-end;
         gap: var(--axis-space-2);
-        margin-block-start: var(--axis-space-2);
       }
       .scan-control .failed::part(base) {
         border-color: var(--axis-color-danger);
@@ -159,8 +146,6 @@ export class AxisDeviceList extends LitElement {
                       return html`
                         <li>
                           <axis-button
-                            variant=${device.serial === this.selected ? "brand" : "neutral"}
-                            appearance=${device.serial === this.selected ? "accent" : "outlined"}
                             .pressed=${device.serial === this.selected}
                             ?disabled=${!this.connected}
                             @click=${() => this.dispatchEvent(new CustomEvent("axis-select", { detail: device.serial }))}
@@ -215,8 +200,8 @@ export class AxisDeviceList extends LitElement {
             >${scanLabel}</axis-button
           >
         </div>
-        ${this.warning ? html`<p class="warning" role="status">${this.warning}</p>` : nothing}
-        ${this.firmwareCatalogError ? html`<p class="warning" role="alert">Firmware catalog: ${this.firmwareCatalogError}</p>` : nothing}
+        ${message("warning", this.warning)}
+        ${message("error", this.firmwareCatalogError && `Firmware catalog: ${this.firmwareCatalogError}`)}
         ${this.devices.length === 0 ? html`<p>No saved devices. Use Discover devices to find devices on the local network.</p>` : ""}
       </axis-card>
     `;

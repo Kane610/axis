@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError
+from app.web.server.errors import with_next_step
 
 if TYPE_CHECKING:
     from aiohttp import web
@@ -114,7 +115,7 @@ async def _stream_events(
     except ValueError:
         error = "Device not found or invalid event stream request."
     except OperationError as err:
-        error = str(err)
+        error = with_next_step(err)
     except ConnectionError:
         return
     except Exception:  # noqa: BLE001 - prevent transport exceptions exposing secrets

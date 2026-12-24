@@ -776,7 +776,9 @@ async def test_acap_scan_reports_folder_failure(
     result = await command(socket, type="acap/scan")
     assert "Cannot read ACAP folder" in result["result"]["error"]
     result = await command(socket, type="device/acap-updates", device="SERIAL")
-    assert result["error"]["code"] == "operation"
+    assert result["error"]["code"] == "validation"
+    # The server's folder is at fault, so there is no device request to look at.
+    assert "Device requests" not in result["error"]["message"]
     await socket.close()
 
 

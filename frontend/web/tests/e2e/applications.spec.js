@@ -68,13 +68,15 @@ test("restores saved Applications summaries without enabling actions", async ({
     .getByRole("button", { name: "Applications", exact: true })
     .click();
   const rows = dialog.getByRole("list", { name: "Applications" });
-  await expect(rows.locator(".application-info > span:first-child")).toHaveText(
-    ["alpha", "Example", "Zulu"],
-  );
+  await expect(rows.locator(".row-text > span:first-child")).toHaveText([
+    "alpha",
+    "Example",
+    "Zulu",
+  ]);
   const row = rows.getByRole("button", { name: /^Example/ });
   await expect(row).toHaveAccessibleName(/Version 1\.2\.0/);
   await expect(row).toHaveAccessibleName(
-    /Saved update candidates: 2\.0\.0 — refresh to review/,
+    /Saved update candidates: 2\.0\.0 · refresh to review/,
   );
   await expect(row).toBeDisabled();
   await expect(
@@ -158,7 +160,7 @@ test("opens Applications directly using lightweight discovery and reuses its API
   await expect(
     dialog.getByRole("heading", { name: "Installed applications" }),
   ).toBeVisible();
-  await expect(dialog.locator(".cache-warning")).toHaveText(
+  await expect(dialog.locator("p.warning")).toHaveText(
     "This Applications refresh may not survive a server restart.",
   );
   await views.getByRole("button", { name: "APIs", exact: true }).click();
@@ -355,12 +357,14 @@ test("application overview only flags warning-free upgrades and opens details", 
     })),
   );
   const rows = overview.getByRole("list", { name: "Applications" });
-  await expect(rows.locator(".application-info > span:first-child")).toHaveText(
-    ["downgrade", "trusted", "warning"],
-  );
+  await expect(rows.locator(".row-text > span:first-child")).toHaveText([
+    "downgrade",
+    "trusted",
+    "warning",
+  ]);
   const trusted = rows.getByRole("button", { name: /^trusted/ });
   await expect(trusted).toHaveAccessibleName(/Update available: 2\.0\.0/);
-  await expect(trusted).toHaveAccessibleName(/Signature: Signed/);
+  await expect(trusted).toHaveAccessibleName(/Signature signed/);
   await expect(
     rows.getByRole("button", { name: /^warning/ }),
   ).not.toHaveAccessibleName(/Update available/);
@@ -931,7 +935,7 @@ test("catalog updates require confirmation and send the reviewed package", async
   ).toHaveCount(0);
   await expect(
     dialog.getByRole("button", { name: /^Example/ }),
-  ).toHaveAccessibleName(/Update candidate: 2\.0\.0 — verification incomplete/);
+  ).toHaveAccessibleName(/Update candidate: 2\.0\.0 · verification incomplete/);
   await dialog.getByRole("button", { name: /^Example/ }).click();
   const applicationDetail = page.getByRole("dialog", {
     name: "Example",
@@ -950,7 +954,7 @@ test("catalog updates require confirmation and send the reviewed package", async
     .getByRole("button", { name: "View versions (1)" })
     .click();
   const versions = page.getByRole("dialog", {
-    name: "Application versions: Example",
+    name: "Application versions",
   });
   await expect(applicationDetail.locator(".dialog-content")).toHaveCSS(
     "overflow-y",
@@ -1116,7 +1120,7 @@ for (const state of [
       .getByRole("button", { name: "View versions (1)" })
       .click();
     const versions = page.getByRole("dialog", {
-      name: "Application versions: Example",
+      name: "Application versions",
     });
     await versions.getByRole("button", { name: /^Version 2\.0\.0 / }).click();
     await versions.getByRole("button", { name: "Confirm update" }).click();
@@ -1306,7 +1310,7 @@ test("sorts shuffled update versions and confirms warnings and downgrades", asyn
     .getByRole("button", { name: "View versions (7)" })
     .click();
   const versions = page.getByRole("dialog", {
-    name: "Application versions: Example",
+    name: "Application versions",
   });
   await expect(
     versions.getByRole("button", { name: /^Version 9\.0\.0 / }),
@@ -1320,7 +1324,7 @@ test("sorts shuffled update versions and confirms warnings and downgrades", asyn
   await expect(
     versions
       .getByRole("list", { name: "Package versions" })
-      .locator(".application-info > span:first-child"),
+      .locator(".row-text > span:first-child"),
   ).toHaveText([
     "Version 9.0.0",
     "Version 8.0.0",
@@ -1341,7 +1345,7 @@ test("sorts shuffled update versions and confirms warnings and downgrades", asyn
   await expect(
     versions
       .getByRole("list", { name: "Package versions" })
-      .locator(".application-info > span:first-child"),
+      .locator(".row-text > span:first-child"),
   ).toHaveText([
     "Version 9.0.0",
     "Version 8.0.0",
@@ -1472,9 +1476,7 @@ test("installs a reviewed new application from the server catalog", async ({
     name: "Suggested applications",
   });
   await expect(suggestions.getByRole("listitem")).toHaveCount(5);
-  await expect(
-    suggestions.locator(".application-info > span:first-child"),
-  ).toHaveText([
+  await expect(suggestions.locator(".row-text > span:first-child")).toHaveText([
     "New 0 (new0)",
     "New 1 (new1)",
     "New 2 (new2)",
@@ -1493,7 +1495,7 @@ test("installs a reviewed new application from the server catalog", async ({
     .filter({ hasText: "New 0 (new0)" });
   const firstRow = first.getByRole("button", { name: /^New 0/ });
   await expect(firstRow).toHaveAccessibleName(
-    /Vendor — Version 6\.0\.0 — Signature: present, not verified/,
+    /Vendor · Version 6\.0\.0 · Signature present, not verified/,
   );
   await expect(firstRow).toHaveAccessibleName(/6 versions available/);
   await expect(firstRow).not.toHaveAccessibleName(/new0\.eap|Review needed/);
@@ -1501,8 +1503,8 @@ test("installs a reviewed new application from the server catalog", async ({
   await firstRow.click();
   await expect(firstRow).toHaveAttribute("aria-expanded", "true");
   await expect(first.locator("axis-button").first()).toHaveAttribute(
-    "variant",
-    "brand",
+    "expanded",
+    "",
   );
   await expect(
     first.getByRole("region", { name: "Versions of New 0 (new0)" }),
@@ -1514,7 +1516,7 @@ test("installs a reviewed new application from the server catalog", async ({
   await expect(
     first
       .getByRole("list", { name: "Package versions" })
-      .locator(".application-info > span:first-child"),
+      .locator(".row-text > span:first-child"),
   ).toHaveText([
     "Version 6.0.0",
     "Version 5.0.0",
@@ -1532,7 +1534,7 @@ test("installs a reviewed new application from the server catalog", async ({
   const versionRow = first.getByRole("button", { name: /^Version 1\.0\.0 / });
   await page.setViewportSize({ width: 900, height: 320 });
   await versionRow.click();
-  const detail = page.getByRole("dialog", { name: "New 0 — 1.0.0" });
+  const detail = page.getByRole("dialog", { name: "New 0", exact: true });
   await expect(
     detail.getByText("Server catalog", { exact: true }),
   ).toBeVisible();
@@ -1576,9 +1578,9 @@ test("installs a reviewed new application from the server catalog", async ({
     name: "Selected application",
   });
   await expect(selection).toBeFocused();
-  await expect(install.locator(".installation-drop")).not.toContainText(
-    "Selected server package",
-  );
+  await expect(
+    install.getByRole("region", { name: "Application package drop area" }),
+  ).not.toContainText("Selected server package");
   await expect(selection).toContainText("New 0, 1.0.0");
   await selection.getByRole("button", { name: "Change selection" }).click();
   await expect(versionRow).toBeFocused();
@@ -1613,16 +1615,15 @@ test("installs a reviewed new application from the server catalog", async ({
   );
   await lastRow.click();
   await expect(firstRow).toHaveAttribute("aria-expanded", "false");
-  await expect(first.locator("axis-button").first()).toHaveAttribute(
-    "variant",
-    "neutral",
+  await expect(first.locator("axis-button").first()).not.toHaveAttribute(
+    "expanded",
   );
   await expect(last.locator("axis-button").first()).toHaveAttribute(
-    "variant",
-    "brand",
+    "expanded",
+    "",
   );
   await last.getByRole("button", { name: /^Version 1\.0\.0 / }).click();
-  const lastDetail = page.getByRole("dialog", { name: "New 5 — 1.0.0" });
+  const lastDetail = page.getByRole("dialog", { name: "New 5", exact: true });
   await expect(
     lastDetail.getByText("Unknown: AXIS OS compatibility is unknown."),
   ).toBeVisible();
@@ -1750,7 +1751,7 @@ for (const state of ["missing", "different version", "read failure"]) {
     await install.getByRole("button", { name: /^New \(new\)/ }).click();
     await install.getByRole("button", { name: /^Version 2\.0\.0 / }).click();
     await page
-      .getByRole("dialog", { name: "New — 2.0.0" })
+      .getByRole("dialog", { name: "New", exact: true })
       .getByRole("button", { name: "Select package" })
       .click();
     await install.getByRole("button", { name: "Confirm installation" }).click();
@@ -1840,7 +1841,7 @@ test("applications present details, configuration links, and confirmed controls"
   const row = dialog.getByRole("button", { name: /^Object Analytics/ });
   await expect(row).toHaveAccessibleName(/Stopped/);
   await expect(row).toHaveAccessibleName(/Version 2\.0/);
-  await expect(row).toHaveAccessibleName(/Signature: Unknown/);
+  await expect(row).toHaveAccessibleName(/Signature unknown/);
   await expect(dialog.getByText("Vendor", { exact: true })).toHaveCount(0);
   await row.click();
   const app = page.getByRole("dialog", { name: "Object Analytics" });
@@ -1910,16 +1911,15 @@ test("applications present details, configuration links, and confirmed controls"
   await expect(
     dialog.getByRole("button", { name: /^Object Analytics/ }),
   ).toHaveCount(0);
+  // Escape closes the dialog from Applications, as from every other view.
   await page.keyboard.press("Escape");
-  await expect.poll(() => requests.length).toBe(8);
-  expect(requests[7]).toMatchObject({ type: "device/interfaces" });
-  await respond(page, requests[7], [{ name: "applications", supported: true }]);
-  await select(page, "A", requests, 9);
-  await respond(page, requests[8], health("Camera"));
+  await expect(dialog).toBeHidden();
+  await select(page, "A", requests, 8);
+  await respond(page, requests[7], health("Camera"));
   await dialog.getByRole("button", { name: "Interfaces" }).click();
-  await expect.poll(() => requests.length).toBe(10);
-  expect(requests[9]).toMatchObject({ type: "device/interfaces" });
-  await respond(page, requests[9], []);
+  await expect.poll(() => requests.length).toBe(9);
+  expect(requests[8]).toMatchObject({ type: "device/interfaces" });
+  await respond(page, requests[8], []);
 });
 
 test("license management offers removal only for an installed license", async ({
@@ -1988,7 +1988,10 @@ test("license management offers removal only for an installed license", async ({
     license.getByRole("button", { name: "Confirm license removal" }),
   ).toHaveCount(0);
   await license.getByRole("button", { name: "Remove license" }).click();
-  await license.getByRole("button", { name: "Cancel removal" }).click();
+  await license
+    .getByRole("group")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   expect(requests).toHaveLength(3);
 });
 
@@ -2020,7 +2023,7 @@ test("application policy, restart, and license changes require confirmation", as
   await respond(page, requests[2], [app]);
   await expect(
     dialog.getByRole("button", { name: /^Example/ }),
-  ).toHaveAccessibleName(/Signature: Signed/);
+  ).toHaveAccessibleName(/Signature signed/);
   await dialog.getByRole("button", { name: /^Example/ }).click();
   const details = page.getByRole("dialog", { name: "Example" });
   await expect(details.getByText("Signed", { exact: true })).toBeVisible();
@@ -2049,7 +2052,7 @@ test("application policy, restart, and license changes require confirmation", as
   await expect(policy).toBeDisabled();
   await expect(dialog.getByText(/weakens application security/)).toBeVisible();
   expect(requests).toHaveLength(5);
-  await dialog.getByRole("button", { name: "Cancel policy change" }).click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(policy).toBeEnabled();
   expect(requests).toHaveLength(5);
   await policy.click();
@@ -2102,7 +2105,10 @@ test("application policy, restart, and license changes require confirmation", as
   await expect(
     license.getByText("Remove the license for Example?"),
   ).toBeVisible();
-  await license.getByRole("button", { name: "Cancel removal" }).click();
+  await license
+    .getByRole("group")
+    .getByRole("button", { name: "Cancel" })
+    .click();
   expect(requests).toHaveLength(7);
   await license.getByRole("button", { name: "Remove license" }).click();
   await license
@@ -2237,7 +2243,7 @@ test("license modal validates drops and blocks navigation during upload", async 
   await drop([["large.xml", "x".repeat(1024 * 1024 + 1)]]);
   await expect(license.getByRole("alert")).toContainText("1 MiB");
   await drop([["key.xml", "<license/>"]]);
-  await expect(license.getByText("Selected: key.xml")).toBeVisible();
+  await expect(license.getByText("key.xml", { exact: true })).toBeVisible();
   await expect(confirm).toBeDisabled();
   await license.getByLabel("Application").selectOption("second");
   await expect(confirm).toBeEnabled();
@@ -2424,7 +2430,10 @@ test("application refresh keeps cached policy and updates when partial reads fai
   ).toBeVisible();
   await expect(policy).toBeChecked();
   await expect(policy).toBeDisabled();
-  await expect(dialog.getByRole("alert")).toContainText("Catalog unavailable.");
+  await expect(dialog.getByRole("alert")).toContainText([
+    "Policy read failed.",
+    "Catalog unavailable.",
+  ]);
   await expect(status).toHaveAttribute("state", "error");
   await expect(status).toHaveAttribute("title", lastRefresh);
   await expect(row).toBeEnabled();
@@ -2446,7 +2455,10 @@ test("application refresh keeps cached policy and updates when partial reads fai
   await expect(
     dialog.getByText("Policy: Unavailable: Policy read failed."),
   ).toBeVisible();
-  await expect(dialog.getByRole("alert")).toContainText("Catalog unavailable.");
+  await expect(dialog.getByRole("alert")).toContainText([
+    "Policy read failed.",
+    "Catalog unavailable.",
+  ]);
   await applications.click();
   await expect.poll(() => requests.length).toBe(7);
   await respond(page, requests[5], undefined, {
@@ -2805,6 +2817,8 @@ test("application installation is confirmed and blocks navigation while pending"
       buffer: Buffer.from("package"),
     });
   };
+  // What the browser sends when its file picker closes without a choice.
+  await install.locator('input[type="file"]').dispatchEvent("cancel");
   await choose();
   await expect(install.getByText("Selected: example.eap")).toBeVisible();
   await expect(install.getByText(/upgraded or downgraded/)).toBeVisible();
@@ -3056,6 +3070,15 @@ test("installation errors remain visible in the modal and do not retry", async (
     install.getByRole("button", { name: "Confirm installation" }),
   ).toBeDisabled();
   expect(uploads).toBe(1);
+
+  // The list is gone until it is read again, which the view offers.
+  await install.getByRole("button", { name: "Close" }).click();
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Refresh applications" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/applications" });
+  await respond(page, requests[3], []);
+  await expect(dialog.getByText("No applications installed.")).toBeVisible();
 });
 
 for (const status of ["Stopped", "Running"]) {
@@ -3157,7 +3180,7 @@ test("restart requires confirmation and prevents duplicate or conflicting action
   await respond(page, requests[0], health("Camera"));
   const dialog = page.getByRole("dialog", { name: "Camera A" });
   const views = dialog.getByRole("navigation", { name: "Device views" });
-  const actions = dialog.locator("axis-card.device-actions");
+  const actions = dialog.locator("axis-card");
   await expect(
     actions.getByRole("heading", { name: "Device actions" }),
   ).toBeVisible();

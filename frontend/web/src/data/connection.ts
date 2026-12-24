@@ -11,6 +11,7 @@ import type {
   CachedDeviceViews,
   Device,
   DeviceApi,
+  DeviceRequest,
   DeviceConnection,
   DeviceInterface,
   DeviceSettings,
@@ -137,6 +138,8 @@ type Commands = {
   "device/apis": { args: { device: string }; result: DeviceApi[] };
   "device/interfaces": { args: { device: string }; result: DeviceInterface[] };
   "device/read": { args: { device: string; name: string }; result: unknown };
+  "device/requests": { args: { device: string }; result: DeviceRequest[] };
+  "device/requests-clear": { args: { device: string }; result: null };
   "device/probe": {
     args: {
       device: string;

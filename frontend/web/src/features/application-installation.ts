@@ -2,6 +2,7 @@
  * Installs an application from an uploaded package or the ACAP catalog, and
  * shows the device's architecture and supported SDKs while choosing one.
  */
+import { restoreFocus } from "../components/focus";
 import {
   fetchAcapInstallCandidates,
   fetchApplicationSdks,
@@ -157,14 +158,11 @@ export class ApplicationInstallationController {
     this.candidate = null;
     this.error = "";
     this.dragging = false;
-    void this.applications.host
-      .updateComplete()
-      .then(() =>
-        this.applications.host
-          .root()
-          .querySelector<HTMLElement>(".installation-trigger")
-          ?.focus(),
-      );
+    restoreFocus(
+      this.applications.host.updateComplete(),
+      () => this.applications.host.root(),
+      ".installation-trigger",
+    );
   }
 
   selectFile(files: FileList | null): void {
@@ -183,7 +181,7 @@ export class ApplicationInstallationController {
       file.size === 0 ||
       file.size > 1024 * 1024 * 1024
     ) {
-      this.error = "Choose a non-empty .eap file up to 1024 MB (1 GiB).";
+      this.error = "Choose a non-empty .eap file up to 1 GiB.";
       return;
     }
     this.file = file;
@@ -236,14 +234,11 @@ export class ApplicationInstallationController {
     } finally {
       this.applications.applicationPending = false;
       if (!this.open)
-        void this.applications.host
-          .updateComplete()
-          .then(() =>
-            this.applications.host
-              .root()
-              .querySelector<HTMLElement>(".installation-trigger")
-              ?.focus(),
-          );
+        restoreFocus(
+          this.applications.host.updateComplete(),
+          () => this.applications.host.root(),
+          ".installation-trigger",
+        );
     }
   }
 }

@@ -17,6 +17,7 @@ from app.application.operations.connection import (
     _identity,
     _row,
     _text,
+    _unavailable,
 )
 from app.application.operations.interfaces import _api_rows
 
@@ -30,8 +31,9 @@ async def application_support(record: DeviceRecord) -> dict[str, object]:
             not device.vapix.applications.listed_in_api_discovery
             and not await device.vapix.params.property_handler.update()
         ):
-            msg = "Application support could not be determined."
-            raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
+            raise await _unavailable(
+                device, "Application support could not be determined."
+            )
         return {"apis": apis, "supported": device.vapix.applications.supported}
 
 
@@ -96,10 +98,10 @@ async def _control_application(
             msg = "Application action outcome is unknown. Check the application before trying again."
             raise OperationError(msg, kind=failure.kind, outcome_unknown=True) from None
         if failure.kind == ErrorKind.AUTHENTICATION:
-            msg = "Device authentication failed. Check the saved credentials."
+            msg = "Device authentication failed."
             raise OperationError(msg, kind=failure.kind) from None
         if failure.kind == ErrorKind.PERMISSION:
-            msg = "Administrator permission is required to manage applications."
+            msg = "This account may not manage applications."
             raise OperationError(msg, kind=failure.kind) from None
         raise failure from None
 

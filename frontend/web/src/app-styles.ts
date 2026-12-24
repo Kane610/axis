@@ -2,37 +2,24 @@
 import { css } from "lit";
 
 export const appStyles = css`
-  .live-events {
+  /* A log: one compact row per entry, which may expand to its details. */
+  .log {
     list-style: none;
-    margin: 0;
     padding: 0;
   }
-  .live-events li {
+  .log > li {
     /* Skip layout and paint for rows outside the visible log. */
     content-visibility: auto;
     contain-intrinsic-size: auto 2rem;
-    border-block-end: 1px solid var(--axis-color-border);
-  }
-  .live-events summary {
-    cursor: pointer;
     padding-block: var(--axis-space-1);
+    border-block-end: var(--axis-border-width) solid var(--axis-color-border);
     overflow-wrap: anywhere;
   }
-  .live-events time,
-  .event-raw time {
+  time {
     font-variant-numeric: tabular-nums;
-  }
-  .live-events pre,
-  .event-raw pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    margin-block: var(--axis-space-1) var(--axis-space-2);
   }
   .event-sources .button-list {
     grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  }
-  .event-unsupported {
-    color: var(--axis-color-warning);
   }
   main {
     max-inline-size: var(--axis-content-width);
@@ -53,8 +40,10 @@ export const appStyles = css`
     gap: var(--axis-space-2);
     margin-block-end: var(--axis-space-4);
   }
-  .app-heading h1 {
-    margin-block-end: 0;
+  .updates-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--axis-space-2);
   }
   .connection-heading {
     display: inline-block;
@@ -92,10 +81,6 @@ export const appStyles = css`
       animation: none;
     }
   }
-  .panels {
-    display: grid;
-    gap: var(--axis-space-4);
-  }
   dialog {
     box-sizing: border-box;
     inline-size: min(
@@ -120,72 +105,49 @@ export const appStyles = css`
   dialog::backdrop {
     background: var(--axis-color-backdrop);
   }
-  dialog.installation-dialog,
-  dialog.application-dialog,
-  dialog.update-dialog,
-  dialog.axis-dialog:not(.device-dialog),
-  dialog.license-dialog {
-    inline-size: min(36rem, calc(100% - var(--axis-space-4)));
+  /* A dialog over the device dialog is a surface of its own, like a card. */
+  dialog.axis-dialog:not(.device-dialog) {
+    inline-size: min(
+      var(--axis-dialog-width, 36rem),
+      calc(100% - var(--axis-space-4))
+    );
     inset: 0;
     margin: auto;
     max-block-size: calc(100dvh - var(--axis-space-4));
-  }
-  .folder-browser {
-    margin-block: var(--axis-space-3);
-    padding: var(--axis-space-3);
-    border: var(--axis-border-width) solid var(--axis-color-border);
-    border-radius: var(--axis-radius-card);
-  }
-  .folder-browser p {
-    overflow-wrap: anywhere;
-  }
-  .folder-list {
-    display: grid;
-    justify-items: start;
-    gap: var(--axis-space-1);
+    background: var(--axis-color-surface);
   }
   .dialog-header {
     padding: var(--axis-space-4);
     border-block-end: var(--axis-border-width) solid var(--axis-color-border);
   }
-  .dialog-heading {
-    flex-wrap: nowrap;
-    align-items: start;
+  .dialog-header > :where(:not(:first-child)) {
+    margin-block-start: var(--axis-space-2);
   }
-  .dialog-header h2 {
-    margin: 0;
+  /*
+   * The controls stay in the corner and the title wraps between words beside
+   * them. It takes the whole row only when one word is too long for that.
+   */
+  .dialog-heading {
+    align-items: start;
+    gap: var(--axis-space-2);
+  }
+  .dialog-title {
+    flex: 1 1 min-content;
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    max-inline-size: 100%;
+  }
+  .dialog-title > h2 {
+    overflow-wrap: break-word;
+  }
+  /* Only the title decides whether the controls fit beside it. */
+  .dialog-title > p {
+    contain: inline-size;
   }
   .dialog-controls {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    flex: none;
     gap: var(--axis-space-2);
-  }
-  .dialog-controls button:not(:disabled),
-  .server-settings-trigger:not(:disabled),
-  .updates-trigger:not(:disabled) {
-    cursor: pointer;
-  }
-  .updates-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--axis-space-2);
-  }
-  .dialog-controls button:not(:disabled):hover,
-  .server-settings-trigger:not(:disabled):hover,
-  .updates-trigger:not(:disabled):hover {
-    background: var(--axis-color-surface-muted);
-  }
-  .server-interfaces label {
-    display: flex;
-    align-items: baseline;
-    gap: var(--axis-space-2);
-  }
-  .server-interface-detail {
-    font-size: var(--axis-font-size-small);
-    font-weight: var(--axis-font-weight-normal);
+    margin-inline-start: auto;
   }
   .device-views {
     flex-wrap: nowrap;
@@ -204,16 +166,81 @@ export const appStyles = css`
     background: var(--axis-color-surface-muted);
     color: var(--axis-color-primary);
   }
+  /* The status line is as wide as the name above it. */
   .view-label {
     position: relative;
     display: inline-block;
+    justify-self: start;
   }
   .view-label axis-view-status {
     position: absolute;
     inset-block-start: 100%;
     inset-inline: 0;
   }
-  .settings-form input::placeholder {
+  .dialog-content {
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: var(--axis-space-4);
+  }
+  .dialog-content > :where(:not(:first-child)) {
+    margin-block-start: var(--axis-space-4);
+  }
+  dialog[data-covered] > .dialog-content {
+    overflow: hidden;
+  }
+  fieldset {
+    border: 0;
+    padding: 0;
+    min-inline-size: 0;
+  }
+  legend {
+    padding: 0;
+  }
+  /* A field: its label above the control. */
+  label {
+    display: grid;
+    gap: var(--axis-space-1);
+    max-inline-size: 28rem;
+  }
+  /* A choice: the checkbox, radio button or switch before its label. */
+  label:where(:has(> input:is([type="checkbox"], [type="radio"]))) {
+    display: flex;
+    align-items: baseline;
+    gap: var(--axis-space-2);
+  }
+  /* A field and the button that acts on it, side by side. */
+  .field-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--axis-space-2);
+  }
+  .field-action > label {
+    flex: 1 1 12rem;
+  }
+  input,
+  select,
+  textarea {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    font: inherit;
+    color: inherit;
+  }
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea {
+    min-block-size: var(--axis-control-height);
+    padding-inline: var(--axis-space-3);
+    border: var(--axis-border-width) solid var(--axis-color-control-border);
+    border-radius: var(--axis-radius-control);
+    background: var(--axis-color-surface);
+  }
+  textarea {
+    padding-block: var(--axis-space-2);
+    resize: vertical;
+  }
+  ::placeholder {
     color: color-mix(
       in srgb,
       var(--axis-color-text) 70%,
@@ -221,65 +248,41 @@ export const appStyles = css`
     );
     opacity: 1;
   }
-  .settings-form fieldset + fieldset {
-    margin-block-start: var(--axis-space-4);
+  input:is([type="checkbox"], [type="radio"], [type="range"]) {
+    accent-color: var(--axis-color-primary);
   }
-  .settings-form legend {
-    font-weight: var(--axis-font-weight-medium);
-    margin-block-end: var(--axis-space-2);
-  }
-  .dialog-content {
-    overflow: auto;
-    overscroll-behavior: contain;
-    padding: var(--axis-space-4);
-  }
-  dialog[data-covered] > .dialog-content {
-    overflow: hidden;
-  }
-  .error {
-    color: var(--axis-color-danger);
-  }
-  .cache-warning {
-    color: var(--axis-color-warning);
-  }
-  fieldset {
-    display: grid;
-    gap: var(--axis-space-3);
-    border: 0;
-    padding: 0;
+  input[role="switch"] {
+    appearance: none;
+    flex: none;
+    align-self: center;
+    inline-size: 2.75rem;
+    block-size: 1.5rem;
     margin: 0;
-    min-inline-size: 0;
-  }
-  label {
-    display: grid;
-    gap: var(--axis-space-1);
-    max-inline-size: 28rem;
-  }
-  .certificate {
-    display: block;
-  }
-  textarea {
-    padding-block: var(--axis-space-2);
-    resize: vertical;
-  }
-  input,
-  select,
-  textarea,
-  button {
-    font: inherit;
-    color: inherit;
-  }
-  input:not([type="checkbox"]),
-  select,
-  textarea,
-  button {
-    min-block-size: var(--axis-control-height);
-    padding-inline: var(--axis-space-3);
     border: var(--axis-border-width) solid var(--axis-color-control-border);
-    border-radius: var(--axis-radius-control);
-    background: var(--axis-color-surface);
+    border-radius: 1rem;
+    background: var(--axis-color-surface-muted);
+    cursor: pointer;
   }
-  .form-status,
+  input[role="switch"]::before {
+    content: "";
+    display: block;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0.1875rem;
+    border-radius: 50%;
+    background: var(--axis-color-text);
+  }
+  input[role="switch"]:checked {
+    background: var(--axis-color-primary);
+  }
+  input[role="switch"]:checked::before {
+    transform: translateX(1.25rem);
+    background: var(--axis-color-on-primary);
+  }
+  input[role="switch"]:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+  }
   .connection-status [role="status"] {
     position: absolute;
     clip-path: inset(50%);
