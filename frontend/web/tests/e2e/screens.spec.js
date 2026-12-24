@@ -1,3 +1,4 @@
+/* global view */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { openSample, SCREENS } from "./screens.js";
@@ -12,17 +13,42 @@ const VARIANTS = [
   { name: "phone", colorScheme: "light", width: 390 },
 ];
 
+/**
+ * Give the checks below `view`, which finds what is shown on the topmost dialog,
+ * or on the page. Some views draw their content in a component of their own,
+ * such as axis-device-list, so it looks inside those as well.
+ */
+function addView() {
+  const inside = function* (parent) {
+    for (const element of parent.children) {
+      yield element;
+      // These two only draw a frame around content that belongs to the view.
+      if (element.shadowRoot && !element.matches("axis-button, axis-card"))
+        yield* inside(element.shadowRoot);
+      yield* inside(element);
+    }
+  };
+  window.view = {
+    dialogs: () => [
+      ...document
+        .querySelector("axis-app")
+        .shadowRoot.querySelectorAll("dialog[open]"),
+    ],
+    root: () =>
+      view.dialogs().at(-1) ??
+      document.querySelector("axis-app").shadowRoot.querySelector("main"),
+    find: (selector, parent = view.root()) =>
+      [...inside(parent)].filter(
+        (element) => element.matches(selector) && element.checkVisibility(),
+      ),
+  };
+}
+
 /** Buttons, fields and boxes that touch the one above them. */
 function touching() {
-  const app = document.querySelector("axis-app").shadowRoot;
-  const root =
-    [...app.querySelectorAll("dialog[open]")].at(-1) ??
-    app.querySelector("main");
-  const boxes = [
-    ...root.querySelectorAll(
-      'axis-button, input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea, .group',
-    ),
-  ].filter((element) => element.checkVisibility());
+  const boxes = view.find(
+    'axis-button, input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea, .group',
+  );
   const name = (element) =>
     (element.getAttribute("aria-label") || element.innerText || element.type)
       .replace(/\s+/g, " ")
@@ -46,28 +72,18 @@ function touching() {
 
 /** Buttons directly in a card, box or section belong in .actions; a row does not. */
 function loose() {
-  const app = document.querySelector("axis-app").shadowRoot;
-  return [
-    ...app.querySelectorAll(
+  return view
+    .find(
       ":is(axis-card, section, form, fieldset, details, .stack, .dialog-content, .group:not(.split, .choice, .row-text)) > axis-button",
-    ),
-  ]
-    .filter(
-      (button) =>
-        button.checkVisibility() && !button.parentElement.matches("li"),
     )
+    .filter((button) => !button.parentElement.matches("li"))
     .map((button) => button.innerText);
 }
 
 /** What breaks the rules in FRONTEND_DESIGN.md about buttons, fields and headings. */
 function brokenRules() {
-  const app = document.querySelector("axis-app").shadowRoot;
-  const dialogs = [...app.querySelectorAll("dialog[open]")];
-  const root = dialogs.at(-1) ?? app.querySelector("main");
-  const all = (selector, inside = root) =>
-    [...inside.querySelectorAll(selector)].filter((element) =>
-      element.checkVisibility(),
-    );
+  const dialogs = view.dialogs();
+  const all = view.find;
   const words = (text) => (text ?? "").replace(/\s+/g, " ").trim();
   const text = (element) => words(element?.innerText);
   const broken = [];
@@ -82,6 +98,14 @@ function brokenRules() {
   for (const field of all('input:not([type="file"]), select, textarea'))
     if (!field.closest("label, li, .actions"))
       broken.push(`no visible label: ${field.getAttribute("aria-label")}`);
+  for (const field of all('input:not([type="file"]), select, textarea')) {
+    // The browser's own look has a font size of its own.
+    const [own, around] = [field, field.parentElement].map(
+      (element) => getComputedStyle(element).fontSize,
+    );
+    if (own !== around)
+      broken.push(`unstyled: ${text(field.closest("label"))}`);
+  }
   for (const form of all("form, axis-confirmation"))
     if (all('axis-button[variant="brand"]', form).length > 1)
       broken.push("several brand buttons in one form or question");
@@ -89,7 +113,7 @@ function brokenRules() {
     if (!text(question.querySelector(".actions axis-button")).match(/^Confirm/))
       broken.push(`the answer to "${text(question).slice(0, 40)}"`);
   for (const actions of all(".actions")) {
-    const labels = all(":scope > axis-button", actions).map(text);
+    const labels = all("axis-button", actions).map(text);
     if (labels.includes("Cancel") && labels.at(-1) !== "Cancel")
       broken.push(`Cancel is not last: ${labels.join(", ")}`);
   }
@@ -110,15 +134,15 @@ function brokenRules() {
     const titles = dialogs.map((dialog) => text(dialog.querySelector("h2")));
     if (new Set(titles).size < titles.length)
       broken.push(`two open dialogs are called ${titles.at(-1)}`);
-    // A question lists everything it is about, and a log is read from the top.
-    const rows = all("li").filter((row) => !row.closest(".log, .group .group"));
-    if (
-      rows.length >= 10 &&
-      !all("axis-confirmation").length &&
-      !all('input[type="search"]').length
-    )
-      broken.push(`${rows.length} rows without a search field`);
   }
+  // A question lists everything it is about, and a log is read from the top.
+  const rows = all("li").filter((row) => !row.closest(".log, .group .group"));
+  if (
+    rows.length >= 10 &&
+    !all("axis-confirmation").length &&
+    !all('input[type="search"]').length
+  )
+    broken.push(`${rows.length} rows without a search field`);
   return broken;
 }
 
@@ -127,37 +151,37 @@ function brokenRules() {
  * its box or is left with almost no room. Lit puts a comment before each value.
  */
 function brokenByLongValues() {
-  const app = document.querySelector("axis-app").shadowRoot;
-  const root =
-    [...app.querySelectorAll("dialog[open] .dialog-content")].at(-1) ??
-    app.querySelector("main");
-  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  const values = [];
-  while (texts.nextNode()) {
-    const { currentNode: node } = texts;
-    if (
-      node.data.trim() &&
-      node.previousSibling?.nodeType === Node.COMMENT_NODE &&
-      !node.parentElement.closest("option, svg, pre, axis-button")
+  const content = view.find(".dialog-content")[0] ?? view.root();
+  const values = view
+    .find("*", content)
+    .filter(
+      (element) =>
+        !element.closest("option, svg, pre") &&
+        // What a button says is short, unless it is a row in a list.
+        (!element.closest("axis-button") || element.closest(".button-list")),
     )
-      values.push(node);
-  }
+    .flatMap((element) => [...element.childNodes])
+    .filter(
+      (node) =>
+        node.nodeType === Node.TEXT_NODE &&
+        node.data.trim() &&
+        node.previousSibling?.nodeType === Node.COMMENT_NODE,
+    );
   for (const value of values)
     value.data = `${value.data.trimEnd()}-2024.12.24.release_candidate15+build.2024`;
 
-  const broken = root.scrollWidth > root.clientWidth ? ["the content"] : [];
-  for (const element of root.querySelectorAll("*")) {
-    if (!element.checkVisibility() || element.closest("svg, option, pre"))
-      continue;
+  const broken = content.scrollWidth > content.clientWidth ? ["content"] : [];
+  for (const element of view.find("*", content)) {
+    if (element.closest("svg, option, pre")) continue;
     const box = element.getBoundingClientRect();
-    const frame = element.parentElement
-      .closest(".group, axis-card, .dialog-content, main")
-      ?.getBoundingClientRect();
+    const frame = (
+      element.parentElement?.closest(".group, axis-card") ?? content
+    ).getBoundingClientRect();
     const text = [...element.childNodes].some(
       (node) => node.nodeType === Node.TEXT_NODE && node.data.trim(),
     );
     if (
-      (frame && box.width && box.right > frame.right + 1) ||
+      (box.width && box.right > frame.right + 1) ||
       (text && box.width < 48 && box.height > 80)
     )
       broken.push(`${element.localName}.${element.className}`);
@@ -184,6 +208,7 @@ for (const variant of VARIANTS)
     });
     for (const [name, open, answers] of SCREENS)
       test(name, async ({ page }) => {
+        await page.addInitScript(addView);
         await openSample(page, answers);
         await open(page);
         await page.mouse.move(0, 0);

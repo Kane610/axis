@@ -885,7 +885,9 @@ children, and a dialog puts `space-4` between its sections. When two things
 touch, something stands outside such a container; a button always stands in an
 `.actions` row, or beside its field in a `.field-action`.
 
-[contentStyles](src/resources/theme.ts) holds the classes every view shares.
+[contentStyles](src/resources/theme.ts) holds what every view shares: the look of
+text, fields and boxes, and the classes below. A component with a shadow root of
+its own, such as the device list, includes it in its `styles`.
 Use them before writing a new one, and add a new one there when several views
 need it:
 
@@ -969,16 +971,17 @@ measured, add it to the test that fits, so that it holds for every view:
 - [screens.spec.js](tests/e2e/screens.spec.js) opens every view and dialog in
   [screens.js](tests/e2e/screens.js) in light and dark mode and at phone width,
   so add each new one there, also with more rows than fit on one screen when it
-  is a list. It fails on:
+  is a list. It looks inside the components that draw a view of their own, such
+  as the device list. It fails on:
   - any violation of the WCAG A and AA rules that axe can check
   - a button whose name does not hold its text, and a field without a visible
-    label, except in rows
+    label, except in rows, or with the browser's own look
   - a second `brand` button in a form or question, an answer that does not start
     with "Confirm", and a Cancel that is not last
   - a skipped heading level, and two open dialogs with the same title
   - dialog controls in another order or outside their corner
   - controls that touch, and a button outside an `.actions` row
-  - a dialog with ten or more rows and no search field
+  - a view with ten or more rows and no search field
   - content wider than the screen, and long names and values that do not wrap
 - [reading.spec.js](tests/e2e/reading.spec.js) closes dialogs with Close and
   Escape while a device does not answer. Add a dialog that reads something new.
