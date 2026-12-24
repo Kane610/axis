@@ -133,6 +133,10 @@ them, such as the other party of a call:
 | `INTERCOM_DOOR_STATE` | `0` or `1` |
 | `INTERCOM_CONFIGURATION_CHANGED`, `INTERCOM_RFID_UART` | None; the event itself is the message |
 
+The device leaves codes, card IDs and card numbers empty in its events, unless
+`SensitivePINEventEnabled` and `SensitiveRFIDEventEnabled` are on in its intercom
+configuration. The event still tells that something was entered or shown.
+
 `CallState` and `CallStateChangeReason` are in `axis.models.call_service`, and
 `MainState` and `KeypadState` in `axis.models.intercom`. Axis can add values, and
 `event.state` then has the device's own text.
