@@ -441,15 +441,11 @@ var Qe=globalThis,et=Qe.ShadowRoot&&(Qe.ShadyCSS===void 0||Qe.ShadyCSS.nativeSha
     <div class="firmware-update-toolbar">
       <div class="firmware-filter" role="group" aria-label="Show">
         <axis-button
-          variant=${a.showAll?"neutral":"brand"}
-          appearance=${a.showAll?"outlined":"accent"}
           .pressed=${!a.showAll}
           @click=${()=>{a.showAll=!1}}
           >Needs attention</axis-button
         >
         <axis-button
-          variant=${a.showAll?"brand":"neutral"}
-          appearance=${a.showAll?"accent":"outlined"}
           .pressed=${a.showAll}
           @click=${()=>{a.showAll=!0}}
           >All devices</axis-button
@@ -674,7 +670,6 @@ var Qe=globalThis,et=Qe.ShadowRoot&&(Qe.ShadyCSS===void 0||Qe.ShadyCSS.nativeSha
                   <axis-button
                     ?disabled=${!t||this.applications.applicationPending}
                     .expanded=${this.applications.installation.expandedApp===n}
-                    variant=${this.applications.installation.expandedApp===n?"brand":"neutral"}
                     @click=${()=>{this.applications.installation.expandedApp=this.applications.installation.expandedApp===n?"":n,this.applications.installation.candidatesExpanded=!1}}
                   >
                     <span class="application-info">
@@ -3110,7 +3105,7 @@ slot[name=end]::slotted(*),
               `:""}
         ${this.loading?Xt`<wa-spinner part="spinner"></wa-spinner>`:""}
       </${e}>
-    `}};S.shadowRootOptions={...O.shadowRootOptions,delegatesFocus:!0};S.css=[hn,Js,Gt];_([Vi(".button")],S.prototype,"button",2);_([Vi("slot:not([name])")],S.prototype,"labelSlot",2);_([He()],S.prototype,"invalid",2);_([He()],S.prototype,"isIconButton",2);_([w()],S.prototype,"title",2);_([w({attribute:"accessible-label"})],S.prototype,"accessibleLabel",2);_([w({attribute:"aria-label"})],S.prototype,"ariaLabel",2);_([w({reflect:!0})],S.prototype,"variant",2);_([w({reflect:!0})],S.prototype,"appearance",2);_([w({reflect:!0})],S.prototype,"size",2);_([ie("size")],S.prototype,"handleSizeChange",1);_([w({attribute:"with-caret",type:Boolean,reflect:!0})],S.prototype,"withCaret",2);_([w({attribute:"with-start",type:Boolean})],S.prototype,"withStart",2);_([w({attribute:"with-end",type:Boolean})],S.prototype,"withEnd",2);_([w({type:Boolean})],S.prototype,"disabled",2);_([w({type:Boolean,reflect:!0})],S.prototype,"loading",2);_([w({type:Boolean,reflect:!0})],S.prototype,"pill",2);_([w()],S.prototype,"type",2);_([w({reflect:!0})],S.prototype,"name",2);_([w({reflect:!0})],S.prototype,"value",2);_([w({reflect:!0})],S.prototype,"href",2);_([w()],S.prototype,"target",2);_([w()],S.prototype,"rel",2);_([w()],S.prototype,"download",2);_([w({attribute:"formaction"})],S.prototype,"formAction",2);_([w({attribute:"formenctype"})],S.prototype,"formEnctype",2);_([w({attribute:"formmethod"})],S.prototype,"formMethod",2);_([w({attribute:"formnovalidate",type:Boolean})],S.prototype,"formNoValidate",2);_([w({attribute:"formtarget"})],S.prototype,"formTarget",2);_([w()],S.prototype,"iconTag",2);_([ie("disabled",{waitUntilFirstUpdate:!0})],S.prototype,"handleDisabledChange",1);_([ie("href")],S.prototype,"handleHrefChange",1);_([ie("loading",{waitUntilFirstUpdate:!0})],S.prototype,"handleLoadingChange",1);S=_([te("wa-button")],S);S.disableWarning?.("change-in-update");var Qi=class extends S{constructor(){super(...arguments);this.appearance="outlined";this.expanded=void 0;this.pressed=void 0;this.busy=!1}static{this.properties={expanded:{type:Boolean},pressed:{type:Boolean},busy:{type:Boolean,reflect:!0}}}updated(t){super.updated(t),this.expanded===void 0?this.button.removeAttribute("aria-expanded"):this.button.setAttribute("aria-expanded",String(this.expanded)),this.pressed===void 0?this.button.removeAttribute("aria-pressed"):this.button.setAttribute("aria-pressed",String(this.pressed)),this.busy?this.button.setAttribute("aria-busy","true"):this.button.removeAttribute("aria-busy")}render(){return o`
+    `}};S.shadowRootOptions={...O.shadowRootOptions,delegatesFocus:!0};S.css=[hn,Js,Gt];_([Vi(".button")],S.prototype,"button",2);_([Vi("slot:not([name])")],S.prototype,"labelSlot",2);_([He()],S.prototype,"invalid",2);_([He()],S.prototype,"isIconButton",2);_([w()],S.prototype,"title",2);_([w({attribute:"accessible-label"})],S.prototype,"accessibleLabel",2);_([w({attribute:"aria-label"})],S.prototype,"ariaLabel",2);_([w({reflect:!0})],S.prototype,"variant",2);_([w({reflect:!0})],S.prototype,"appearance",2);_([w({reflect:!0})],S.prototype,"size",2);_([ie("size")],S.prototype,"handleSizeChange",1);_([w({attribute:"with-caret",type:Boolean,reflect:!0})],S.prototype,"withCaret",2);_([w({attribute:"with-start",type:Boolean})],S.prototype,"withStart",2);_([w({attribute:"with-end",type:Boolean})],S.prototype,"withEnd",2);_([w({type:Boolean})],S.prototype,"disabled",2);_([w({type:Boolean,reflect:!0})],S.prototype,"loading",2);_([w({type:Boolean,reflect:!0})],S.prototype,"pill",2);_([w()],S.prototype,"type",2);_([w({reflect:!0})],S.prototype,"name",2);_([w({reflect:!0})],S.prototype,"value",2);_([w({reflect:!0})],S.prototype,"href",2);_([w()],S.prototype,"target",2);_([w()],S.prototype,"rel",2);_([w()],S.prototype,"download",2);_([w({attribute:"formaction"})],S.prototype,"formAction",2);_([w({attribute:"formenctype"})],S.prototype,"formEnctype",2);_([w({attribute:"formmethod"})],S.prototype,"formMethod",2);_([w({attribute:"formnovalidate",type:Boolean})],S.prototype,"formNoValidate",2);_([w({attribute:"formtarget"})],S.prototype,"formTarget",2);_([w()],S.prototype,"iconTag",2);_([ie("disabled",{waitUntilFirstUpdate:!0})],S.prototype,"handleDisabledChange",1);_([ie("href")],S.prototype,"handleHrefChange",1);_([ie("loading",{waitUntilFirstUpdate:!0})],S.prototype,"handleLoadingChange",1);S=_([te("wa-button")],S);S.disableWarning?.("change-in-update");var Qi=class extends S{constructor(){super(...arguments);this.appearance="outlined";this.expanded=void 0;this.pressed=void 0;this.busy=!1}static{this.properties={expanded:{type:Boolean,reflect:!0},pressed:{type:Boolean,reflect:!0},busy:{type:Boolean,reflect:!0}}}updated(t){super.updated(t),this.expanded===void 0?this.button.removeAttribute("aria-expanded"):this.button.setAttribute("aria-expanded",String(this.expanded)),this.pressed===void 0?this.button.removeAttribute("aria-pressed"):this.button.setAttribute("aria-pressed",String(this.pressed)),this.busy?this.button.setAttribute("aria-busy","true"):this.button.removeAttribute("aria-busy")}render(){return o`
       ${super.render()}
       ${this.busy?o`<svg class="busy-outline" aria-hidden="true">
               <rect pathLength="100"></rect>
@@ -3131,8 +3126,16 @@ slot[name=end]::slotted(*),
           min-block-size: var(--axis-control-height);
           block-size: auto;
           padding-block: var(--axis-space-2);
+          /* Links and buttons get the same height. */
+          line-height: normal;
           white-space: normal;
           overflow-wrap: anywhere;
+        }
+        /* Set through the properties Web Awesome reads, so hover keeps them. */
+        :host(:is([pressed], [expanded])) .button {
+          --wa-color-on-quiet: var(--axis-color-primary);
+          --wa-color-border-loud: var(--axis-color-primary);
+          background: var(--axis-color-surface-muted);
         }
         :host([busy]) .button {
           border-color: transparent;
@@ -5055,6 +5058,11 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
   .app-heading h1 {
     margin-block-end: 0;
   }
+  .updates-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
   .connection-heading {
     display: inline-block;
     min-inline-size: 0;
@@ -5147,35 +5155,31 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
     padding: var(--axis-space-4);
     border-block-end: var(--axis-border-width) solid var(--axis-color-border);
   }
+  /*
+   * The controls stay in the corner and the title wraps between words beside
+   * them. It takes the whole row only when one word is too long for that.
+   */
   .dialog-heading {
-    flex-wrap: nowrap;
     align-items: start;
+    gap: var(--axis-space-2);
   }
-  .dialog-header h2 {
-    margin: 0;
+  .dialog-title {
+    flex: 1 1 min-content;
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    max-inline-size: 100%;
+  }
+  .dialog-title > h2 {
+    overflow-wrap: break-word;
+  }
+  /* Only the title decides whether the controls fit beside it. */
+  .dialog-title > p {
+    contain: inline-size;
   }
   .dialog-controls {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    flex: none;
     gap: var(--axis-space-2);
-  }
-  .dialog-controls button:not(:disabled),
-  .server-settings-trigger:not(:disabled),
-  .updates-trigger:not(:disabled) {
-    cursor: pointer;
-  }
-  .updates-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--axis-space-2);
-  }
-  .dialog-controls button:not(:disabled):hover,
-  .server-settings-trigger:not(:disabled):hover,
-  .updates-trigger:not(:disabled):hover {
-    background: var(--axis-color-surface-muted);
+    margin-inline-start: auto;
   }
   .server-interfaces label {
     display: flex;
@@ -5263,15 +5267,13 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
   }
   input,
   select,
-  textarea,
-  button {
+  textarea {
     font: inherit;
     color: inherit;
   }
   input:not([type="checkbox"]),
   select,
-  textarea,
-  button {
+  textarea {
     min-block-size: var(--axis-control-height);
     padding-inline: var(--axis-space-3);
     border: var(--axis-border-width) solid var(--axis-color-control-border);
@@ -5362,8 +5364,6 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
           .items=${t.map(([l,{latest:d,count:u}])=>o`<li>
                 <axis-button
                   data-event-source=${d.sourceLabel}
-                  variant=${l===s?"brand":"neutral"}
-                  appearance=${l===s?"accent":"outlined"}
                   .pressed=${l===s}
                   @click=${()=>this.events.selectSource(l)}
                   ><span class="application-info">
@@ -5400,12 +5400,11 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
         <h3>Device settings</h3>
         <p>These settings affect how Axis connects, not the device itself.</p>
         ${!e&&this.controller.settingsError?o`<p class="error" role="alert">${this.controller.settingsError}</p>`:p}
-        ${e?this.renderSettingsForm(e):this.controller.settingsError?o`<button
-                  type="button"
-                  @click=${()=>this.controller.closeSettings()}
-                >
-                  Back
-                </button>`:o`<p role="status">Loading settings…</p>`}
+        ${e?this.renderSettingsForm(e):this.controller.settingsError?o`<div class="actions">
+                  <axis-button @click=${()=>this.controller.closeSettings()}
+                    >Back</axis-button
+                  >
+                </div>`:o`<p role="status">Loading settings…</p>`}
       </axis-card>
     `}renderRegistration(e){let t=this.controller.registrationBlock(e);return Dn(e.host,o`
         <axis-card>
@@ -5898,8 +5897,6 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
                   .items=${[...E(this.devices,D).map(d=>{let u=this.firmwareCatalog?.devices[d.serial];return o`
                         <li>
                           <axis-button
-                            variant=${d.serial===this.selected?"brand":"neutral"}
-                            appearance=${d.serial===this.selected?"accent":"outlined"}
                             .pressed=${d.serial===this.selected}
                             ?disabled=${!this.connected}
                             @click=${()=>this.dispatchEvent(new CustomEvent("axis-select",{detail:d.serial}))}
@@ -5937,10 +5934,11 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
         ${this.firmwareCatalogError?o`<p class="warning" role="alert">Firmware catalog: ${this.firmwareCatalogError}</p>`:p}
         ${this.devices.length===0?o`<p>No saved devices. Use Discover devices to find devices on the local network.</p>`:""}
       </axis-card>
-    `}};customElements.define("axis-device-list",sa);var na=class extends HTMLElement{constructor(){super(...arguments);this.titleText="";this.body=p;this.kind="";this.disabled=!1;this.isCovered=!1;this.preventFileDrops=!1;this.controls=p;this.header=p;this.bodyClass="";this.focusClose=!1;this.eventHost=null;this.requestClose=t=>{t.preventDefault(),t.stopPropagation(),this.dispatchEvent(new Event("axis-close"))};this.requestCancel=t=>{t.preventDefault(),t.stopPropagation(),this.dispatchEvent(new CustomEvent("axis-cancel",{detail:t}))};this.preventDrop=t=>{this.preventFileDrops&&t.preventDefault()}}set eventContext(t){this.eventHost=t,this.renderDialog()}set heading(t){this.titleText=t,this.renderDialog()}set content(t){this.body=t,this.renderDialog()}set dialogClass(t){this.kind=t,this.renderDialog()}set closeDisabled(t){this.disabled=t,this.renderDialog()}set covered(t){this.isCovered=t,this.renderDialog()}set preventDrops(t){this.preventFileDrops=t,this.renderDialog()}set extraControls(t){this.controls=t,this.renderDialog()}set extraHeader(t){this.header=t,this.renderDialog()}set contentClass(t){this.bodyClass=t,this.renderDialog()}set autofocusClose(t){this.focusClose=t,this.renderDialog()}connectedCallback(){this.renderDialog()}syncOpen(t){let i=this.querySelector("dialog");i&&(t&&!i.open?i.showModal():!t&&i.open&&i.close())}renderDialog(){!this.isConnected||!this.eventHost||me(o`
+    `}};customElements.define("axis-device-list",sa);var na=class extends HTMLElement{constructor(){super(...arguments);this.titleText="";this.subtitleText="";this.body=p;this.kind="";this.disabled=!1;this.isCovered=!1;this.preventFileDrops=!1;this.controls=p;this.header=p;this.bodyClass="";this.focusClose=!1;this.eventHost=null;this.requestClose=t=>{t.preventDefault(),t.stopPropagation(),this.dispatchEvent(new Event("axis-close"))};this.requestCancel=t=>{t.preventDefault(),t.stopPropagation(),this.dispatchEvent(new CustomEvent("axis-cancel",{detail:t}))};this.preventDrop=t=>{this.preventFileDrops&&t.preventDefault()}}set eventContext(t){this.eventHost=t,this.renderDialog()}set heading(t){this.titleText=t,this.renderDialog()}set subheading(t){this.subtitleText=t,this.renderDialog()}set content(t){this.body=t,this.renderDialog()}set dialogClass(t){this.kind=t,this.renderDialog()}set closeDisabled(t){this.disabled=t,this.renderDialog()}set covered(t){this.isCovered=t,this.renderDialog()}set preventDrops(t){this.preventFileDrops=t,this.renderDialog()}set extraControls(t){this.controls=t,this.renderDialog()}set extraHeader(t){this.header=t,this.renderDialog()}set contentClass(t){this.bodyClass=t,this.renderDialog()}set autofocusClose(t){this.focusClose=t,this.renderDialog()}connectedCallback(){this.renderDialog()}syncOpen(t){let i=this.querySelector("dialog");i&&(t&&!i.open?i.showModal():!t&&i.open&&i.close())}renderDialog(){!this.isConnected||!this.eventHost||me(o`
         <dialog
           class="axis-dialog ${this.kind}"
           aria-labelledby=${`${this.kind||"axis-dialog"}-title`}
+          aria-describedby=${this.subtitleText?`${this.kind||"axis-dialog"}-subtitle`:p}
           ?data-covered=${this.isCovered}
           @cancel=${this.requestCancel}
           @dragover=${this.preventDrop}
@@ -5948,19 +5946,20 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
         >
           <div class="dialog-header">
             <header class="dialog-heading">
-              <h2 id=${`${this.kind||"axis-dialog"}-title`}>
-                ${this.titleText}
-              </h2>
+              <div class="dialog-title">
+                <h2 id=${`${this.kind||"axis-dialog"}-title`}>
+                  ${this.titleText}
+                </h2>
+                ${this.subtitleText?o`<p class="meta" id=${`${this.kind||"axis-dialog"}-subtitle`}>${this.subtitleText}</p>`:p}
+              </div>
               <div class="dialog-controls">
                 ${this.controls}
-                <button
-                  type="button"
+                <axis-button
                   ?autofocus=${this.focusClose}
                   ?disabled=${this.disabled}
                   @click=${this.requestClose}
+                  >Close</axis-button
                 >
-                  Close
-                </button>
               </div>
             </header>
             ${this.header}
@@ -6008,8 +6007,7 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
             <h1 tabindex="-1">Axis devices</h1>
             ${this.renderConnectionStatus(s)}
           </div>
-          <button
-            type="button"
+          <axis-button
             class="updates-trigger"
             aria-label="Updates"
             aria-description=${this.firmwareUpdates.progressLabel}
@@ -6017,16 +6015,17 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
             ?disabled=${!i||this.deviceSettings.saving}
             @click=${this.firmwareUpdates.show}
           >
-            ${Pi(this.firmwareUpdates.indicator)} Updates
-          </button>
-          <button
-            type="button"
+            <span class="updates-label"
+              >${Pi(this.firmwareUpdates.indicator)} Updates</span
+            >
+          </axis-button>
+          <axis-button
             class="server-settings-trigger"
             ?disabled=${!i||this.deviceSettings.saving}
             @click=${()=>{this.events.close(),this.serverSettings.open()}}
           >
             Server settings
-          </button>
+          </axis-button>
         </header>
         ${n?p:r}
         <axis-device-list
@@ -6056,15 +6055,14 @@ ${typeof s.result=="string"?s.result:JSON.stringify(s.result,null,2)}</pre>
         @pointercancel=${()=>{this.backdropPressed=!1}}
         @click=${c=>{let l=c.target;this.backdropPressed&&l instanceof HTMLDialogElement&&In(l,c)&&this.dismissDevice(c),this.backdropPressed=!1}}
         @axis-cancel=${c=>{let l=c.detail;if(this.deviceSettings.settings){l.preventDefault(),this.deviceSettings.settingsPending||this.deviceSettings.closeSettings();return}if(this.applications.applicationsOpen){l.preventDefault(),this.applications.closeApplications();return}this.dismissDevice(l)}}
-        .extraControls=${t?o`<button
-                type="button"
+        .extraControls=${t?o`<axis-button
                 class="settings-trigger"
-                aria-pressed=${String(this.deviceSettings.settings!==null)}
+                .pressed=${this.deviceSettings.settings!==null}
                 ?disabled=${!i||this.deviceWritePending}
                 @click=${()=>this.deviceSettings.settings?this.deviceSettings.closeSettings():this.deviceSettings.openSettings(t.serial)}
               >
                 Settings
-              </button>`:p}
+              </axis-button>`:p}
         .extraHeader=${t?o`<nav class="actions device-views" aria-label="Device views">
                 ${uo.map(c=>o`
                     <axis-button

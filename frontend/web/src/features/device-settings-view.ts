@@ -29,12 +29,11 @@ export class DeviceSettingsView {
           value
             ? this.renderSettingsForm(value)
             : this.controller.settingsError
-              ? html`<button
-                  type="button"
-                  @click=${() => this.controller.closeSettings()}
-                >
-                  Back
-                </button>`
+              ? html`<div class="actions">
+                  <axis-button @click=${() => this.controller.closeSettings()}
+                    >Back</axis-button
+                  >
+                </div>`
               : html`<p role="status">Loading settings…</p>`
         }
       </axis-card>

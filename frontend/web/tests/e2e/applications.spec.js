@@ -1501,8 +1501,8 @@ test("installs a reviewed new application from the server catalog", async ({
   await firstRow.click();
   await expect(firstRow).toHaveAttribute("aria-expanded", "true");
   await expect(first.locator("axis-button").first()).toHaveAttribute(
-    "variant",
-    "brand",
+    "expanded",
+    "",
   );
   await expect(
     first.getByRole("region", { name: "Versions of New 0 (new0)" }),
@@ -1613,13 +1613,12 @@ test("installs a reviewed new application from the server catalog", async ({
   );
   await lastRow.click();
   await expect(firstRow).toHaveAttribute("aria-expanded", "false");
-  await expect(first.locator("axis-button").first()).toHaveAttribute(
-    "variant",
-    "neutral",
+  await expect(first.locator("axis-button").first()).not.toHaveAttribute(
+    "expanded",
   );
   await expect(last.locator("axis-button").first()).toHaveAttribute(
-    "variant",
-    "brand",
+    "expanded",
+    "",
   );
   await last.getByRole("button", { name: /^Version 1\.0\.0 / }).click();
   const lastDetail = page.getByRole("dialog", { name: "New 5 — 1.0.0" });

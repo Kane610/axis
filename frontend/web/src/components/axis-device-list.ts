@@ -159,8 +159,6 @@ export class AxisDeviceList extends LitElement {
                       return html`
                         <li>
                           <axis-button
-                            variant=${device.serial === this.selected ? "brand" : "neutral"}
-                            appearance=${device.serial === this.selected ? "accent" : "outlined"}
                             .pressed=${device.serial === this.selected}
                             ?disabled=${!this.connected}
                             @click=${() => this.dispatchEvent(new CustomEvent("axis-select", { detail: device.serial }))}

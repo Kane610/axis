@@ -20,11 +20,14 @@ test("dialog controls respond to hover in both themes", async ({ page }) => {
   }
   const settings = dialog.getByRole("button", { name: "Settings" });
   await page.mouse.move(0, 0);
-  await settings.evaluate((button) => (button.disabled = true));
+  await dialog
+    .locator("axis-button.settings-trigger")
+    .evaluate((button) => (button.disabled = true));
+  await expect(settings).toBeDisabled();
   const disabledBackground = await settings.evaluate(
     (element) => getComputedStyle(element).backgroundColor,
   );
-  await settings.hover();
+  await settings.hover({ force: true });
   await expect(settings).toHaveCSS("background-color", disabledBackground);
 });
 

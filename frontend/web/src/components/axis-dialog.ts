@@ -1,7 +1,9 @@
 import { html, nothing, render, type TemplateResult } from "lit";
+import "./axis-button";
 
 export class AxisDialog extends HTMLElement {
   private titleText = "";
+  private subtitleText = "";
   private body: TemplateResult | typeof nothing = nothing;
   private kind = "";
   private disabled = false;
@@ -20,6 +22,12 @@ export class AxisDialog extends HTMLElement {
 
   set heading(value: string) {
     this.titleText = value;
+    this.renderDialog();
+  }
+
+  /** What the title names, such as its API and version; empty for none. */
+  set subheading(value: string) {
+    this.subtitleText = value;
     this.renderDialog();
   }
 
@@ -102,6 +110,7 @@ export class AxisDialog extends HTMLElement {
         <dialog
           class="axis-dialog ${this.kind}"
           aria-labelledby=${`${this.kind || "axis-dialog"}-title`}
+          aria-describedby=${this.subtitleText ? `${this.kind || "axis-dialog"}-subtitle` : nothing}
           ?data-covered=${this.isCovered}
           @cancel=${this.requestCancel}
           @dragover=${this.preventDrop}
@@ -109,19 +118,20 @@ export class AxisDialog extends HTMLElement {
         >
           <div class="dialog-header">
             <header class="dialog-heading">
-              <h2 id=${`${this.kind || "axis-dialog"}-title`}>
-                ${this.titleText}
-              </h2>
+              <div class="dialog-title">
+                <h2 id=${`${this.kind || "axis-dialog"}-title`}>
+                  ${this.titleText}
+                </h2>
+                ${this.subtitleText ? html`<p class="meta" id=${`${this.kind || "axis-dialog"}-subtitle`}>${this.subtitleText}</p>` : nothing}
+              </div>
               <div class="dialog-controls">
                 ${this.controls}
-                <button
-                  type="button"
+                <axis-button
                   ?autofocus=${this.focusClose}
                   ?disabled=${this.disabled}
                   @click=${this.requestClose}
+                  >Close</axis-button
                 >
-                  Close
-                </button>
               </div>
             </header>
             ${this.header}

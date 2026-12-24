@@ -747,8 +747,7 @@ class AxisApp extends LitElement {
             <h1 tabindex="-1">Axis devices</h1>
             ${this.renderConnectionStatus(status)}
           </div>
-          <button
-            type="button"
+          <axis-button
             class="updates-trigger"
             aria-label="Updates"
             aria-description=${this.firmwareUpdates.progressLabel}
@@ -756,10 +755,11 @@ class AxisApp extends LitElement {
             ?disabled=${!connected || this.deviceSettings.saving}
             @click=${this.firmwareUpdates.show}
           >
-            ${updateGraphic(this.firmwareUpdates.indicator)} Updates
-          </button>
-          <button
-            type="button"
+            <span class="updates-label"
+              >${updateGraphic(this.firmwareUpdates.indicator)} Updates</span
+            >
+          </axis-button>
+          <axis-button
             class="server-settings-trigger"
             ?disabled=${!connected || this.deviceSettings.saving}
             @click=${() => {
@@ -768,7 +768,7 @@ class AxisApp extends LitElement {
             }}
           >
             Server settings
-          </button>
+          </axis-button>
         </header>
         ${hasView ? nothing : error}
         <axis-device-list
@@ -833,15 +833,14 @@ class AxisApp extends LitElement {
         }}
         .extraControls=${
           device
-            ? html`<button
-                type="button"
+            ? html`<axis-button
                 class="settings-trigger"
-                aria-pressed=${String(this.deviceSettings.settings !== null)}
+                .pressed=${this.deviceSettings.settings !== null}
                 ?disabled=${!connected || this.deviceWritePending}
                 @click=${() => (this.deviceSettings.settings ? this.deviceSettings.closeSettings() : this.deviceSettings.openSettings(device.serial))}
               >
                 Settings
-              </button>`
+              </axis-button>`
             : nothing
         }
         .extraHeader=${

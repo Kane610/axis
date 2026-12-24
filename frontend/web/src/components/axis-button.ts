@@ -9,8 +9,8 @@ import {
 
 export class AxisButton extends Button {
   static properties = {
-    expanded: { type: Boolean },
-    pressed: { type: Boolean },
+    expanded: { type: Boolean, reflect: true },
+    pressed: { type: Boolean, reflect: true },
     busy: { type: Boolean, reflect: true },
   };
 
@@ -62,8 +62,16 @@ export class AxisButton extends Button {
           min-block-size: var(--axis-control-height);
           block-size: auto;
           padding-block: var(--axis-space-2);
+          /* Links and buttons get the same height. */
+          line-height: normal;
           white-space: normal;
           overflow-wrap: anywhere;
+        }
+        /* Set through the properties Web Awesome reads, so hover keeps them. */
+        :host(:is([pressed], [expanded])) .button {
+          --wa-color-on-quiet: var(--axis-color-primary);
+          --wa-color-border-loud: var(--axis-color-primary);
+          background: var(--axis-color-surface-muted);
         }
         :host([busy]) .button {
           border-color: transparent;

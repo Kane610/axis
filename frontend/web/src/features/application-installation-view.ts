@@ -80,7 +80,6 @@ export class ApplicationInstallationView {
                   <axis-button
                     ?disabled=${!connected || this.applications.applicationPending}
                     .expanded=${this.applications.installation.expandedApp === name}
-                    variant=${this.applications.installation.expandedApp === name ? "brand" : "neutral"}
                     @click=${() => {
                       this.applications.installation.expandedApp =
                         this.applications.installation.expandedApp === name

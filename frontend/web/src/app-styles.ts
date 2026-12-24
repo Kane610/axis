@@ -56,6 +56,11 @@ export const appStyles = css`
   .app-heading h1 {
     margin-block-end: 0;
   }
+  .updates-label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--axis-space-2);
+  }
   .connection-heading {
     display: inline-block;
     min-inline-size: 0;
@@ -148,35 +153,31 @@ export const appStyles = css`
     padding: var(--axis-space-4);
     border-block-end: var(--axis-border-width) solid var(--axis-color-border);
   }
+  /*
+   * The controls stay in the corner and the title wraps between words beside
+   * them. It takes the whole row only when one word is too long for that.
+   */
   .dialog-heading {
-    flex-wrap: nowrap;
     align-items: start;
+    gap: var(--axis-space-2);
   }
-  .dialog-header h2 {
-    margin: 0;
+  .dialog-title {
+    flex: 1 1 min-content;
     min-inline-size: 0;
-    overflow-wrap: anywhere;
+    max-inline-size: 100%;
+  }
+  .dialog-title > h2 {
+    overflow-wrap: break-word;
+  }
+  /* Only the title decides whether the controls fit beside it. */
+  .dialog-title > p {
+    contain: inline-size;
   }
   .dialog-controls {
     display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    flex: none;
     gap: var(--axis-space-2);
-  }
-  .dialog-controls button:not(:disabled),
-  .server-settings-trigger:not(:disabled),
-  .updates-trigger:not(:disabled) {
-    cursor: pointer;
-  }
-  .updates-trigger {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--axis-space-2);
-  }
-  .dialog-controls button:not(:disabled):hover,
-  .server-settings-trigger:not(:disabled):hover,
-  .updates-trigger:not(:disabled):hover {
-    background: var(--axis-color-surface-muted);
+    margin-inline-start: auto;
   }
   .server-interfaces label {
     display: flex;
@@ -264,15 +265,13 @@ export const appStyles = css`
   }
   input,
   select,
-  textarea,
-  button {
+  textarea {
     font: inherit;
     color: inherit;
   }
   input:not([type="checkbox"]),
   select,
-  textarea,
-  button {
+  textarea {
     min-block-size: var(--axis-control-height);
     padding-inline: var(--axis-space-3);
     border: var(--axis-border-width) solid var(--axis-color-control-border);

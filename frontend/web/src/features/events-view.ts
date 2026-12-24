@@ -197,8 +197,6 @@ export class EventsView {
               html`<li>
                 <axis-button
                   data-event-source=${event.sourceLabel}
-                  variant=${source === key ? "brand" : "neutral"}
-                  appearance=${source === key ? "accent" : "outlined"}
                   .pressed=${source === key}
                   @click=${() => this.events.selectSource(source)}
                   ><span class="application-info">

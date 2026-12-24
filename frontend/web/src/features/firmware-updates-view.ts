@@ -505,8 +505,6 @@ function renderSelection(updates: FirmwareUpdatesController) {
     <div class="firmware-update-toolbar">
       <div class="firmware-filter" role="group" aria-label="Show">
         <axis-button
-          variant=${updates.showAll ? "neutral" : "brand"}
-          appearance=${updates.showAll ? "outlined" : "accent"}
           .pressed=${!updates.showAll}
           @click=${() => {
             updates.showAll = false;
@@ -514,8 +512,6 @@ function renderSelection(updates: FirmwareUpdatesController) {
           >Needs attention</axis-button
         >
         <axis-button
-          variant=${updates.showAll ? "brand" : "neutral"}
-          appearance=${updates.showAll ? "accent" : "outlined"}
           .pressed=${updates.showAll}
           @click=${() => {
             updates.showAll = true;
