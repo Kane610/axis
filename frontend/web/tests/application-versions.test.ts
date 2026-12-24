@@ -1,5 +1,8 @@
 import { expect, test } from "vitest";
-import { compareApplicationVersions } from "../src/application-versions";
+import {
+  compareApplicationVersions,
+  sameApplicationVersion,
+} from "../src/application-versions";
 
 test("sorts shuffled versions numerically, newest first", () => {
   expect(
@@ -36,4 +39,15 @@ test("keeps unrecognized versions last in their original order", () => {
       compareApplicationVersions,
     ),
   ).toEqual(["1.0.0", "beta", "2.0.0-01", "", "01.0.0"]);
+});
+
+test("reads the versions that older devices write in their own way", () => {
+  // AXIS OS 9.80 lists version 4.5.10 as 4.5-10.
+  expect(sameApplicationVersion("4.5-10", "4.5.10")).toBe(true);
+  expect(
+    ["4.5-9", "4.5.10", "4.5-11"].sort(compareApplicationVersions),
+  ).toEqual(["4.5-11", "4.5.10", "4.5-9"]);
+  expect(sameApplicationVersion("4.5-10", "4.5.10-1")).toBe(false);
+  expect(sameApplicationVersion("beta", "beta")).toBe(true);
+  expect(sameApplicationVersion("beta", "gamma")).toBe(false);
 });

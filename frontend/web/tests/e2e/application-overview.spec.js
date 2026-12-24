@@ -1,5 +1,15 @@
 import { expect, test } from "@playwright/test";
-import { fail, openSample, overview } from "./screens.js";
+import {
+  batch,
+  fail,
+  newerPackages,
+  openSample,
+  otherPackages,
+  otherVendor,
+  overview,
+  packageJob,
+  updatable,
+} from "./screens.js";
 
 /** Open Updates at Applications, and record what the server is asked. */
 async function openApplications(page, answers = {}) {
@@ -100,7 +110,7 @@ test("an application opens over the list, and its device is read again after it"
       ...overview,
       applications: overview.applications.map((row) =>
         row.device === "A1" && row.name === "people_counter"
-          ? { ...row, version, update: version === "3.0.0" ? "" : "3.0.0" }
+          ? { ...row, version, choices: version === "3.0.0" ? [] : row.choices }
           : row,
       ),
     }),
@@ -152,4 +162,294 @@ test("focus returns to the row when its device closes", async ({ page }) => {
   await expect(page.locator("dialog[open]")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await expect(analytics).toBeFocused();
+});
+
+test("selected applications are reviewed and updated in one batch", async ({
+  page,
+}) => {
+  let progress = batch();
+  const started = [];
+  const { updates, asked } = await openApplications(page, {
+    "applications/check": updatable,
+    "applications/overview": {
+      ...updatable,
+      applications: updatable.applications.map((row) =>
+        row.name === "objectanalytics"
+          ? { ...row, version: "1.12.0", update: "", choices: [] }
+          : row,
+      ),
+    },
+    "device/acap-updates": (message) =>
+      message.device === "A2"
+        ? fail("Cannot reach the device.")
+        : newerPackages(message),
+    "updates/progress": () => progress,
+    "updates/start-applications": (message) => {
+      started.push(message);
+      return (progress = {
+        ...batch(
+          packageJob("1", "A1", "uploading"),
+          packageJob("2", "A1", "queued"),
+        ),
+        revision: 2,
+      });
+    },
+  });
+  const select = (count) =>
+    updates.getByRole("button", { name: `Update selected (${count})` });
+  await expect(select(3)).toBeEnabled();
+  await updates
+    .getByRole("checkbox", { name: "Include AXIS Object Analytics" })
+    .uncheck();
+  await expect(select(2)).toBeEnabled();
+  await updates.getByRole("button", { name: "Clear selection" }).click();
+  await expect(select(0)).toBeDisabled();
+  await updates.getByRole("button", { name: "Select all eligible" }).click();
+  await select(3).click();
+
+  const question = updates.getByRole("group", {
+    name: "Update 2 applications on 1 device?",
+  });
+  await expect(question).toBeFocused();
+  await expect(question.getByRole("listitem")).toHaveText([
+    "AXIS Object Analytics on Front door: 1.10.0 → 1.12.0",
+    "People Counter on Front door: 2.0.0 → 3.0.0",
+  ]);
+  await expect(question).toContainText(
+    "Unknown for People Counter on Front door: AXIS OS compatibility is unknown.",
+  );
+  await expect(question).toContainText(
+    "Left out Entrance: Cannot reach the device.",
+  );
+  expect(started).toEqual([]);
+  await question.getByRole("button", { name: "Confirm updates (2)" }).click();
+
+  const counter = updates.getByRole("region", {
+    name: "People Counter on Front door",
+  });
+  await expect(counter.first()).toContainText("Uploading package");
+  await expect(updates.getByRole("checkbox")).toHaveCount(0);
+  expect(started).toHaveLength(1);
+  expect(started[0]).toMatchObject({
+    confirmed: true,
+    concurrency: 1,
+    updates: [
+      {
+        device: "A1",
+        filename: "objectanalytics_1.12.0.eap",
+        version: "1.10.0",
+        status: "Running",
+        vendor: "Example Ltd",
+        warnings: [],
+      },
+      {
+        device: "A1",
+        filename: "people_counter_3.0.0.eap",
+        version: "2.0.0",
+        warnings: ["AXIS OS compatibility is unknown."],
+      },
+    ],
+  });
+
+  // The page follows the server until the batch is over.
+  progress = {
+    ...batch(
+      packageJob("1", "A1", "updated", "The device reports the new version."),
+      packageJob(
+        "2",
+        "A1",
+        "failed",
+        "The device has version 2.0.0.",
+        "Refused.",
+      ),
+    ),
+    revision: 3,
+  };
+  await expect(updates.getByRole("alert")).toHaveText(
+    "Refused. The device has version 2.0.0.",
+  );
+  asked.length = 0;
+  await updates
+    .getByRole("button", { name: "Back to available updates" })
+    .click();
+  await expect(select(2)).toBeEnabled();
+  expect(asked).toEqual(["overview"]);
+});
+
+test("Update on a row asks about that application, and focus returns to it", async ({
+  page,
+}) => {
+  const { updates } = await openApplications(page, {
+    "applications/check": updatable,
+    "device/acap-updates": newerPackages,
+  });
+  const update = updates.getByRole("button", {
+    name: "Update People Counter on Entrance",
+  });
+  await update.press("Enter");
+  const question = updates.getByRole("group", {
+    name: "Update 1 application on 1 device?",
+  });
+  await expect(question.getByRole("listitem")).toContainText("on Entrance");
+  await expect(question).toContainText(
+    "Unknown: AXIS OS compatibility is unknown.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await expect(update).toBeFocused();
+});
+
+test("a package from another vendor is chosen by hand, and may replace the old one", async ({
+  page,
+}) => {
+  let progress = batch();
+  const started = [];
+  const { updates } = await openApplications(page, {
+    "applications/check": otherVendor,
+    "device/acap-updates": otherPackages,
+    "updates/progress": () => progress,
+    "updates/start-applications": (message) => {
+      started.push(message);
+      return (progress = {
+        ...batch(packageJob("1", "A2", "removing")),
+        revision: 2,
+      });
+    },
+  });
+  const row = updates.getByRole("listitem", {
+    name: "People Counter on Entrance",
+  });
+  const caution = "Version 4.0.0 is from another vendor, Other Ltd.";
+  await expect(row).toContainText(caution);
+  await expect(row.locator(".warning-mark")).toBeVisible();
+  const include = row.getByRole("checkbox");
+  const update = row.getByRole("button", { name: "Update People" });
+  await expect(include).toBeDisabled();
+  await expect(update).toBeDisabled();
+  // Front door has a package from its own vendor, which is taken by default.
+  const versions = updates.getByRole("combobox", { name: /^Version of/ });
+  const front = updates.getByRole("combobox", {
+    name: "Version of People Counter on Front door",
+  });
+  await expect(front).toHaveValue("people_counter_3.0.0.eap");
+  await expect(front.getByRole("option")).toHaveText([
+    "4.0.0 · Other Ltd",
+    "3.0.0",
+  ]);
+  await expect(
+    updates.getByRole("button", { name: "Update selected (1)" }),
+  ).toBeEnabled();
+
+  // One choice in the heading is enough for all devices of the application.
+  await versions.first().selectOption({ label: "4.0.0 · Other Ltd" });
+  await expect(include).toBeChecked();
+  for (const select of await versions.all())
+    await expect(select).toHaveValue(/4\.0\.0/);
+  await expect(
+    updates.getByRole("button", { name: "Update selected (2)" }),
+  ).toBeEnabled();
+  await update.click();
+  const question = updates.getByRole("group", {
+    name: /^Update 1 application/,
+  });
+  await expect(question).toContainText(
+    "Review: Vendor differs from the installed application.",
+  );
+  const remove = question.getByRole("checkbox", {
+    name: "Remove the old application first if the vendor differs",
+  });
+  await expect(remove).not.toBeChecked();
+  // What only counts for a new installation shows when that is agreed to.
+  const unknown = question.getByText("Unknown: Package vendor is unknown.");
+  await expect(unknown).toHaveCount(0);
+  await remove.check();
+  await expect(unknown).toBeVisible();
+  await question.getByRole("button", { name: "Confirm updates (1)" }).click();
+  await expect(
+    updates.getByRole("region", { name: "People Counter on Entrance" }),
+  ).toContainText("Removing old application");
+  expect(started).toMatchObject([
+    {
+      replace: true,
+      updates: [{ device: "A2", filename: "people_counter_4.0.0.eap" }],
+    },
+  ]);
+});
+
+test("the selectors show what is chosen, also when the choices change", async ({
+  page,
+}) => {
+  const [front, entrance] = otherVendor.applications;
+  const newest = {
+    filename: "people_counter_5.0.0.eap",
+    version: "5.0.0",
+    vendor: "Example Ltd",
+    caution: "",
+  };
+  // Entrance cannot have 5.0.0, which comes to the folder later.
+  let applications = [front, entrance];
+  const { updates } = await openApplications(page, {
+    "applications/check": () => ({ ...otherVendor, applications }),
+  });
+  const select = (name) =>
+    updates.getByRole("combobox", {
+      name: `Version of People Counter on ${name}`,
+    });
+  await select("Front door").selectOption("3.0.0");
+  applications = [{ ...front, choices: [newest, ...front.choices] }, entrance];
+  await updates.getByRole("button", { name: "Check devices" }).click();
+  await expect(select("Front door").getByRole("option")).toHaveCount(3);
+  await expect(select("Front door")).toHaveValue("people_counter_3.0.0.eap");
+
+  const all = select("all devices");
+  await all.selectOption("5.0.0");
+  await expect(select("Front door")).toHaveValue(newest.filename);
+  await expect(select("Entrance")).toHaveValue("");
+  // The devices differ, so the heading does not claim a version for all.
+  await expect(all).toHaveValue("");
+  await updates.getByRole("button", { name: "Select all eligible" }).click();
+  await all.selectOption({ label: "4.0.0 · Other Ltd" });
+  await expect(all).toHaveValue("4.0.0 Other Ltd");
+  await updates.getByRole("button", { name: "Select all eligible" }).click();
+  await expect(all).toHaveValue("");
+});
+
+test("an application that changed since the list was read is not updated", async ({
+  page,
+}) => {
+  const { updates } = await openApplications(page, {
+    "applications/check": updatable,
+    "device/acap-updates": [],
+  });
+  await updates
+    .getByRole("button", { name: "Update People Counter on Entrance" })
+    .click();
+  await expect(
+    updates.getByText(
+      "People Counter on Entrance: Version 3.0.0 is no longer an update for it.",
+    ),
+  ).toBeVisible();
+  await expect(updates.getByRole("listitem")).toHaveCount(3);
+});
+
+test("a batch shows in its own part, and holds back the other", async ({
+  page,
+}) => {
+  await openSample(page, {
+    "updates/progress": batch(packageJob("1", "A1", "uploading")),
+  });
+  const trigger = page.getByRole("button", { name: "Updates", exact: true });
+  await expect(trigger).toHaveAccessibleDescription("Updates: 0 of 1 finished");
+  await trigger.click();
+  const updates = page.getByRole("dialog", { name: "Updates" });
+  await expect(
+    updates.getByRole("region", { name: "People Counter on Front door" }),
+  ).toBeVisible();
+  await updates.getByRole("button", { name: "Firmware", exact: true }).click();
+  await expect(updates.getByRole("status").first()).toHaveText(
+    "Applications are being updated. Other updates can start when that is finished.",
+  );
+  await expect(
+    updates.getByRole("button", { name: /^Update selected/ }),
+  ).toBeDisabled();
 });

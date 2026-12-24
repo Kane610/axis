@@ -350,8 +350,13 @@ requiring legacy devices to report a modern commit state.
 
 The **Updates** button beside Server settings opens a dialog about the software
 on all saved devices. Its header has two parts, Firmware and
-[Applications](#applications-in-updates), and the chosen one stays chosen. The
-rest of this section is about Firmware.
+[Applications](#applications-in-updates), and the chosen one stays chosen. A
+part chooses what to update and asks before it starts; the bar that starts a
+batch and the batch itself are the same for all parts, and one batch runs at a
+time. It shows in the part that it belongs to, where the dialog also opens until
+the reader leaves the result. The other part then says what is being updated and
+cannot start anything until that is finished. The rest of this section is about
+Firmware, up to where it describes the bar and the batch.
 
 Group devices by model, compared the way the server compares models, with
 devices of an unknown model last. Each model gets one card for what the model
@@ -382,7 +387,12 @@ A bar after the models holds the selection count, Select all eligible, Clear
 selection, the run mode and Update selected. It sticks to the bottom of the
 dialog on wide screens and scrolls with the content on narrow ones, so it never
 covers a phone screen. Default to one device at a time. Parallel mode accepts a
-positive integer limit or all selected devices at once. Confirmation lists immutable reviewed
+positive integer limit or all selected devices at once. Each part keeps its own
+choice, because new firmware restarts the devices and applications do not. Before the question is
+asked, every device is read, four at a time. One that does not answer, or cannot
+be updated now, is left out and does not hold back the others: the question says
+which devices are left out and why, with each reason once. If none is left, the
+reasons show above the list instead. Confirmation lists immutable reviewed
 device/image choices, uses live firmware status, and warns about simultaneous
 outages. Batches use no factory reset and the device's default automatic
 commit/rollback policy; custom options remain in the existing upgrade dialog.
@@ -445,7 +455,9 @@ filtering. Keep device metadata compact, show the version transition, and put a
 fixed-size state graphic before the status label and right-aligned elapsed
 timer. Hide terminal timers without shifting the graphic or row layout; retain
 durations, filenames, response times, and technical messages in expandable
-details. Respect reduced motion and do not invent percentage progress.
+details. An update that failed, could not be verified or replaced what was there
+says so in its card, outside the details. Respect reduced motion and do not invent percentage
+progress.
 
 The server owns batch execution independently of browser requests. Keep
 progress across modal closure and socket reconnects. Subscribe to authenticated,
@@ -454,8 +466,9 @@ fallback polling while the pane is open, a batch is running, or status is
 uncertain. Never retry a submission automatically after a lost response. Block
 new submissions until server progress can be read again. Use server timestamps
 to render per-device elapsed time and exclude queue waiting. Preserve checking,
-uploading, waiting, responding, verifying, updated, awaiting-commit, failed,
-unverified, and skipped states. A device response is not proof of installation.
+uploading, removing, waiting, responding, verifying, updated, awaiting-commit,
+failed, unverified, and skipped states. A device response is not proof of
+installation.
 
 The Updates button retains a fixed-width state graphic when the pane is closed:
 animated for running/queued work, green for all attempted updates succeeding,
@@ -477,6 +490,17 @@ Verification is bounded to ten minutes. Keep previously active jobs visible
 even when catalog refresh removes their now-current image. The queue retains
 only the latest batch, in server memory; server shutdown stops queued work and
 never resumes interrupted writes. Explain this lifecycle in the modal.
+
+An application update is sent once in the same way, after checking that the
+application, its vendor and the findings about the package are the reviewed
+ones. The package is only sent a second time to replace an application that the
+reader agreed to remove. The update is done when the device lists the new
+version. A package that the device refuses has failed, and its card says which
+version is left or that the application is gone. After a lost answer the device
+may still be installing, so its list is read for up to two minutes before the
+outcome is unknown. Updates of the same device run one after the other, however
+many devices run in parallel. The server saves the list it read and tells every
+browser that the device changed.
 
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
@@ -804,6 +828,7 @@ rather than using Web Awesome elements directly:
 | [`confirmation`](src/components/axis-confirmation.ts)            | Every question before an action; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | [`message`, `failedRead`](src/components/messages.ts)            | Every error, warning and status text, and a failed read with its Retry button; see [Status and color](#status-and-color).                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | [`submitOnEnter`](src/components/forms.ts)                       | Every form that saves, reads, or asks a question first; see [Layout and type](#layout-and-type).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| [`selector`](src/components/selector.ts)                         | Every select whose options or value can change while it shows, such as a version to install.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | [`fileDrop`](src/components/file-drop.ts)                        | Every place where a file is dropped or chosen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | [`searchField`, `matchesSearch`](src/components/search-field.ts) | The field above a list that can grow long, and what it keeps; see [Button lists](#button-lists).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | [`format.ts`](src/format.ts)                                     | `joinFacts` for the facts of a supporting line, `formatMoment` for a point in time, `signatureLabel` for a package's signature.                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -983,15 +1008,39 @@ with shared setup in [helpers.js](tests/e2e/helpers.js).
 ## Applications in Updates
 
 The Applications part answers which devices have an application, in which
-version, and whether the ACAP folder has a newer one. It changes nothing on a
-device: installing, licenses, starting and stopping stay in the device's own
-Applications view.
+version, and whether the ACAP folder has a newer one, and updates them.
+Installing an application that a device does not have, downgrades, licenses,
+starting and stopping stay in the device's own Applications view.
 
 - One card per application, named as the devices name it, with its package name
   and the newest version in the folder. Under it one row per device: name,
   address, status, and the installed version with an arrow to the newer one.
 - When a newer package does not suit a device, the row says why, such as another
   architecture, also when an older one than that does.
+- A row with newer packages has a version selector like the one in Firmware,
+  newest first, and is selected from the start with the newest that needs no
+  caution. Its checkbox leaves it out of Update selected, in the same bar as in
+  Firmware, and its own Update updates it alone. Without a newer package both
+  are disabled. Select all eligible and Clear selection also hold for rows that
+  are read after them.
+- A package from another vendor is never blocked and never the default. The row
+  says so after a warning triangle (`warningMark`), the selector names the
+  vendor, and choosing it selects the row. Select all eligible goes back to the
+  packages that need no caution.
+- When several devices have something to choose, the card's heading has a
+  selector that chooses a version for all of them, whatever file their
+  architecture needs. Rows that cannot have that version stay as they are.
+- Before the question, each device is asked about its applications and the
+  packages again, as the list may be old. The server uses the same rule as for
+  the list, and an application that no longer has an update is left out alone.
+  The question lists every update with its versions, then each finding to look
+  out for once, with the updates that it is about. What was not checked, such as
+  the vendor ID, is one sentence.
+- The question offers to remove the old application first if the vendor differs.
+  It is off for every new question, and the confirm button turns into a danger
+  button with it, because data and settings are lost. The server removes an
+  application only after its device has refused the package for that reason. The
+  card of a replaced application says so, and whether the new one is stopped.
 - _Needs attention | All applications_ works like the choice in Firmware. Needs
   attention keeps the rows with a newer package. Without an ACAP folder there is
   nothing to compare with, so All applications is chosen until the reader
@@ -1064,8 +1113,10 @@ once a frame instead of on each assignment.
 | [Application records](src/features/application-records.ts)                      | Per-device application records, saved summaries and updates, current reads, and the overview's refresh progress                                                                                                                                     |
 | [Application license controller](src/features/application-license.ts)           | License removal and upload                                                                                                                                                                                                                          |
 | [Application updates controller](src/features/application-updates.ts)           | Catalog updates, and checking what was installed when an update's outcome is unknown                                                                                                                                                                |
-| [Updates dialog](src/features/updates-view.ts)                                  | The dialog about software on all devices, its two parts, and the row that both use for a device                                                                                                                                                     |
-| [Applications in Updates](src/features/application-overview.ts)                 | The list of applications on all devices, reading the devices once and on request, and following it; its presentation is [application-overview-view.ts](src/features/application-overview-view.ts)                                                   |
+| [Updates controller](src/features/updates.ts)                                   | Which part of the Updates dialog is open, and the batch that the server runs: following it, and starting, skipping and checking updates once each                                                                                                   |
+| [Updates dialog](src/features/updates-view.ts)                                  | The dialog about software on all devices, its two parts, and the row that both use for a device; [update-batch-view.ts](src/features/update-batch-view.ts) has the bar and the batch that they share                                                |
+| [Firmware in Updates](src/features/firmware-updates.ts)                         | The devices with newer firmware, the image chosen for each, parked notices, and the review before a batch; its presentation is [firmware-updates-view.ts](src/features/firmware-updates-view.ts)                                                    |
+| [Applications in Updates](src/features/application-overview.ts)                 | The list of applications on all devices, reading the devices for it, which of them to update, and the review before a batch; its presentation is [application-overview-view.ts](src/features/application-overview-view.ts)                          |
 | [Application installation controller](src/features/application-installation.ts) | Package and catalog installation, with the device's architecture and supported SDKs                                                                                                                                                                 |
 | [Applications view](src/features/applications-view.ts)                          | Application overview and details, and dialog synchronization; composes the dialog views below                                                                                                                                                       |
 | [Application dialog views](src/features/application-installation-view.ts)       | The installation, [update](src/features/application-updates-view.ts), and [license](src/features/application-license-view.ts) dialogs, and the [catalog candidates](src/features/application-candidates-view.ts) shared by installation and updates |

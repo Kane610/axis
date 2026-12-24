@@ -176,20 +176,22 @@ export async function openApp(
             result: firmwareReleases[message.device],
           }),
         );
-      } else if (message.type === "firmware/updates") {
+      } else if (message.type === "updates/progress") {
         socket.send(
           JSON.stringify({
             id: message.id,
             result: { ...firmwareProgress, server_time: Date.now() },
           }),
         );
-      } else if (message.type === "firmware/updates-start") {
+      } else if (message.type === "updates/start-firmware") {
         firmwareBatchRequests.push(message);
         firmwareProgress.revision = (firmwareProgress.revision ?? 0) + 1;
         firmwareProgress.concurrency = message.concurrency;
-        firmwareProgress.jobs = message.devices.map((item, index) => ({
+        firmwareProgress.jobs = message.updates.map((item, index) => ({
           id: `job-${index}`,
+          kind: "firmware",
           device: item.device,
+          name: "",
           filename: item.filename,
           version: "13.1",
           previous_version: item.previous.active_firmware_version,
@@ -206,7 +208,7 @@ export async function openApp(
             result: { ...firmwareProgress, server_time: Date.now() },
           }),
         );
-      } else if (message.type === "firmware/updates-skip") {
+      } else if (message.type === "updates/skip") {
         firmwareProgress.revision = (firmwareProgress.revision ?? 0) + 1;
         for (const job of firmwareProgress.jobs) {
           if (

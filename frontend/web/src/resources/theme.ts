@@ -181,6 +181,11 @@ export const contentStyles = css`
   .warning {
     color: var(--axis-color-warning);
   }
+  .warning-mark {
+    inline-size: 1.25em;
+    block-size: 1.25em;
+    vertical-align: -0.25em;
+  }
   .group {
     min-inline-size: 0;
     padding: var(--axis-space-3);

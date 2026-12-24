@@ -1,9 +1,13 @@
 const SEMVER =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
+/** How AXIS OS 9.80 lists version 4.5.2 of an application. */
+const OLDER_VERSION = /^(\d+\.\d+)-(\d+)$/;
+
 function versionParts(value: string) {
-  const match = SEMVER.exec(value);
-  if (!match || match[0] !== value) return null;
+  const version = value.replace(OLDER_VERSION, "$1.$2");
+  const match = SEMVER.exec(version);
+  if (!match || match[0] !== version) return null;
   const prerelease = match[4]?.split(".") ?? [];
   if (prerelease.some((part) => /^0\d+$/.test(part))) return null;
   return {
@@ -14,6 +18,16 @@ function versionParts(value: string) {
 
 export function isApplicationVersion(value: string): boolean {
   return versionParts(value) !== null;
+}
+
+/** Whether two versions are the same, however a device writes its own. */
+export function sameApplicationVersion(left: string, right: string): boolean {
+  return (
+    left === right ||
+    (isApplicationVersion(left) &&
+      isApplicationVersion(right) &&
+      compareApplicationVersions(left, right) === 0)
+  );
 }
 
 export function compareApplicationVersions(

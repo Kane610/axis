@@ -33,7 +33,7 @@ class _Background:
     ) -> None:
         """Choose the optional startup work without starting anything.
 
-        ``progress_changed`` is set whenever the firmware update queue changes.
+        ``progress_changed`` is set whenever the update queue changes.
         """
         self._state = state
         self._clients = clients
@@ -88,8 +88,8 @@ class _Background:
             self._progress_changed.clear()
             await self._clients.notify(
                 {
-                    "type": "firmware/updates-changed",
-                    "result": self._state.firmware_updates.read(),
+                    "type": "updates/changed",
+                    "result": self._state.updates.read(),
                 },
                 "an update notification",
             )

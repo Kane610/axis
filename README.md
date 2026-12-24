@@ -489,9 +489,29 @@ says why, such as another architecture. **Needs attention** shows applications
 with a newer package, and **All applications** everything that is installed. All
 devices are read when the part is first opened, and again with **Check
 devices**; a device that cannot be read says why and keeps what was read before.
-**Open** opens the application on that device, where it can be updated, started
-or removed, and closing the device leads back to the list. `axis applications
-list` prints the same comparison.
+**Open** opens the application on that device, where it can be started, licensed
+or removed, and closing the device leads back to the list.
+
+Applications with a newer package are selected from the start, with the newest
+version that suits the device. Another version can be chosen on the row, or for
+all devices in the heading of the application. **Update selected (N)** updates
+them on all their devices, and **Update** on a row only that one. Each device is
+read again first. The confirmation lists every update with what is known about
+its package, such as a missing signature, and names the devices that are left
+out because they did not answer. The device makes the last checks itself, and an
+interrupted or failed update can remove both versions. An update counts as done
+when the device reports the new version.
+
+A package from another vendor has a warning triangle. It is never chosen by
+itself, but it can be chosen like any other. A device refuses such an update
+when the vendor ID differs. **Remove the old application first if the vendor
+differs** in the confirmation then removes the application, with its data and
+settings, and installs the package. The new application may have to be started
+afterwards.
+
+Installing an application that a device does not have and downgrading are done on
+the device. `axis applications list` and `axis applications update` do the same
+as this part from the command line.
 
 **Firmware** groups devices by model: each model card shows the latest
 published version, whether it is in the firmware folder, its releases, and the
@@ -509,18 +529,24 @@ The server saves parked devices in the `[web]` settings of `config.toml`.
 **All devices** shows a parked device with **Unpark**, and a parked device is
 never selected for **Update selected (N)** by default.
 
-Updates run one at a time by default. Choose **In parallel** and a maximum
-number of simultaneous updates, or **All at once**, to update in parallel. The confirmation lists every selected device and image and warns
-about simultaneous outages. Batch upgrades use no factory reset and the
+The confirmation lists every selected device and image and warns about
+simultaneous outages. A device that does not answer, or has uncommitted
+firmware, is left out with the reason. Batch upgrades use no factory reset and the
 device's automatic commit/rollback defaults, and never downgrade. Use the
 per-device upgrade dialog for a downgrade or for custom reset or
 commit/rollback options.
 
+In both parts, devices are updated one at a time by default. Choose **In
+parallel** and a maximum number of simultaneous updates, or **All at once**, to
+update several. One batch runs at a time: while firmware is updated,
+applications wait, and the other way around.
+
 The server owns each batch, so closing the dialog or reconnecting a browser
 does not stop it. Once started, Updates shows only the batch's devices, version
 transitions, state graphics, and active elapsed timers (queue waiting time is
-excluded). Finished timers disappear; Details retains durations, filenames, and
-diagnostic messages. A bottom summary reports result counts and batch duration.
+excluded). An update that failed says why. Finished timers disappear; Details
+retains durations, filenames, and diagnostic messages. A bottom summary reports
+result counts and batch duration.
 **Back to available updates** returns to selection and acknowledges the result.
 The Updates button shows running, successful, failed, mixed/unverified, skipped,
 or unavailable status even while the dialog is closed. Queued devices can be
@@ -528,19 +554,20 @@ excluded individually;
 **Stop remaining queue** skips all unstarted jobs without cancelling started
 upgrades. A successful upload alone does not mean success: the server waits up
 to ten minutes for the saved serial and target firmware, and reports
-**Awaiting commit** when commitment is not confirmed. Uncertain writes are
+**Awaiting commit** when commitment is not confirmed. For an application it
+reads the device's list, for up to two minutes. Uncertain writes are
 never automatically retried. Keep the local server running: job history is
 memory-only, and server restart neither restores nor resumes a batch. A batch
-can include up to 1,000 distinct devices.
+can include up to 1,000 updates.
 
-After upload, read-only HTTP probes run about every two seconds with a
+After a firmware upload, read-only HTTP probes run about every two seconds with a
 two-second timeout. Any HTTP response establishes reachability, not identity or
 upgrade success. The server immediately publishes device-response and
 verification stages to authenticated browsers, then verifies the saved serial
 and target version with separately bounded reads. Successful verification
 refreshes saved identity without a redundant device read.
 **Check unresolved devices** repeats verification for unconfirmed or
-awaiting-commit results; it never uploads firmware again.
+awaiting-commit results; it never uploads anything again.
 
 Select **Applications** in the device navigation (or **applications** in
 Interfaces) for an overview of installed apps, their status, version, signature,
@@ -1017,7 +1044,7 @@ axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
 axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
-axis applications list
+axis applications list|update
 axis firmware releases|download
 axis doctor
 axis web
@@ -1303,9 +1330,9 @@ axis siren-config stop --all --device strobe
 devices, a few at a time, or on one with `--device`. Each row gives the
 application, its version and status, and the device. **update** names the newest
 version in the ACAP folder that suits the device, and **note** says why a newer
-one does not, such as a package built for another architecture. The folder is
-the one chosen in the web interface's **Server settings → ACAP packages**.
-Nothing is installed.
+one is not named, such as a package that is built for another architecture or
+comes from another vendor. The folder is the one chosen in the web interface's
+**Server settings → ACAP packages**. Nothing is installed.
 
 ```bash
 axis applications list
@@ -1315,6 +1342,34 @@ axis applications list --device front --json
 A device that cannot be read is named on stderr with the reason, the others are
 still listed, and the command exits with 1. A device without support for
 applications is only mentioned.
+
+`axis applications update` installs the versions in the **update** column, on
+all saved devices or on one with `--device`. Give one or more names, as they are
+listed or as the package calls them, to update only those applications.
+
+```bash
+axis applications update
+axis applications update --yes
+axis applications update "People Counter" --device front --yes
+axis applications update counter --version 2.1.0 --replace --yes
+```
+
+`--version` installs another newer version of one application than the one in the
+**update** column, also from another vendor. A device that cannot have it is left
+out with the reason, which counts as a failure. A device refuses a package whose
+vendor ID differs. With `--replace`, its application is then removed first, with
+its data and settings.
+
+It reads each device again and prints on stderr what will change, with what is
+known about each package. It then asks, or needs `--yes` when it is not run from
+the guided menus, so without `--yes` it shows what an update would do. An
+interrupted or failed update can remove both versions of an application. The
+devices are updated one at a time, and each is read afterwards. The table, or
+`--json`, gives the **result**: `updated` when the device reports the new
+version, `failed`, or `unknown` when that could not be found out. Why an update
+did not succeed is printed on stderr, and is the `message` in the JSON. A device
+that does not answer is left out, and the command exits with 1 unless every
+application was updated.
 
 ### Published firmware releases
 

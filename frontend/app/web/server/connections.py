@@ -50,6 +50,11 @@ class _Clients:
         """Say that saved device information has changed."""
         await self.notify({"type": "device/identity-updated"}, "an identity update")
 
+    async def notify_device(self, serial: str) -> None:
+        """Say that a device has changed, so what was read from it is out of date."""
+        change = {"type": "device-changed", "serial": serial}
+        await self.notify({"type": "cache/changed", "result": change}, "a change")
+
     async def close(self) -> None:
         """Close every connection because the server is stopping."""
         for socket in tuple(self.open):

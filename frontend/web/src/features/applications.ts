@@ -27,7 +27,10 @@ import {
   type CachedDeviceViews,
   type Device,
 } from "../data/devices";
-import { compareApplicationVersions } from "../application-versions";
+import {
+  compareApplicationVersions,
+  sameApplicationVersion,
+} from "../application-versions";
 import type { DeviceViews, ReadKey } from "../controllers/device-views";
 import type { ViewStatus } from "../components/axis-view-status";
 import type { DeviceCapabilities } from "./device-view-reads";
@@ -638,7 +641,10 @@ export class ApplicationsController {
       ? applications.find((item) => item.name === candidate.package.name)
       : null;
     if (candidate) {
-      if (!app || app.version !== candidate.package.version) {
+      if (
+        !app ||
+        !sameApplicationVersion(app.version, candidate.package.version)
+      ) {
         this.applicationFailed = true;
         this.applicationMessage = `Upload accepted, but the requested version could not be verified. ${app ? `The device reports ${app.nice_name || app.name} ${app.version || "unknown version"} — ${app.status || "Unknown"}.` : "The device does not report this application installed."} Refresh and review device state before trying again.`;
         return;

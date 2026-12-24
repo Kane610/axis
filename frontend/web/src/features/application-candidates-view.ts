@@ -8,20 +8,25 @@ import { isApplicationVersion } from "../application-versions";
 import { capitalize, joinFacts, signatureLabel } from "../format";
 import type { ApplicationsViewHost } from "./applications-view";
 
+/** How much is known about a finding, before the finding itself. */
+export const FINDING_LABELS: Record<
+  AcapCandidate["findings"][number]["kind"],
+  string
+> = {
+  incompatible: "Incompatible",
+  unknown: "Unknown",
+  not_checked: "Not checked",
+  review: "Review",
+};
+
 export class AcapCandidatesView {
   constructor(private readonly host: ApplicationsViewHost) {}
 
   renderAcapFindings(candidate: AcapCandidate) {
-    const labels = {
-      incompatible: "Incompatible",
-      unknown: "Unknown",
-      not_checked: "Not checked",
-      review: "Review",
-    };
     return candidate.findings.map(
       (finding) =>
         html`<p class=${finding.kind === "not_checked" ? "" : "warning"}>
-          ${labels[finding.kind]}: ${finding.message}
+          ${FINDING_LABELS[finding.kind]}: ${finding.message}
         </p>`,
     );
   }

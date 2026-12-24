@@ -8,6 +8,8 @@ import {
   readInterface,
   restartDevice,
   controlApplication,
+  type AcapUpdate,
+  type UpdateProgress,
 } from "../src/data/devices";
 import wireResults from "./fixtures/websocket.json";
 
@@ -63,10 +65,10 @@ test("delivers firmware progress notifications without an open pane or pending c
   socket.open();
   socket.message({ type: "ready" });
   socket.message({
-    type: "firmware/updates-changed",
-    result: wireResults["firmware/updates-changed"],
+    type: "updates/changed",
+    result: wireResults["updates/changed"],
   });
-  expect(changed).toHaveBeenCalledWith(wireResults["firmware/updates-changed"]);
+  expect(changed).toHaveBeenCalledWith(wireResults["updates/changed"]);
   connection.disconnect();
 });
 
@@ -390,7 +392,7 @@ test("sends the read commands and accepts the shared server responses", async ()
 
   async function check<T>(
     request: Promise<T>,
-    expected: Record<string, string>,
+    expected: Record<string, unknown>,
     result: NoInfer<T>,
   ) {
     const sent = JSON.parse(socket.sent.at(-1)!);
@@ -406,9 +408,39 @@ test("sends the read commands and accepts the shared server responses", async ()
     wireResults["device/firmware"],
   );
   await check(
-    connection.callWS("firmware/updates", {}),
-    { type: "firmware/updates" },
-    wireResults["firmware/updates"],
+    connection.callWS("updates/progress", {}),
+    { type: "updates/progress" },
+    wireResults["updates/progress"],
+  );
+  // JSON keeps neither pairs nor the fixed words of a type.
+  const [found] = wireResults["device/acap-updates"] as unknown as AcapUpdate[];
+  await check(
+    connection.callWS("device/acap-updates", { device }),
+    { type: "device/acap-updates", device },
+    [found],
+  );
+  const [{ package: file, warnings, replacement }] = found.candidates;
+  const batch = {
+    updates: [
+      {
+        device,
+        filename: file.filename,
+        digest: file.digest,
+        version: found.version,
+        status: found.status,
+        vendor: found.vendor,
+        warnings,
+        install_warnings: replacement!.warnings,
+      },
+    ],
+    concurrency: 1,
+    replace: false,
+    confirmed: true as const,
+  };
+  await check(
+    connection.callWS("updates/start-applications", batch),
+    { type: "updates/start-applications", ...batch },
+    wireResults["updates/start-applications"] as UpdateProgress,
   );
   await check(
     connection.callWS("firmware/catalog", {}),

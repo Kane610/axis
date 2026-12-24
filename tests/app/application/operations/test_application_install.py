@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from io import BytesIO
+import json
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
@@ -45,7 +46,7 @@ async def test_install_requires_confirmation_and_matching_device(
 
 
 async def test_catalog_update_checks_identity_state_and_compatibility(
-    record: DeviceRecord, device: MagicMock
+    record: DeviceRecord, device: MagicMock, wire_results: dict[str, object]
 ) -> None:
     """Only update an unchanged installed application on the verified device."""
     package = Package(
@@ -78,8 +79,7 @@ async def test_catalog_update_checks_identity_state_and_compatibility(
     )
     upload = device.vapix.applications.upload_application = AsyncMock()
     updates = await operations.application_updates(record, [package])
-    assert updates[0]["name"] == "example"
-    assert updates[0]["candidates"][0]["replacement"]["warnings"] == ()
+    assert json.loads(json.dumps(updates)) == wire_results["device/acap-updates"]
     app.version = "1.0.0-very-secret-value"
     updates = await operations.application_updates(record, [package])
     assert "very-secret-value" not in str(updates[0]["version"])
@@ -552,6 +552,7 @@ async def test_replace_catalog_application_checks_and_installs(
     )
     control = device.vapix.applications.control_application = AsyncMock()
     upload = device.vapix.applications.upload_application = AsyncMock()
+    steps: list[str] = []
     with BytesIO(b"package") as stream:
         await operations.replace_catalog_application(
             record,
@@ -564,8 +565,10 @@ async def test_replace_catalog_application_checks_and_installs(
             reviewed_vendor="Vendor",
             reviewed_warnings=(),
             reviewed_install_warnings=(),
+            report=steps.append,
         )
         upload.assert_awaited_once_with(stream)
+    assert steps == ["removed", "uploading"][not remove :]
     if remove:
         control.assert_awaited_once_with("remove", "example")
     else:
@@ -630,6 +633,7 @@ async def test_replace_stops_on_stale_or_uncertain_state(
     upload = device.vapix.applications.upload_application = AsyncMock()
     if failure == "policy_changed":
         device.vapix.applications.allow_unsigned = AsyncMock(side_effect=[False, None])
+    steps: list[str] = []
     with BytesIO(b"package") as stream, pytest.raises(OperationError) as raised:
         await operations.replace_catalog_application(
             record,
@@ -642,8 +646,11 @@ async def test_replace_stops_on_stale_or_uncertain_state(
             reviewed_vendor="Vendor",
             reviewed_warnings=(),
             reviewed_install_warnings=("changed",) if failure == "warnings" else (),
+            report=steps.append,
         )
     upload.assert_not_awaited()
+    before_removal = {"changed", "warnings", "remove_unknown"}
+    assert steps == ([] if failure in before_removal else ["removed"])
     if failure in {"changed", "warnings"}:
         control.assert_not_awaited()
     else:
@@ -687,24 +694,30 @@ async def test_replace_reports_install_failure_after_removal(
     )
     device.vapix.applications.control_application = AsyncMock()
     upload = device.vapix.applications.upload_application = AsyncMock(
-        side_effect=TimeoutError()
+        side_effect=[TimeoutError(), ApplicationControlError(3)]
     )
-    with BytesIO(b"package") as stream, pytest.raises(OperationError) as raised:
-        await operations.replace_catalog_application(
-            record,
-            stream,
-            package,
-            "1.0.0",
-            "Running",
-            remove=True,
-            confirmed=True,
-            reviewed_vendor="Vendor",
-            reviewed_warnings=(),
-            reviewed_install_warnings=(),
-        )
-    assert "Removal was accepted, but installation failed" in str(raised.value)
-    assert raised.value.outcome_unknown
-    upload.assert_awaited_once()
+    for code in (None, 3):
+        device.vapix.applications.list_applications.side_effect = [
+            {"example": app},
+            {},
+        ]
+        with BytesIO(b"package") as stream, pytest.raises(OperationError) as raised:
+            await operations.replace_catalog_application(
+                record,
+                stream,
+                package,
+                "1.0.0",
+                "Running",
+                remove=True,
+                confirmed=True,
+                reviewed_vendor="Vendor",
+                reviewed_warnings=(),
+                reviewed_install_warnings=(),
+            )
+        assert "Removal was accepted, but installation failed" in str(raised.value)
+        assert raised.value.outcome_unknown
+        assert raised.value.device_code == code
+    assert upload.await_count == 2
 
 
 @pytest.mark.parametrize(

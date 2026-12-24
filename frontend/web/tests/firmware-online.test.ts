@@ -45,7 +45,7 @@ test("checks one device, polls cached server progress, and preserves stale resul
   controller.clear();
   await Promise.resolve();
   expect(controller.result?.devices).toEqual({});
-  controller.dispose();
+  controller.connectionChanged(false);
 });
 
 test("ignores reads from an old connection and stops polling after disposal", async () => {
@@ -71,7 +71,7 @@ test("ignores reads from an old connection and stops polling after disposal", as
   call.mockResolvedValue(wireResults["firmware/online"]);
   controller.connectionChanged(true);
   await Promise.resolve();
-  controller.dispose();
+  controller.connectionChanged(false);
   await vi.advanceTimersByTimeAsync(120000);
   expect(call).toHaveBeenCalledTimes(2);
 });
@@ -167,7 +167,7 @@ test("downloads the reviewed version, polls in the background, and refreshes loc
   await controller.download("SERIAL", "1.84.4");
   expect(controller.error).toBe("Download rejected");
   expect(controller.result).toEqual(complete);
-  controller.dispose();
+  controller.connectionChanged(false);
 });
 
 test("lists one device's releases at a time, dropping late answers", async () => {
@@ -212,7 +212,7 @@ test("lists one device's releases at a time, dropping late answers", async () =>
   await controller.openReleases("SERIAL", "A9161", [], trigger);
   controller.closeReleases();
   expect(trigger.focus).toHaveBeenCalledOnce();
-  controller.dispose();
+  controller.connectionChanged(false);
 });
 
 test("reports listing failures and clears listings when the connection closes", async () => {
@@ -240,5 +240,5 @@ test("reports listing failures and clears listings when the connection closes", 
   await controller.openReleases("SERIAL", "A9161", []);
   controller.clear();
   expect(controller.releases).toBeNull();
-  controller.dispose();
+  controller.connectionChanged(false);
 });

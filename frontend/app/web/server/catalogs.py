@@ -6,14 +6,7 @@ import os
 import stat
 from typing import IO, TYPE_CHECKING, Any
 
-from app.application.acap_catalog import (
-    MAX_PACKAGE_SIZE,
-    Package,
-    PackageError,
-    inspect_package,
-    open_package,
-    scan_folder,
-)
+from app.application.acap_catalog import PackageError, scan_folder
 from app.application.errors import ErrorKind, OperationError, StorageError
 from app.application.firmware_catalog import (
     MAX_IMAGE_SIZE,
@@ -153,38 +146,6 @@ def _firmware_image(entry: dict[str, Any]) -> FirmwareImage:
         upgradeable_from=tuple(entry["upgradeable_from"]),
         source=entry["source"],
     )
-
-
-def _snapshot_acap(
-    folder: str, filename: str, digest: str, snapshot: IO[bytes]
-) -> Package:
-    """Copy the reviewed package into an immutable private upload snapshot."""
-    try:
-        with open_package(folder, filename) as source:
-            info = os.fstat(source.fileno())
-            if (
-                not stat.S_ISREG(info.st_mode)
-                or not 0 < info.st_size <= MAX_PACKAGE_SIZE
-            ):
-                msg = "Package must be a non-empty regular file up to 1 GiB."
-                raise PackageError(msg)
-            size = 0
-            while chunk := source.read(262144):
-                size += len(chunk)
-                if size > MAX_PACKAGE_SIZE:
-                    msg = "Package exceeds the 1 GiB size limit."
-                    raise PackageError(msg)
-                snapshot.write(chunk)
-        snapshot.seek(0)
-        package = inspect_package(snapshot, filename)
-        if package.digest != digest:
-            msg = "Package changed. Refresh before updating."
-            raise PackageError(msg)
-        snapshot.seek(0)
-        return package
-    except OSError as exc:
-        msg = "Cannot read the package; check folder permissions."
-        raise PackageError(msg) from exc
 
 
 def _snapshot_firmware(

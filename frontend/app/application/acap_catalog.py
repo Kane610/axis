@@ -25,6 +25,8 @@ SEMVER = re.compile(
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
 )
+# How AXIS OS 9.80 lists version 4.5.2 of an application.
+OLDER_VERSION = re.compile(r"^(\d+\.\d+)-(\d+)$")
 
 
 @dataclass(frozen=True)
@@ -331,6 +333,41 @@ def open_package(folder: str, filename: str) -> IO[bytes]:
         raise PackageError(msg) from exc
 
 
+def snapshot_package(
+    folder: str, filename: str, digest: str, snapshot: IO[bytes]
+) -> Package:
+    """Copy a reviewed package from the folder, so that later changes do not count.
+
+    ``snapshot`` is a private temporary file, which is then ready to be sent.
+    """
+    try:
+        with open_package(folder, filename) as source:
+            info = os.fstat(source.fileno())
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or not 0 < info.st_size <= MAX_PACKAGE_SIZE
+            ):
+                msg = "Package must be a non-empty regular file up to 1 GiB."
+                raise PackageError(msg)
+            size = 0
+            while chunk := source.read(262144):
+                size += len(chunk)
+                if size > MAX_PACKAGE_SIZE:
+                    msg = "Package exceeds the 1 GiB size limit."
+                    raise PackageError(msg)
+                snapshot.write(chunk)
+        snapshot.seek(0)
+        package = inspect_package(snapshot, filename)
+        if package.digest != digest:
+            msg = "Package changed. Refresh before updating."
+            raise PackageError(msg)
+        snapshot.seek(0)
+        return package
+    except OSError as exc:
+        msg = "Cannot read the package; check folder permissions."
+        raise PackageError(msg) from exc
+
+
 def scan_folder(folder: str | None) -> dict[str, Any]:
     """Inspect packages in the configured folder and report individual failures."""
     if folder is None:
@@ -358,9 +395,18 @@ def scan_folder(folder: str | None) -> dict[str, Any]:
     return {"packages": packages, "errors": errors}
 
 
+def same_version(one: str, other: str) -> bool:
+    """Tell whether two versions are the same, however a device writes its own."""
+    key = version_key(one)
+    return one == other or (key is not None and key == version_key(other))
+
+
 def version_key(value: str) -> tuple[Any, ...] | None:
-    """Return a semantic-version ordering key, or None for unknown formats."""
-    match = SEMVER.fullmatch(value)
+    """Return a semantic-version ordering key, or None for unknown formats.
+
+    An older device writes the major, minor and micro number as ``4.5-2``.
+    """
+    match = SEMVER.fullmatch(OLDER_VERSION.sub(r"\1.\2", value))
     if not match:
         return None
     prerelease = match.group(4)
@@ -407,6 +453,7 @@ class UpdateAssessment:
     findings: tuple[AssessmentFinding, ...]
     severity: int
     downgrade: bool
+    other_vendor: bool = False
 
     @property
     def warnings(self) -> tuple[str, ...]:
@@ -568,10 +615,15 @@ def assess_update(
     elif downgrade:
         findings.append(AssessmentFinding("review", "This is a downgrade."))
 
-    if not vendor.strip() or not package.vendor.strip():
+    installed_by, offered_by = vendor.strip(), package.vendor.strip()
+    other_vendor = (
+        bool(installed_by and offered_by)
+        and installed_by.casefold() != offered_by.casefold()
+    )
+    if not installed_by or not offered_by:
         findings.append(AssessmentFinding("unknown", "Vendor name cannot be compared."))
         severity = max(severity, 1)
-    elif vendor.strip().casefold() != package.vendor.strip().casefold():
+    elif other_vendor:
         findings.append(
             AssessmentFinding(
                 "review", "Vendor differs from the installed application."
@@ -588,6 +640,7 @@ def assess_update(
         tuple(findings) + environment.findings,
         max(severity, environment.severity),
         downgrade,
+        other_vendor,
     )
 
 

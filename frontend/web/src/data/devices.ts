@@ -54,10 +54,11 @@ export type FirmwareCatalog = {
   matches: Record<string, FirmwareMatch[]>;
   devices: Record<string, LastKnownDevice>;
 };
-export type FirmwareUpdateStage =
+export type UpdateStage =
   | "queued"
   | "checking"
   | "uploading"
+  | "removing"
   | "waiting"
   | "responding"
   | "verifying"
@@ -66,21 +67,28 @@ export type FirmwareUpdateStage =
   | "failed"
   | "unknown"
   | "skipped";
-export type FirmwareUpdateJob = {
+/** One update in the batch that the server carries out. */
+export type UpdateJob = {
   id: string;
+  /** What is updated: the device's firmware, or one of its applications. */
+  kind: "firmware" | "application";
   device: string;
+  /** The application's shown name; empty for firmware. */
+  name: string;
   filename: string;
   version: string;
   previous_version: string | null;
-  stage: FirmwareUpdateStage;
+  stage: UpdateStage;
   started_at: number | null;
   finished_at: number | null;
   message: string;
   upload_message: string;
   responded_at: number | null;
+  /** What was there was removed first. */
+  removed: boolean;
 };
-export type FirmwareUpdateProgress = {
-  jobs: FirmwareUpdateJob[];
+export type UpdateProgress = {
+  jobs: UpdateJob[];
   concurrency: number;
   server_time: number;
   revision: number;
@@ -90,6 +98,18 @@ export type FirmwareUpdateSelection = {
   filename: string;
   digest: string;
   previous: FirmwareReview;
+};
+/** A reviewed package for an application; nothing is sent if it has changed. */
+export type ApplicationUpdateSelection = {
+  device: string;
+  filename: string;
+  digest: string;
+  version: string;
+  status: string;
+  vendor: string;
+  warnings: string[];
+  /** The ones to acknowledge if the application is removed first. */
+  install_warnings: string[];
 };
 
 export type Discovery = {
@@ -193,17 +213,32 @@ export type AcapCatalog = {
   error: string;
 };
 
-/** One application on one device, with the newer package for it, if any. */
-export type InstalledApplication = {
+/** A newer package that a device may run in place of its application. */
+export type PackageChoice = {
+  filename: string;
+  version: string;
+  vendor: string;
+  /** Why it takes somebody to choose it, or "" when it is taken by default. */
+  caution: string;
+};
+
+/** What an application can be updated with, by one rule on the server. */
+export type NewerPackages = {
+  /** The version of the first choice without a caution, or "". */
+  update: string;
+  /** Why that is not a newer version still, or "". */
+  reason: string;
+  /** The packages in the ACAP folder to choose from, the newest first. */
+  choices: PackageChoice[];
+};
+
+/** One application on one device, with the newer packages for it, if any. */
+export type InstalledApplication = NewerPackages & {
   device: string;
   name: string;
   nice_name: string;
   version: string;
   status: string;
-  /** The newest version in the ACAP folder that suits the device, or "". */
-  update: string;
-  /** Why a version there that is newer still does not suit it, or "". */
-  reason: string;
 };
 
 /** The applications on all saved devices, as they were last read. */
@@ -230,10 +265,11 @@ export type ApplicationOverview = {
   >;
 };
 
-export type AcapUpdate = {
+export type AcapUpdate = NewerPackages & {
   name: string;
   version: string;
   status: string;
+  vendor: string;
   candidates: AcapCandidate[];
 };
 

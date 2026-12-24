@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING
 from aiohttp import web
 
 from app.application.diagnostics import RequestLog, record_device_requests
-from app.application.firmware_updates import FirmwareUpdates
 from app.application.sessions import DeviceSessions
+from app.application.update_queue import UpdateQueue
 from app.web.cache import DeviceViewCache
 from app.web.firmware_online import OnlineFirmwareChecks
 from app.web.server.access import WebAccess
@@ -18,8 +18,8 @@ from app.web.server.background import _Background
 from app.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
 from app.web.server.connections import MAX_MESSAGE_SIZE, _Clients, _Connection
 from app.web.server.coordination import _DeviceReadCoordinator
-from app.web.server.firmware_jobs import _FirmwareJobs
 from app.web.server.state import _ServerState
+from app.web.server.update_jobs import _updaters
 from app.web.server.uploads import _Uploads
 
 if TYPE_CHECKING:
@@ -50,7 +50,7 @@ def create_app(
     cache = DeviceViewCache(registry.path)
     reads = _DeviceReadCoordinator(sessions)
     firmware_catalog = _FirmwareCatalog(registry)
-    jobs = _FirmwareJobs(registry, cache, reads, clients)
+    updaters = _updaters(registry, cache, reads, clients)
     progress_changed = asyncio.Event()
     state = _ServerState(
         application_checks=_ApplicationChecks(),
@@ -58,13 +58,15 @@ def create_app(
         catalog=_AcapCatalog(registry),
         firmware_catalog=firmware_catalog,
         firmware_online=OnlineFirmwareChecks(registry, cache, firmware_catalog.refresh),
-        firmware_updates=FirmwareUpdates(
-            jobs.execute, verify=jobs.recheck, on_change=progress_changed.set
-        ),
         reads=reads,
         registry=registry,
         startup_cancel=asyncio.Event(),
         startup_errors={},
+        updates=UpdateQueue(
+            lambda job: updaters[job.kind].execute(job),
+            verify=lambda job: updaters[job.kind].recheck(job),
+            on_change=progress_changed.set,
+        ),
     )
     background = _Background(
         state,
@@ -95,7 +97,7 @@ def create_app(
         return socket
 
     async def shutdown(_application: web.Application) -> None:
-        await state.firmware_updates.close()
+        await state.updates.close()
         if client_connected is not None:
             client_connected.set()
         await clients.close()

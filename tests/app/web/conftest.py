@@ -1,8 +1,6 @@
 """Provide a registry and a running web server for the web tests."""
 
 from datetime import UTC, datetime
-import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -19,19 +17,10 @@ from tests.app.web.helpers import TOKEN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
     from typing import Any
 
     from aiohttp.test_utils import TestClient
-
-
-@pytest.fixture(scope="module")
-def wire_results() -> dict[str, object]:
-    """Load the response examples shared with the TypeScript client tests."""
-    path = (
-        Path(__file__).resolve().parents[3]
-        / "frontend/web/tests/fixtures/websocket.json"
-    )
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 @pytest.fixture

@@ -57,10 +57,6 @@ export class OnlineFirmwareController {
     if (connected) void this.load();
   }
 
-  dispose(): void {
-    this.connectionChanged(false);
-  }
-
   clear(): void {
     this.result = null;
     this.error = "";

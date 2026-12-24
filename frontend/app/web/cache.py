@@ -284,11 +284,10 @@ def _sanitize_view(  # noqa: PLR0911 - each cached view has a distinct validated
     if view == "applications":
         application_result: list[dict[str, object]] = []
         for item in _items(value):
-            entry = _record(
-                item,
-                {"name", "nice_name", "status", "version", "signature_status"},
-                allow_extra=allow_extra,
-            )
+            keys = {"name", "nice_name", "status", "version", "signature_status"}
+            if isinstance(item, dict) and "vendor" in item:
+                keys.add("vendor")
+            entry = _record(item, keys, allow_extra=allow_extra)
             application_result.append(
                 {
                     "name": _text(entry["name"]),
@@ -298,6 +297,8 @@ def _sanitize_view(  # noqa: PLR0911 - each cached view has a distinct validated
                     "signature_status": _nullable_text(entry["signature_status"]),
                 }
             )
+            if "vendor" in entry:
+                application_result[-1]["vendor"] = _text(entry["vendor"])
         return application_result
     if view == "policy":
         if type(value) is not bool:

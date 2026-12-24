@@ -1,7 +1,8 @@
 """Install, update, and replace ACAP applications from files or the catalog."""
 
 import asyncio
-from typing import IO, TYPE_CHECKING, Any
+from dataclasses import asdict
+from typing import IO, TYPE_CHECKING, Any, Literal
 
 from app.application.acap_catalog import (
     Package,
@@ -9,6 +10,11 @@ from app.application.acap_catalog import (
     assess_install,
     assess_update,
     version_key,
+)
+from app.application.application_overview import (
+    DeviceApplications,
+    newer_packages,
+    newest_first,
 )
 from app.application.errors import ErrorKind, OperationError, _failure
 from axis.errors import (
@@ -21,7 +27,7 @@ from axis.interfaces.vapix import UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from app.application.records import DeviceRecord
     from axis.device import AxisDevice
@@ -53,6 +59,8 @@ _UPLOAD_ERRORS = {
     54: "The developer-mode policy does not allow this manifest.",
 }
 
+CHECK_APPLICATIONS = "Check applications before trying again."
+
 
 async def install_application(
     record: DeviceRecord, package: IO[bytes], *, confirmed: bool = False
@@ -76,23 +84,19 @@ async def _upload_application(device: AxisDevice, package: IO[bytes]) -> None:
     except UploadDigestError:
         msg = (
             "The device requires digest auth-int, which cannot stream this package. "
-            "Check applications before trying again."
+            f"{CHECK_APPLICATIONS}"
         )
         raise OperationError(
             msg, kind=ErrorKind.UNSUPPORTED, outcome_unknown=True
         ) from None
     except ApplicationControlError as exc:
         detail = _UPLOAD_ERRORS.get(exc.code, f"Device reported error {exc.code}.")
-        msg = (
-            detail
-            if exc.code == 2
-            else f"{detail} Check applications before trying again."
-        )
+        msg = detail if exc.code == 2 else f"{detail} {CHECK_APPLICATIONS}"
         raise OperationError(msg, outcome_unknown=True, device_code=exc.code) from None
     except Exception as exc:  # noqa: BLE001 - device write may have begun
         failure = _failure(exc, outcome_unknown=True)
         if failure.outcome_unknown:
-            msg = "Installation outcome is unknown. Check applications before trying again."
+            msg = f"Installation outcome is unknown. {CHECK_APPLICATIONS}"
             raise OperationError(msg, kind=failure.kind, outcome_unknown=True) from None
         if failure.kind == ErrorKind.AUTHENTICATION:
             msg = "Device authentication failed."
@@ -122,13 +126,21 @@ async def _acap_device_info(
 async def application_updates(
     record: DeviceRecord, packages: list[Package]
 ) -> list[dict[str, object]]:
-    """Compare local packages with installed applications on a verified device."""
+    """Compare local packages with installed applications on a verified device.
+
+    Each result lists every package for one application under ``candidates``,
+    also older ones and those that the device may refuse. ``update``, ``reason``
+    and ``choices`` say what the application can be updated with, by the same
+    rule as in ``compare_applications``.
+    """
     if not packages:
         return []
+    ordered = newest_first(packages)
     async with _device(record.config) as device:
         async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
             architecture, firmware, policy = await _acap_device_info(device, record)
             installed = await device.vapix.applications.list_applications()
+        target = DeviceApplications(record.serial, architecture, firmware, [])
         results: list[dict[str, object]] = []
         for app in installed.values():
             candidates: list[tuple[Package, UpdateAssessment]] = []
@@ -157,11 +169,20 @@ async def application_updates(
                     replacement = replacements.get(candidate["package"]["digest"])
                     if replacement is not None:
                         candidate["replacement"] = _assessment_details(replacement)
+                update, reason, choices = newer_packages(
+                    {"name": app.name, "version": app.version, "vendor": app.vendor},
+                    target,
+                    ordered,
+                )
                 results.append(
                     {
                         "name": _text(app.name, device.config.password),
                         "version": _text(app.version, device.config.password),
                         "status": app.status.value,
+                        "vendor": _text(app.vendor, device.config.password),
+                        "update": update,
+                        "reason": _text(reason, device.config.password),
+                        "choices": [asdict(choice) for choice in choices],
                         "candidates": ranked,
                     }
                 )
@@ -324,8 +345,13 @@ async def replace_catalog_application(
     reviewed_vendor: str,
     reviewed_warnings: tuple[str, ...],
     reviewed_install_warnings: tuple[str, ...],
+    report: Callable[[Literal["removed", "uploading"]], None] = lambda _step: None,
 ) -> None:
-    """Replace a reviewed application or install its package if already absent."""
+    """Replace a reviewed application or install its package if already absent.
+
+    ``report`` is called when the application is removed, and again right before
+    the package is sent, so that a failure can be placed.
+    """
     if confirmed is not True or type(remove) is not bool:
         msg = "Replacement requires explicit confirmation."
         raise OperationError(msg, kind=ErrorKind.VALIDATION)
@@ -354,6 +380,7 @@ async def replace_catalog_application(
             )
         if remove:
             await _control_application(device, "remove", package.name)
+            report("removed")
             try:
                 async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
                     architecture, firmware, policy = await _acap_device_info(
@@ -376,6 +403,7 @@ async def replace_catalog_application(
                 raise OperationError(
                     msg, kind=failure.kind, outcome_unknown=True
                 ) from None
+        report("uploading")
         try:
             await _upload_application(device, stream)
         except OperationError as exc:
@@ -383,7 +411,10 @@ async def replace_catalog_application(
                 raise
             msg = f"Removal was accepted, but installation failed: {exc}"
             raise OperationError(
-                msg, kind=exc.kind, outcome_unknown=exc.outcome_unknown
+                msg,
+                kind=exc.kind,
+                outcome_unknown=exc.outcome_unknown,
+                device_code=exc.device_code,
             ) from None
 
 

@@ -1,31 +1,27 @@
 /** The Applications part of Updates: each application and its devices. */
 import { css, html, nothing } from "lit";
 import "../components/axis-button";
-import { failedRead, message } from "../components/messages";
+import { confirmation } from "../components/axis-confirmation";
+import { failedRead, message, warningMark } from "../components/messages";
+import { selector } from "../components/selector";
 import { deviceAddress } from "../device-details";
 import { deviceName } from "../device-name";
 import { formatMoment, joinFacts } from "../format";
 import type { InstalledApplication } from "../data/devices";
-import type {
-  ApplicationGroup,
-  ApplicationOverviewController,
+import { FINDING_LABELS } from "./application-candidates-view";
+import {
+  choiceLabel,
+  rowKey,
+  type ApplicationGroup,
+  type ApplicationOverviewController,
+  type ReviewedApplication,
 } from "./application-overview";
+import { renderBulkBar, renderLeftOut } from "./update-batch-view";
+import type { Review } from "./updates";
 
 export const applicationOverviewStyles = css`
-  /* The version has a fixed width, so all of them stand in one column. */
-  .application-device {
-    grid-template-columns: minmax(0, 1fr) 12rem auto;
-  }
   .other-device {
     grid-template-columns: minmax(0, 1fr) auto;
-  }
-  @media (max-width: 40rem) {
-    .application-device {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .application-device > .actions {
-      grid-area: 1 / 2 / span 2;
-    }
   }
 `;
 
@@ -37,38 +33,90 @@ function openButton(
   label: string,
   open: () => void,
 ) {
-  return html`<span class="actions">
-    <axis-button
-      aria-label=${`Open ${label}`}
-      ?disabled=${!overview.connected}
-      @click=${open}
-      >Open</axis-button
-    >
-  </span>`;
+  return html`<axis-button
+    aria-label=${`Open ${label}`}
+    ?disabled=${!overview.updates.connected}
+    @click=${open}
+    >Open</axis-button
+  >`;
 }
 
+/** One device: include its update, open the application, or update it alone. */
 function renderDevice(
   overview: ApplicationOverviewController,
-  group: ApplicationGroup,
   row: InstalledApplication,
   open: OpenDevice,
 ) {
-  const device = overview.registered(row.device);
-  const name = device ? deviceName(device) : row.device;
-  const label = `${group.title} on ${name}`;
-  return html`<li class="update-device application-device" aria-label=${label}>
+  const device = overview.updates.registered(row.device);
+  const name = overview.updates.name(row.device);
+  const label = overview.title(row);
+  const chosen = overview.packageFor(row);
+  const disabled = overview.updates.locked || !chosen;
+  const note = chosen?.caution || row.reason;
+  const caution = row.choices.some((choice) => choice.caution === note);
+  return html`<li class="update-device" aria-label=${label}>
+    <input
+      type="checkbox"
+      aria-label=${`Include ${label}`}
+      .checked=${overview.included(row)}
+      ?disabled=${disabled}
+      @change=${(event: Event) => overview.include(row, (event.target as HTMLInputElement).checked)}
+    />
     <span class="row-text">
       <span>${name}</span>
       <span class="meta"
         >${joinFacts(device && deviceAddress(device), row.status)}</span
       >
-      ${row.reason ? html`<span class="meta">${row.reason}</span>` : nothing}
     </span>
-    <span
-      >${row.version || "Unknown version"}${row.update ? ` → ${row.update}` : nothing}</span
-    >
-    ${openButton(overview, label, () => open(row.device, row.name))}
+    ${note ? html`<span class=${`update-note meta${caution ? " warning" : ""}`}>${caution ? warningMark : nothing} ${note}</span>` : nothing}
+    <span class="update-target">
+      <span class="update-installed"
+        >${row.version || "Unknown version"}${row.choices.length ? " →" : nothing}</span
+      >
+      ${
+        row.choices.length
+          ? selector({
+              label: `Version of ${label}`,
+              value: chosen?.filename ?? "",
+              placeholder: "Choose a version",
+              options: row.choices.map((choice) => ({
+                value: choice.filename,
+                label: choiceLabel(choice, row.choices),
+              })),
+              disabled: overview.updates.locked,
+              onChange: (filename) => overview.choose(row, filename),
+            })
+          : nothing
+      }
+    </span>
+    <span class="actions">
+      ${openButton(overview, label, () => open(row.device, row.name))}
+      <axis-button
+        data-confirms=${rowKey(row)}
+        aria-label=${`Update ${label}`}
+        ?disabled=${disabled}
+        @click=${() => overview.prepare(row)}
+        >Update</axis-button
+      >
+    </span>
   </li>`;
+}
+
+/** Choose a release for all devices of an application, when there is a choice. */
+function renderGroupChoices(
+  overview: ApplicationOverviewController,
+  group: ApplicationGroup,
+) {
+  const options = overview.groupChoices(group);
+  if (!options.length) return nothing;
+  return selector({
+    label: `Version of ${group.title} on all devices`,
+    value: overview.groupChoice(group),
+    placeholder: "Version for all",
+    options,
+    disabled: overview.updates.locked,
+    onChange: (key) => overview.chooseForAll(group, key),
+  });
 }
 
 function renderGroup(
@@ -81,14 +129,17 @@ function renderGroup(
     ? `${newest} in ACAP folder`
     : overview.result?.folder && "not in ACAP folder";
   return html`<section class="group" aria-label=${group.title}>
-    <div class="row-text">
-      <h3>${group.title}</h3>
-      <p class="meta">
-        ${joinFacts(group.name !== group.title && group.name, inFolder)}
-      </p>
+    <div class="split">
+      <div class="row-text">
+        <h3>${group.title}</h3>
+        <p class="meta">
+          ${joinFacts(group.name !== group.title && group.name, inFolder)}
+        </p>
+      </div>
+      ${renderGroupChoices(overview, group)}
     </div>
     <ul class="update-devices" aria-label="Devices">
-      ${group.rows.map((row) => renderDevice(overview, group, row, open))}
+      ${group.rows.map((row) => renderDevice(overview, row, open))}
     </ul>
   </section>`;
 }
@@ -114,37 +165,115 @@ function renderOthers(
               <span class="meta">${deviceAddress(device)}</span>
               ${failed ? message("error", text) : html`<span class="meta">${text}</span>`}
             </span>
-            ${openButton(overview, deviceName(device), () => open(device.serial))}
+            <span class="actions">
+              ${openButton(overview, deviceName(device), () => open(device.serial))}
+            </span>
           </li>`,
       )}
     </ul>
   </section>`;
 }
 
+/** Each finding to look out for once, with the updates that it is about. */
+function renderFindings(updates: ReviewedApplication[], replace: boolean) {
+  const about = new Map<string, { label: string; titles: Set<string> }>();
+  for (const { title, findings, installFindings } of updates)
+    for (const { kind, message } of replace
+      ? [...findings, ...installFindings]
+      : findings) {
+      if (kind === "not_checked") continue;
+      const known = about.get(message);
+      if (known) known.titles.add(title);
+      else
+        about.set(message, {
+          label: FINDING_LABELS[kind],
+          titles: new Set([title]),
+        });
+    }
+  return [...about].map(([message, { label, titles }]) => {
+    const which =
+      updates.length === 1
+        ? ""
+        : ` for ${titles.size === updates.length ? "all of them" : [...titles].join(", ")}`;
+    return html`<p class="warning">${label}${which}: ${message}</p>`;
+  });
+}
+
+function renderReview(
+  overview: ApplicationOverviewController,
+  review: Review<ReviewedApplication>,
+) {
+  const { updates } = overview;
+  const count = review.updates.length;
+  const devices = new Set(
+    review.updates.map(({ selection }) => selection.device),
+  ).size;
+  return confirmation({
+    id: overview.reviewedFrom,
+    question: `Update ${count} ${count === 1 ? "application" : "applications"} on ${devices} ${devices === 1 ? "device" : "devices"}?`,
+    details: html`<p>
+        An interrupted or failed update can remove both versions of an
+        application. The devices make the final vendor ID and signature checks.
+      </p>
+      ${
+        devices > 1
+          ? html`<p>
+              ${review.concurrency > 1 ? `Up to ${review.concurrency} devices are updated at the same time.` : "The devices are updated one at a time."}
+            </p>`
+          : nothing
+      }
+      <ul>
+        ${review.updates.map(({ title, selection, version }) => html`<li>${title}: ${selection.version || "Unknown version"} → ${version}</li>`)}
+      </ul>
+      ${renderFindings(review.updates, overview.replace)}
+      ${renderLeftOut(review)}
+      <label>
+        <input
+          type="checkbox"
+          .checked=${overview.replace}
+          ?disabled=${updates.pending}
+          @change=${(event: Event) => {
+            overview.replace = (event.target as HTMLInputElement).checked;
+          }}
+        />
+        Remove the old application first if the vendor differs
+      </label>
+      <p class="meta">
+        Devices refuse a package with another vendor ID. Only then is the old
+        application removed, with its data and settings.
+      </p>`,
+    confirm: `Confirm updates (${count})`,
+    variant: overview.replace ? "danger" : "brand",
+    cancel: "Back to selection",
+    busy: updates.pending,
+    disabled: updates.locked,
+    onConfirm: () => void overview.confirm(),
+    onCancel: () => overview.clearReview(),
+  });
+}
+
+/** Choose the applications to update, or confirm what was chosen. */
 export function renderApplicationOverview(
   overview: ApplicationOverviewController,
   open: OpenDevice,
 ) {
-  const { connected, groups, result, showAll } = overview;
+  if (overview.review) return renderReview(overview, overview.review);
+  const { groups, result, showAll } = overview;
+  const { connected } = overview.updates;
   const failed = failedRead({
     error: overview.error,
     retry: "Retry applications",
     disabled: !connected,
-    onRetry: overview.resume,
+    onRetry: overview.refresh,
   });
-  const disconnected = message(
-    "warning",
-    !connected &&
-      "Disconnected. The list may be out of date; reconnect to read it again.",
-  );
   if (!result)
-    return html`${disconnected}
-    ${overview.error ? failed : message("status", connected && "Reading applications…")}`;
+    return overview.error
+      ? failed
+      : message("status", connected && "Reading applications…");
   const { remaining } = result;
   const unread = overview.others.filter((other) => other.failed).length;
   const oldest = overview.oldestRead;
   return html`
-    ${disconnected}
     <div class="split">
       <div class="actions" role="group" aria-label="Show">
         <axis-button
@@ -185,5 +314,10 @@ export function renderApplicationOverview(
     }
     ${showAll && !remaining ? renderOthers(overview, open) : nothing}
     ${oldest === null ? nothing : html`<p class="meta">Read from the devices ${formatMoment(oldest)} or later.</p>`}
+    ${renderBulkBar(overview.updates, {
+      count: overview.selected.length,
+      selectAll: (included) => overview.selectAll(included),
+      update: () => void overview.prepare(),
+    })}
   `;
 }
