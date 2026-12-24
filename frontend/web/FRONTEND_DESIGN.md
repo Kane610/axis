@@ -23,8 +23,10 @@ and version choices newest first; action controls retain their workflow order.
 ## Views, navigation, and refresh
 
 - Device navigation has a button for each view: Device information, Applications, APIs,
-  Interfaces, and Events. Selecting a view opens it; selecting an active cached
-  view again explicitly refreshes it. Interface dialogs have an explicit refresh control;
+  Interfaces, and Events. Selecting a view opens it. Refresh in the dialog's
+  header reads the open view again, and so does selecting its button again. The
+  header has no Refresh in Events, which streams, or in Settings, which reads
+  nothing from the device. Interface dialogs have a Refresh of their own;
   reopening a dialog reuses its cached result.
 - Show available cached content immediately. The content itself looks the same
   as freshly fetched content; the status line communicates its freshness.
@@ -684,8 +686,9 @@ optional subtitle, its controls, and content that scrolls on its own.
   "I8116-E". Never put the kind in the title, and never let two open dialogs
   share a title.
 - Controls stand in the upper corner of every dialog, in one order: Refresh, when
-  the content can be read again, then Close. The title wraps beside them; only a
-  single long word on a phone takes the row above them.
+  the content can be read again, then Close. The device dialog has Settings
+  between them. The title wraps beside them, and takes the row above them only on
+  a phone, when a word is too long to fit.
 - A dialog with a form ends with its action and Cancel. Other dialogs have only
   Close.
 - Close has focus when a dialog opens. When it closes, focus returns to the
@@ -922,7 +925,8 @@ Put each action with what it changes:
   that status first; the firmware actions open the firmware details in
   Interfaces and continue there only when the new status allows them.
 - Actions on one application or interface go in its details.
-- A view's Refresh or Retry stays in that view.
+- Refresh stands in the header of the dialog it reads again, and Retry in the
+  view that failed.
 - An action that removes, resets or restarts something, or weakens security, is
   confirmed where it was started; see
   [Dialogs and scrolling](#dialogs-and-scrolling).

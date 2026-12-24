@@ -741,8 +741,8 @@ The API list stays behind a result modal, and closing it returns focus to the
 API button. APIs without an implementation link to the device-provided HTTP or
 HTTPS documentation URL in a new tab; those without a usable link remain visible
 but disabled. While the modal is open, switching back to
-a view or interface reuses its last successful result. Select the active button
-again to refresh it. API and interface inspection results are also kept in
+a view or interface reuses its last successful result. Select **Refresh**, or the
+active button again, to read it anew. API and interface inspection results are also kept in
 browser memory when the modal is closed, and reused after a fresh identity read
 confirms the saved serial and unchanged AXIS OS version. Application support
 is checked using API Discovery, with legacy device properties as a fallback;
@@ -776,7 +776,7 @@ to register devices at manual addresses or with other connection settings.
 
 Live reads can take up to 60 seconds. If a device cannot be reached, check its
 saved address and port and network access from the computer running the server,
-then select **Device information** again to retry or refresh that view.
+then select **Retry device information**, or **Refresh** in any view.
 
 The frontend follows Home Assistant's TypeScript/Lit web-component approach,
 using its Web Awesome fork for Axis controls, semantic CSS tokens, and automatic

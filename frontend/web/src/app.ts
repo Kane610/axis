@@ -690,6 +690,15 @@ class AxisApp extends LitElement {
     );
   }
 
+  /** Open a view, or read it again when it is the one already shown. */
+  private openView(serial: string, view: DeviceNavigation): void {
+    const refresh = this.refreshOnSelect(view);
+    this.deviceSettings.settings = null;
+    this.deviceSettings.connectionTest = null;
+    this.interfaces.update({ restartConfirming: false });
+    void this.deviceViewReads.show(serial, view, refresh);
+  }
+
   /** The navigation button's view is waiting for a read or stream. */
   private viewBusy(view: DeviceNavigation, serial: string): boolean {
     if (view === "Events")
@@ -730,6 +739,10 @@ class AxisApp extends LitElement {
     );
     const connected = this.state.status === "connected";
     const status = CONNECTION_LABELS[this.state.status];
+    // Live events stream in, so the Events view has nothing to read again.
+    const readable = DEVICE_VIEWS.find(
+      (view) => view !== "Events" && this.viewOpen(view),
+    );
     const hasView =
       this.serverSettings.state.open ||
       this.deviceSettings.registration !== null ||
@@ -821,14 +834,25 @@ class AxisApp extends LitElement {
         }}
         .extraControls=${
           device
-            ? html`<axis-button
-                class="settings-trigger"
-                .pressed=${this.deviceSettings.settings !== null}
-                ?disabled=${!connected || this.deviceWritePending}
-                @click=${() => (this.deviceSettings.settings ? this.deviceSettings.closeSettings() : this.deviceSettings.openSettings(device.serial))}
-              >
-                Settings
-              </axis-button>`
+            ? html`${
+                  readable
+                    ? html`<axis-button
+                        class="refresh-trigger"
+                        .busy=${this.viewBusy(readable, device.serial)}
+                        ?disabled=${!connected || this.deviceWritePending}
+                        @click=${() => this.openView(device.serial, readable)}
+                        >Refresh</axis-button
+                      >`
+                    : nothing
+                }
+                <axis-button
+                  class="settings-trigger"
+                  .pressed=${this.deviceSettings.settings !== null}
+                  ?disabled=${!connected || this.deviceWritePending}
+                  @click=${() => (this.deviceSettings.settings ? this.deviceSettings.closeSettings() : this.deviceSettings.openSettings(device.serial))}
+                >
+                  Settings
+                </axis-button>`
             : nothing
         }
         .extraHeader=${
@@ -842,17 +866,7 @@ class AxisApp extends LitElement {
                       .pressed=${this.viewOpen(view)}
                       .busy=${this.viewBusy(view, device.serial)}
                       ?disabled=${!connected || this.deviceWritePending}
-                      @click=${() => {
-                        const refresh = this.refreshOnSelect(view);
-                        this.deviceSettings.settings = null;
-                        this.deviceSettings.connectionTest = null;
-                        this.interfaces.update({ restartConfirming: false });
-                        void this.deviceViewReads.show(
-                          device.serial,
-                          view,
-                          refresh,
-                        );
-                      }}
+                      @click=${() => this.openView(device.serial, view)}
                       >${html`<span class="view-label"
                         >${deviceViewLabel(view)}<axis-view-status
                           aria-hidden="true"

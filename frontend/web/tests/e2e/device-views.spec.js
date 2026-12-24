@@ -376,6 +376,43 @@ test("switches modal views while pending reads update their own cached content",
   await expect(outline).toHaveCount(0);
 });
 
+test("Refresh in the header reads the open view again and keeps its data in place", async ({
+  page,
+}) => {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  const views = dialog.getByRole("navigation", { name: "Device views" });
+  const refresh = dialog.getByRole("button", { name: "Refresh", exact: true });
+
+  await refresh.click();
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({ type: "device/health", device: "A" });
+  await expect(refresh).toHaveAttribute("aria-busy", "true");
+  await expect(dialog.getByText("Camera", { exact: true })).toBeVisible();
+  await respond(page, requests[1], health("Newer"));
+  await expect(dialog.getByText("Newer", { exact: true })).toBeVisible();
+  await expect(refresh).not.toHaveAttribute("aria-busy");
+  await expect(refresh).toBeFocused();
+
+  // It follows the open view.
+  await views.getByRole("button", { name: "APIs", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], []);
+  await refresh.click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/apis", device: "A" });
+  await respond(page, requests[3], []);
+
+  // Events stream in, and Settings reads nothing from the device.
+  await views.getByRole("button", { name: "Events", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Events" })).toBeVisible();
+  await expect(refresh).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Settings", exact: true }).click();
+  await expect(refresh).toHaveCount(0);
+});
+
 test("Device information status preserves failed refreshes across navigation and retries", async ({
   page,
 }) => {
