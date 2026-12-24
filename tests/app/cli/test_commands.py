@@ -2032,6 +2032,26 @@ def test_trace_prints_failed_requests() -> None:
     )
 
 
+def test_trace_never_sends_control_sequences_to_the_terminal() -> None:
+    """A reply keeps its lines, but cannot clear the screen or rewrite them."""
+    log = RequestLog()
+    log.add(
+        "camera.local:443",
+        DeviceRequest(
+            0.0, "GET", "/x\x1b[2J", "a\rb", 200, "", 5, 9, "one\r\ntwo\x1b]0;t\x07"
+        ),
+    )
+    runner = CliRunner()
+    with runner.isolation() as (_out, err, _both):
+        commands._print_requests(log)
+    assert err.getvalue().decode() == (
+        "Requests sent to camera.local:443:\n"
+        "  GET /x\\x1b[2J -> 200 (5 ms)\n"
+        "    sent: a\\rb\n"
+        "    received: one\ntwo\\x1b]0;t\\x07\n"
+    )
+
+
 def test_without_trace_nothing_is_recorded(
     runtime: Runtime, unused_tcp_port: int
 ) -> None:

@@ -15,6 +15,7 @@ from app.application.acap_catalog import PackageError
 from app.application.errors import OperationError, StorageError
 from app.application.firmware_catalog import FirmwareCatalogError
 from app.web.server.catalogs import _snapshot_acap, _snapshot_firmware
+from app.web.server.errors import device_error_text
 
 if TYPE_CHECKING:
     from app.application.firmware_catalog import FirmwareImage
@@ -72,8 +73,7 @@ class _Uploads:
             return _error(str(exc))
         except ValueError:
             return _error(
-                "Choose a non-empty .eap file up to 1024 MB (1 GiB) "
-                "and confirm the installation."
+                "Choose a non-empty .eap file up to 1 GiB and confirm the installation."
             )
         async with self._lock:
             try:
@@ -333,7 +333,7 @@ def _error(message: str, *, status: int = 400) -> web.Response:
 def _operation_error(exc: OperationError, *, include_code: bool = True) -> web.Response:
     """Report a device failure, and whether the change may have happened anyway."""
     error: dict[str, object] = {
-        "message": str(exc),
+        "message": device_error_text(exc),
         "outcome_unknown": exc.outcome_unknown,
     }
     if include_code:

@@ -12,7 +12,7 @@ LOG = "turn on the request log"
     ("kind", "status", "expected"),
     [
         (ErrorKind.AUTHENTICATION, None, "Check the username and password"),
-        (ErrorKind.PERMISSION, 403, "operator or administrator rights"),
+        (ErrorKind.PERMISSION, 403, "such as an administrator"),
         (ErrorKind.CERTIFICATE, None, "Trust the device's certificate"),
         (ErrorKind.UNSUPPORTED, 404, "check the APIs it lists"),
         (ErrorKind.CONNECTION, None, "powered on"),

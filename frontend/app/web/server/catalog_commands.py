@@ -204,7 +204,8 @@ async def _scan_acap_catalog(request: _Request) -> object:
 async def _available_packages(request: _Request) -> list[Package]:
     catalog = await request.server.catalog.read()
     if catalog["error"]:
-        raise OperationError(catalog["error"], kind=ErrorKind.OPERATION)
+        # The server's folder is at fault, not a device, so no device advice fits.
+        raise OperationError(catalog["error"], kind=ErrorKind.VALIDATION)
     return [Package(**entry) for entry in catalog["packages"]]
 
 

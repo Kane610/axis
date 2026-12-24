@@ -76,7 +76,7 @@ _NEXT_STEPS = {
         "Check the username and password saved for this device."
     ),
     ErrorKind.PERMISSION: (
-        "Use an account with operator or administrator rights on this device."
+        "Use an account with more rights on this device, such as an administrator."
     ),
     ErrorKind.CERTIFICATE: (
         "Trust the device's certificate on this computer, or turn off "

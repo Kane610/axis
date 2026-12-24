@@ -44,6 +44,16 @@ def display_text(value: str) -> str:
     return value if value.isprintable() else json.dumps(value, ensure_ascii=True)
 
 
+def display_lines(value: str) -> str:
+    """Escape control characters in device-provided text, but keep its lines."""
+    return "".join(
+        char
+        if char.isprintable() or char in "\n\t"
+        else char.encode("unicode_escape").decode()
+        for char in value.replace("\r\n", "\n")
+    )
+
+
 def natural_key(value: str) -> tuple[tuple[str, int], ...]:
     """Sort names case-insensitively, comparing embedded numbers as numbers."""
     parts = (

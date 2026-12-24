@@ -10,7 +10,7 @@ from urllib.parse import quote
 import pytest
 
 from app.application import operations
-from app.application.errors import OperationError, StorageError
+from app.application.errors import ErrorKind, OperationError, StorageError
 from app.web.cache import DeviceViewCache
 from app.web.server import (
     coordination as server_coordination,
@@ -457,6 +457,42 @@ async def test_application_upload_reports_temporary_storage_failure(
     assert response.status == 400
     assert "Could not receive" in (await response.json())["error"]["message"]
     upload.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("kind", "message"),
+    [
+        (
+            ErrorKind.AUTHENTICATION,
+            "Upload failed. Check the username and password saved for this device.",
+        ),
+        (ErrorKind.CONNECTION, "Cannot reach the device. Check that it is powered on"),
+        (ErrorKind.TIMEOUT, "The device did not respond in time. Check its connection"),
+        (ErrorKind.CONFLICT, "Upload failed."),
+    ],
+)
+async def test_failed_uploads_say_what_to_try(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, kind: ErrorKind, message: str
+) -> None:
+    """An upload that a device refuses ends with the same advice as a command."""
+    monkeypatch.setattr(
+        operations,
+        "install_application",
+        AsyncMock(side_effect=OperationError("Upload failed.", kind=kind)),
+    )
+    response = await client.post(
+        "/api/application-upload",
+        headers={
+            **HEADERS,
+            "X-Axis-Token": TOKEN,
+            "X-Axis-Device": "SERIAL",
+            "X-Axis-Filename": "example.eap",
+            "X-Axis-Confirmed": "true",
+        },
+        data=b"abc",
+    )
+    assert response.status == 400
+    assert (await response.json())["error"]["message"].startswith(message)
 
 
 async def test_application_upload_busy_and_unknown_outcome(

@@ -80,19 +80,25 @@ async def _recorded[T](coroutine: Coroutine[Any, Any, T], log: RequestLog) -> T:
 
 
 def _print_requests(log: RequestLog) -> None:
-    """Write the recorded device requests to stderr, grouped by device, oldest first."""
+    """Write the recorded device requests to stderr, grouped by device, oldest first.
+
+    A device chooses what it answers, so nothing it sent reaches the terminal as
+    a control sequence.
+    """
+    show = interactive.display_lines
     for address in log.addresses():
         click.echo(f"Requests sent to {address}:", err=True)
         for entry in log.read(address):
             outcome = entry.error if entry.status is None else str(entry.status)
             click.echo(
-                f"  {entry.method} {entry.path} -> {outcome} ({entry.duration_ms} ms)",
+                f"  {entry.method} {show(entry.path)} -> {outcome} "
+                f"({entry.duration_ms} ms)",
                 err=True,
             )
             if entry.body:
-                click.echo(f"    sent: {entry.body}", err=True)
+                click.echo(f"    sent: {show(entry.body)}", err=True)
             if entry.response:
-                click.echo(f"    received: {entry.response}", err=True)
+                click.echo(f"    received: {show(entry.response)}", err=True)
 
 
 @dataclass
