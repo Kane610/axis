@@ -1,0 +1,115 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { openSample, SCREENS } from "./screens.js";
+
+// Save a picture of every screen: SCREENSHOTS=/some/folder pnpm exec
+// playwright test tests/e2e/screens.spec.js --trace off
+const folder = process.env.SCREENSHOTS;
+const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+const VARIANTS = [
+  { name: "light", colorScheme: "light", width: 1100 },
+  { name: "dark", colorScheme: "dark", width: 1100 },
+  { name: "phone", colorScheme: "light", width: 390 },
+];
+
+// Screens that break a rule today, and in which variants. The step that fixes
+// a screen removes it here; a listed screen that passes fails the run.
+const NOT_YET = {
+  "ACAP packages": "light dark phone",
+  APIs: "light dark phone",
+  "Updates finished": "phone",
+  "Updates review": "phone",
+  "firmware images": "light dark phone",
+  "mDNS-SD scan results": "light dark phone",
+  "mDNS-SD settings": "light dark phone",
+};
+
+/** Buttons, fields and boxes that touch the one above them. */
+function touching() {
+  const app = document.querySelector("axis-app").shadowRoot;
+  const root =
+    [...app.querySelectorAll("dialog[open]")].at(-1) ??
+    app.querySelector("main");
+  const boxes = [
+    ...root.querySelectorAll(
+      'axis-button, input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea, .group',
+    ),
+  ].filter((element) => element.checkVisibility());
+  const name = (element) =>
+    (element.getAttribute("aria-label") || element.innerText || element.type)
+      .replace(/\s+/g, " ")
+      .slice(0, 40);
+  return boxes.flatMap((above) =>
+    boxes
+      .filter((below) => {
+        if (above.contains(below) || below.contains(above)) return false;
+        const a = above.getBoundingClientRect();
+        const b = below.getBoundingClientRect();
+        const gap = b.top - a.bottom;
+        return (
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 8 &&
+          gap > -2 &&
+          gap < 4
+        );
+      })
+      .map((below) => `"${name(above)}" touches "${name(below)}"`),
+  );
+}
+
+for (const variant of VARIANTS)
+  test.describe(variant.name, () => {
+    test.use({
+      colorScheme: variant.colorScheme,
+      reducedMotion: "reduce",
+      viewport: { width: variant.width, height: 900 },
+    });
+    for (const [name, open, answers] of SCREENS)
+      test(name, async ({ page }) => {
+        test.fail(Boolean(NOT_YET[name]?.includes(variant.name)));
+        await openSample(page, answers);
+        await open(page);
+        await page.mouse.move(0, 0);
+        await page.waitForTimeout(100);
+
+        const top = page.locator("dialog[open]").last();
+        const content = (await top.count())
+          ? top.locator(".dialog-content")
+          : page.locator("main");
+        // Grow the window until the whole dialog shows, so that nothing lies
+        // scrolled behind a header or a bar that stays in place.
+        const hidden = await content.evaluate(
+          (element) => element.scrollHeight - element.clientHeight,
+        );
+        await page.setViewportSize({
+          width: variant.width,
+          height: 900 + Math.max(0, hidden),
+        });
+
+        if (folder) {
+          const target = (await top.count()) ? top : page.locator("main");
+          await target.screenshot({
+            path: `${folder}/${name.replaceAll(/[^\w]+/g, "-")}.${variant.name}.png`,
+          });
+        }
+
+        expect(
+          await content.evaluate(
+            (element) => element.scrollWidth - element.clientWidth,
+          ),
+          "content wider than the screen",
+        ).toBeLessThanOrEqual(0);
+        expect(await page.evaluate(touching)).toEqual([]);
+
+        // A dialog under another one cannot be used, only seen.
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(WCAG)
+          .exclude([["axis-app", "dialog[data-covered]"]])
+          .analyze();
+        expect(
+          violations.map(
+            (violation) =>
+              `${violation.id} at ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`,
+          ),
+        ).toEqual([]);
+      });
+  });
