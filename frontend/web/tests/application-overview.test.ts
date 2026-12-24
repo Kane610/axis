@@ -238,7 +238,8 @@ test("updates are selected from the start, and stay as the reader left them", as
 test("sends what the devices answered in the review, once", async () => {
   const { list, batch, request, installed, asked } = updates("A", "B");
   const [found] = installed;
-  batch.mode = "parallel";
+  batch.choose("application");
+  batch.setPace({ mode: "parallel" });
   // The device has changed since the list was read, and still suits the package.
   found.version = "1.5.0";
   await list.prepare();

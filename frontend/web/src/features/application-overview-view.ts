@@ -43,7 +43,6 @@ function openButton(
 }
 
 /** One device: include its update, open the application, or update it alone. */
-
 function renderDevice(
   overview: ApplicationOverviewController,
   group: ApplicationGroup,

@@ -139,19 +139,20 @@ export function renderBulkBar(
     <div class="actions">
       <select
         aria-label="Update mode"
-        .value=${updates.mode}
+        .value=${updates.pace.mode}
         ?disabled=${disabled}
-        @change=${(event: Event) => {
-          updates.mode =
-            (event.target as HTMLSelectElement).value === "parallel"
-              ? "parallel"
-              : "sequential";
-        }}
+        @change=${(event: Event) =>
+          updates.setPace({
+            mode:
+              (event.target as HTMLSelectElement).value === "parallel"
+                ? "parallel"
+                : "sequential",
+          })}
       >
         <option value="sequential">One at a time</option>
         <option value="parallel">In parallel</option>
       </select>
-      ${updates.mode === "parallel" ? renderLimit(updates) : nothing}
+      ${updates.pace.mode === "parallel" ? renderLimit(updates) : nothing}
       <axis-button
         data-confirms="selected"
         variant="brand"
@@ -166,31 +167,34 @@ export function renderBulkBar(
 /** How many devices are updated at the same time. */
 function renderLimit(updates: UpdatesController) {
   const disabled = updates.locked;
+  const { limit } = updates.pace;
   return html`<select
       aria-label="Simultaneous updates"
-      .value=${updates.limit === "all" ? "all" : "limit"}
+      .value=${limit === "all" ? "all" : "limit"}
       ?disabled=${disabled}
-      @change=${(event: Event) => {
-        updates.limit =
-          (event.target as HTMLSelectElement).value === "all" ? "all" : "2";
-      }}
+      @change=${(event: Event) =>
+        updates.setPace({
+          limit:
+            (event.target as HTMLSelectElement).value === "all" ? "all" : "2",
+        })}
     >
       <option value="limit">At most…</option>
       <option value="all">All at once</option>
     </select>
     ${
-      updates.limit !== "all"
+      limit !== "all"
         ? html`<input
             class="update-bulk-limit"
             type="number"
             min="1"
             max="1000"
             aria-label="Maximum simultaneous updates"
-            .value=${updates.limit}
+            .value=${limit}
             ?disabled=${disabled}
-            @input=${(event: Event) => {
-              updates.limit = (event.target as HTMLInputElement).value;
-            }}
+            @input=${(event: Event) =>
+              updates.setPace({
+                limit: (event.target as HTMLInputElement).value,
+              })}
           />`
         : nothing
     }`;

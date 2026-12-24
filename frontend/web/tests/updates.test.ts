@@ -163,6 +163,9 @@ test("a review ends when it is sent, left or cut off", async () => {
   expect(dropped()).toBe(true);
   updates.close();
   expect(dropped()).toBe(true);
+  // A batch from another browser may cover the review until it is left.
+  updates.back();
+  expect(dropped()).toBe(true);
   updates.connectionChanged(false);
   expect(dropped()).toBe(true);
   updates.dispose();
@@ -175,18 +178,25 @@ test("a review says how many devices are updated at the same time", async () => 
   const read = vi.fn(async (device: string) => [device, device]);
   const concurrency = async (count = devices.length) =>
     (await updates.prepare(devices.slice(0, count), read))?.concurrency;
-  updates.limit = "2";
   expect(await concurrency()).toBe(1);
-  updates.mode = "parallel";
+  updates.setPace({ mode: "parallel" });
   expect(await concurrency()).toBe(2);
   expect(await concurrency(1)).toBe(1);
-  updates.limit = "all";
+  updates.setPace({ limit: "all" });
+  expect(await concurrency()).toBe(3);
+  // Updating firmware restarts devices, so each part has its own choice.
+  updates.choose("application");
+  expect(await concurrency()).toBe(1);
+  updates.choose("firmware");
   expect(await concurrency()).toBe(3);
   read.mockClear();
   for (const limit of ["0", "1.5", ""]) {
-    updates.limit = limit;
+    updates.setPace({ limit });
     expect(await updates.prepare(devices, read)).toBeNull();
     expect(updates.error).toContain("whole number");
+    // A message stays with the part where it appeared.
+    updates.choose("firmware");
+    expect(updates.error).toBe("");
   }
   expect(await updates.prepare([], read)).toBeNull();
   expect(read).not.toHaveBeenCalled();
@@ -225,8 +235,7 @@ test("a review reads a few devices at a time, and keeps their order", async () =
 test("a device that cannot be reviewed is left out, with the reason", async () => {
   const { updates } = setup();
   await updates.show();
-  updates.mode = "parallel";
-  updates.limit = "all";
+  updates.setPace({ mode: "parallel", limit: "all" });
   const reasons: Record<string, string> = { A: "Offline.", C: "Offline." };
   const read = async (device: string) => {
     if (reasons[device]) throw new Error(reasons[device]);

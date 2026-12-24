@@ -15,6 +15,14 @@ import { deviceName } from "../device-name";
 
 export type UpdateKind = UpdateJob["kind"];
 
+/** How many devices to update at the same time. */
+export type Pace = {
+  mode: "sequential" | "parallel";
+  /** The most devices in parallel, or "all"; kept as it was typed. */
+  limit: string;
+};
+const ONE_AT_A_TIME: Pace = { mode: "sequential", limit: "2" };
+
 /** Devices that a review leaves out, and why they cannot be updated now. */
 export type LeftOut = { names: string[]; reason: string };
 
@@ -65,8 +73,14 @@ export class UpdatesController {
   /** The part of the dialog that is shown. */
   part: UpdateKind = "firmware";
   connected = false;
-  mode: "sequential" | "parallel" = "sequential";
-  limit = "2";
+  /**
+   * Chosen in each part. Devices restart after new firmware, so a pace that
+   * was chosen for applications must not follow along.
+   */
+  paces: Record<UpdateKind, Pace> = {
+    firmware: ONE_AT_A_TIME,
+    application: ONE_AT_A_TIME,
+  };
   /** A review is being read, or something was just asked of the server. */
   pending = false;
   error = "";
@@ -101,8 +115,7 @@ export class UpdatesController {
         "open",
         "part",
         "connected",
-        "mode",
-        "limit",
+        "paces",
         "pending",
         "error",
         "progressError",
@@ -230,6 +243,20 @@ export class UpdatesController {
       .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
   }
 
+  /** Show a part. A message belongs to the part where it appeared. */
+  choose(part: UpdateKind): void {
+    this.part = part;
+    this.error = "";
+  }
+
+  /** The pace of the part that is shown. */
+  get pace(): Pace {
+    return this.paces[this.part];
+  }
+  setPace(change: Partial<Pace>): void {
+    this.paces = { ...this.paces, [this.part]: { ...this.pace, ...change } };
+  }
+
   /** Open the dialog, at the batch when there is one to show. */
   show = async (): Promise<void> => {
     this.open = true;
@@ -256,6 +283,8 @@ export class UpdatesController {
     this.acknowledged = this.batchKey;
     this.selection = true;
     this.error = "";
+    // Someone else may have started the batch while a review was open here.
+    this.clearReviews();
     void this.refresh();
   };
 
@@ -298,12 +327,13 @@ export class UpdatesController {
     read: (device: string) => Promise<T[]>,
   ): Promise<Review<T> | null> {
     if (this.locked || !devices.length) return null;
+    const { mode, limit } = this.pace;
     const most =
-      this.mode === "sequential"
+      mode === "sequential"
         ? 1
-        : this.limit === "all"
+        : limit === "all"
           ? devices.length
-          : Number(this.limit);
+          : Number(limit);
     if (!Number.isInteger(most) || most < 1) {
       this.error = "Choose a positive whole number of parallel updates.";
       return null;

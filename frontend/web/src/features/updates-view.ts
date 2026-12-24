@@ -119,9 +119,7 @@ export function renderUpdates(dialog: UpdatesDialog) {
             class=${updates.part === part ? "active" : ""}
             variant="neutral"
             .pressed=${updates.part === part}
-            @click=${() => {
-              updates.part = part;
-            }}
+            @click=${() => updates.choose(part)}
             >${label}</axis-button
           >`,
       )}

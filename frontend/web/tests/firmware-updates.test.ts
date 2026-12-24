@@ -289,8 +289,10 @@ test.each(["sequential", "limited", "all"] as const)(
   async (mode) => {
     const { controller, updates, request } = setup();
     await updates.show();
-    updates.mode = mode === "sequential" ? "sequential" : "parallel";
-    updates.limit = mode === "all" ? "all" : "2";
+    updates.setPace({
+      mode: mode === "sequential" ? "sequential" : "parallel",
+      limit: mode === "all" ? "all" : "2",
+    });
     await controller.prepare();
     expect(controller.review?.updates).toHaveLength(2);
     expect(
@@ -327,11 +329,10 @@ test("individual review ignores bulk inclusion; invalid limits and failed prefli
   await controller.prepare(["A"]);
   expect(controller.review?.updates.map((item) => item.device)).toEqual(["A"]);
   controller.review = null;
-  updates.mode = "parallel";
-  updates.limit = "1.5";
+  updates.setPace({ mode: "parallel", limit: "1.5" });
   await controller.prepare(["A"]);
   expect(updates.error).toContain("whole number");
-  updates.limit = "2";
+  updates.setPace({ limit: "2" });
   request.mockRejectedValueOnce(new Error("offline"));
   await controller.prepare(["A"]);
   expect(updates.error).toBe("Camera A: offline");
