@@ -714,6 +714,7 @@ const openVersions = async (page) => {
 /** Each screen's name, how to open it, and the answers that differ. */
 export const SCREENS = [
   ["device list", async () => {}],
+  ["device list, many devices", async () => {}, { "devices/list": many }],
   ["device information", openDevice],
   [
     "device information, failed read",

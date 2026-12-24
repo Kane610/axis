@@ -724,6 +724,9 @@ do not get a second tile. Discovery announcements are unverified. A scan does
 not log in, register devices, or update saved records.
 An empty scan does not mean there are no devices on the network.
 
+**Search devices** above the list finds saved and discovered devices by name,
+model, firmware, address, serial number or MAC address.
+
 Select a discovered device to open a form with the same **General**,
 **Connection**, and **Advanced** sections as saved-device Settings. Enter its
 credentials and an optional alias, then click **Save device**. The discovered

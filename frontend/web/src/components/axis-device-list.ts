@@ -12,6 +12,7 @@ import "./axis-button";
 import { buttonListStyles, sortByName } from "./axis-button-list";
 import "./axis-card";
 import { message } from "./messages";
+import { matchesSearch, searchField } from "./search-field";
 
 export type DiscoveryState =
   | { status: "scanning"; devices: DiscoveredDevice[] }
@@ -59,6 +60,7 @@ export class AxisDeviceList extends LitElement {
     warning: {},
     firmwareCatalog: { attribute: false },
     firmwareCatalogError: {},
+    search: { state: true },
   };
 
   static styles = [
@@ -104,12 +106,36 @@ export class AxisDeviceList extends LitElement {
   warning = "";
   firmwareCatalog: FirmwareCatalog | null = null;
   firmwareCatalogError = "";
+  private search = "";
+
+  /** A saved device's second line, which the search also looks in. */
+  private details(device: Device): string {
+    const known = this.firmwareCatalog?.devices[device.serial];
+    return deviceDetails(device, known?.firmware_version, known?.model);
+  }
 
   protected render() {
     const discovery = this.discovery;
     const announcements = discovery?.devices ?? [];
     const discovered = announcements.filter(
       (device) => !isSavedDevice(device, this.devices),
+    );
+    const saved = this.devices.filter((device) =>
+      matchesSearch(
+        this.search,
+        deviceName(device),
+        this.details(device),
+        device.serial,
+      ),
+    );
+    const announced = discovered.filter((device) =>
+      matchesSearch(
+        this.search,
+        device.name,
+        device.host,
+        discoveredDetails(device),
+        device.serial,
+      ),
     );
     const scanning = discovery?.status === "scanning";
     const failed = discovery?.status === "error";
@@ -136,14 +162,20 @@ export class AxisDeviceList extends LitElement {
         ${
           this.devices.length || discovered.length
             ? html`
+                ${searchField({
+                  label: "Search devices",
+                  value: this.search,
+                  onSearch: (text) => {
+                    this.search = text;
+                  },
+                })}
+                ${saved.length || announced.length ? nothing : html`<p>No matching devices.</p>`}
                 <axis-button-list
                   .eventContext=${this}
                   .label=${"Devices"}
                   .items=${[
-                    ...sortByName(this.devices, deviceName).map((device) => {
-                      const saved =
-                        this.firmwareCatalog?.devices[device.serial];
-                      return html`
+                    ...sortByName(saved, deviceName).map(
+                      (device) => html`
                         <li>
                           <axis-button
                             .pressed=${device.serial === this.selected}
@@ -153,18 +185,14 @@ export class AxisDeviceList extends LitElement {
                             ${deviceLabel(
                               deviceName(device),
                               device.host,
-                              deviceDetails(
-                                device,
-                                saved?.firmware_version,
-                                saved?.model,
-                              ),
+                              this.details(device),
                             )}
                           </axis-button>
                         </li>
-                      `;
-                    }),
+                      `,
+                    ),
                     ...sortByName(
-                      discovered,
+                      announced,
                       (device) => device.name || device.host,
                     ).map(
                       (device) => html`
@@ -194,8 +222,10 @@ export class AxisDeviceList extends LitElement {
             ?disabled=${!this.connected}
             aria-disabled=${scanning ? "true" : "false"}
             @click=${() => {
-              if (this.connected && !scanning)
-                this.dispatchEvent(new Event("axis-scan"));
+              if (!this.connected || scanning) return;
+              // What the scan finds must show.
+              this.search = "";
+              this.dispatchEvent(new Event("axis-scan"));
             }}
             >${scanLabel}</axis-button
           >

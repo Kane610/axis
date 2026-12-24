@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { devices, health, openApp, respond, select } from "./helpers.js";
+import { openSample } from "./screens.js";
 
 test("discovers automatically and shows distinct discovered tiles in the saved device list", async ({
   page,
@@ -684,4 +685,42 @@ test("refreshes the saved device view after validated connection settings change
   await expect(dialog.getByText("Old connection")).toHaveCount(0);
   await respond(page, requests[3], health("New connection"));
   await expect(dialog.getByText("New connection")).toBeVisible();
+});
+
+test("the first page finds saved and discovered devices", async ({ page }) => {
+  await openSample(page);
+  const search = page.getByRole("searchbox", { name: "Search devices" });
+  const rows = page
+    .getByRole("list", { name: "Devices" })
+    .getByRole("listitem");
+  await expect(rows).toHaveCount(4);
+  // By name, model, firmware, address, and MAC address of a new device.
+  for (const [text, found] of [
+    ["garage", "Garage"],
+    ["m1075", "Entrance"],
+    ["12.10.70", "Front door"],
+    ["192.0.2.12", "Entrance"],
+    ["b8a44f", "New camera"],
+  ]) {
+    await search.fill(text);
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText(found);
+  }
+  await search.fill("nothing like this");
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByText("No matching devices.")).toBeVisible();
+
+  // The text stays while a device is open.
+  await search.fill("garage");
+  await page.getByRole("button", { name: /^Garage/ }).click();
+  await page
+    .getByRole("dialog", { name: "Garage" })
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(search).toHaveValue("garage");
+
+  // What a scan finds shows, whatever was searched for.
+  await page.getByRole("button", { name: "Discover devices" }).click();
+  await expect(search).toHaveValue("");
+  await expect(rows).toHaveCount(4);
 });
