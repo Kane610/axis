@@ -12,7 +12,11 @@ import {
   releasesButton,
 } from "./firmware-online-view";
 import type { FirmwareUpdatesController, ModelGroup } from "./firmware-updates";
-import { renderBulkBar, renderLeftOut } from "./update-batch-view";
+import {
+  renderBulkBar,
+  renderLeftOut,
+  renderSearch,
+} from "./update-batch-view";
 import type { Review } from "./updates";
 
 function renderReview(
@@ -198,6 +202,7 @@ function renderSelection(firmware: FirmwareUpdatesController) {
   const failed = Object.values(firmware.online.result?.devices ?? {}).filter(
     (device) => device.error,
   ).length;
+  const { groups } = firmware;
   return html`
     <div class="split">
       <div class="actions" role="group" aria-label="Show">
@@ -218,7 +223,7 @@ function renderSelection(firmware: FirmwareUpdatesController) {
       </div>
       <div class="actions">
         <axis-button
-          ?disabled=${!updates.connected || updates.pending}
+          ?disabled=${!updates.connected || updates.pending || updates.reading}
           @click=${updates.refresh}
           >Refresh</axis-button
         >
@@ -229,6 +234,7 @@ function renderSelection(firmware: FirmwareUpdatesController) {
         >
       </div>
     </div>
+    ${renderSearch(updates, "Search devices", groups.length > 0)}
     ${message("status", firmware.online.result?.checking && "Checking online…")}
     ${message("error", firmware.online.error || firmware.online.result?.error)}
     ${message("error", firmware.catalog?.error)}
@@ -236,11 +242,10 @@ function renderSelection(firmware: FirmwareUpdatesController) {
     ${!firmware.showAll && firmware.parkedCount ? html`<p class="meta">${firmware.parkedCount} parked ${firmware.parkedCount === 1 ? "device is" : "devices are"} hidden until newer firmware is known. Show All devices to unpark.</p>` : nothing}
     ${message("error", failed > 0 && !firmware.showAll && `Online checks failed for ${failed} device${failed === 1 ? "" : "s"}. Show All devices for details.`)}
     ${
-      firmware.groups.length
-        ? firmware.groups.map((group) => renderModel(firmware, group))
+      groups.length
+        ? groups.map((group) => renderModel(firmware, group))
         : html`<p>
-            No devices need attention. Show All devices to see every registered
-            device.
+            ${updates.search.trim() ? "No matching devices." : "No devices need attention. Show All devices to see every registered device."}
           </p>`
     }
     ${renderBulkBar(updates, {

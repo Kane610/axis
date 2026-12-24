@@ -3,6 +3,7 @@ import {
   batch,
   fail,
   newerPackages,
+  noAnswer,
   openSample,
   otherPackages,
   otherVendor,
@@ -162,6 +163,80 @@ test("focus returns to the row when its device closes", async ({ page }) => {
   await expect(page.locator("dialog[open]")).toHaveCount(2);
   await page.keyboard.press("Escape");
   await expect(analytics).toBeFocused();
+});
+
+for (const part of ["Firmware", "Applications"])
+  test(`Updates closes while devices are read, ${part}`, async ({ page }) => {
+    const { updates } = await openApplications(page, {
+      "applications/check": updatable,
+      "applications/overview": updatable,
+      "device/acap-updates": noAnswer,
+      "device/firmware": noAnswer,
+    });
+    const trigger = page.getByRole("button", { name: "Updates", exact: true });
+    const button = (name) => updates.getByRole("button", { name, exact: true });
+    await button(part).click();
+    const reading = updates.getByText("Reading the devices before the update");
+    for (const leave of [
+      () => button("Close").click(),
+      () => page.keyboard.press("Escape"),
+    ]) {
+      await button(/^Update selected/).click();
+      await expect(reading).toBeVisible();
+      await expect(button(/^Update selected/)).toBeDisabled();
+      await leave();
+      await expect(updates).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await expect(reading).toHaveCount(0);
+    }
+  });
+
+test("a search narrows Updates until its part or the dialog is left", async ({
+  page,
+}) => {
+  const { updates } = await openApplications(page, {
+    "applications/check": updatable,
+    "applications/overview": updatable,
+  });
+  const search = updates.getByRole("searchbox", {
+    name: "Search applications and devices",
+  });
+  const rows = updates.getByRole("listitem");
+  const button = (name) => updates.getByRole("button", { name, exact: true });
+  await expect(rows).toHaveCount(3);
+  await search.fill("people");
+  await expect(rows).toHaveCount(2);
+  await expect(button("Update selected (2)")).toBeEnabled();
+  await search.fill("entrance");
+  await expect(rows).toHaveCount(1);
+  await expect(button("Update selected (1)")).toBeEnabled();
+
+  // Other devices are searched too, and the text stays while one is open.
+  await button("All applications").click();
+  await expect(rows).toHaveCount(2);
+  await search.fill("garage");
+  await expect(rows).toHaveCount(1);
+  await expect(updates.getByText("No matching")).toHaveCount(0);
+  await button("Open Garage").click();
+  await page
+    .getByRole("dialog", { name: "Garage" })
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(search).toHaveValue("garage");
+  await search.fill("nothing");
+  await expect(
+    updates.getByText("No matching applications or devices."),
+  ).toBeVisible();
+
+  await button("Firmware").click();
+  const devices = updates.getByRole("searchbox", { name: "Search devices" });
+  await expect(devices).toHaveValue("");
+  await devices.fill("nothing");
+  await expect(updates.getByText("No matching devices.")).toBeVisible();
+  await button("Close").click();
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  await expect(devices).toHaveValue("");
 });
 
 test("selected applications are reviewed and updated in one batch", async ({
@@ -341,7 +416,9 @@ test("a package from another vendor is chosen by hand, and may replace the old o
   ).toBeEnabled();
 
   // One choice in the heading is enough for all devices of the application.
-  await versions.first().selectOption({ label: "4.0.0 · Other Ltd" });
+  await updates
+    .getByLabel("Version for all")
+    .selectOption({ label: "4.0.0 · Other Ltd" });
   await expect(include).toBeChecked();
   for (const select of await versions.all())
     await expect(select).toHaveValue(/4\.0\.0/);
@@ -401,7 +478,9 @@ test("the selectors show what is chosen, also when the choices change", async ({
   await expect(select("Front door").getByRole("option")).toHaveCount(3);
   await expect(select("Front door")).toHaveValue("people_counter_3.0.0.eap");
 
-  const all = select("all devices");
+  const all = updates
+    .getByRole("region", { name: "People Counter" })
+    .getByLabel("Version for all");
   await all.selectOption("5.0.0");
   await expect(select("Front door")).toHaveValue(newest.filename);
   await expect(select("Entrance")).toHaveValue("");

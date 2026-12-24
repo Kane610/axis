@@ -21,6 +21,13 @@ const devices = [
   device("A2", "Entrance", "M1075-L", "192.0.2.12"),
   device("A3", "Garage", "A9161", "192.0.2.13"),
 ];
+/** More devices than fit on one screen. */
+const many = [
+  ...devices,
+  ...Array.from({ length: 9 }, (_, index) =>
+    device(`B${index}`, `Camera ${index}`, "I8116-E", `192.0.2.5${index}`),
+  ),
+];
 
 const image = (version, comparison) => ({
   image: {
@@ -612,6 +619,9 @@ const ANSWERS = {
 /** Make a command fail, as in `{ "device/apis": fail("No answer.") }`. */
 export const fail = (message) => ({ failure: message });
 
+/** Leave a command without an answer, as a device that is switched off does. */
+export const noAnswer = {};
+
 const STATIC = new URL("../../../app/web/static/", import.meta.url);
 
 /** Open the client against the sample server; ``answers`` replace some. */
@@ -642,6 +652,7 @@ export async function openSample(page, answers = {}) {
       }
       const answer = { ...ANSWERS, ...answers }[type] ?? null;
       const result = typeof answer === "function" ? answer(message) : answer;
+      if (result === noAnswer) return;
       if (result?.failure)
         send({ id, error: { code: "connection", message: result.failure } });
       else send({ id, result });
@@ -992,6 +1003,37 @@ export const SCREENS = [
     },
   ],
   [
+    "Updates, many devices",
+    async (page) => {
+      await openUpdates(page);
+      await press(page, "All devices");
+    },
+    { "devices/list": many },
+  ],
+  [
+    "Updates, many applications",
+    openApplicationUpdates,
+    {
+      "devices/list": many,
+      "applications/check": {
+        ...updatable,
+        applications: many.map(({ serial }) => ({
+          ...updatable.applications[1],
+          device: serial,
+        })),
+      },
+    },
+  ],
+  [
+    "Updates, search without a match",
+    async (page) => {
+      await openApplicationUpdates(page);
+      await top(page)
+        .getByRole("searchbox", { name: "Search applications and devices" })
+        .fill("nothing like this");
+    },
+  ],
+  [
     "Updates, applications being read",
     openApplicationUpdates,
     {
@@ -1037,7 +1079,7 @@ export const SCREENS = [
     async (page) => {
       await openApplicationUpdates(page);
       await top(page)
-        .getByRole("combobox", { name: "Version of People Counter on all" })
+        .getByRole("combobox", { name: "Version for all" })
         .selectOption({ label: "4.0.0 · Other Ltd" });
       await press(page, "Update selected (2)");
       await top(page)

@@ -480,7 +480,9 @@ while Updates verifies the saved serial and target version by read-back.
 Failed or uncertain modern writes never fall back to a legacy write.
 
 Open **Updates** beside **Server settings** for the software on all registered
-devices. It has two parts, **Firmware** and **Applications**.
+devices. It has two parts, **Firmware** and **Applications**. Both can be
+searched, for a device or for a model or an application. **Update selected (N)**,
+**Select all eligible** and **Clear selection** then only concern what is shown.
 
 **Applications** lists each application (ACAP), the devices that have it, and
 their versions. A device whose version is older than a package in the ACAP

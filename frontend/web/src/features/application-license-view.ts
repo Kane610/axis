@@ -6,6 +6,7 @@ import { type Device } from "../data/devices";
 import { confirmation } from "../components/axis-confirmation";
 import { fileDrop } from "../components/file-drop";
 import { message } from "../components/messages";
+import { selector } from "../components/selector";
 import { ApplicationsController } from "./applications";
 import type { ApplicationsViewHost } from "./applications-view";
 
@@ -36,20 +37,19 @@ export class ApplicationLicenseView {
           </p>
           <label>
             Application
-            <select
-              aria-label="Application"
-              .value=${this.applications.license.appName}
-              ?disabled=${!connected || this.applications.applicationPending}
-              @change=${(event: Event) => {
-                this.applications.license.appName = (
-                  event.currentTarget as HTMLSelectElement
-                ).value;
+            ${selector({
+              value: this.applications.license.appName,
+              placeholder: "Select an application",
+              options: (this.applications.applications ?? []).map((app) => ({
+                value: app.name,
+                label: `${app.nice_name || app.name} (${app.name})`,
+              })),
+              disabled: !connected || this.applications.applicationPending,
+              onChange: (name) => {
+                this.applications.license.appName = name;
                 this.applications.license.selection = null;
-              }}
-            >
-              <option value="">Select an application</option>
-              ${this.applications.applications?.map((app) => html`<option value=${app.name}>${app.nice_name || app.name} (${app.name})</option>`)}
-            </select>
+              },
+            })}
           </label>
           ${app ? html`<p>License status: ${app.license_status}</p>` : nothing}
           ${

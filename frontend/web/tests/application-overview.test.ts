@@ -253,6 +253,50 @@ test("updates are selected from the start, and stay as the reader left them", as
   expect(list.included(list.result.applications[1])).toBe(false);
 });
 
+test("a search narrows the list, and what is selected and updated", async () => {
+  const { list, batch, asked } = updates("A", "B");
+  const shown = () =>
+    list.groups.flatMap(({ rows }) =>
+      rows.map((item) => `${item.device} ${item.name}`),
+    );
+  const selected = () => list.selected.map((item) => item.device);
+  list.chosenAll = true;
+  expect(shown()).toHaveLength(4);
+  batch.search = "camera b";
+  expect(shown()).toEqual(["B example", "B other"]);
+  expect(selected()).toEqual(["B"]);
+  await list.prepare();
+  expect(asked()).toEqual(["device/acap-updates"]);
+  expect(list.review?.updates).toHaveLength(1);
+  list.clearReview();
+  // The bar only changes what is shown.
+  list.selectAll(false);
+  expect(selected()).toEqual([]);
+  batch.search = "";
+  expect(selected()).toEqual(["A"]);
+  batch.search = "other";
+  expect(shown()).toEqual(["A other", "B other"]);
+  batch.search = "example";
+  list.selectAll(true);
+  batch.search = "";
+  expect(selected()).toEqual(["A", "B"]);
+});
+
+test("selecting during a search takes the packages that need no caution", () => {
+  const { list, batch } = updates("A", "B");
+  const both = (device: string) => ({ ...row, device, choices: [other, own] });
+  list.result = { ...list.result!, applications: [both("A"), both("B")] };
+  list.choose(both("A"), other.filename);
+  list.choose(both("B"), other.filename);
+  batch.search = "camera a";
+  list.selectAll(true);
+  batch.search = "";
+  expect(list.selected.map((item) => list.packageFor(item)?.version)).toEqual([
+    "2.0.0",
+    "3.0.0",
+  ]);
+});
+
 test("a package from another vendor is only taken when the reader chooses it", () => {
   const { list } = updates("A", "B");
   const both = { ...row, device: "A", choices: [other, own] };
@@ -417,6 +461,27 @@ test("asks about one row, whatever is selected", async () => {
   list.selectAll(false);
   await list.prepare();
   expect(list.review).toBeNull();
+});
+
+test("a review that was cancelled does not take away the next one", async () => {
+  const { list, batch, request, rows } = updates("A", "B");
+  let fail!: (error: Error) => void;
+  request.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      fail = reject;
+    }),
+  );
+  const cancelled = list.prepare(rows[0]);
+  batch.close();
+  await batch.show();
+  await list.prepare(rows[1]);
+  fail(new Error("Offline."));
+  await cancelled;
+  expect(list.review?.updates.map(({ title }) => title)).toEqual([
+    "Example on Camera B",
+  ]);
+  expect(batch.error).toBe("");
+  batch.close();
 });
 
 test("leaves out only the application that can no longer be updated", async () => {

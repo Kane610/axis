@@ -13,7 +13,6 @@ export const appStyles = css`
     contain-intrinsic-size: auto 2rem;
     padding-block: var(--axis-space-1);
     border-block-end: var(--axis-border-width) solid var(--axis-color-border);
-    overflow-wrap: anywhere;
   }
   time {
     font-variant-numeric: tabular-nums;

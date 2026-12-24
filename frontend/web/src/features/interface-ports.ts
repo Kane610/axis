@@ -122,7 +122,7 @@ export class PortController {
     restoreFocus(
       this.context.host.updateComplete(),
       () => this.context.host.root(),
-      "[data-port-field]",
+      "[data-port-form] :is(select, input)",
     );
   }
 

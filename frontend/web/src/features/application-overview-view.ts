@@ -14,9 +14,14 @@ import {
   rowKey,
   type ApplicationGroup,
   type ApplicationOverviewController,
+  type OtherDevice,
   type ReviewedApplication,
 } from "./application-overview";
-import { renderBulkBar, renderLeftOut } from "./update-batch-view";
+import {
+  renderBulkBar,
+  renderLeftOut,
+  renderSearch,
+} from "./update-batch-view";
 import type { Review } from "./updates";
 
 export const applicationOverviewStyles = css`
@@ -109,14 +114,16 @@ function renderGroupChoices(
 ) {
   const options = overview.groupChoices(group);
   if (!options.length) return nothing;
-  return selector({
-    label: `Version of ${group.title} on all devices`,
-    value: overview.groupChoice(group),
-    placeholder: "Version for all",
-    options,
-    disabled: overview.updates.locked,
-    onChange: (key) => overview.chooseForAll(group, key),
-  });
+  return html`<label>
+    Version for all
+    ${selector({
+      value: overview.groupChoice(group),
+      placeholder: "Choose a version",
+      options,
+      disabled: overview.updates.locked,
+      onChange: (key) => overview.chooseForAll(group, key),
+    })}
+  </label>`;
 }
 
 function renderGroup(
@@ -147,9 +154,9 @@ function renderGroup(
 /** The devices that the groups leave out, and why. */
 function renderOthers(
   overview: ApplicationOverviewController,
+  others: OtherDevice[],
   open: OpenDevice,
 ) {
-  const { others } = overview;
   if (!others.length) return nothing;
   return html`<section class="group" aria-label="Other devices">
     <h3>Other devices</h3>
@@ -258,8 +265,8 @@ export function renderApplicationOverview(
   open: OpenDevice,
 ) {
   if (overview.review) return renderReview(overview, overview.review);
-  const { groups, result, showAll } = overview;
-  const { connected } = overview.updates;
+  const { groups, result, showAll, updates } = overview;
+  const { connected } = updates;
   const failed = failedRead({
     error: overview.error,
     retry: "Retry applications",
@@ -272,6 +279,11 @@ export function renderApplicationOverview(
       : message("status", connected && "Reading applications…");
   const { remaining } = result;
   const unread = overview.others.filter((other) => other.failed).length;
+  const others =
+    showAll && !remaining
+      ? overview.others.filter(({ device }) => updates.finds(device.serial))
+      : [];
+  const searched = updates.search.trim() !== "";
   const oldest = overview.oldestRead;
   return html`
     <div class="split">
@@ -300,21 +312,22 @@ export function renderApplicationOverview(
         >
       </div>
     </div>
+    ${renderSearch(updates, "Search applications and devices", groups.length + others.length > 0)}
     ${failed} ${message("error", result.error)}
     ${message("status", remaining > 0 && `Reading devices… ${remaining} left.`)}
     ${result.folder ? nothing : html`<p>Configure an ACAP folder in Server settings to find newer packages.</p>`}
     ${message("error", unread > 0 && !showAll && `Could not read ${unread} device${unread === 1 ? "" : "s"}. Show All applications for details.`)}
     ${groups.map((group) => renderGroup(overview, group, open))}
     ${
-      groups.length || remaining
+      groups.length || remaining || (searched && others.length)
         ? nothing
         : html`<p>
-            ${showAll ? "No applications have been read from the devices." : "No application has a newer package that suits its devices. Show All applications to see what is installed."}
+            ${searched ? "No matching applications or devices." : showAll ? "No applications have been read from the devices." : "No application has a newer package that suits its devices. Show All applications to see what is installed."}
           </p>`
     }
-    ${showAll && !remaining ? renderOthers(overview, open) : nothing}
+    ${renderOthers(overview, others, open)}
     ${oldest === null ? nothing : html`<p class="meta">Read from the devices ${formatMoment(oldest)} or later.</p>`}
-    ${renderBulkBar(overview.updates, {
+    ${renderBulkBar(updates, {
       count: overview.selected.length,
       selectAll: (included) => overview.selectAll(included),
       update: () => void overview.prepare(),

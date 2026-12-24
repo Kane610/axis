@@ -10,6 +10,7 @@ import { renderOnlineFirmware } from "./firmware-online-view";
 import { confirmation } from "../components/axis-confirmation";
 import { fileDrop } from "../components/file-drop";
 import { message } from "../components/messages";
+import { selector } from "../components/selector";
 import { formatMoment, joinFacts } from "../format";
 import type { ViewHost } from "./device-views-view";
 import { newerFirst } from "./firmware-versions";
@@ -200,14 +201,16 @@ export class DeviceFirmwareView {
               confirm === "factory_default"
                 ? html`<label
                     >Reset mode
-                    <select
-                      .value=${state.firmwareMode === "hard" ? "hard" : "soft"}
-                      ?disabled=${state.firmwarePending}
-                      @change=${(event: Event) => this.interfaces.update({ firmwareMode: (event.currentTarget as HTMLSelectElement).value === "hard" ? "hard" : "soft" })}
-                    >
-                      <option value="soft">Soft</option>
-                      <option value="hard">Hard</option>
-                    </select></label
+                    ${selector({
+                      value: state.firmwareMode === "hard" ? "hard" : "soft",
+                      options: [
+                        { value: "soft", label: "Soft" },
+                        { value: "hard", label: "Hard" },
+                      ],
+                      disabled: state.firmwarePending,
+                      onChange: (firmwareMode) =>
+                        this.interfaces.update({ firmwareMode }),
+                    })}</label
                   >`
                 : nothing
             }`
@@ -381,79 +384,63 @@ export class DeviceFirmwareView {
                 ? html`<div class="group stack">
                     <label
                       >Settings
-                      <select
-                        ?disabled=${!enabled}
-                        .value=${state.firmwareMode}
-                        @change=${(event: Event) => {
-                          const value = (
-                            event.currentTarget as HTMLSelectElement
-                          ).value;
-                          if (
-                            value === "none" ||
-                            value === "soft" ||
-                            value === "hard"
-                          )
-                            this.interfaces.update({ firmwareMode: value });
-                        }}
-                      >
-                        <option value="none">Keep settings</option>
-                        <option value="soft" ?disabled=${legacy}>
-                          Soft factory default
-                        </option>
-                        <option value="hard">Hard factory default</option>
-                      </select></label
+                      ${selector({
+                        value: state.firmwareMode,
+                        options: [
+                          { value: "none", label: "Keep settings" },
+                          {
+                            value: "soft",
+                            label: "Soft factory default",
+                            disabled: legacy,
+                          },
+                          { value: "hard", label: "Hard factory default" },
+                        ],
+                        disabled: !enabled,
+                        onChange: (firmwareMode) =>
+                          this.interfaces.update({ firmwareMode }),
+                      })}</label
                     >
                     ${
                       !legacy
                         ? html`<label
                               >Commit
-                              <select
-                                ?disabled=${!enabled}
-                                .value=${state.firmwareCommit}
-                                @change=${(event: Event) => {
-                                  const value = (
-                                    event.currentTarget as HTMLSelectElement
-                                  ).value;
-                                  if (
-                                    value === "default" ||
-                                    value === "never" ||
-                                    value === "boot" ||
-                                    value === "started"
-                                  )
-                                    this.interfaces.update({
-                                      firmwareCommit: value,
-                                    });
-                                }}
-                              >
-                                <option value="default">Device default</option>
-                                <option value="never">Manually</option>
-                                <option value="boot">On boot</option>
-                                <option value="started">After startup</option>
-                              </select></label
+                              ${selector({
+                                value: state.firmwareCommit,
+                                options: [
+                                  { value: "default", label: "Device default" },
+                                  { value: "never", label: "Manually" },
+                                  { value: "boot", label: "On boot" },
+                                  { value: "started", label: "After startup" },
+                                ],
+                                disabled: !enabled,
+                                onChange: (firmwareCommit) =>
+                                  this.interfaces.update({ firmwareCommit }),
+                              })}</label
                             >
                             <div class="field-action">
                               <label
                                 >Automatic rollback
-                                <select
-                                  ?disabled=${!enabled}
-                                  .value=${rollbackChoice}
-                                  @change=${(event: Event) => {
-                                    const value = (
-                                      event.currentTarget as HTMLSelectElement
-                                    ).value;
+                                ${selector({
+                                  value: rollbackChoice,
+                                  options: [
+                                    {
+                                      value: "default",
+                                      label: "Device default",
+                                    },
+                                    { value: "never", label: "Never" },
+                                    {
+                                      value: "minutes",
+                                      label: "After minutes",
+                                    },
+                                  ],
+                                  disabled: !enabled,
+                                  onChange: (choice) =>
                                     this.interfaces.update({
                                       firmwareRollback:
-                                        value === "minutes" ? "" : value,
+                                        choice === "minutes" ? "" : choice,
                                       firmwareFileError: "",
-                                    });
-                                  }}
-                                >
-                                  <option value="default">
-                                    Device default
-                                  </option>
-                                  <option value="never">Never</option>
-                                  <option value="minutes">After minutes</option>
-                                </select></label
+                                    }),
+                                })}</label
                               >
                               ${
                                 rollbackChoice === "minutes"

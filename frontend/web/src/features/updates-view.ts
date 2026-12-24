@@ -45,15 +45,15 @@ export const updatesStyles = css`
   .update-device > .actions {
     justify-content: end;
   }
-  /* The choice keeps its place in a row that has none. */
+  /*
+   * The choice keeps its place in a row that has none. A long version takes
+   * more lines, so that the device's name keeps its room.
+   */
   .update-target {
     display: grid;
-    grid-template-columns: auto 12rem;
+    grid-template-columns: fit-content(10rem) 12rem;
     align-items: center;
     gap: var(--axis-space-2);
-  }
-  .update-installed {
-    white-space: nowrap;
   }
   .update-note {
     grid-area: 2 / 2 / auto / -1;
@@ -69,7 +69,7 @@ export const updatesStyles = css`
       justify-content: start;
     }
     .update-target {
-      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-columns: fit-content(50%) minmax(0, 1fr);
     }
   }
 `;
@@ -106,7 +106,8 @@ function renderPart({ updates, firmware, overview, open }: UpdatesDialog) {
     ${message("warning", !updates.connected && "Disconnected. This may be out of date; reconnect to check the server.")}
     ${message("error", updates.error)}
     ${message("error", updates.progressError && `Could not refresh update progress: ${updates.progressError}`)}
-    ${message("status", updates.pending && "Preparing request…")}
+    ${message("status", updates.pending && "Sending to the server…")}
+    ${message("status", updates.reading && "Reading the devices before the update…")}
     ${renderOtherBatch(updates)}
     ${
       updates.batchView

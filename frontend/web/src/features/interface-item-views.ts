@@ -2,6 +2,7 @@ import { html } from "lit";
 import { sortByName } from "../components/axis-button-list";
 import { submitOnEnter } from "../components/forms";
 import { message } from "../components/messages";
+import { plainOptions, selector } from "../components/selector";
 import type { ManagedPortSnapshot } from "../data/devices";
 import { formatPirSensitivity } from "./interface-pir";
 import {
@@ -375,6 +376,7 @@ export function renderInterfaceItems(
                       aria-label=${`Port ${id} configuration controls`}
                     >
                       <form
+                        data-port-form
                         @submit=${(event: SubmitEvent) => {
                           event.preventDefault();
                           port.save();
@@ -387,30 +389,21 @@ export function renderInterfaceItems(
                           field.options
                             ? html`<label
                                 >${field.label}
-                                <select
-                                  data-port-field
-                                  ?disabled=${!enabled || (managed && field.key === "direction" && !managed.configurable)}
-                                  @change=${(event: Event) => port.change(field.key, (event.target as HTMLSelectElement).value)}
-                                >
-                                  ${
-                                    !field.options.includes(
-                                      edit.values[field.key],
-                                    )
-                                      ? html`<option
-                                          value=${edit.values[field.key]}
-                                          selected
-                                        >
-                                          ${edit.values[field.key]}
-                                        </option>`
-                                      : null
-                                  }
-                                  ${field.options.map((option) => html`<option value=${option} ?selected=${option === edit.values[field.key]}>${option}</option>`)}
-                                </select>
+                                ${selector({
+                                  value: edit.values[field.key],
+                                  options: plainOptions(field.options),
+                                  disabled:
+                                    !enabled ||
+                                    (managed &&
+                                      field.key === "direction" &&
+                                      !managed.configurable),
+                                  onChange: (value) =>
+                                    port.change(field.key, value),
+                                })}
                               </label>`
                             : html`<label
                                 >${field.label}
                                 <input
-                                  data-port-field
                                   type="text"
                                   inputmode=${"integer" in field && field.integer ? "numeric" : "text"}
                                   .value=${edit.values[field.key]}

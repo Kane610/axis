@@ -124,10 +124,17 @@ export class ApplicationOverviewController implements UpdatePart {
     return this.chosenAll ?? !this.result?.folder;
   }
 
+  /** The rows that the search keeps, by their application or their device. */
+  private get found(): InstalledApplication[] {
+    return (this.result?.applications ?? []).filter((row) =>
+      this.updates.finds(row.device, row.nice_name, row.name),
+    );
+  }
+
   /** The applications to show, sorted by name as the server sorts them. */
   get groups(): ApplicationGroup[] {
     const groups = new Map<string, ApplicationGroup>();
-    for (const row of this.result?.applications ?? []) {
+    for (const row of this.found) {
       if (!this.showAll && !row.choices.length) continue;
       const group = groups.get(row.name);
       if (group) group.rows.push(row);
@@ -205,11 +212,9 @@ export class ApplicationOverviewController implements UpdatePart {
     }
   }
 
-  /** What Update selected updates: all it can, unless the reader opted out. */
+  /** What Update selected updates: all that is found, unless the reader opted out. */
   get selected(): InstalledApplication[] {
-    return (this.result?.applications ?? []).filter((row) =>
-      this.included(row),
-    );
+    return this.found.filter((row) => this.included(row));
   }
 
   included(row: InstalledApplication): boolean {
@@ -226,11 +231,23 @@ export class ApplicationOverviewController implements UpdatePart {
   /**
    * Select every row or none. All rows get their default package again, so that
    * nothing that needs a caution is among them. Rows may still be on their way.
+   * During a search, only the rows that it keeps change.
    */
   selectAll(included: boolean): void {
-    this.selectsRows = included;
-    this.chosen = new Map();
-    if (included) this.files = new Map();
+    if (!this.updates.search.trim()) {
+      this.selectsRows = included;
+      this.chosen = new Map();
+      if (included) this.files = new Map();
+      return;
+    }
+    const files = new Map(this.files);
+    const chosen = new Map(this.chosen);
+    for (const row of this.found) {
+      if (included) files.delete(rowKey(row));
+      chosen.set(rowKey(row), included);
+    }
+    this.files = files;
+    this.chosen = chosen;
   }
 
   /** What there is to say about devices that the groups say nothing about. */
@@ -283,10 +300,11 @@ export class ApplicationOverviewController implements UpdatePart {
 
   /** Ask the devices about one row, or all selected ones, before updating. */
   prepare = async (row?: InstalledApplication): Promise<void> => {
+    this.review = null;
     this.reviewedFrom = row ? rowKey(row) : "selected";
     this.replace = false;
     const rows = row ? [row] : this.selected;
-    this.review = await this.updates.prepare(
+    const review = await this.updates.prepare(
       [...new Set(rows.map((item) => item.device))],
       (device, leaveOut) =>
         this.ask(
@@ -295,6 +313,8 @@ export class ApplicationOverviewController implements UpdatePart {
           leaveOut,
         ),
     );
+    // One that was cancelled ends late, and must not take away the next one.
+    if (review) this.review = review;
   };
 
   /**

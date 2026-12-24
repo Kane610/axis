@@ -238,6 +238,30 @@ test("parks a device's notice until newer firmware is known", async () => {
   updates.close();
 });
 
+test("a search narrows the list, and what is selected and updated", async () => {
+  const { controller, updates } = setup();
+  await updates.show();
+  const shown = () => controller.devices.map((device) => device.serial);
+  controller.showAll = true;
+  expect(shown()).toEqual(["A", "B", "C"]);
+  expect(controller.selected).toEqual(["A", "B"]);
+  updates.search = "camera b";
+  expect(shown()).toEqual(["B"]);
+  expect(controller.selected).toEqual(["B"]);
+  controller.selectEligible(false);
+  expect(controller.selected).toEqual([]);
+  await controller.prepare();
+  expect(controller.review).toBeNull();
+  // What was not shown is as it was.
+  updates.search = "";
+  expect(controller.selected).toEqual(["A"]);
+  updates.search = "p";
+  expect(shown()).toEqual(["A", "B", "C"]);
+  controller.selectEligible(true);
+  expect(controller.selected).toEqual(["A", "B"]);
+  updates.close();
+});
+
 test("explains a folder image that suits other hardware", async () => {
   const { controller, updates, catalog } = setup();
   await updates.show();
@@ -342,6 +366,25 @@ test("individual review ignores bulk inclusion; invalid limits and failed prefli
       ([command]) => command === "updates/start-firmware",
     ),
   ).toBe(false);
+  updates.close();
+});
+
+test("a review that was cancelled does not take away the next one", async () => {
+  const { controller, updates, request } = setup();
+  await updates.show();
+  let answer!: (result: FirmwareInfo) => void;
+  request.mockReturnValueOnce(
+    new Promise<FirmwareInfo>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const cancelled = controller.prepare(["A"]);
+  updates.close();
+  await updates.show();
+  await controller.prepare(["B"]);
+  answer(info);
+  await cancelled;
+  expect(controller.review?.updates.map((item) => item.device)).toEqual(["B"]);
   updates.close();
 });
 
