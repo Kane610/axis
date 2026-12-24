@@ -1212,8 +1212,9 @@ A reply shows only when it was read whole, which is how device API replies are
 read; streamed downloads are left out. Values whose name looks secret
 (passwords, tokens, keys, usernames), in query strings, JSON, form fields,
 `name=value` lines and XML, and Basic or Bearer tokens are replaced with
-`[redacted]`; bodies are cut at 2 KiB and binary bodies show only their size. `--json` output on
-stdout is unchanged.
+`[redacted]`, and files in an uploaded form with `[file]`. Bodies are cut at
+2 KiB, and binary bodies show only their size. `--json` output on stdout is
+unchanged.
 
 When a command fails, a `Next step:` line under the error suggests one thing to
 try, such as checking the saved password or running the command again with

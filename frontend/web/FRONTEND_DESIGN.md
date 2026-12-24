@@ -95,14 +95,15 @@ every command and of its own startup work, the latest 100 per device address,
 in memory; the panel reads them with `device/requests`. Rows are newest first
 and use the event log's row pattern: start time, method, path with query, the
 HTTP status or the error name when no answer came, and the duration; a row with
-a body expands to show what was sent and what was received. A failed or refused request shows its
-outcome in the danger color, next to the text that says what happened. Secrets
-are redacted on the server before they are recorded, and uploaded files are left
-out. It reads the server's record, never the device, so unlike device views it
-refreshes on its own. The panel reads only while it is open and the server is
-connected, every two seconds and again after reconnecting. It rests while
-Settings takes its place, and stops when it closes or the device dialog closes.
-Clear requests asks the server to forget the device's requests.
+a body expands to show what was sent and what was received. A failed or refused
+request shows its outcome in the danger color, next to the text that says what
+happened. Secrets are redacted on the server before they are recorded, and
+uploaded files are left out. It reads the server's record, never the device, so
+unlike device views it refreshes on its own. The panel reads only while it is
+open and the server is connected, every two seconds and again after
+reconnecting. It rests while Settings takes its place, and stops when it closes
+or the device dialog closes. Clear requests asks the server to forget the
+device's requests.
 
 ### API list
 

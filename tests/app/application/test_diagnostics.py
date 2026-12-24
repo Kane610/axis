@@ -110,6 +110,7 @@ async def test_records_requests_with_credentials_hidden(device) -> None:
         await send(
             device, "GET", "/axis-cgi/pwdgrp.cgi?action=update&user=a&pwd=s3cret"
         )
+        await send(device, "GET", "/link?to=http://b/%3Fpwd%3Ds3cret&x=1")
         await send(
             device,
             "POST",
@@ -125,7 +126,7 @@ async def test_records_requests_with_credentials_hidden(device) -> None:
         await send(device, "GET", "/busy")
     entries = log.read(device_address(device.host, device.port))
     assert "s3cret" not in str([entry.public() for entry in entries])
-    query, body, form, binary, text, plain, busy = entries
+    query, link, body, form, binary, text, plain, busy = entries
     assert query.method == "GET"
     assert query.path == "/axis-cgi/pwdgrp.cgi?action=update&user=a&pwd=[redacted]"
     assert query.body == ""
@@ -134,6 +135,7 @@ async def test_records_requests_with_credentials_hidden(device) -> None:
     assert query.response_bytes == 2
     assert query.duration_ms >= 0
     assert query.started_at > 0
+    assert link.path == "/link?to=http://b/?pwd=[redacted]&x=1"
     assert body.body == (
         '{"method":"getApiList","params":{"Password":"[redacted]","x":[1]}}'
     )
@@ -235,6 +237,28 @@ async def test_records_only_the_attempt_that_was_answered(aiohttp_server) -> Non
     (entry,) = log.read(device_address(server.host, server.port))
     assert entry.status == 200
     assert entry.body == '{"method":"set","password":"[redacted]"}'
+
+
+async def test_a_redirect_keeps_the_body_that_was_sent(aiohttp_server) -> None:
+    """A redirected POST goes on as a GET without a body; the log keeps its own."""
+
+    async def move(request: web.Request) -> web.Response:
+        await request.read()
+        return web.Response(status=302, headers={"Location": "/new"})
+
+    async def answer(_request: web.Request) -> web.Response:
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_post("/", move)
+    app.router.add_get("/new", answer)
+    server = await aiohttp_server(app)
+    log = RequestLog()
+    with record_device_requests(log):
+        await send(server, "POST", "/", data=b'{"method":"get"}')
+    (entry,) = log.read(device_address(server.host, server.port))
+    assert (entry.method, entry.path, entry.status) == ("POST", "/", 200)
+    assert entry.body == '{"method":"get"}'
 
 
 async def test_long_bodies_hide_credentials_before_the_cut(device) -> None:

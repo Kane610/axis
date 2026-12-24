@@ -27,16 +27,17 @@ _SENSITIVE = (
     "username",
 )
 # Names in front of a value, found without parsing: a body may be cut short.
-# A JSON name and its colon.
-_JSON_NAME = re.compile(r'"(?P<name>(?:[^"\\]|\\.)*)"\s*:\s*')
+# A JSON name and its colon, also when that JSON is a string in other JSON.
+_JSON_NAME = re.compile(r'"(?P<name>(?:[^"\\]|\\.)*?)\\*"\s*:\s*')
 # The start tag of an XML element that does not close itself.
 _XML_TAG = re.compile(r"<(?P<tag>(?:[\w.\-]+:)?(?P<name>[\w.\-]+))(?:\s[^<>]*)?(?<!/)>")
-# The name of a quoted value, such as an XML attribute.
-_QUOTED_NAME = re.compile(r"""(?P<name>[\w.\-]+)\s*=\s*(?P<quote>["'])""")
+# The name of a quoted value, such as an XML attribute. Like the next one it is
+# only looked for where a name starts, so a long run of letters is read once.
+_QUOTED_NAME = re.compile(r"""(?<![\w.\-])(?P<name>[\w.\-]+)\s*=\s*(?P<quote>["'])""")
 # The name of a form field, a query parameter, or a "name=value" line, such as
 # root.Image.I0.Enabled.
 _FIELD_NAME = re.compile(
-    r"""(?:^|[&?;,\s"'])(?P<name>[\w.\-\[\]]+)[ \t]*=[ \t]*(?!["'])"""
+    r"""(?<![\w.\-\[\]%+])(?P<name>[\w.\-\[\]%+]+)[ \t]*=[ \t]*(?!["'])"""
 )
 _JSON = json.JSONDecoder(strict=False)
 
@@ -84,7 +85,8 @@ def redact_body(text: str) -> str:
     """
     if text.lstrip().startswith(("{", "[")):
         try:
-            return json.dumps(_redact_json(json.loads(text)), separators=(",", ":"))
+            shown = _redact_json(json.loads(text))
+            return json.dumps(shown, ensure_ascii=False, separators=(",", ":"))
         except ValueError, RecursionError:
             pass
     text = _hide_uploads(text)

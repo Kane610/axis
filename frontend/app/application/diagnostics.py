@@ -20,12 +20,7 @@ from typing import TYPE_CHECKING
 
 from aiohttp import TraceConfig
 
-from app.application.redaction import (
-    REDACTED,
-    _redact_text,
-    _sensitive_key,
-    redact_body,
-)
+from app.application.redaction import REDACTED, _sensitive_key, redact_body
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable
@@ -160,6 +155,7 @@ class _Pending:
     url: URL
     body: bytearray = field(default_factory=bytearray)
     size: int = 0
+    sent_again: bool = False
     entry: DeviceRequest | None = None
 
 
@@ -187,11 +183,10 @@ def device_request_trace() -> TraceConfig:
         context: SimpleNamespace,
         _params: TraceRequestHeadersSentParams,
     ) -> None:
-        # Digest login sends a request again after the device's challenge. Only
-        # the last attempt is the one that was answered.
+        # Digest login sends a request again after the device's challenge, so a
+        # body that follows replaces the first. A redirect may send none.
         if pending := getattr(context, "pending", None):
-            pending.body.clear()
-            pending.size = 0
+            pending.sent_again = True
 
     async def chunk_sent(
         _session: ClientSession,
@@ -199,6 +194,10 @@ def device_request_trace() -> TraceConfig:
         params: TraceRequestChunkSentParams,
     ) -> None:
         if pending := getattr(context, "pending", None):
+            if pending.sent_again:
+                pending.sent_again = False
+                pending.body.clear()
+                pending.size = 0
             pending.size += len(params.chunk)
             room = MAX_BODY + 1 - len(pending.body)
             if room > 0:
@@ -268,7 +267,7 @@ def _pairs(items: Iterable[tuple[str, str]]) -> str:
 
 def _path(path: str, query: Iterable[tuple[str, str]]) -> str:
     pairs = _pairs(query)
-    return _redact_text(f"{path}?{pairs}" if pairs else path, "")
+    return redact_body(f"{path}?{pairs}" if pairs else path)
 
 
 def _text(data: bytes, *, truncated: bool) -> str | None:

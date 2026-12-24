@@ -37,6 +37,13 @@ UPLOAD = (
             '{"pwd": "s3cret"}{"pwd": "s3cret"}',
             '{"pwd": "[redacted]"}{"pwd": "[redacted]"}',
         ),
+        # The same, where the JSON is a string in other JSON.
+        (
+            '{"id": 1, "reply": "{\\"pwd\\": \\"s3cret\\", \\"x\\": 1',
+            '{"id": 1, "reply": "{\\"pwd\\": "[redacted]"',
+        ),
+        # Names keep their own alphabet.
+        ('{"name": "K\\u00f6k", "id": "Kök"}', '{"name":"Kök","id":"Kök"}'),
         # XML elements and attributes, whole and cut.
         (
             '<a:User pwd="s3cret"><a:Token>s3cret</a:Token><Id>x</Id></a:User>',
@@ -53,6 +60,9 @@ UPLOAD = (
         ("pwd=s3cret&user=a", "pwd=[redacted]&user=a"),
         ("Password = s3cret\nName = a", "Password = [redacted]\nName = a"),
         ("note='it's pwd='s3cret' x=1", "note='it's pwd='[redacted]' x=1"),
+        # Fields after any character, and with encoded characters in the name.
+        ("http://a/b#token=s3cret", "http://a/b#token=[redacted]"),
+        ("user%5Bpassword%5D=s3cret&x=1", "user%5Bpassword%5D=[redacted]&x=1"),
         # A token that the text ends inside.
         ("Authorization: Basic cm9vdDpzM2NyZ", "Authorization: Basic [redacted]"),
         # An uploaded file, a secret form field, and an ordinary one.
