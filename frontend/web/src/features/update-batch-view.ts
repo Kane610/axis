@@ -1,7 +1,8 @@
-/** What the parts of Updates share: the bar that starts a batch, and the batch. */
+/** What the parts of Updates share: the search, the bar and the batch. */
 import { css, html, nothing } from "lit";
 import "../components/axis-button";
 import { message } from "../components/messages";
+import { searchField } from "../components/search-field";
 import type { UpdateJob, UpdateStage } from "../data/devices";
 import {
   leftOutText,
@@ -106,6 +107,22 @@ export function updateGraphic(state: UpdatesController["indicator"]) {
       <path d=${path}></path>
     </svg>
   </span>`;
+}
+
+/** The field above a part's list, unless there is nothing to search in. */
+export function renderSearch(
+  updates: UpdatesController,
+  label: string,
+  listed: boolean,
+) {
+  if (!listed && !updates.search) return nothing;
+  return searchField({
+    label,
+    value: updates.search,
+    onSearch: (text) => {
+      updates.search = text;
+    },
+  });
 }
 
 /** What is chosen in a part of Updates, and how the bar changes that. */

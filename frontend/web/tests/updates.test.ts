@@ -131,6 +131,32 @@ test("a batch shows in its own part, and holds back the other", async () => {
   updates.dispose();
 });
 
+test("a search finds devices, and ends with its part and with the dialog", async () => {
+  const { updates } = setup();
+  await updates.show();
+  const found = (...texts: string[]) =>
+    ["A", "B", "ACCC8E000001"].filter((serial) =>
+      updates.finds(serial, ...texts),
+    );
+  expect(found()).toHaveLength(3);
+  updates.search = " camera b ";
+  expect(found()).toEqual(["B"]);
+  // A device that is not saved any more is still found by its serial.
+  updates.search = "accc8e";
+  expect(found()).toEqual(["ACCC8E000001"]);
+  updates.search = "p32";
+  expect(found("P3265")).toHaveLength(3);
+  updates.choose("firmware");
+  expect(updates.search).toBe("p32");
+  updates.choose("application");
+  expect(updates.search).toBe("");
+  updates.search = "p32";
+  updates.close();
+  await updates.show();
+  expect(updates.search).toBe("");
+  updates.close();
+});
+
 test("a batch that ends has its part read again", async () => {
   const { updates, firmware, applications } = setup();
   await updates.show();

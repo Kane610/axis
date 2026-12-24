@@ -192,6 +192,53 @@ for (const part of ["Firmware", "Applications"])
     }
   });
 
+test("a search narrows Updates until its part or the dialog is left", async ({
+  page,
+}) => {
+  const { updates } = await openApplications(page, {
+    "applications/check": updatable,
+    "applications/overview": updatable,
+  });
+  const search = updates.getByRole("searchbox", {
+    name: "Search applications and devices",
+  });
+  const rows = updates.getByRole("listitem");
+  const button = (name) => updates.getByRole("button", { name, exact: true });
+  await expect(rows).toHaveCount(3);
+  await search.fill("people");
+  await expect(rows).toHaveCount(2);
+  await expect(button("Update selected (2)")).toBeEnabled();
+  await search.fill("entrance");
+  await expect(rows).toHaveCount(1);
+  await expect(button("Update selected (1)")).toBeEnabled();
+
+  // Other devices are searched too, and the text stays while one is open.
+  await button("All applications").click();
+  await expect(rows).toHaveCount(2);
+  await search.fill("garage");
+  await expect(rows).toHaveCount(1);
+  await expect(updates.getByText("No matching")).toHaveCount(0);
+  await button("Open Garage").click();
+  await page
+    .getByRole("dialog", { name: "Garage" })
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(search).toHaveValue("garage");
+  await search.fill("nothing");
+  await expect(
+    updates.getByText("No matching applications or devices."),
+  ).toBeVisible();
+
+  await button("Firmware").click();
+  const devices = updates.getByRole("searchbox", { name: "Search devices" });
+  await expect(devices).toHaveValue("");
+  await devices.fill("nothing");
+  await expect(updates.getByText("No matching devices.")).toBeVisible();
+  await button("Close").click();
+  await page.getByRole("button", { name: "Updates", exact: true }).click();
+  await expect(devices).toHaveValue("");
+});
+
 test("selected applications are reviewed and updated in one batch", async ({
   page,
 }) => {

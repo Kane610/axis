@@ -80,10 +80,17 @@ export class FirmwareUpdatesController implements UpdatePart {
     this.review = null;
   }
 
+  /** The devices to show, as far as the search keeps them. */
   get devices(): Device[] {
     return this.updates
       .devices()
-      .filter((device) => this.showAll || this.needsAttention(device.serial));
+      .filter(
+        ({ serial }) =>
+          (this.showAll || this.needsAttention(serial)) && this.finds(serial),
+      );
+  }
+  private finds(serial: string): boolean {
+    return this.updates.finds(serial, this.model(serial));
   }
 
   /** The newest version known to be newer than the installed one, or "". */
@@ -181,14 +188,17 @@ export class FirmwareUpdatesController implements UpdatePart {
   get catalog(): FirmwareCatalog | null {
     return this.host.catalog();
   }
+  /** What Update selected updates: only what the search keeps. */
   get selected(): string[] {
     return this.updates
       .devices()
-      .filter((device) => {
-        const choice = this.choices.get(device.serial);
-        return choice?.included && this.image(device.serial) !== null;
-      })
-      .map((device) => device.serial);
+      .map((device) => device.serial)
+      .filter(
+        (serial) =>
+          this.choices.get(serial)?.included &&
+          this.image(serial) !== null &&
+          this.finds(serial),
+      );
   }
   /**
    * Images a batch may install, newest first: never an older one, which
@@ -261,9 +271,11 @@ export class FirmwareUpdatesController implements UpdatePart {
     if (choice)
       this.choices = new Map(this.choices).set(serial, { ...choice, included });
   }
+  /** Select every device that the search keeps, or none of them. */
   selectEligible(include: boolean): void {
     const choices = new Map(this.choices);
     for (const device of this.updates.devices()) {
+      if (!this.finds(device.serial)) continue;
       const image = newest(this.matches(device.serial));
       const choice = choices.get(device.serial);
       if (include)

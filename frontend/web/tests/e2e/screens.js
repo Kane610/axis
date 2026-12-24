@@ -996,6 +996,15 @@ export const SCREENS = [
     },
   ],
   [
+    "Updates, search without a match",
+    async (page) => {
+      await openApplicationUpdates(page);
+      await top(page)
+        .getByRole("searchbox", { name: "Search applications and devices" })
+        .fill("nothing like this");
+    },
+  ],
+  [
     "Updates, applications being read",
     openApplicationUpdates,
     {

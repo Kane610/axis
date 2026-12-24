@@ -383,8 +383,13 @@ bulk-selected by default. Checkboxes opt devices out of **Update selected
 (N)**. Each row also supports individual review and update, regardless of its
 bulk checkbox.
 
+A search field above the models finds devices by name, address, serial and
+model. Applications also finds applications. Each part has its own, which is
+empty when the reader comes back to the part.
+
 A bar after the models holds the selection count, Select all eligible, Clear
-selection, the run mode and Update selected. It sticks to the bottom of the
+selection, the run mode and Update selected. During a search, it counts,
+selects and updates only the rows that are shown. It sticks to the bottom of the
 dialog on wide screens and scrolls with the content on narrow ones, so it never
 covers a phone screen. Default to one device at a time. Parallel mode accepts a
 positive integer limit or all selected devices at once. Each part keeps its own
@@ -698,10 +703,12 @@ model, firmware, host, then MAC address. The model comes from the last known
 device data, then the saved device, then discovery.
 
 Put a search field above a list that can grow past one screen: APIs, Interfaces,
-the Device Configuration catalog and the event definitions have one. Build it
-with `searchField` and filter with `matchesSearch`, on the item's name and IDs.
-Say so when nothing matches. The text stays while a result opened from the list
-is shown, and is gone when the dialog that holds the list opens again.
+the Device Configuration catalog, the event definitions and both parts of
+Updates have one. Build it with `searchField` and filter with `matchesSearch`,
+on the item's name and IDs. Say so when nothing matches. The text stays while a
+result opened from the list is shown, and is gone when the dialog that holds the
+list opens again. An action on the whole list, such as Update selected, only
+acts on what the search keeps, so it never changes what is out of sight.
 
 ### Dialogs and scrolling
 
@@ -1115,7 +1122,7 @@ once a frame instead of on each assignment.
 | [Application records](src/features/application-records.ts)                      | Per-device application records, saved summaries and updates, current reads, and the overview's refresh progress                                                                                                                                     |
 | [Application license controller](src/features/application-license.ts)           | License removal and upload                                                                                                                                                                                                                          |
 | [Application updates controller](src/features/application-updates.ts)           | Catalog updates, and checking what was installed when an update's outcome is unknown                                                                                                                                                                |
-| [Updates controller](src/features/updates.ts)                                   | Which part of the Updates dialog is open, and the batch that the server runs: following it, and starting, skipping and checking updates once each                                                                                                   |
+| [Updates controller](src/features/updates.ts)                                   | Which part of the Updates dialog is open and what is searched for there, and the batch that the server runs: following it, and starting, skipping and checking updates once each                                                                    |
 | [Updates dialog](src/features/updates-view.ts)                                  | The dialog about software on all devices, its two parts, and the row that both use for a device; [update-batch-view.ts](src/features/update-batch-view.ts) has the bar and the batch that they share                                                |
 | [Firmware in Updates](src/features/firmware-updates.ts)                         | The devices with newer firmware, the image chosen for each, parked notices, and the review before a batch; its presentation is [firmware-updates-view.ts](src/features/firmware-updates-view.ts)                                                    |
 | [Applications in Updates](src/features/application-overview.ts)                 | The list of applications on all devices, reading the devices for it, which of them to update, and the review before a batch; its presentation is [application-overview-view.ts](src/features/application-overview-view.ts)                          |

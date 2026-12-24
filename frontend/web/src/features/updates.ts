@@ -7,10 +7,12 @@
  * its own. The parts of the dialog choose what to update, one kind each, and
  * start their batches here.
  */
+import { matchesSearch } from "../components/search-field";
 import { LatestRequest } from "../controllers/latest-request";
 import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection } from "../data/connection";
 import type { Device, UpdateJob, UpdateProgress } from "../data/devices";
+import { deviceAddress } from "../device-details";
 import { deviceName } from "../device-name";
 
 export type UpdateKind = UpdateJob["kind"];
@@ -75,6 +77,8 @@ export class UpdatesController {
   /** The part of the dialog that is shown. */
   part: UpdateKind = "firmware";
   connected = false;
+  /** Narrows the list of the part that is shown, and what its bar acts on. */
+  search = "";
   /**
    * Chosen in each part. Devices restart after new firmware, so a pace that
    * was chosen for applications must not follow along.
@@ -120,6 +124,7 @@ export class UpdatesController {
         "open",
         "part",
         "connected",
+        "search",
         "paces",
         "pending",
         "reading",
@@ -237,6 +242,17 @@ export class UpdatesController {
     const device = this.registered(serial);
     return device ? deviceName(device) : serial;
   }
+  /** Whether the search keeps a device, by its name, its addresses or `texts`. */
+  finds(serial: string, ...texts: string[]): boolean {
+    const device = this.registered(serial);
+    return matchesSearch(
+      this.search,
+      ...texts,
+      this.name(serial),
+      device && deviceAddress(device),
+      serial,
+    );
+  }
   elapsed(job: UpdateJob): string {
     if (job.started_at === null) return "Not started";
     return this.formatElapsed(
@@ -250,8 +266,9 @@ export class UpdatesController {
       .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
   }
 
-  /** Show a part. A message belongs to the part where it appeared. */
+  /** Show a part. A message and a search belong to the part where they were. */
   choose(part: UpdateKind): void {
+    if (part !== this.part) this.search = "";
     this.part = part;
     this.error = "";
   }
@@ -270,6 +287,7 @@ export class UpdatesController {
     this.part = this.batchPart ?? this.part;
     this.uncertain = true;
     this.error = "";
+    this.search = "";
     await this.refresh();
   };
 
