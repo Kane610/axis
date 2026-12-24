@@ -416,7 +416,9 @@ test("a package from another vendor is chosen by hand, and may replace the old o
   ).toBeEnabled();
 
   // One choice in the heading is enough for all devices of the application.
-  await versions.first().selectOption({ label: "4.0.0 · Other Ltd" });
+  await updates
+    .getByLabel("Version for all")
+    .selectOption({ label: "4.0.0 · Other Ltd" });
   await expect(include).toBeChecked();
   for (const select of await versions.all())
     await expect(select).toHaveValue(/4\.0\.0/);
@@ -476,7 +478,9 @@ test("the selectors show what is chosen, also when the choices change", async ({
   await expect(select("Front door").getByRole("option")).toHaveCount(3);
   await expect(select("Front door")).toHaveValue("people_counter_3.0.0.eap");
 
-  const all = select("all devices");
+  const all = updates
+    .getByRole("region", { name: "People Counter" })
+    .getByLabel("Version for all");
   await all.selectOption("5.0.0");
   await expect(select("Front door")).toHaveValue(newest.filename);
   await expect(select("Entrance")).toHaveValue("");

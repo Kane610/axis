@@ -114,14 +114,16 @@ function renderGroupChoices(
 ) {
   const options = overview.groupChoices(group);
   if (!options.length) return nothing;
-  return selector({
-    label: `Version of ${group.title} on all devices`,
-    value: overview.groupChoice(group),
-    placeholder: "Version for all",
-    options,
-    disabled: overview.updates.locked,
-    onChange: (key) => overview.chooseForAll(group, key),
-  });
+  return html`<label>
+    Version for all
+    ${selector({
+      value: overview.groupChoice(group),
+      placeholder: "Choose a version",
+      options,
+      disabled: overview.updates.locked,
+      onChange: (key) => overview.chooseForAll(group, key),
+    })}
+  </label>`;
 }
 
 function renderGroup(

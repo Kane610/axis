@@ -35,6 +35,13 @@ test("every button is an axis-button", () => {
   expect(breaking(everything, /<button\b/)).toEqual([]);
 });
 
+test("every select is a selector, or a named field that its form reads", () => {
+  const native = Object.entries(sources)
+    .filter(([, text]) => /<select\b(?!\s+name=)/.test(text))
+    .map(([path]) => path);
+  expect(native).toEqual(["../src/components/selector.ts"]);
+});
+
 test("every message is shown with message()", () => {
   expect(breaking(everything, /<p\b[^>]*\brole="/)).toEqual([]);
 });

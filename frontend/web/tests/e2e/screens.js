@@ -1050,7 +1050,7 @@ export const SCREENS = [
     async (page) => {
       await openApplicationUpdates(page);
       await top(page)
-        .getByRole("combobox", { name: "Version of People Counter on all" })
+        .getByRole("combobox", { name: "Version for all" })
         .selectOption({ label: "4.0.0 · Other Ltd" });
       await press(page, "Update selected (2)");
       await top(page)

@@ -9,6 +9,7 @@ import {
   viewStatus,
   interfaceRow,
 } from "./helpers.js";
+import { openSample } from "./screens.js";
 
 /** Open the details of an interface that reads as ``value``. */
 async function openDetails(page, name, value) {
@@ -2808,4 +2809,42 @@ test("the siren and light configuration adds, edits and removes profiles", async
     action: "remove-profile",
     profile: "Alarm",
   });
+});
+
+test("another siren pattern shows its default levels, whatever was picked", async ({
+  page,
+}) => {
+  const levels = (name) => ({ name, intensities: [1, 2, 3], priorities: [1] });
+  await openSample(page, {
+    "device/read": {
+      0: {
+        id: "0",
+        maintenance_mode: { running: false, supported: false },
+        profiles: {},
+        functions: {
+          Siren: {
+            name: "Siren",
+            function_class: "SIREN",
+            patterns: { Evac: levels("Evac"), Fire: levels("Fire") },
+            tasks: {},
+          },
+        },
+      },
+    },
+  });
+  await page.getByRole("button", { name: /^Front door/ }).click();
+  await page.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await page
+    .locator(
+      'axis-button[data-interface="device_configuration.siren_and_light"]',
+    )
+    .click();
+  const form = page.getByRole("group", { name: "Start a pattern" });
+  const intensity = form.getByLabel("Intensity");
+  await form.getByLabel("Function").selectOption("Siren");
+  await form.getByLabel("Pattern").selectOption("Evac");
+  // A native select stops following the app once every option was picked in it.
+  for (const level of ["3", "", "3"]) await intensity.selectOption(level);
+  await form.getByLabel("Pattern").selectOption("Fire");
+  await expect(intensity).toHaveValue("");
 });

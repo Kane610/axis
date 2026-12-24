@@ -837,7 +837,7 @@ rather than using Web Awesome elements directly:
 | [`confirmation`](src/components/axis-confirmation.ts)            | Every question before an action; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | [`message`, `failedRead`](src/components/messages.ts)            | Every error, warning and status text, and a failed read with its Retry button; see [Status and color](#status-and-color).                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | [`submitOnEnter`](src/components/forms.ts)                       | Every form that saves, reads, or asks a question first; see [Layout and type](#layout-and-type).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| [`selector`](src/components/selector.ts)                         | Every select whose options or value can change while it shows, such as a version to install.                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| [`selector`](src/components/selector.ts)                         | Every select, as a native one can show something else than what the app has. Only a field with a `name`, whose value stays in its form until that is sent, is a native select. `placeholder` is what it says before a choice.                                                                                                                                                                                                                                                                                                              |
 | [`fileDrop`](src/components/file-drop.ts)                        | Every place where a file is dropped or chosen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | [`searchField`, `matchesSearch`](src/components/search-field.ts) | The field above a list that can grow long, and what it keeps; see [Button lists](#button-lists).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | [`format.ts`](src/format.ts)                                     | `joinFacts` for the facts of a supporting line, `formatMoment` for a point in time, `signatureLabel` for a package's signature.                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -896,9 +896,11 @@ need it:
 | `.log`                  | Compact rows that may expand, newest first.                           |
 | `.stack`                | Any other container that spaces its children.                         |
 
-A field is a `label` with its text above the control. A checkbox, radio button
-or switch stands before its text; the layout follows from the control, without
-a class. Fields that are sent together stand in a `form` whose button has
+A field is a `label` with its text above the control. In a row of a list or in
+an `.actions` row, what stands beside the control or its own choices can say
+what it is, as in "2.0.0 → 3.0.0" and "One at a time"; it then has an accessible
+name instead. A checkbox, radio button or switch stands before its text; the
+layout follows from the control, without a class. Fields that are sent together stand in a `form` whose button has
 `type="submit"`, and Enter in a field presses that button, with
 [submitOnEnter](src/components/forms.ts). Leave it out where the button starts
 something on the device at once, such as a siren or an upgrade.
@@ -1037,8 +1039,8 @@ starting and stopping stay in the device's own Applications view.
   vendor, and choosing it selects the row. Select all eligible goes back to the
   packages that need no caution.
 - When several devices have something to choose, the card's heading has a
-  selector that chooses a version for all of them, whatever file their
-  architecture needs. Rows that cannot have that version stay as they are.
+  selector, Version for all, that chooses a version for all of them, whatever
+  file their architecture needs. Rows that cannot have that version stay as they are.
 - Before the question, each device is asked about its applications and the
   packages again, as the list may be old. The server uses the same rule as for
   the list, and an application that no longer has an update is left out alone.

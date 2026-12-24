@@ -3,6 +3,7 @@ import { css, html, nothing } from "lit";
 import "../components/axis-button";
 import { message } from "../components/messages";
 import { searchField } from "../components/search-field";
+import { selector } from "../components/selector";
 import type { UpdateJob, UpdateStage } from "../data/devices";
 import {
   leftOutText,
@@ -155,21 +156,16 @@ export function renderBulkBar(
       </div>
     </div>
     <div class="actions">
-      <select
-        aria-label="Update mode"
-        .value=${updates.pace.mode}
-        ?disabled=${disabled}
-        @change=${(event: Event) =>
-          updates.setPace({
-            mode:
-              (event.target as HTMLSelectElement).value === "parallel"
-                ? "parallel"
-                : "sequential",
-          })}
-      >
-        <option value="sequential">One at a time</option>
-        <option value="parallel">In parallel</option>
-      </select>
+      ${selector({
+        label: "Update mode",
+        value: updates.pace.mode,
+        options: [
+          { value: "sequential", label: "One at a time" },
+          { value: "parallel", label: "In parallel" },
+        ],
+        disabled,
+        onChange: (mode) => updates.setPace({ mode }),
+      })}
       ${updates.pace.mode === "parallel" ? renderLimit(updates) : nothing}
       <axis-button
         data-confirms="selected"
@@ -186,36 +182,34 @@ export function renderBulkBar(
 function renderLimit(updates: UpdatesController) {
   const disabled = updates.locked;
   const { limit } = updates.pace;
-  return html`<select
-      aria-label="Simultaneous updates"
-      .value=${limit === "all" ? "all" : "limit"}
-      ?disabled=${disabled}
-      @change=${(event: Event) =>
-        updates.setPace({
-          limit:
-            (event.target as HTMLSelectElement).value === "all" ? "all" : "2",
-        })}
-    >
-      <option value="limit">At most…</option>
-      <option value="all">All at once</option>
-    </select>
-    ${
-      limit !== "all"
-        ? html`<input
-            class="update-bulk-limit"
-            type="number"
-            min="1"
-            max="1000"
-            aria-label="Maximum simultaneous updates"
-            .value=${limit}
-            ?disabled=${disabled}
-            @input=${(event: Event) =>
-              updates.setPace({
-                limit: (event.target as HTMLInputElement).value,
-              })}
-          />`
-        : nothing
-    }`;
+  return html`${selector({
+    label: "Simultaneous updates",
+    value: limit === "all" ? "all" : "limit",
+    options: [
+      { value: "limit", label: "At most…" },
+      { value: "all", label: "All at once" },
+    ],
+    disabled,
+    onChange: (choice) =>
+      updates.setPace({ limit: choice === "all" ? "all" : "2" }),
+  })}
+  ${
+    limit !== "all"
+      ? html`<input
+          class="update-bulk-limit"
+          type="number"
+          min="1"
+          max="1000"
+          aria-label="Maximum simultaneous updates"
+          .value=${limit}
+          ?disabled=${disabled}
+          @input=${(event: Event) =>
+            updates.setPace({
+              limit: (event.target as HTMLInputElement).value,
+            })}
+        />`
+      : nothing
+  }`;
 }
 
 /** What was selected but is not included in a review. */

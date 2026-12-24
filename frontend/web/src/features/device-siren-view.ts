@@ -1,5 +1,6 @@
 /** Render what a device's sirens and lights are doing, its profiles, and a start form. */
 import { html, nothing } from "lit";
+import { plainOptions, selector } from "../components/selector";
 import type { Device } from "../data/devices";
 import {
   sirenAndLight,
@@ -136,44 +137,44 @@ export class DeviceSirenView {
     const draft = state.sirenDraft;
     const siren = this.interfaces.siren;
     const pattern = patterns.find((item) => item.name === draft.pattern);
-    const option = (value: string, label: string, selected: string) =>
-      html`<option value=${value} ?selected=${value === selected}>
-        ${label}
-      </option>`;
-    const defaultLabel = (value: number | null) =>
-      value === null ? "Device default" : `Device default (${value})`;
+    const levels = (values: number[] = [], normal: number | null = null) => [
+      {
+        value: "",
+        label:
+          normal === null ? "Device default" : `Device default (${normal})`,
+      },
+      ...plainOptions(values.map(String)),
+    ];
     return html`
       <h3>Sound the siren</h3>
       <div class="stack" role="group" aria-label="Sound the siren">
         <label
           >Pattern
-          <select
-            ?disabled=${!enabled}
-            @change=${(event: Event) => siren.change("pattern", (event.currentTarget as HTMLSelectElement).value)}
-          >
-            ${option("", "Choose a pattern", draft.pattern)}
-            ${patterns.map((item) => option(item.name, item.name, draft.pattern))}
-          </select>
+          ${selector({
+            value: draft.pattern,
+            placeholder: "Choose a pattern",
+            options: plainOptions(patterns.map((item) => item.name)),
+            disabled: !enabled,
+            onChange: (value) => siren.change("pattern", value),
+          })}
         </label>
         <label
           >Intensity
-          <select
-            ?disabled=${!enabled || !pattern?.intensities.length}
-            @change=${(event: Event) => siren.change("intensity", (event.currentTarget as HTMLSelectElement).value)}
-          >
-            ${option("", defaultLabel(pattern?.defaultIntensity ?? null), draft.intensity)}
-            ${(pattern?.intensities ?? []).map((level) => option(String(level), String(level), draft.intensity))}
-          </select>
+          ${selector({
+            value: draft.intensity,
+            options: levels(pattern?.intensities, pattern?.defaultIntensity),
+            disabled: !enabled || !pattern?.intensities.length,
+            onChange: (value) => siren.change("intensity", value),
+          })}
         </label>
         <label
           >Priority
-          <select
-            ?disabled=${!enabled || !pattern?.priorities.length}
-            @change=${(event: Event) => siren.change("priority", (event.currentTarget as HTMLSelectElement).value)}
-          >
-            ${option("", defaultLabel(pattern?.defaultPriority ?? null), draft.priority)}
-            ${(pattern?.priorities ?? []).map((level) => option(String(level), String(level), draft.priority))}
-          </select>
+          ${selector({
+            value: draft.priority,
+            options: levels(pattern?.priorities, pattern?.defaultPriority),
+            disabled: !enabled || !pattern?.priorities.length,
+            onChange: (value) => siren.change("priority", value),
+          })}
         </label>
         <label
           >Duration in seconds (empty sounds until stopped)

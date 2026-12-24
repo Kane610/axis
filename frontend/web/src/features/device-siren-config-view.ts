@@ -14,7 +14,11 @@ import {
 } from "./interface-siren-config";
 import { confirmation } from "../components/axis-confirmation";
 import { submitOnEnter } from "../components/forms";
+import { plainOptions, selector } from "../components/selector";
 import type { InterfacesController } from "./interfaces";
+
+/** The fields that say what a function does. */
+type PatternField = "function" | "pattern" | "intensity" | "priority";
 
 export class DeviceSirenConfigView {
   constructor(private readonly interfaces: InterfacesController) {}
@@ -117,23 +121,17 @@ export class DeviceSirenConfigView {
     return html`<div class="field-action">
       <label
         >${setting.label}
-        <select
-          ?disabled=${!enabled}
-          @change=${(event: Event) =>
-            siren.edit(
-              setting.key,
-              (event.currentTarget as HTMLSelectElement).value,
-            )}
-        >
-          ${
-            setting.empty !== undefined || setting.current === ""
-              ? html`<option value="" ?selected=${value === ""}>
-                  ${setting.empty ?? "Not reported"}
-                </option>`
-              : nothing
-          }
-          ${options.map(([option, label]) => html`<option value=${option} ?selected=${option === value}>${label}</option>`)}
-        </select>
+        ${selector({
+          value,
+          options: [
+            ...(setting.empty !== undefined || setting.current === ""
+              ? [{ value: "", label: setting.empty ?? "Not reported" }]
+              : []),
+            ...options.map(([option, label]) => ({ value: option, label })),
+          ],
+          disabled: !enabled,
+          onChange: (choice) => siren.edit(setting.key, choice),
+        })}
       </label>
       <axis-button
         ?disabled=${
@@ -483,62 +481,14 @@ export class DeviceSirenConfigView {
   ) {
     const draft = this.interfaces.state.sirenConfigFunctionDraft;
     const siren = this.interfaces.sirenConfig;
-    const chosen = functions.find((item) => item.name === draft.function);
-    const pattern = chosen?.patterns.find(
-      (item) => item.name === draft.pattern,
-    );
-    const option = (value: string, label: string, selected: string) =>
-      html`<option value=${value} ?selected=${value === selected}>
-        ${label}
-      </option>`;
-    const defaultLabel = (value: number | null) =>
-      value === null ? "Default" : `Default (${value})`;
-    const select =
-      (field: "function" | "pattern" | "intensity" | "priority") =>
-      (event: Event) =>
-        siren.changeFunction(
-          field,
-          (event.currentTarget as HTMLSelectElement).value,
-        );
     return html`<div
       class="stack"
       role="group"
       aria-label=${`Add a function to ${profile}`}
     >
-      <label
-        >Function
-        <select ?disabled=${!enabled} @change=${select("function")}>
-          ${option("", "Choose a function", draft.function)}
-          ${functions.map((item) => option(item.name, item.name, draft.function))}
-        </select>
-      </label>
-      <label
-        >Pattern
-        <select ?disabled=${!enabled || !chosen} @change=${select("pattern")}>
-          ${option("", "Choose a pattern", draft.pattern)}
-          ${(chosen?.patterns ?? []).map((item) => option(item.name, item.name, draft.pattern))}
-        </select>
-      </label>
-      <label
-        >Intensity
-        <select
-          ?disabled=${!enabled || !pattern?.intensities.length}
-          @change=${select("intensity")}
-        >
-          ${option("", defaultLabel(pattern?.defaultIntensity ?? null), draft.intensity)}
-          ${(pattern?.intensities ?? []).map((level) => option(String(level), String(level), draft.intensity))}
-        </select>
-      </label>
-      <label
-        >Priority
-        <select
-          ?disabled=${!enabled || !pattern?.priorities.length}
-          @change=${select("priority")}
-        >
-          ${option("", defaultLabel(pattern?.defaultPriority ?? null), draft.priority)}
-          ${(pattern?.priorities ?? []).map((level) => option(String(level), String(level), draft.priority))}
-        </select>
-      </label>
+      ${this.patternFields(enabled, functions, draft, (field, value) =>
+        siren.changeFunction(field, value),
+      )}
       <div class="actions">
         <axis-button
           variant="brand"
@@ -617,6 +567,66 @@ export class DeviceSirenConfigView {
       </div>`;
   }
 
+  /** Which pattern of which function to run, and at which level. */
+  private patternFields(
+    enabled: boolean,
+    functions: SirenConfigFunction[],
+    draft: Record<PatternField, string>,
+    change: (field: PatternField, value: string) => void,
+  ) {
+    const chosen = functions.find((item) => item.name === draft.function);
+    const pattern = chosen?.patterns.find(
+      (item) => item.name === draft.pattern,
+    );
+    const levels = (values: number[] = [], normal: number | null = null) => [
+      {
+        value: "",
+        label: normal === null ? "Default" : `Default (${normal})`,
+      },
+      ...plainOptions(values.map(String)),
+    ];
+    return html`<label
+        >Function
+        ${selector({
+          value: draft.function,
+          placeholder: "Choose a function",
+          options: plainOptions(functions.map((item) => item.name)),
+          disabled: !enabled,
+          onChange: (value) => change("function", value),
+        })}
+      </label>
+      <label
+        >Pattern
+        ${selector({
+          value: draft.pattern,
+          placeholder: "Choose a pattern",
+          options: plainOptions(
+            (chosen?.patterns ?? []).map((item) => item.name),
+          ),
+          disabled: !enabled || !chosen,
+          onChange: (value) => change("pattern", value),
+        })}
+      </label>
+      <label
+        >Intensity
+        ${selector({
+          value: draft.intensity,
+          options: levels(pattern?.intensities, pattern?.defaultIntensity),
+          disabled: !enabled || !pattern?.intensities.length,
+          onChange: (value) => change("intensity", value),
+        })}
+      </label>
+      <label
+        >Priority
+        ${selector({
+          value: draft.priority,
+          options: levels(pattern?.priorities, pattern?.defaultPriority),
+          disabled: !enabled || !pattern?.priorities.length,
+          onChange: (value) => change("priority", value),
+        })}
+      </label>`;
+  }
+
   private startForm(
     device: Device,
     enabled: boolean,
@@ -626,57 +636,12 @@ export class DeviceSirenConfigView {
     if (!playable.length) return nothing;
     const draft = this.interfaces.state.sirenConfigDraft;
     const siren = this.interfaces.sirenConfig;
-    const chosen = playable.find((item) => item.name === draft.function);
-    const pattern = chosen?.patterns.find(
-      (item) => item.name === draft.pattern,
-    );
-    const option = (value: string, label: string, selected: string) =>
-      html`<option value=${value} ?selected=${value === selected}>
-        ${label}
-      </option>`;
-    const defaultLabel = (value: number | null) =>
-      value === null ? "Default" : `Default (${value})`;
-    const select =
-      (field: "function" | "pattern" | "intensity" | "priority") =>
-      (event: Event) =>
-        siren.change(field, (event.currentTarget as HTMLSelectElement).value);
     return html`
       <h3>Start a pattern</h3>
       <div class="stack" role="group" aria-label="Start a pattern">
-        <label
-          >Function
-          <select ?disabled=${!enabled} @change=${select("function")}>
-            ${option("", "Choose a function", draft.function)}
-            ${playable.map((item) => option(item.name, item.name, draft.function))}
-          </select>
-        </label>
-        <label
-          >Pattern
-          <select ?disabled=${!enabled || !chosen} @change=${select("pattern")}>
-            ${option("", "Choose a pattern", draft.pattern)}
-            ${(chosen?.patterns ?? []).map((item) => option(item.name, item.name, draft.pattern))}
-          </select>
-        </label>
-        <label
-          >Intensity
-          <select
-            ?disabled=${!enabled || !pattern?.intensities.length}
-            @change=${select("intensity")}
-          >
-            ${option("", defaultLabel(pattern?.defaultIntensity ?? null), draft.intensity)}
-            ${(pattern?.intensities ?? []).map((level) => option(String(level), String(level), draft.intensity))}
-          </select>
-        </label>
-        <label
-          >Priority
-          <select
-            ?disabled=${!enabled || !pattern?.priorities.length}
-            @change=${select("priority")}
-          >
-            ${option("", defaultLabel(pattern?.defaultPriority ?? null), draft.priority)}
-            ${(pattern?.priorities ?? []).map((level) => option(String(level), String(level), draft.priority))}
-          </select>
-        </label>
+        ${this.patternFields(enabled, playable, draft, (field, value) =>
+          siren.change(field, value),
+        )}
         <label
           >Duration in seconds (empty uses the default)
           <input
