@@ -466,8 +466,9 @@ fallback polling while the pane is open, a batch is running, or status is
 uncertain. Never retry a submission automatically after a lost response. Block
 new submissions until server progress can be read again. Use server timestamps
 to render per-device elapsed time and exclude queue waiting. Preserve checking,
-uploading, waiting, responding, verifying, updated, awaiting-commit, failed,
-unverified, and skipped states. A device response is not proof of installation.
+uploading, removing, waiting, responding, verifying, updated, awaiting-commit,
+failed, unverified, and skipped states. A device response is not proof of
+installation.
 
 The Updates button retains a fixed-width state graphic when the pane is closed:
 animated for running/queued work, green for all attempted updates succeeding,
@@ -492,13 +493,14 @@ never resumes interrupted writes. Explain this lifecycle in the modal.
 
 An application update is sent once in the same way, after checking that the
 application, its vendor and the findings about the package are the reviewed
-ones. It is only sent again to replace an application, when the reader agreed. It is updated when the device lists the new version. A package that the
-device refuses has failed, and its card says which version is left or that the
-application is gone. After a lost answer the device may still be installing, so
-its list is read for up to two minutes before the outcome is unknown. Updates of
-the same device run one after the other, however many devices run in parallel.
-The server saves the list it read and tells every browser that the device
-changed.
+ones. The package is only sent a second time to replace an application that the
+reader agreed to remove. The update is done when the device lists the new
+version. A package that the device refuses has failed, and its card says which
+version is left or that the application is gone. After a lost answer the device
+may still be installing, so its list is read for up to two minutes before the
+outcome is unknown. Updates of the same device run one after the other, however
+many devices run in parallel. The server saves the list it read and tells every
+browser that the device changed.
 
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows

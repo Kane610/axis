@@ -485,7 +485,7 @@ devices. It has two parts, **Firmware** and **Applications**.
 **Applications** lists each application (ACAP), the devices that have it, and
 their versions. A device whose version is older than a package in the ACAP
 folder shows the newer version, and a newer package that does not suit a device
-says why, such as another architecture or vendor. **Needs attention** shows applications
+says why, such as another architecture. **Needs attention** shows applications
 with a newer package, and **All applications** everything that is installed. All
 devices are read when the part is first opened, and again with **Check
 devices**; a device that cannot be read says why and keeps what was read before.
@@ -495,17 +495,19 @@ or removed, and closing the device leads back to the list.
 Applications with a newer package are selected from the start, with the newest
 version that suits the device. Another version can be chosen on the row, or for
 all devices in the heading of the application. **Update selected (N)** updates
-them on all their devices, and **Update** on a row only that one. Each device is read again first. The confirmation lists every update
-with what is known about its package, such as a missing signature, and names the
-devices that are left out because they did not answer. The device makes the
-last checks itself, and an interrupted or failed update can remove both versions.
-An update counts as done when the device reports the new version.
+them on all their devices, and **Update** on a row only that one. Each device is
+read again first. The confirmation lists every update with what is known about
+its package, such as a missing signature, and names the devices that are left
+out because they did not answer. The device makes the last checks itself, and an
+interrupted or failed update can remove both versions. An update counts as done
+when the device reports the new version.
 
 A package from another vendor has a warning triangle. It is never chosen by
-itself, but it can be chosen like any other. A device refuses such an update when the
-vendor ID differs. **Remove the old application first if the vendor differs** in
-the confirmation then removes the application, with its data and settings, and
-installs the package. The new application may have to be started afterwards.
+itself, but it can be chosen like any other. A device refuses such an update
+when the vendor ID differs. **Remove the old application first if the vendor
+differs** in the confirmation then removes the application, with its data and
+settings, and installs the package. The new application may have to be started
+afterwards.
 
 Installing an application that a device does not have and downgrading are done on
 the device. `axis applications list` and `axis applications update` do the same
@@ -1328,10 +1330,9 @@ axis siren-config stop --all --device strobe
 devices, a few at a time, or on one with `--device`. Each row gives the
 application, its version and status, and the device. **update** names the newest
 version in the ACAP folder that suits the device, and **note** says why a newer
-one does not, such as a package built for another architecture or from another
-vendor. The folder is
-the one chosen in the web interface's **Server settings → ACAP packages**.
-Nothing is installed.
+one is not named, such as a package that is built for another architecture or
+comes from another vendor. The folder is the one chosen in the web interface's
+**Server settings → ACAP packages**. Nothing is installed.
 
 ```bash
 axis applications list
