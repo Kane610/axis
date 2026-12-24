@@ -197,7 +197,7 @@ published library contains nothing from the app.
 | Do the same work for many devices, a few at a time | `frontend/app/application/concurrency.py` |
 | Run a batch of software updates of any kind and keep its progress; each kind is an `UpdateJob` | `frontend/app/application/update_queue.py` |
 | Describe a firmware update, and check the device after it | `frontend/app/application/firmware_updates.py` |
-| Send a reviewed application package once, and check what the device then has | `frontend/app/application/application_updates.py` |
+| Review application updates on several devices, send each package once, and check what the device then has | `frontend/app/application/application_updates.py` |
 | Compare the applications on several devices with the package folder, without contacting a device | `frontend/app/application/application_overview.py` |
 | Public firmware repository lookup, version discovery, and release listings | `frontend/app/application/firmware_online.py` |
 | Download, inspect, and publish pinned firmware images without installing them | `frontend/app/application/firmware_download.py` |

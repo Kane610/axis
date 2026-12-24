@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import errno
 import json
 import logging
+import signal
 import ssl
 import sys
 from types import SimpleNamespace
@@ -38,6 +40,9 @@ from tests.app.application.helpers import create_package
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
+    from typing import Any
+
+    from app.application.acap_catalog import Package
 
 
 @pytest.mark.parametrize(
@@ -160,6 +165,7 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["siren-config", "profile", "function-set"],
         ["applications"],
         ["applications", "list"],
+        ["applications", "update"],
         ["firmware"],
         ["firmware", "releases"],
         ["firmware", "download"],
@@ -1960,6 +1966,189 @@ def test_applications_without_packages_to_compare(
     assert "Example" in unset.stdout
     assert "No ACAP folder is configured" in unset.stderr
     assert "Newer versions are not shown: Cannot read ACAP folder" in missing.stderr
+
+
+class UpdatedDevices:
+    """Let devices have the package's application, and replace it when asked."""
+
+    def __init__(self) -> None:
+        """Start with an older version on both devices."""
+        self.versions = {"SERIAL": "1.0.0", "SECOND": "1.0.0"}
+        self.warnings: tuple[str, ...] = ()
+        self.failing: dict[str, operations.OperationError] = {}
+        self.refused: dict[str, operations.OperationError] = {}
+        self.interrupted = ""
+        self.sent: list[str] = []
+
+    async def read(self, records: list[DeviceRecord]) -> tuple[list[Any], dict]:
+        """List the application on each device that answers."""
+        return (
+            [
+                counter(record.serial, self.versions[record.serial])
+                for record in records
+                if record.serial not in self.failing
+            ],
+            {
+                record.serial: self.failing[record.serial]
+                for record in records
+                if record.serial in self.failing
+            },
+        )
+
+    async def review(
+        self, record: DeviceRecord, packages: list[Package]
+    ) -> list[dict[str, Any]]:
+        """Offer the package unless the device already has its version."""
+        version = self.versions[record.serial]
+        [package] = packages
+        candidate = {"package": package.public(), "warnings": self.warnings}
+        return [
+            {
+                "name": "example",
+                "version": version,
+                "status": "Running",
+                "vendor": "Vendor",
+                "candidates": [candidate] if version != package.version else [],
+            }
+        ]
+
+    async def update(self, record: DeviceRecord, *_args: Any, **_kwargs: Any) -> None:
+        """Install the package, or answer as the test asks."""
+        self.sent.append(record.serial)
+        if record.serial == self.interrupted:
+            signal.raise_signal(signal.SIGINT)
+            await asyncio.Event().wait()
+        if record.serial in self.refused:
+            raise self.refused[record.serial]
+        self.versions[record.serial] = "2.0.0"
+
+
+@pytest.fixture
+def updated(monkeypatch: pytest.MonkeyPatch) -> UpdatedDevices:
+    """Answer for two devices without contacting them."""
+    devices = UpdatedDevices()
+    monkeypatch.setattr(operations, "read_applications", devices.read)
+    monkeypatch.setattr(operations, "application_updates", devices.review)
+    monkeypatch.setattr(operations, "update_application", devices.update)
+    return devices
+
+
+UPDATE = ["applications", "update"]
+
+
+def test_an_update_is_shown_before_it_is_confirmed(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """Without --yes a script learns what would change, and nothing is sent."""
+    updated.warnings = ("AXIS OS compatibility is unknown.",)
+    result = invoke(two_devices, UPDATE)
+    assert result.exit_code == 2
+    assert result.stdout == ""
+    assert (
+        "Example on front door: 1.0.0 -> 2.0.0\n"
+        "  AXIS OS compatibility is unknown.\n"
+        "Example on SECOND: 1.0.0 -> 2.0.0\n"
+    ) in result.stderr
+    assert "Update 2 applications?" in result.stderr
+    assert "Requires --yes in scripts." in result.stderr
+    assert not updated.sent
+
+
+def test_updates_applications_one_device_at_a_time(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """Report the version that each device has after its update."""
+    updated.versions["SECOND"] = ""
+    table = invoke(two_devices, [*UPDATE, "--yes"])
+    assert table.exit_code == 0
+    assert updated.sent == ["SERIAL"]
+    assert [line.split()[:7] for line in table.stdout.splitlines()] == [
+        ["application", "version", "update", "device", "result", "note"],
+        ["Example", "1.0.0", "2.0.0", "front", "door", "updated", "The"],
+    ]
+    assert "Updating Example on front door...\n" in table.stderr
+
+    updated.versions["SECOND"] = "1.0.0"
+    listed = invoke(two_devices, [*UPDATE, "Example", "--yes", "--json"])
+    assert listed.exit_code == 0
+    assert json.loads(listed.stdout) == [
+        {
+            "device": "SECOND",
+            "name": "example",
+            "nice_name": "Example",
+            "version": "1.0.0",
+            "update": "2.0.0",
+            "result": "updated",
+            "message": "The device reports the new version.",
+            "alias": "",
+        }
+    ]
+    done = invoke(two_devices, [*UPDATE, "--yes", "--json"])
+    assert (done.exit_code, json.loads(done.stdout)) == (0, [])
+    assert "No application has a newer package" in done.stderr
+
+
+def test_updates_only_the_named_device_and_application(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """A name that no device has is a mistake, not an update of nothing."""
+    unknown = invoke(two_devices, [*UPDATE, "example", "missing", "--yes"])
+    assert unknown.exit_code == 1
+    assert "has an application called 'missing'" in unknown.stderr
+    assert not updated.sent
+    one = invoke(two_devices, [*UPDATE, "EXAMPLE", "--device", "SECOND", "--yes"])
+    assert one.exit_code == 0
+    assert updated.sent == ["SECOND"]
+
+
+def test_an_update_that_fails_does_not_stop_the_others(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """Say what each device answered, and exit with 1."""
+    updated.refused["SERIAL"] = operations.OperationError(
+        "The package is incompatible.", outcome_unknown=True, device_code=5
+    )
+    refused = invoke(two_devices, [*UPDATE, "--yes"])
+    assert refused.exit_code == 1
+    assert updated.sent == ["SERIAL", "SECOND"]
+    assert (
+        "failed   The package is incompatible. The device has version 1.0.0, not 2.0.0."
+    ) in refused.stdout
+    assert refused.stderr.endswith("Error: 1 of 2 applications were updated.\n")
+
+    # One device is away, and the other cannot be asked before its update.
+    away = operations.OperationError("Away.", kind="connection")
+    updated.failing["SECOND"] = away
+    with patch.object(operations, "application_updates", AsyncMock(side_effect=away)):
+        neither = invoke(two_devices, [*UPDATE, "--yes"])
+    assert neither.exit_code == 1
+    assert neither.stdout == ""
+    assert neither.stderr.count("Away.") == 2
+    assert neither.stderr.endswith(
+        "Error: Could not read 1 of 2 devices. 0 of 1 applications were updated.\n"
+    )
+
+
+def test_an_interrupted_update_names_the_application(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """Point at the application whose state is not known."""
+    updated.interrupted = "SECOND"
+    result = invoke(two_devices, [*UPDATE, "--yes"])
+    assert result.exit_code == 130
+    assert "The update of Example on SECOND was interrupted" in result.stderr
+
+
+def test_an_update_needs_a_folder_with_packages(
+    runtime: Runtime, tmp_path: Path
+) -> None:
+    """Say where packages come from before any device is contacted."""
+    unset = invoke(runtime, [*UPDATE, "--yes"])
+    runtime.registry.update_web_settings(None, str(tmp_path / "missing"))
+    missing = invoke(runtime, [*UPDATE, "--yes"])
+    assert unset.exit_code == missing.exit_code == 1
+    assert "No ACAP folder is configured." in unset.stderr
+    assert "Cannot read ACAP folder" in missing.stderr
 
 
 def firmware_repository(failure: Exception | None = None) -> AsyncMock:

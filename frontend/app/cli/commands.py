@@ -21,10 +21,18 @@ from click.shell_completion import CompletionItem, ZshComplete, add_completion_c
 
 from app.application import operations
 from app.application.acap_catalog import Package, PackageError, scan_folder
-from app.application.application_overview import compare_applications
+from app.application.application_overview import (
+    InstalledApplication,
+    compare_applications,
+)
+from app.application.application_updates import (
+    ApplicationUpdate,
+    carry_out_update,
+    review_updates,
+)
 from app.application.diagnostics import RequestLog, record_device_requests
 from app.application.discovery import discover_axis_devices
-from app.application.errors import ErrorKind
+from app.application.errors import ErrorKind, OperationError
 from app.application.firmware_download import download_firmware
 from app.application.firmware_online import OnlineFirmware
 from app.application.storage import (
@@ -34,6 +42,7 @@ from app.application.storage import (
     StorageError,
     default_config_path,
 )
+from app.application.update_queue import UpdateQueue
 from app.cli import interactive
 
 if TYPE_CHECKING:
@@ -1857,27 +1866,73 @@ def siren_config_profile_function_set(
 
 @cli.group()
 def applications() -> None:
-    """See which applications (ACAPs) are installed on your devices."""
+    """See and update the applications (ACAPs) on your devices."""
 
 
-def folder_packages(runtime: Runtime) -> list[Package]:
-    """Inspect the packages in the ACAP folder, and say on stderr what is missing."""
-    folder = runtime.registry.web_acap_folder()
-    if not folder:
-        click.echo(
-            "No ACAP folder is configured, so newer versions are not shown. "
-            "Choose one in the web interface's Server settings.",
-            err=True,
-        )
-        return []
-    try:
-        catalog = scan_folder(folder)
-    except PackageError as exc:
-        click.echo(f"Newer versions are not shown: {exc}", err=True)
-        return []
+NO_ACAP_FOLDER = (
+    "No ACAP folder is configured. Choose one in the web interface's Server settings."
+)
+
+
+def folder_packages(folder: str) -> list[Package]:
+    """Inspect the packages in the ACAP folder, and name on stderr those it skips."""
+    catalog = scan_folder(folder)
     for error in catalog["errors"]:
         click.echo(f"Skipped {error['filename']}: {error['message']}", err=True)
     return [Package(**entry) for entry in catalog["packages"]]
+
+
+@dataclass(frozen=True)
+class FoundApplications:
+    """What the devices of one command have, and the devices that failed."""
+
+    records: dict[str, DeviceRecord]
+    rows: list[InstalledApplication]
+    failed: dict[str, OperationError]
+
+    def name(self, serial: str) -> str:
+        """Name a device as the user did, or by its serial."""
+        return self.records[serial].alias or serial
+
+    @property
+    def errors(self) -> dict[str, OperationError]:
+        """The failures, without the devices that have no support for applications."""
+        return {
+            serial: error
+            for serial, error in self.failed.items()
+            if error.kind != ErrorKind.UNSUPPORTED
+        }
+
+    @property
+    def summary(self) -> str:
+        """Count the devices that failed."""
+        return f"Could not read {len(self.errors)} of {len(self.records)} devices."
+
+    def report(self, failed: dict[str, OperationError]) -> None:
+        """Name each device that failed on stderr, with the reason."""
+        for serial, error in failed.items():
+            if error.kind == ErrorKind.UNSUPPORTED:
+                click.echo(f"{self.name(serial)}: {error}", err=True)
+            else:
+                interactive.report_error(error, self.name(serial))
+
+
+def find_applications(
+    runtime: Runtime, device: str | None, packages: list[Package]
+) -> FoundApplications:
+    """Read all saved devices, or one, and compare them with the packages."""
+    chosen = device or (runtime.selected if runtime.interactive else None)
+    records = (
+        [runtime.device(chosen)] if chosen else list(runtime.registry.load().values())
+    )
+    found, failed = runtime.run(operations.read_applications(records))
+    if chosen and failed:
+        raise failed[records[0].serial]
+    return FoundApplications(
+        {record.serial: record for record in records},
+        compare_applications(found, packages),
+        failed,
+    )
 
 
 @applications.command("list")
@@ -1891,47 +1946,179 @@ def applications_list(runtime: Runtime, device: str | None, as_json: bool) -> No
     device. The folder is the one set in the web interface's Server settings.
     Nothing is installed.
     """
-    chosen = device or (runtime.selected if runtime.interactive else None)
-    records = (
-        [runtime.device(chosen)] if chosen else list(runtime.registry.load().values())
-    )
-    packages = folder_packages(runtime)
-    found, failed = runtime.run(operations.read_applications(records))
-    if chosen and failed:
-        raise failed[records[0].serial]
-    aliases = {record.serial: record.alias for record in records}
-    errors = {
-        serial: error
-        for serial, error in failed.items()
-        if error.kind != ErrorKind.UNSUPPORTED
-    }
-    rows = compare_applications(found, packages)
-    if found or not errors:
+    folder = runtime.registry.web_acap_folder()
+    packages: list[Package] = []
+    if not folder:
+        click.echo(f"{NO_ACAP_FOLDER} Newer versions are not shown.", err=True)
+    else:
+        try:
+            packages = folder_packages(folder)
+        except PackageError as exc:
+            click.echo(f"Newer versions are not shown: {exc}", err=True)
+    found = find_applications(runtime, device, packages)
+    if len(found.failed) < len(found.records) or not found.errors:
         render(
-            [{**row.public(), "alias": aliases[row.device]} for row in rows]
+            [
+                {**row.public(), "alias": found.records[row.device].alias}
+                for row in found.rows
+            ]
             if as_json
             else [
                 {
                     "application": row.nice_name or row.name,
                     "version": row.version,
                     "update": row.update,
-                    "device": aliases[row.device] or row.device,
+                    "device": found.name(row.device),
                     "status": row.status,
                     "note": row.reason,
                 }
-                for row in rows
+                for row in found.rows
             ],
             as_json,
         )
-    for serial, error in failed.items():
-        name = aliases[serial] or serial
-        if serial in errors:
-            interactive.report_error(error, name)
-        else:
-            click.echo(f"{name}: {error}", err=True)
-    if errors:
-        msg = f"Could not read {len(errors)} of {len(records)} devices."
-        raise click.ClickException(msg)
+    found.report(found.failed)
+    if found.errors:
+        raise click.ClickException(found.summary)
+
+
+@applications.command("update")
+@click.argument("names", nargs=-1, metavar="[NAME]...")
+@device_option
+@click.option("--yes", is_flag=True, help="Update without asking, for scripts.")
+@json_option
+@click.pass_obj
+def applications_update(
+    runtime: Runtime,
+    names: tuple[str, ...],
+    device: str | None,
+    yes: bool,
+    as_json: bool,
+) -> None:
+    """Update applications to the newest package that suits each device.
+
+    Updates every application that "axis applications list" shows an update for,
+    or only those with a NAME given, on all saved devices or on one with
+    --device. What will change is shown first. The devices are updated one at a
+    time, and each is read again to see whether it has the new version.
+    """
+    folder = runtime.registry.web_acap_folder()
+    if not folder:
+        raise click.ClickException(NO_ACAP_FOLDER)
+    try:
+        packages = folder_packages(folder)
+    except PackageError as exc:
+        raise click.ClickException(str(exc)) from exc
+    found = find_applications(runtime, device, packages)
+    found.report(found.errors)
+    for name in names:
+        if not any(named(row, (name,)) for row in found.rows):
+            msg = f"No device that was read has an application called {name!r}."
+            raise click.ClickException(msg)
+    rows = [
+        row for row in found.rows if row.update and (not names or named(row, names))
+    ]
+    updates, left_out = runtime.run(review_updates(found.records, rows, packages))
+    found.report(left_out)
+    if updates:
+        carry_out_updates(runtime, found, updates, folder, yes=yes)
+    if updates or as_json:
+        render(update_results(found, updates, as_json=as_json), as_json)
+    if not rows:
+        click.echo(
+            "No application has a newer package that suits its device.", err=True
+        )
+    updated = sum(update.stage == "updated" for update in updates)
+    problems = [found.summary] if found.errors else []
+    if updated < len(rows):
+        problems.append(f"{updated} of {len(rows)} applications were updated.")
+    if problems:
+        raise click.ClickException(" ".join(problems))
+
+
+def named(row: InstalledApplication, names: tuple[str, ...]) -> bool:
+    """Tell whether a row's package name or shown name is among the names given."""
+    wanted = {name.casefold() for name in names}
+    return bool(wanted & {row.name.casefold(), row.nice_name.casefold()})
+
+
+def carry_out_updates(
+    runtime: Runtime,
+    found: FoundApplications,
+    updates: list[ApplicationUpdate],
+    folder: str,
+    *,
+    yes: bool,
+) -> None:
+    """Show what will change, ask, and update one device at a time."""
+
+    def title(update: ApplicationUpdate) -> str:
+        application = update.package.friendly_name or update.package.name
+        return interactive.display_text(
+            f"{application} on {found.name(update.record.serial)}"
+        )
+
+    for update in updates:
+        versions = f"{update.version or 'unknown version'} -> {update.package.version}"
+        click.echo(f"{title(update)}: {interactive.display_text(versions)}", err=True)
+        for warning in update.warnings:
+            click.echo(f"  {warning}", err=True)
+    count = "1 application" if len(updates) == 1 else f"{len(updates)} applications"
+    confirm(
+        runtime,
+        yes,
+        f"Update {count}? An interrupted or failed update can remove both versions.",
+    )
+
+    async def execute(update: ApplicationUpdate) -> None:
+        click.echo(f"Updating {title(update)}...", err=True)
+        await carry_out_update(update, folder)
+
+    async def run() -> None:
+        queue = UpdateQueue(execute)
+        queue.start(updates, 1)
+        await queue.wait()
+
+    try:
+        runtime.run(run())
+    except (KeyboardInterrupt, click.Abort) as exc:
+        started = [update for update in updates if update.started_at is not None]
+        msg = (
+            f"The update of {title((started or updates[:1])[-1])} was interrupted; its "
+            "outcome may be unknown. Run 'axis applications list' before trying again."
+        )
+        raise interactive.CommandInterrupted(msg) from exc
+
+
+def update_results(
+    found: FoundApplications, updates: list[ApplicationUpdate], *, as_json: bool
+) -> list[dict[str, str]]:
+    """Say how each update ended, with the list's names for the same things."""
+    results = []
+    for update in updates:
+        message = " ".join(filter(None, (update.upload_message, update.message)))
+        serial, package = update.record.serial, update.package
+        results.append(
+            {
+                "device": serial,
+                "name": package.name,
+                "nice_name": package.friendly_name,
+                "version": update.version,
+                "update": package.version,
+                "result": update.stage,
+                "message": message,
+                "alias": found.records[serial].alias,
+            }
+            if as_json
+            else {
+                "application": package.friendly_name or package.name,
+                "version": update.version,
+                "update": package.version,
+                "device": found.name(serial),
+                "result": update.stage,
+                "note": message,
+            }
+        )
+    return results
 
 
 @cli.group()

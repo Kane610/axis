@@ -491,6 +491,16 @@ def _argument_value(
     return value
 
 
+def _several_values(parameter: click.Argument | click.Option) -> list[str]:
+    """Ask for any number of values, which may be none."""
+    click.echo("Optional: separate several values with commas; Enter skips.")
+    name = parameter.name or "values"
+    # Only options carry a help text; an argument has its name.
+    label = getattr(parameter, "help", None) or name.capitalize()
+    answer = click.prompt(label, default="")
+    return [item.strip() for item in answer.split(",") if item.strip()]
+
+
 def guided_arguments(
     runtime: Runtime, command: click.Command, *, choose_device: bool = False
 ) -> list[str]:
@@ -550,6 +560,9 @@ def guided_arguments(
         ):
             click.echo(f"Allowed values: {', '.join(map(str, parameter.type.choices))}")
         if isinstance(parameter, click.Argument):
+            if parameter.nargs == -1:
+                args.extend(_several_values(parameter))
+                continue
             value = _argument_value(runtime, command, parameter, args)
             args.append(str(value))
             continue
@@ -589,13 +602,8 @@ def guided_arguments(
             continue
         default = defaults.get(parameter.name or "")
         if parameter.multiple:
-            click.echo("Optional: separate several values with commas; Enter skips.")
-            answer = click.prompt(
-                parameter.help or parameter.name or "Values", default=""
-            )
-            for item in answer.split(","):
-                if item.strip():
-                    args.extend([parameter.opts[0], item.strip()])
+            for item in _several_values(parameter):
+                args.extend([parameter.opts[0], item])
             continue
         if not parameter.required and default is None:
             click.echo("Optional: Enter skips this field.")

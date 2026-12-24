@@ -204,6 +204,21 @@ def test_guided_arguments_derive_from_parser(runtime: Runtime) -> None:
         interactive.guided_arguments(runtime, command)
 
 
+@pytest.mark.parametrize(
+    ("answer", "values"),
+    [("", []), ("counter, People Counter,", ["counter", "People Counter"])],
+)
+def test_guided_arguments_that_take_several_values(
+    runtime: Runtime, answer: str, values: list[str]
+) -> None:
+    """Applications to update are optional, and their names may have spaces."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["applications"].commands["update"]
+    with patch.object(click, "prompt", return_value=answer) as prompt:
+        assert interactive.guided_arguments(runtime, command) == values
+    prompt.assert_called_once_with("Names", default="")
+
+
 def test_guided_unknown_parameter_is_ignored(runtime: Runtime) -> None:
     """Non-input Click parameters are not turned into invented prompts."""
     command = click.Command("test", params=[MagicMock(spec=click.Parameter)])

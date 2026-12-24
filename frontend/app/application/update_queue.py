@@ -170,6 +170,11 @@ class UpdateQueue[JobT: UpdateJob]:
             raise OperationError(msg, kind=ErrorKind.VALIDATION)
         return self.read()
 
+    async def wait(self) -> None:
+        """Wait until every update in the batch is over."""
+        if self.task is not None:
+            await self.task
+
     async def close(self) -> None:
         """Stop queued work on shutdown; never retry interrupted device writes."""
         self.skip(None)

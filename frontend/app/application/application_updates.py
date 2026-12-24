@@ -13,14 +13,16 @@ import time
 from typing import IO, TYPE_CHECKING, Any
 
 from app.application import operations
-from app.application.acap_catalog import PackageError, snapshot_package
+from app.application.acap_catalog import Package, PackageError, snapshot_package
+from app.application.concurrency import for_each
 from app.application.errors import ErrorKind, OperationError
 from app.application.update_queue import UpdateJob
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
-    from app.application.acap_catalog import Package
+    from app.application.application_overview import InstalledApplication
+    from app.application.records import DeviceRecord
 
 VERIFY_TIMEOUT = 120
 VERIFY_INTERVAL = 2
@@ -58,6 +60,66 @@ class ApplicationUpdate(UpdateJob):
             "version": self.package.version,
             "previous_version": self.version or None,
         }
+
+
+async def review_updates(
+    records: Mapping[str, DeviceRecord],
+    rows: Iterable[InstalledApplication],
+    packages: list[Package],
+) -> tuple[list[ApplicationUpdate], dict[str, OperationError]]:
+    """Ask the devices again about the newer packages in ``rows``.
+
+    A few devices are read at a time. One that cannot be read, or whose
+    application has changed since it was listed, is left out: why is in the
+    second result, under its serial.
+    """
+    wanted: dict[str, dict[str, str]] = {}
+    for row in rows:
+        wanted.setdefault(row.device, {})[row.name] = row.update
+    reviewed: dict[str, list[ApplicationUpdate]] = {}
+    failed: dict[str, OperationError] = {}
+
+    async def review(serial: str) -> None:
+        try:
+            reviewed[serial] = await _review_device(
+                records[serial], wanted[serial], packages
+            )
+        except OperationError as exc:
+            failed[serial] = exc
+
+    await for_each(wanted, review)
+    return (
+        [update for serial in wanted for update in reviewed.get(serial, [])],
+        {serial: failed[serial] for serial in wanted if serial in failed},
+    )
+
+
+async def _review_device(
+    record: DeviceRecord, versions: Mapping[str, str], packages: list[Package]
+) -> list[ApplicationUpdate]:
+    """Describe the update of each named application to its version."""
+    found: list[dict[str, Any]] = await operations.application_updates(record, packages)
+    installed = {app["name"]: app for app in found}
+    updates = []
+    for name, version in versions.items():
+        app = installed.get(name, {"candidates": []})
+        for candidate in app["candidates"]:
+            if candidate["package"]["version"] == version:
+                break
+        else:
+            msg = f"{name} can no longer be updated to {version}. List it to see why."
+            raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        updates.append(
+            ApplicationUpdate(
+                record,
+                Package(**candidate["package"]),
+                app["version"],
+                app["status"],
+                app["vendor"],
+                candidate["warnings"],
+            )
+        )
+    return updates
 
 
 async def carry_out_update(

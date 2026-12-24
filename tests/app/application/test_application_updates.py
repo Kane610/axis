@@ -8,7 +8,10 @@ import pytest
 
 from app.application import application_updates as updates
 from app.application.acap_catalog import inspect_package
-from app.application.application_overview import DeviceApplications
+from app.application.application_overview import (
+    DeviceApplications,
+    InstalledApplication,
+)
 from app.application.errors import ErrorKind, OperationError
 from app.application.records import ConnectionSettings, DeviceRecord
 
@@ -222,3 +225,60 @@ async def test_nothing_is_sent_when_the_update_no_longer_holds(
     with pytest.raises(OperationError, match="Application changed"):
         await updates.carry_out_update(job, str(tmp_path))
     read.assert_not_awaited()
+
+
+async def test_a_review_asks_each_device_and_leaves_out_those_that_changed(
+    job: updates.ApplicationUpdate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Take what the device has now, and only the version that was listed."""
+    older = replace(job.package, version="1.5.0", filename="older.eap")
+
+    def answer(version: str) -> list[dict[str, Any]]:
+        candidates = [
+            {"package": package.public(), "warnings": ("Unknown.",)}
+            for package in (job.package, older)
+            if package.version != version
+        ]
+        return [
+            {
+                "name": "example",
+                "version": version,
+                "status": "Stopped",
+                "vendor": "Vendor",
+                "candidates": candidates,
+            }
+        ]
+
+    away = OperationError("Away.", kind=ErrorKind.CONNECTION)
+    answers = {"A": answer("1.2.0"), "B": answer("2.0.0"), "C": [], "D": away}
+
+    async def ask(record: DeviceRecord, packages: list[Any]) -> list[dict[str, Any]]:
+        assert packages == [job.package, older]
+        result = answers[record.serial]
+        if isinstance(result, OperationError):
+            raise result
+        return result
+
+    monkeypatch.setattr(updates.operations, "application_updates", ask)
+    records = {serial: DeviceRecord(serial, job.record.config) for serial in answers}
+    rows = [
+        InstalledApplication(serial, "example", "Example", "1.0.0", "Running", "2.0.0")
+        for serial in answers
+    ]
+    found, failed = await updates.review_updates(records, rows, [job.package, older])
+    assert found == [
+        updates.ApplicationUpdate(
+            records["A"],
+            job.package,
+            "1.2.0",
+            "Stopped",
+            "Vendor",
+            ("Unknown.",),
+            id=found[0].id,
+        )
+    ]
+    assert {serial: str(error) for serial, error in failed.items()} == {
+        "B": "example can no longer be updated to 2.0.0. List it to see why.",
+        "C": "example can no longer be updated to 2.0.0. List it to see why.",
+        "D": "Away.",
+    }
