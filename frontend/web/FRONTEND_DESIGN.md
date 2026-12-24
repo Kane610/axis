@@ -735,7 +735,8 @@ optional subtitle, its controls, and content that scrolls on its own.
   share a title.
 - Controls stand in the upper corner of every dialog, in one order: Refresh, when
   the content can be read again, then Close. The device dialog has Settings
-  between them. The title wraps beside them, and takes the row above them only on
+  between them. A dialog with parts that read different things, such as Updates,
+  has a button for each read in its content instead, named after what it reads. The title wraps beside them, and takes the row above them only on
   a phone, when a word is too long to fit.
 - A dialog with a form ends with its action and Cancel. Other dialogs have only
   Close.
@@ -758,6 +759,11 @@ question and the consequences, and gives focus back when it goes away. Put the
 consequences in `details`, not in the question. Keep the button that asks in its
 place, disabled, while the question shows, and mark it with a `data-confirms`
 that matches the question's `id`.
+
+A question about a selection in a list, as in Updates, takes the place of the
+list, which must not change under the question. Its Cancel is named after where
+it leads, such as Back to selection, and gives focus back to the button that
+asked.
 
 Only a running write keeps a dialog open: while it runs, Close is disabled and
 Escape does nothing. A read never blocks closing; closing cancels it, and its
@@ -827,20 +833,20 @@ has less than 4.5:1 contrast, or `control-border` less than 3:1, against
 Features build on the shared components in [components](src/components/)
 rather than using Web Awesome elements directly:
 
-| Component                                                        | Use it for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`axis-button`](src/components/axis-button.ts)                   | Every button; there are no native buttons. Outlined by default. Use `variant="brand"` for the action that carries out a workflow, such as Save settings, Install application or Confirm restart, and `variant="danger"` for actions that remove or reset something, such as Uninstall, Remove license or Factory default. A variant says what the button does, never how its last use went. Set `pressed` for the chosen one of several, `expanded` for disclosure, and `busy` while its action runs; pressed and expanded share one look. |
-| [`axis-button-list`](src/components/axis-button-list.ts)         | A list of full-width rows; see [Button lists](#button-lists). Sort names with `sortByName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| [`axis-card`](src/components/axis-card.ts)                       | A section of the page or the device dialog.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| [`axis-dialog`](src/components/axis-dialog.ts)                   | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| [`axis-view-status`](src/components/axis-view-status.ts)         | The colored line that shows whether a view's data is fresh, saved, being read, not read yet, or failed; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                                                                                                                                       |
-| [`confirmation`](src/components/axis-confirmation.ts)            | Every question before an action; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| [`message`, `failedRead`](src/components/messages.ts)            | Every error, warning and status text, and a failed read with its Retry button; see [Status and color](#status-and-color).                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| [`submitOnEnter`](src/components/forms.ts)                       | Every form that saves, reads, or asks a question first; see [Layout and type](#layout-and-type).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| [`selector`](src/components/selector.ts)                         | Every select, as a native one can show something else than what the app has. Only a field with a `name`, whose value stays in its form until that is sent, is a native select. `placeholder` is what it says before a choice.                                                                                                                                                                                                                                                                                                              |
-| [`fileDrop`](src/components/file-drop.ts)                        | Every place where a file is dropped or chosen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| [`searchField`, `matchesSearch`](src/components/search-field.ts) | The field above a list that can grow long, and what it keeps; see [Button lists](#button-lists).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| [`format.ts`](src/format.ts)                                     | `joinFacts` for the facts of a supporting line, `formatMoment` for a point in time, `signatureLabel` for a package's signature.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Component                                                            | Use it for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`axis-button`](src/components/axis-button.ts)                       | Every button; there are no native buttons. Outlined by default. Use `variant="brand"` for the action that carries out a workflow, such as Save settings, Install application or Confirm restart, and `variant="danger"` for actions that remove or reset something, such as Uninstall, Remove license or Factory default. A variant says what the button does, never how its last use went. Set `pressed` for the chosen one of several, `expanded` for disclosure, and `busy` while its action runs; pressed and expanded share one look. |
+| [`axis-button-list`](src/components/axis-button-list.ts)             | A list of full-width rows; see [Button lists](#button-lists). Sort names with `sortByName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| [`axis-card`](src/components/axis-card.ts)                           | A section of the page or the device dialog.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| [`axis-dialog`](src/components/axis-dialog.ts)                       | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| [`axis-view-status`](src/components/axis-view-status.ts)             | The colored line that shows whether a view's data is fresh, saved, being read, not read yet, or failed; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                                                                                                                                       |
+| [`confirmation`](src/components/axis-confirmation.ts)                | Every question before an action; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| [`message`, `failedRead`, `warningMark`](src/components/messages.ts) | Every error, warning and status text, a failed read with its Retry button, and the triangle before a caution in a row; see [Status and color](#status-and-color).                                                                                                                                                                                                                                                                                                                                                                          |
+| [`submitOnEnter`](src/components/forms.ts)                           | Every form that saves, reads, or asks a question first; see [Layout and type](#layout-and-type).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| [`selector`](src/components/selector.ts)                             | Every select, as a native one can show something else than what the app has. Only a field with a `name`, whose value stays in its form until that is sent, is a native select. `placeholder` is what it says before a choice, and `plainOptions` makes options of plain values.                                                                                                                                                                                                                                                            |
+| [`fileDrop`](src/components/file-drop.ts)                            | Every place where a file is dropped or chosen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| [`searchField`, `matchesSearch`](src/components/search-field.ts)     | The field above a list that can grow long, and what it keeps; see [Button lists](#button-lists).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| [`format.ts`](src/format.ts)                                         | `joinFacts` for the facts of a supporting line, `formatMoment` for a point in time, `signatureLabel` for a package's signature.                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 A module that renders a component imports it, such as
 `import "./components/axis-device-list"`, so the element is registered; do not
@@ -852,7 +858,8 @@ and imported without registering an element.
 A button's label names its action; show the result of that action as text
 beside it or in the view, not appended to the label.
 
-Use at most one `brand` action per form or confirmation step. A destructive
+Use at most one `brand` action per form or confirmation step; a step on the way,
+such as Select this folder, stays outlined. A destructive
 action and its confirmation are both `danger`; Cancel and other secondary
 actions stay outlined. Put a workflow's actions in an `.actions` row after its
 content, the action first and Cancel last.
@@ -946,21 +953,43 @@ The web client meets WCAG 2.2 level AA:
 - Text and its background have at least 4.5:1 contrast, and the edges that
   show where a control is have at least 3:1. Keep the theme colors within
   these limits; the theme test checks them.
-- A button's accessible name is its visible text. A row with supporting lines,
+- A button's accessible name is its visible text. Where the same button stands in
+  several rows, the name holds that text and says what it is about, as in
+  "Update People Counter on Front door". A row with supporting lines,
   such as a device, application or interface row, is named by its whole text,
   and symbols that only repeat the words are `aria-hidden`. Use `title` only
   for information that is not visible.
+- Keyboard flow and screen-reader wording still need a manual check.
+
+### Checks
+
+Tests keep the rules above. When a rule is added or changed and it can be
+measured, add it to the test that fits, so that it holds for every view:
+
 - [screens.spec.js](tests/e2e/screens.spec.js) opens every view and dialog in
-  [screens.js](tests/e2e/screens.js) in light and dark mode and at phone width.
-  It fails on any violation of the WCAG A and AA rules axe can check, on
-  controls that touch, on a button outside an `.actions` row, on dialog controls
-  that leave their corner, and on content wider than the screen. Add a new view
-  or dialog to it. Keyboard flow and screen-reader wording still need a manual
-  check.
-- [design-rules.test.ts](tests/design-rules.test.ts) fails on a native button, a
-  message written by hand instead of with `message`, an alert that is not an
-  error, facts joined with a dash, a margin in a feature's styles, and the
-  selector `* + *`, which makes every new event restyle the whole log.
+  [screens.js](tests/e2e/screens.js) in light and dark mode and at phone width,
+  so add each new one there, also with more rows than fit on one screen when it
+  is a list. It fails on:
+  - any violation of the WCAG A and AA rules that axe can check
+  - a button whose name does not hold its text, and a field without a visible
+    label, except in rows
+  - a second `brand` button in a form or question, an answer that does not start
+    with "Confirm", and a Cancel that is not last
+  - a skipped heading level, and two open dialogs with the same title
+  - dialog controls in another order or outside their corner
+  - controls that touch, and a button outside an `.actions` row
+  - a dialog with ten or more rows and no search field
+  - content wider than the screen, and long names and values that do not wrap
+- [reading.spec.js](tests/e2e/reading.spec.js) closes dialogs with Close and
+  Escape while a device does not answer. Add a dialog that reads something new.
+- [design-rules.test.ts](tests/design-rules.test.ts) reads the source. It fails
+  on a native button, a native select outside a form that reads it, a message
+  written by hand instead of with `message`, an alert that is not an error,
+  facts joined with a dash, a margin or text that cannot wrap in a feature, the
+  selector `* + *`, which makes every new event restyle the whole log, and a
+  shared component that this document does not name.
+- [theme-tokens.test.ts](tests/theme-tokens.test.ts) checks the contrast of the
+  theme colors, and that colors and text sizes only come from the theme.
 
 ## Actions and errors
 

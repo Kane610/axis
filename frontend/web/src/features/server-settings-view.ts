@@ -229,7 +229,6 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
                                 <div class="actions">
                                   <axis-button
                                     type="button"
-                                    variant="brand"
                                     ?disabled=${settings.state.folderBrowserPending || !settings.state.folderBrowser}
                                     @click=${() => {
                                       if (settings.state.folderBrowser)

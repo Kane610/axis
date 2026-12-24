@@ -21,6 +21,13 @@ const devices = [
   device("A2", "Entrance", "M1075-L", "192.0.2.12"),
   device("A3", "Garage", "A9161", "192.0.2.13"),
 ];
+/** More devices than fit on one screen. */
+const many = [
+  ...devices,
+  ...Array.from({ length: 9 }, (_, index) =>
+    device(`B${index}`, `Camera ${index}`, "I8116-E", `192.0.2.5${index}`),
+  ),
+];
 
 const image = (version, comparison) => ({
   image: {
@@ -993,6 +1000,28 @@ export const SCREENS = [
     async (page) => {
       await openApplicationUpdates(page);
       await press(page, "All applications");
+    },
+  ],
+  [
+    "Updates, many devices",
+    async (page) => {
+      await openUpdates(page);
+      await press(page, "All devices");
+    },
+    { "devices/list": many },
+  ],
+  [
+    "Updates, many applications",
+    openApplicationUpdates,
+    {
+      "devices/list": many,
+      "applications/check": {
+        ...updatable,
+        applications: many.map(({ serial }) => ({
+          ...updatable.applications[1],
+          device: serial,
+        })),
+      },
     },
   ],
   [

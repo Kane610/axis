@@ -2904,7 +2904,6 @@ ${typeof t.result=="string"?t.result:JSON.stringify(t.result,null,2)}</pre>
                                 <div class="actions">
                                   <axis-button
                                     type="button"
-                                    variant="brand"
                                     ?disabled=${s.state.folderBrowserPending||!s.state.folderBrowser}
                                     @click=${()=>{s.state.folderBrowser&&s.update({folder:s.state.folderBrowser.path}),s.closeFolderBrowser()}}
                                     >Select this folder</axis-button

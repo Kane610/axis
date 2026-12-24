@@ -39,8 +39,11 @@ Run from `frontend/web/` with Node.js 24 and the pnpm version pinned in `package
   `tests/e2e/helpers.js`.
 - Add each new view or dialog to `SCREENS` in `tests/e2e/screens.js`.
   `screens.spec.js` opens them all in light and dark mode and at phone width,
-  and checks axe, spacing and width. Keep new theme colors within the contrast
-  limits that `tests/theme-tokens.test.ts` checks.
+  and checks axe and the design rules that can be measured. Keep new theme
+  colors within the contrast limits that `tests/theme-tokens.test.ts` checks.
+- When a design rule is added or changed and it can be measured, add it to one
+  of the tests under "Checks" in `FRONTEND_DESIGN.md`. Never exempt one view
+  from a check to get it green: change the view, or the rule for all views.
 - After a visual change, look at it; the tests do not see an unstyled button.
   This saves a picture of every screen:
   `SCREENSHOTS=<folder> pnpm exec playwright test tests/e2e/screens.spec.js`

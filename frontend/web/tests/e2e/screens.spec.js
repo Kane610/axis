@@ -59,6 +59,69 @@ function loose() {
     .map((button) => button.innerText);
 }
 
+/** What breaks the rules in FRONTEND_DESIGN.md about buttons, fields and headings. */
+function brokenRules() {
+  const app = document.querySelector("axis-app").shadowRoot;
+  const dialogs = [...app.querySelectorAll("dialog[open]")];
+  const root = dialogs.at(-1) ?? app.querySelector("main");
+  const all = (selector, inside = root) =>
+    [...inside.querySelectorAll(selector)].filter((element) =>
+      element.checkVisibility(),
+    );
+  const words = (text) => (text ?? "").replace(/\s+/g, " ").trim();
+  const text = (element) => words(element?.innerText);
+  const broken = [];
+
+  for (const button of all("axis-button")) {
+    // Symbols, as in "▾ 1 older", are not part of a name.
+    const shown = text(button).replace(/^[^\p{L}\p{N}]+/u, "");
+    const name = words(button.getAttribute("aria-label")) || shown;
+    if (!shown || !name.toLowerCase().includes(shown.toLowerCase()))
+      broken.push(`"${shown}" is named "${name}"`);
+  }
+  for (const field of all('input:not([type="file"]), select, textarea'))
+    if (!field.closest("label, li, .actions"))
+      broken.push(`no visible label: ${field.getAttribute("aria-label")}`);
+  for (const form of all("form, axis-confirmation"))
+    if (all('axis-button[variant="brand"]', form).length > 1)
+      broken.push("several brand buttons in one form or question");
+  for (const question of all("axis-confirmation"))
+    if (!text(question.querySelector(".actions axis-button")).match(/^Confirm/))
+      broken.push(`the answer to "${text(question).slice(0, 40)}"`);
+  for (const actions of all(".actions")) {
+    const labels = all(":scope > axis-button", actions).map(text);
+    if (labels.includes("Cancel") && labels.at(-1) !== "Cancel")
+      broken.push(`Cancel is not last: ${labels.join(", ")}`);
+  }
+
+  const headings = all("h1, h2, h3, h4, h5, h6");
+  const levels = headings.map((heading) => Number(heading.localName[1]));
+  headings.forEach((heading, index) => {
+    if (levels[index] > (levels[index - 1] ?? 1) + 1)
+      broken.push(`"${text(heading)}" skips a heading level`);
+  });
+  if (dialogs.length) {
+    if (levels.filter((level) => level === 2).length !== 1)
+      broken.push("a dialog has one h2, its title");
+    const controls = all(".dialog-controls axis-button").map(text);
+    const order = ["Refresh", "Settings", "Close"];
+    if (`${controls}` !== `${order.filter((name) => controls.includes(name))}`)
+      broken.push(`dialog controls: ${controls.join(", ")}`);
+    const titles = dialogs.map((dialog) => text(dialog.querySelector("h2")));
+    if (new Set(titles).size < titles.length)
+      broken.push(`two open dialogs are called ${titles.at(-1)}`);
+    // A question lists everything it is about, and a log is read from the top.
+    const rows = all("li").filter((row) => !row.closest(".log, .group .group"));
+    if (
+      rows.length >= 10 &&
+      !all("axis-confirmation").length &&
+      !all('input[type="search"]').length
+    )
+      broken.push(`${rows.length} rows without a search field`);
+  }
+  return broken;
+}
+
 /**
  * Make every value that the app fills in long, and list what then goes outside
  * its box or is left with almost no room. Lit puts a comment before each value.
@@ -155,6 +218,7 @@ for (const variant of VARIANTS)
         ).toBeLessThanOrEqual(0);
         expect(await page.evaluate(touching)).toEqual([]);
         expect(await page.evaluate(loose)).toEqual([]);
+        expect(await page.evaluate(brokenRules)).toEqual([]);
         // On a phone, a long name may take the whole row above the controls.
         if ((await top.count()) && variant.width > 600)
           expect(await top.evaluate(corner)).toEqual({ top: 16, end: 16 });
