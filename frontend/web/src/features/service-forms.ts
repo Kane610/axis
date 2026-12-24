@@ -30,7 +30,7 @@ export const HIDDEN = "[redacted]";
 export type ServiceField = {
   /**
    * The device's names, joined with dots. A number is a place in a list, and
-   * "@Name" the item of a list of attributes that has that name.
+   * "@Name.Value" the value of the attribute with that name in a list of them.
    */
   path: string;
   label: string;
@@ -177,7 +177,9 @@ function step(value: unknown, name: string): unknown {
   return isObject(value) ? value[name] : undefined;
 }
 
-const names = (path: string) => (path ? path.split(".") : []);
+/** The names in a path. The name of an attribute can hold dots of its own. */
+const names = (path: string): string[] =>
+  path.match(/@.+(?=\.Value$)|[^.]+/g) ?? [];
 
 /** The value at a path, or undefined. An empty path is everything. */
 export const readPath = (source: unknown, path: string): unknown =>

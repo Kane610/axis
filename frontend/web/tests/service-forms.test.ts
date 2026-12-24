@@ -32,6 +32,11 @@ test("a value is read and replaced by its path, in a copy", () => {
   expect(readPath(source, "A.named.@n.Value")).toBe("1");
   expect(readPath(source, "A.named.@other.Value")).toBeUndefined();
   expect(readPath(source, "A.missing.x")).toBeUndefined();
+  const dotted = { list: [{ Name: "a.b", Value: "1" }] };
+  expect(readPath(dotted, "list.@a.b.Value")).toBe("1");
+  expect(withPath({}, dotted, "list.@a.b.Value", "2")).toEqual({
+    list: [{ Name: "a.b", Value: "2" }],
+  });
   expect(readPath(source, "")).toBe(source);
   // An object gets only what is changed, and a list everything it had.
   expect(withPath({}, source, "A.list.1.x", 3)).toEqual({
