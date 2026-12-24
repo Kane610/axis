@@ -519,8 +519,8 @@ as this part from the command line.
 published version, whether it is in the firmware folder, its releases, and the
 model's download, and lists its devices below. **Needs attention** shows known
 newer matches; **All devices** also shows devices with unknown comparisons or
-no matching images. Each device has a firmware selector and an individual
-**Update** action. The highest known
+no matching images. A device with an image to choose has a firmware selector and
+an individual **Update** action, and one without says why. The highest known
 newer release is selected initially; unknown comparisons require explicit
 selection. Uncheck a device to exclude it from **Update selected (N)**, or use
 **Select all eligible** and **Clear selection**.
