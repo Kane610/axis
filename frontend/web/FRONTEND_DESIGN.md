@@ -173,7 +173,8 @@ library reports them, except for the readable Device Configuration names below.
 Device Configuration interfaces use their own discovery catalog. If
 authentication or permission prevents discovery, show availability as unknown
 and allow a read or retry; do not label it unsupported. Show readable names for
-Device Configuration interfaces, with their source and version when known.
+Device Configuration interfaces, with their source and version when known;
+`configurationApiName` makes them from the API's ID, as in "Siren and Light".
 Show Basic Device Info's CGI device-information action and Device Configuration
 anonymous-access action as separate flat buttons, keeping their support, version,
 destination, and errors independent. If their support differs, show each action

@@ -1,6 +1,7 @@
 import { observeFields } from "../controllers/observe-fields";
 import { LatestRequest } from "../controllers/latest-request";
 import { restoreFocus } from "../components/focus";
+import { capitalize } from "../format";
 import type { AxisConnection } from "../data/connection";
 import {
   readInterface,
@@ -43,14 +44,14 @@ export function interfaceView(
   return name === "basic_device_info" ? "Health" : null;
 }
 
+/** A readable name for an API's ID, such as "Siren and Light". */
 export function configurationApiName(id: string): string {
   if (id === "mdnssd") return "mDNS-SD";
-  if (id === "basic-device-info") return "Basic Device Info";
   return (
     id
       .split(/[-_.]+/)
       .filter(Boolean)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .map((word) => (word === "and" ? word : capitalize(word)))
       .join(" ") || id
   );
 }
