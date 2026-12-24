@@ -1164,6 +1164,7 @@ axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
 axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
+axis intercom capabilities|status|config|reader|access|tag|keys|feedback|listen
 axis applications list|update
 axis firmware releases|download
 axis doctor
@@ -1174,8 +1175,8 @@ axis completion zsh
 Bare `axis` opens guided navigation on a terminal:
 
 - **Use a device** lists saved devices before showing Health, APIs, Parameters,
-  Events, Accounts, Sirens, Siren config, Applications, and Firmware. Selection
-  is offline; `s` changes the device inside these menus.
+  Events, Accounts, Sirens, Siren config, Intercom, Applications, and Firmware.
+  Selection is offline; `s` changes the device inside these menus.
 - **Manage saved devices** lists, discovers, registers, renames, updates
   credentials, or removes local registrations. Alias, remove, and credentials
   always ask for a device first, before other inputs, even if another device
@@ -1443,6 +1444,47 @@ axis siren-config profile function-add Night Light Pulse --priority 12 --device 
 axis siren-config start-profile Night --device strobe --yes
 axis siren-config stop --all --device strobe
 ```
+
+### Intercoms
+
+`axis intercom` has every method of the
+[Intercom service](https://developer.axis.com/vapix/intercom/intercom-service/),
+with the names and values that Axis documents:
+
+| Command | Does |
+| --- | --- |
+| `capabilities`, `status` | Shows what the intercom has, who its button calls, and how many contacts there are |
+| `config show\|update\|set` | Reads and changes the settings |
+| `reader config\|types\|list\|register\|keep-alive\|unregister` | Card types, and applications that act as readers |
+| `access probe\|use` | Connects to a door controller and chooses a door |
+| `tag show\|data\|inject`, `keys show\|inject` | Reads the last card and keys, and acts as if a card was shown or keys were pressed |
+| `feedback` | Lights, sounds and pictures for a visitor |
+| `listen` | Follows events, and calls that others make to the service |
+
+```bash
+axis intercom config update PresenceTimeout=20 --device front-door
+axis intercom config update \
+  CardReaderConfiguration.PinConfiguration.pinLength=6 \
+  'CardReaderConfiguration.CardTypes=["MIFARE_Classic"]' --device front-door
+axis intercom config show --json --device front-door > settings.json
+axis intercom config set --file settings.json --device front-door
+axis intercom access probe Address=controller.local Username=intercom \
+  Password=@password.txt --device front-door
+axis intercom feedback AccessGranted --text Welcome --device front-door
+axis intercom keys inject '1234#' --device front-door
+```
+
+- A setting is `FIELD=VALUE`, and a dot goes into a group. Completion suggests the
+  fields. A list is written as JSON and replaces the whole list. `FIELD=@FILE`
+  takes the value from a file, so a password does not end up in the shell's history.
+- Only passwords are hidden in what is shown, as `[redacted]`. When it is sent back
+  the device keeps its password, so the output of `config show --json` can be
+  edited and written with `config set`.
+- Everything that changes the device or makes it do something is confirmed, or needs
+  `--yes` in scripts, and is sent once. If its answer is lost, the outcome is
+  reported as unknown: read the device before trying again.
+- `tag inject` and `keys inject` can open a door or make a call.
+- The device decides what it accepts, and its reason for refusing is shown.
 
 ### Applications on your devices
 

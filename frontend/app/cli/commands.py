@@ -47,6 +47,7 @@ from app.application.storage import (
 )
 from app.application.update_queue import UpdateQueue
 from app.cli import interactive
+from app.cli.intercom import intercom
 from app.cli.runtime import (
     Runtime,
     confirm,
@@ -2249,6 +2250,9 @@ def doctor(runtime: Runtime, selected_check: str, as_json: bool) -> None:
     render(checks, as_json)
     if any(check["status"] == "error" for check in checks):
         raise click.exceptions.Exit(1)
+
+
+cli.add_command(intercom)
 
 
 @cli.group()

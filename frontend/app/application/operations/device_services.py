@@ -65,7 +65,7 @@ def _access(reply: Arguments) -> Arguments:
     return {"IPAccessConfiguration": reader.get("IPAccessConfiguration")}
 
 
-SERVICES: dict[str, DeviceService] = {
+DEVICE_SERVICES: dict[str, DeviceService] = {
     "intercom": DeviceService(
         title="Intercom service",
         reads=frozenset(
@@ -115,7 +115,7 @@ def _invalid(message: str) -> OperationError:
 
 
 def _entry(service: str) -> DeviceService:
-    if (entry := SERVICES.get(service)) is None:
+    if (entry := DEVICE_SERVICES.get(service)) is None:
         msg = "Unknown device service."
         raise _invalid(msg)
     return entry
@@ -301,7 +301,7 @@ async def follow_intercom(
         _device(record.config) as device,
         device.vapix.intercom.subscribe_websocket(
             topics=topics or INTERCOM_TOPICS,
-            functions=functions or sorted(SERVICES["intercom"].changes),
+            functions=functions or sorted(DEVICE_SERVICES["intercom"].changes),
         ) as notifications,
     ):
         if on_ready is not None:

@@ -718,6 +718,7 @@ def launch(runtime: Runtime, command: click.Group) -> None:
         "accounts": "Accounts",
         "siren": "Sirens",
         "siren-config": "Siren config",
+        "intercom": "Intercom",
         "applications": "Applications",
         "firmware": "Firmware",
     }

@@ -10,8 +10,8 @@ import pytest
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError
 from app.application.operations.device_services import (
+    DEVICE_SERVICES,
     INTERCOM_TOPICS,
-    SERVICES,
     _restored,
 )
 from axis.errors import (
@@ -55,7 +55,7 @@ def intercom(record: DeviceRecord, device: MagicMock) -> MagicMock:
 
 def test_the_table_has_every_method() -> None:
     """Each method of the library is read or changed, and none is both."""
-    entry = SERVICES["intercom"]
+    entry = DEVICE_SERVICES["intercom"]
     names = entry.reads | set(entry.changes)
     assert len(names) == len(entry.reads) + len(entry.changes) == 21
     known = {
@@ -401,7 +401,7 @@ async def test_follow(record: DeviceRecord, intercom: MagicMock) -> None:
     assert asked == [
         {
             "topics": INTERCOM_TOPICS,
-            "functions": sorted(SERVICES["intercom"].changes),
+            "functions": sorted(DEVICE_SERVICES["intercom"].changes),
         },
         {"topics": ["a"], "functions": ["b"]},
     ]

@@ -45,6 +45,8 @@ from app.application.operations.device_access import (
     read_health,
 )
 from app.application.operations.device_services import (
+    DEVICE_SERVICES,
+    INTERCOM_TOPICS,
     change_device_service,
     follow_intercom,
     read_device_service,
@@ -102,6 +104,8 @@ from app.application.operations.siren_light_configuration import (
 )
 
 __all__ = [
+    "DEVICE_SERVICES",
+    "INTERCOM_TOPICS",
     "AccountChangeResult",
     "OperationError",
     "add_siren_light_profile",
