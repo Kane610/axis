@@ -358,8 +358,9 @@ and the message ends with "The device answered HTTP <status>."
 by kind (and by status for 5xx replies), or None for invalid input, conflicts
 and unknown outcomes. Each frontend shows it after the error: the CLI prints
 `Next step: …` under `Error: …`, and the web server appends it to the message
-unless the command replaced the message with its own advice, or the failure is
-a connection or timeout, whose web messages already say what to check.
+with `device_error_text`, for commands and uploads alike, unless the command
+replaced the message with its own advice, or the failure is a connection or
+timeout, whose web messages already say what to check.
 `request_log` names that frontend's request log in its own words. Write an
 operation's message to say what failed, and leave the advice to `next_step`;
 when a new kind needs advice, add it there, not to individual messages.
@@ -368,8 +369,10 @@ Device requests are recorded in the application layer, never in the device
 library: `app.application.diagnostics` traces the app's own aiohttp sessions,
 redacts secrets before anything is kept, and stores the latest requests per
 device address, with the request body and the reply's body once it is read,
-while `record_device_requests(log)` is active. When a new body shape can carry
-credentials, add its redaction there, for requests and replies alike. The CLI's
+while `record_device_requests(log)` is active. `redact_body` in
+`app.application.redaction` hides the secrets of requests and replies alike.
+A body may be cut short, so it finds them without parsing. When a new shape can
+carry credentials, add it there with a case in `test_redaction.py`. The CLI's
 `--trace` and the web server's Device requests panel both read such a log.
 
 Application functions can be awaited directly: they do not prompt, print, exit,

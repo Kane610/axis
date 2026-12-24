@@ -15,14 +15,17 @@ from collections import deque
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, dataclass, field
-import json
-import re
 import time
 from typing import TYPE_CHECKING
 
 from aiohttp import TraceConfig
 
-from app.application.redaction import _redact_text, _sensitive_key
+from app.application.redaction import (
+    REDACTED,
+    _redact_text,
+    _sensitive_key,
+    redact_body,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Iterable
@@ -33,6 +36,7 @@ if TYPE_CHECKING:
         TraceRequestChunkSentParams,
         TraceRequestEndParams,
         TraceRequestExceptionParams,
+        TraceRequestHeadersSentParams,
         TraceRequestStartParams,
         TraceResponseChunkReceivedParams,
     )
@@ -42,13 +46,6 @@ if TYPE_CHECKING:
 MAX_BODY = 2048
 # Requests kept per device address; older ones are dropped.
 LOG_LIMIT = 100
-REDACTED = "[redacted]"
-# A form field or a "name=value" line, as parameter and account CGIs send and
-# answer, with names such as root.Image.I0.Enabled.
-FIELD_PAIR = re.compile(r"(?m)(^|&)([\w.\-\[\]]+)=([^&\r\n]*)")
-# An XML element holding only text, and an attribute, with the name captured.
-XML_ELEMENT = re.compile(r"<((?:[\w.\-]+:)?([\w.\-]+))(\s[^<>]*)?>([^<]*)</\1>")
-XML_ATTRIBUTE = re.compile(r"""([\w.\-]+:)?([\w.\-]+)(\s*=\s*)(["'])(.*?)\4""")
 
 
 @dataclass
@@ -101,8 +98,10 @@ class RequestLog:
         return list(self._entries)
 
     def read(self, address: str) -> list[DeviceRequest]:
-        """Return an address's requests, oldest first."""
-        return list(self._entries.get(address, ()))
+        """Return an address's requests in the order they were sent."""
+        return sorted(
+            self._entries.get(address, ()), key=lambda entry: entry.started_at
+        )
 
     def clear(self, address: str) -> None:
         """Forget an address's requests."""
@@ -183,6 +182,17 @@ def device_request_trace() -> TraceConfig:
                 params.url,
             )
 
+    async def headers_sent(
+        _session: ClientSession,
+        context: SimpleNamespace,
+        _params: TraceRequestHeadersSentParams,
+    ) -> None:
+        # Digest login sends a request again after the device's challenge. Only
+        # the last attempt is the one that was answered.
+        if pending := getattr(context, "pending", None):
+            pending.body.clear()
+            pending.size = 0
+
     async def chunk_sent(
         _session: ClientSession,
         context: SimpleNamespace,
@@ -225,6 +235,7 @@ def device_request_trace() -> TraceConfig:
 
     trace = TraceConfig()
     trace.on_request_start.append(started)
+    trace.on_request_headers_sent.append(headers_sent)
     trace.on_request_chunk_sent.append(chunk_sent)
     trace.on_request_end.append(ended)
     trace.on_response_chunk_received.append(chunk_received)
@@ -260,19 +271,6 @@ def _path(path: str, query: Iterable[tuple[str, str]]) -> str:
     return _redact_text(f"{path}?{pairs}" if pairs else path, "")
 
 
-def _redact_json(value: object) -> object:
-    if isinstance(value, dict):
-        return {
-            key: REDACTED if _sensitive_key(str(key)) else _redact_json(item)
-            for key, item in value.items()
-        }
-    if isinstance(value, list):
-        return [_redact_json(item) for item in value]
-    if isinstance(value, str):
-        return _redact_text(value, "")
-    return value
-
-
 def _text(data: bytes, *, truncated: bool) -> str | None:
     """Decode a body as UTF-8 text, or return None for binary data.
 
@@ -285,31 +283,6 @@ def _text(data: bytes, *, truncated: bool) -> str | None:
     return None if "\x00" in text else text
 
 
-def _redact_fields(text: str) -> str:
-    """Hide the values of form fields and "name=value" lines that look secret."""
-    return FIELD_PAIR.sub(
-        lambda m: f"{m[1]}{m[2]}={REDACTED}" if _sensitive_key(m[2]) else m[0], text
-    )
-
-
-def _redact_xml(text: str) -> str:
-    """Hide the text and attribute values of XML names that look secret."""
-    text = XML_ELEMENT.sub(
-        lambda m: (
-            f"<{m[1]}{m[3] or ''}>{REDACTED}</{m[1]}>" if _sensitive_key(m[2]) else m[0]
-        ),
-        text,
-    )
-    return XML_ATTRIBUTE.sub(
-        lambda m: (
-            f"{m[1] or ''}{m[2]}{m[3]}{m[4]}{REDACTED}{m[4]}"
-            if _sensitive_key(m[2])
-            else m[0]
-        ),
-        text,
-    )
-
-
 def _body(data: bytes, size: int) -> str:
     """Show a request or response body as text with credentials hidden, or its size."""
     if not size:
@@ -318,12 +291,5 @@ def _body(data: bytes, size: int) -> str:
     text = _text(data[:MAX_BODY], truncated=truncated)
     if text is None:
         return f"<{size} bytes>"
-    if not truncated:
-        try:
-            return json.dumps(_redact_json(json.loads(text)), separators=(",", ":"))
-        except ValueError:
-            pass
-    if text.lstrip().startswith("<"):
-        text = _redact_xml(text)
-    text = _redact_text(_redact_fields(text), "")
+    text = redact_body(text)
     return f"{text}… ({size} bytes)" if truncated else text

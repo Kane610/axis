@@ -4,7 +4,12 @@ import asyncio
 from dataclasses import replace
 from unittest.mock import patch
 
-from aiohttp import ClientConnectionError, ClientSession, web
+from aiohttp import (
+    ClientConnectionError,
+    ClientSession,
+    DigestAuthMiddleware,
+    web,
+)
 import pytest
 
 from app.application import operations
@@ -205,6 +210,44 @@ async def test_records_responses_with_credentials_hidden(replies) -> None:
     assert long_params.response.endswith(f"… ({300 * 11 + len(PARAMS)} bytes)")
 
 
+async def test_records_only_the_attempt_that_was_answered(aiohttp_server) -> None:
+    """Digest login sends the body twice; the log shows it once, and redacted."""
+
+    async def answer(request: web.Request) -> web.Response:
+        await request.read()
+        if "Authorization" in request.headers:
+            return web.json_response({})
+        challenge = 'Digest realm="AXIS", nonce="abc", qop="auth"'
+        return web.Response(status=401, headers={"WWW-Authenticate": challenge})
+
+    app = web.Application()
+    app.router.add_post("/", answer)
+    server = await aiohttp_server(app)
+    log = RequestLog()
+    with record_device_requests(log):
+        await send(
+            server,
+            "POST",
+            "/",
+            data=b'{"method": "set", "password": "s3cret"}',
+            middlewares=(DigestAuthMiddleware("root", "s3cret"),),
+        )
+    (entry,) = log.read(device_address(server.host, server.port))
+    assert entry.status == 200
+    assert entry.body == '{"method":"set","password":"[redacted]"}'
+
+
+async def test_long_bodies_hide_credentials_before_the_cut(device) -> None:
+    """A cut JSON body cannot be parsed, but its secrets are hidden all the same."""
+    log = RequestLog()
+    body = '{"password": "s3cret", "list": [' + "1, " * MAX_BODY
+    with record_device_requests(log):
+        await send(device, "POST", "/", data=body.encode())
+    (entry,) = log.read(device_address(device.host, device.port))
+    assert entry.body.startswith('{"password": "[redacted]", "list": [1, 1, ')
+    assert entry.body.endswith(f"… ({len(body)} bytes)")
+
+
 async def test_long_bodies_are_cut_without_breaking_characters(device) -> None:
     """Show the start of a long text body and its size."""
     log = RequestLog()
@@ -241,6 +284,10 @@ async def test_log_keeps_the_latest_requests_per_address() -> None:
         log.add("a:80", replace(entry, path=path))
     log.add("b:80", entry)
     assert [item.path for item in log.read("a:80")] == ["/2", "/3"]
+    # Requests sent side by side finish in any order.
+    log.add("c:80", replace(entry, path="/second", started_at=2))
+    log.add("c:80", replace(entry, path="/first", started_at=1))
+    assert [item.path for item in log.read("c:80")] == ["/first", "/second"]
     log.clear("a:80")
     log.clear("missing:1")
     assert log.read("a:80") == []
