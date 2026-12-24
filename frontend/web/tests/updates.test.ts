@@ -287,6 +287,25 @@ test("reading devices for a review never holds the dialog open", async () => {
   updates.close();
 });
 
+test("going to the other part ends the reading for a review", async () => {
+  const { updates } = setup();
+  await updates.show();
+  let fail!: (error: Error) => void;
+  const review = updates.prepare(
+    ["A"],
+    () =>
+      new Promise<string[]>((_, reject) => {
+        fail = reject;
+      }),
+  );
+  updates.choose("application");
+  expect(updates.locked).toBe(false);
+  fail(new Error("Offline."));
+  expect(await review).toBeNull();
+  expect(updates.error).toBe("");
+  updates.close();
+});
+
 test("sending to the server holds the dialog open until it answers", async () => {
   const { updates, request, start } = setup();
   await updates.show();

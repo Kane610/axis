@@ -266,9 +266,15 @@ export class UpdatesController {
       .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
   }
 
-  /** Show a part. A message and a search belong to the part where they were. */
+  /**
+   * Show a part. A message, a search and a review that is being read belong to
+   * the part where they were.
+   */
   choose(part: UpdateKind): void {
-    if (part !== this.part) this.search = "";
+    if (part !== this.part) {
+      this.search = "";
+      this.cancelReading();
+    }
     this.part = part;
     this.error = "";
   }
@@ -300,9 +306,12 @@ export class UpdatesController {
 
   /** Drop the reviews, and one that is being read. */
   private clearReviews(): void {
+    this.cancelReading();
+    for (const part of this.parts.values()) part.clearReview();
+  }
+  private cancelReading(): void {
     this.reviews.cancel();
     this.reading = false;
-    for (const part of this.parts.values()) part.clearReview();
   }
 
   /** Leave a finished batch, and show what can be updated now. */

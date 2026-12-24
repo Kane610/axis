@@ -2811,6 +2811,37 @@ test("the siren and light configuration adds, edits and removes profiles", async
   });
 });
 
+test("a siren pattern that the device no longer offers cannot be started", async ({
+  page,
+}) => {
+  const siren = (...names) => ({
+    capabilities: {
+      poe_class: "4",
+      patterns: {
+        siren: names.map((name) => ({ name, intensity: {}, priority: null })),
+      },
+    },
+    profiles: {},
+    status: [],
+  });
+  let answer = siren("Evac", "Fire");
+  await openSample(page, { "device/read": () => answer });
+  await page.getByRole("button", { name: /^Front door/ }).click();
+  await page.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await page.locator('axis-button[data-interface="siren_and_light"]').click();
+  const details = interfaceDetails(page);
+  const start = details.getByRole("button", { name: "Start", exact: true });
+  await details.getByLabel("Pattern").selectOption("Evac");
+  await expect(start).toBeEnabled();
+  answer = siren("Fire");
+  await details.getByRole("button", { name: "Refresh" }).click();
+  await expect(details.getByLabel("Pattern").locator("option")).toHaveText([
+    "Choose a pattern",
+    "Fire",
+  ]);
+  await expect(start).toBeDisabled();
+});
+
 test("another siren pattern shows its default levels, whatever was picked", async ({
   page,
 }) => {

@@ -195,7 +195,7 @@ export class DeviceSirenView {
         <div class="actions">
           <axis-button
             variant="brand"
-            ?disabled=${!enabled || !draft.pattern}
+            ?disabled=${!enabled || !pattern}
             @click=${() => void siren.start(device.serial)}
             >Start</axis-button
           >

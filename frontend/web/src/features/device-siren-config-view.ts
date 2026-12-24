@@ -20,6 +20,16 @@ import type { InterfacesController } from "./interfaces";
 /** The fields that say what a function does. */
 type PatternField = "function" | "pattern" | "intensity" | "priority";
 
+/** What a form chose, as far as the device still offers it. */
+function drafted(
+  functions: SirenConfigFunction[],
+  draft: Record<PatternField, string>,
+) {
+  const chosen = functions.find((item) => item.name === draft.function);
+  const pattern = chosen?.patterns.find((item) => item.name === draft.pattern);
+  return { chosen, pattern };
+}
+
 export class DeviceSirenConfigView {
   constructor(private readonly interfaces: InterfacesController) {}
 
@@ -492,7 +502,7 @@ export class DeviceSirenConfigView {
       <div class="actions">
         <axis-button
           variant="brand"
-          ?disabled=${!enabled || !draft.pattern}
+          ?disabled=${!enabled || !drafted(functions, draft).pattern}
           @click=${() => void siren.addProfileFunction(device.serial)}
           >Add</axis-button
         >
@@ -574,10 +584,7 @@ export class DeviceSirenConfigView {
     draft: Record<PatternField, string>,
     change: (field: PatternField, value: string) => void,
   ) {
-    const chosen = functions.find((item) => item.name === draft.function);
-    const pattern = chosen?.patterns.find(
-      (item) => item.name === draft.pattern,
-    );
+    const { chosen, pattern } = drafted(functions, draft);
     const levels = (values: number[] = [], normal: number | null = null) => [
       {
         value: "",
@@ -660,7 +667,7 @@ export class DeviceSirenConfigView {
         <div class="actions">
           <axis-button
             variant="brand"
-            ?disabled=${!enabled || !draft.pattern}
+            ?disabled=${!enabled || !drafted(playable, draft).pattern}
             @click=${() => void siren.start(device.serial)}
             >Start</axis-button
           >

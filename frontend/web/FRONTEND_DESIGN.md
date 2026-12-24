@@ -395,7 +395,7 @@ covers a phone screen. Default to one device at a time. Parallel mode accepts a
 positive integer limit or all selected devices at once. Each part keeps its own
 choice, because new firmware restarts the devices and applications do not.
 Before the question is asked, every device is read, four at a time. Closing the
-dialog cancels that, and only a command that is on its way to the server holds
+dialog or going to the other part cancels that, and only a command that is on its way to the server holds
 it open. A device that does not answer, or cannot be updated now, is left out
 and does not hold back the others: the question says which devices are left out
 and why, with each reason once. If none is left, the reasons show above the list
