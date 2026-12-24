@@ -8,6 +8,7 @@
  * update it asks each device itself, as the list may be old.
  */
 import { compareApplicationVersions } from "../application-versions";
+import type { SelectorOption } from "../components/selector";
 import { LatestRequest } from "../controllers/latest-request";
 import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection } from "../data/connection";
@@ -47,19 +48,24 @@ export type ReviewedApplication = {
   /** The version of the package. */
   version: string;
   findings: AcapCandidate["findings"];
+  /** The ones that also count if the application is removed first. */
+  installFindings: AcapCandidate["findings"];
 };
-
-/** A version to choose for all devices of an application at once. */
-export type GroupChoice = { key: string; label: string };
 
 /** The same release has a file for each architecture, but one key. */
 function releaseKey({ version, vendor }: PackageChoice): string {
   return `${version} ${vendor}`;
 }
 
-/** Name a package by its version, and by its vendor when that needs caution. */
-export function choiceLabel({ version, vendor, caution }: PackageChoice) {
-  return joinFacts(version, caution && vendor);
+/**
+ * Name a package by its version, and by its vendor when that needs caution or
+ * when another vendor has the same version.
+ */
+export function choiceLabel(choice: PackageChoice, among: PackageChoice[]) {
+  const twin = among.some(
+    (other) => other !== choice && other.version === choice.version,
+  );
+  return joinFacts(choice.version, (twin || choice.caution) && choice.vendor);
 }
 
 /** Tell one application on one device from all others. */
@@ -158,7 +164,7 @@ export class ApplicationOverviewController implements UpdatePart {
    * The releases to choose from for a whole group, the newest first. There are
    * none unless several devices have something to choose.
    */
-  groupChoices(group: ApplicationGroup): GroupChoice[] {
+  groupChoices(group: ApplicationGroup): SelectorOption[] {
     const rows = group.rows.filter((row) => row.choices.length);
     const releases = new Map<string, PackageChoice>();
     for (const choice of rows.flatMap((row) => row.choices)) {
@@ -168,13 +174,15 @@ export class ApplicationOverviewController implements UpdatePart {
     }
     if (rows.length < 2 || (releases.size < 2 && rows.every(this.hasDefault)))
       return [];
-    return [...releases]
-      .sort(
-        ([, a], [, b]) =>
-          compareApplicationVersions(a.version, b.version) ||
-          Number(a.caution !== "") - Number(b.caution !== ""),
-      )
-      .map(([key, choice]) => ({ key, label: choiceLabel(choice) }));
+    const choices = [...releases.values()].sort(
+      (a, b) =>
+        compareApplicationVersions(a.version, b.version) ||
+        Number(a.caution !== "") - Number(b.caution !== ""),
+    );
+    return choices.map((choice) => ({
+      value: releaseKey(choice),
+      label: choiceLabel(choice, choices),
+    }));
   }
 
   private hasDefault = (row: InstalledApplication): boolean =>
@@ -336,6 +344,7 @@ export class ApplicationOverviewController implements UpdatePart {
         },
         version: file.version,
         findings,
+        installFindings: replacement?.findings ?? [],
       };
     });
   }

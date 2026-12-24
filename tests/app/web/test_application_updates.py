@@ -16,7 +16,7 @@ from tests.app.application.helpers import create_package
 from tests.app.web.helpers import command, connect
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from aiohttp import ClientWebSocketResponse
@@ -50,9 +50,15 @@ class Devices:
         self.versions[record.serial] = "2.0.0"
 
     async def replace(
-        self, record: DeviceRecord, _package: IO[bytes], *_args: Any, **_kwargs: Any
+        self,
+        record: DeviceRecord,
+        _package: IO[bytes],
+        *_args: Any,
+        report: Callable[[str], None],
+        **_kwargs: Any,
     ) -> None:
         """Remove the application and install the package."""
+        report("removed")
         self.replaced.append(record.serial)
         self.versions[record.serial] = "2.0.0"
 
@@ -315,11 +321,11 @@ async def test_an_application_is_replaced_only_when_the_batch_allows_it(
     request = await reviewed(socket, "SERIAL")
     await command(socket, **request)
     [job] = await finished(socket)
-    assert (job["stage"], job["replaced"]) == ("failed", False)
+    assert (job["stage"], job["removed"]) == ("failed", False)
     assert "allow the application to be removed" in job["upload_message"]
     await command(socket, **(request | {"replace": True}))
     [job] = await finished(socket)
-    assert (job["stage"], job["replaced"]) == ("updated", True)
+    assert (job["stage"], job["removed"]) == ("updated", True)
     assert devices.replaced == ["SERIAL"]
     await socket.close()
 

@@ -2024,8 +2024,8 @@ def applications_update(
     --device. What will change is shown first. The devices are updated one at a
     time, and each is read again to see whether it has the new version.
     """
-    if version is not None and len(names) != 1:
-        msg = "Name the one application that --version is for."
+    if version is not None and (not version or len(names) != 1):
+        msg = "Give --version a version, and name the one application that it is for."
         raise click.UsageError(msg)
     folder = runtime.registry.web_acap_folder()
     if not folder:
@@ -2040,45 +2040,68 @@ def applications_update(
         if not any(named(row, (name,)) for row in found.rows):
             msg = f"No device that was read has an application called {name!r}."
             raise click.ClickException(msg)
-    chosen = [
-        (row, choice)
-        for row in found.rows
-        if not names or named(row, names)
-        for choice in chosen_package(row, version)
-    ]
+    rows = [row for row in found.rows if not names or named(row, names)]
+    chosen, left_out = choose_packages(rows, version)
     review = runtime.run(
         review_updates(found.records, chosen, packages, replace=replace)
     )
     updates = review.updates
     found.report(review.failed)
-    for row, reason in review.left_out:
+    for row, reason in left_out + review.left_out:
         line = f"Left out {row.nice_name or row.name} on {found.name(row.device)}"
         click.echo(interactive.display_text(f"{line}: {reason}"), err=True)
     if updates:
         carry_out_updates(runtime, found, updates, folder, yes=yes)
     if updates or as_json:
         render(update_results(found, updates, as_json=as_json), as_json)
-    if not chosen:
-        which = f"version {version}" if version else "a newer package"
-        msg = f"No application can be updated to {which} on its device."
-        click.echo(msg, err=True)
+    wanted = len(chosen) + len(left_out)
+    if not wanted:
+        click.echo(
+            f"Every device already has version {version}."
+            if version
+            else "There is nothing to update. 'axis applications list' says why.",
+            err=True,
+        )
     updated = sum(update.stage == "updated" for update in updates)
     problems = [found.summary] if found.errors else []
-    if updated < len(chosen):
-        problems.append(f"{updated} of {len(chosen)} applications were updated.")
+    if updated < wanted:
+        problems.append(f"{updated} of {wanted} applications were updated.")
     if problems:
         raise click.ClickException(" ".join(problems))
 
 
-def chosen_package(
-    row: InstalledApplication, version: str | None
-) -> list[PackageChoice]:
-    """Return the package to install: this version, or the one taken by default."""
-    return [
-        choice
-        for choice in row.choices
-        if (same_version(choice.version, version) if version else not choice.caution)
-    ][:1]
+def choose_packages(
+    rows: list[InstalledApplication], version: str | None
+) -> tuple[
+    list[tuple[InstalledApplication, PackageChoice]],
+    list[tuple[InstalledApplication, str]],
+]:
+    """Choose a package for each row, and say why one cannot have this version.
+
+    Without a version, each row gets the package that is taken by default, if
+    there is one. A row that already has the version needs nothing.
+    """
+    chosen = []
+    left_out = []
+    for row in rows:
+        choice = next(
+            (
+                choice
+                for choice in row.choices
+                if (
+                    same_version(choice.version, version)
+                    if version
+                    else not choice.caution
+                )
+            ),
+            None,
+        )
+        if choice is not None:
+            chosen.append((row, choice))
+        elif version and not same_version(row.version, version):
+            reason = f"Version {version} is not an update for it. {row.reason}"
+            left_out.append((row, reason.strip()))
+    return chosen, left_out
 
 
 def named(row: InstalledApplication, names: tuple[str, ...]) -> bool:
@@ -2109,7 +2132,9 @@ def carry_out_updates(
     for update in updates:
         versions = f"{update.version or 'unknown version'} -> {update.package.version}"
         click.echo(f"{title(update)}: {interactive.display_text(versions)}", err=True)
-        for warning in update.warnings:
+        # Installing it as a new application may take more care than updating.
+        more = update.install_warnings if update.replace else ()
+        for warning in dict.fromkeys((*update.warnings, *more)):
             warnings.setdefault(warning, []).append(title(update))
     for warning, titles in warnings.items():
         which = "all of them" if len(titles) == len(updates) else ", ".join(titles)
@@ -2136,7 +2161,7 @@ def carry_out_updates(
         """Say what there is to know about an update as soon as it is over."""
         while waiting and waiting[0].finished_at is not None:
             update = waiting.pop(0)
-            if update.stage != "updated" or update.replaced:
+            if update.stage != "updated" or update.removed:
                 reason = interactive.display_text(update_message(update))
                 click.echo(f"  {update.stage.capitalize()}: {reason}", err=True)
 
@@ -2158,7 +2183,7 @@ def carry_out_updates(
 
 def update_message(update: ApplicationUpdate) -> str:
     """Say what the device answered, and what it has after that."""
-    if update.stage == "updated" and not update.replaced:
+    if update.stage == "updated" and not update.removed:
         return update.message
     return " ".join(filter(None, (update.upload_message, update.message)))
 

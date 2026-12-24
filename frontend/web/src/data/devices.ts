@@ -58,7 +58,7 @@ export type UpdateStage =
   | "queued"
   | "checking"
   | "uploading"
-  | "replacing"
+  | "removing"
   | "waiting"
   | "responding"
   | "verifying"
@@ -84,8 +84,8 @@ export type UpdateJob = {
   message: string;
   upload_message: string;
   responded_at: number | null;
-  /** What was there had to be removed first. */
-  replaced: boolean;
+  /** What was there was removed first. */
+  removed: boolean;
 };
 export type UpdateProgress = {
   jobs: UpdateJob[];

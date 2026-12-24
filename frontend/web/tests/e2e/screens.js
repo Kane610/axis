@@ -118,7 +118,7 @@ const job = (id, device, stage, message = "", other = {}) => ({
   message,
   upload_message: "",
   responded_at: null,
-  replaced: false,
+  removed: false,
   ...other,
 });
 export const packageJob = (id, device, stage, message, upload_message = "") =>
@@ -469,7 +469,12 @@ const asked =
                   findings: [differs],
                 }
               : row.name === "people_counter" && unsure),
-            replacement: { warnings: [], findings: [] },
+            replacement: {
+              warnings: ["Package vendor is unknown."],
+              findings: [
+                { kind: "unknown", message: "Package vendor is unknown." },
+              ],
+            },
           }),
         ),
       }));
@@ -1075,7 +1080,7 @@ export const SCREENS = [
             "The device reports the new version. The application is stopped.",
             "The application was removed first, because the vendor differs.",
           ),
-          replaced: true,
+          removed: true,
         },
       ),
     },

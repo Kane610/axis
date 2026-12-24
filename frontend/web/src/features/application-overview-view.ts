@@ -3,10 +3,11 @@ import { css, html, nothing } from "lit";
 import "../components/axis-button";
 import { confirmation } from "../components/axis-confirmation";
 import { failedRead, message, warningMark } from "../components/messages";
+import { selector } from "../components/selector";
 import { deviceAddress } from "../device-details";
 import { deviceName } from "../device-name";
 import { formatMoment, joinFacts } from "../format";
-import type { InstalledApplication, PackageChoice } from "../data/devices";
+import type { InstalledApplication } from "../data/devices";
 import { FINDING_LABELS } from "./application-candidates-view";
 import {
   choiceLabel,
@@ -72,7 +73,21 @@ function renderDevice(
       <span class="update-installed"
         >${row.version || "Unknown version"}${row.choices.length ? " →" : nothing}</span
       >
-      ${row.choices.length ? renderChoices(overview, row, chosen) : nothing}
+      ${
+        row.choices.length
+          ? selector({
+              label: `Version of ${label}`,
+              value: chosen?.filename ?? "",
+              placeholder: "Choose a version",
+              options: row.choices.map((choice) => ({
+                value: choice.filename,
+                label: choiceLabel(choice, row.choices),
+              })),
+              disabled: overview.updates.locked,
+              onChange: (filename) => overview.choose(row, filename),
+            })
+          : nothing
+      }
     </span>
     <span class="actions">
       ${openButton(overview, label, () => open(row.device, row.name))}
@@ -87,52 +102,21 @@ function renderDevice(
   </li>`;
 }
 
-/** The newer packages for a row; one from another vendor names it. */
-function renderChoices(
-  overview: ApplicationOverviewController,
-  row: InstalledApplication,
-  chosen: PackageChoice | null,
-) {
-  return html`<select
-    aria-label=${`Version of ${overview.title(row)}`}
-    .value=${chosen?.filename ?? ""}
-    ?disabled=${overview.updates.locked}
-    @change=${(event: Event) => overview.choose(row, (event.target as HTMLSelectElement).value)}
-  >
-    ${
-      chosen
-        ? nothing
-        : html`<option value="" disabled hidden selected>
-            Choose a version
-          </option>`
-    }
-    ${row.choices.map((choice) => html`<option value=${choice.filename} ?selected=${choice === chosen}>${choiceLabel(choice)}</option>`)}
-  </select>`;
-}
-
 /** Choose a release for all devices of an application, when there is a choice. */
 function renderGroupChoices(
   overview: ApplicationOverviewController,
   group: ApplicationGroup,
 ) {
-  const choices = overview.groupChoices(group);
-  if (!choices.length) return nothing;
-  const chosen = overview.groupChoice(group);
-  return html`<select
-    aria-label=${`Version of ${group.title} on all devices`}
-    .value=${chosen}
-    ?disabled=${overview.updates.locked}
-    @change=${(event: Event) => overview.chooseForAll(group, (event.target as HTMLSelectElement).value)}
-  >
-    ${
-      chosen
-        ? nothing
-        : html`<option value="" disabled hidden selected>
-            Version for all
-          </option>`
-    }
-    ${choices.map(({ key, label }) => html`<option value=${key} ?selected=${key === chosen}>${label}</option>`)}
-  </select>`;
+  const options = overview.groupChoices(group);
+  if (!options.length) return nothing;
+  return selector({
+    label: `Version of ${group.title} on all devices`,
+    value: overview.groupChoice(group),
+    placeholder: "Version for all",
+    options,
+    disabled: overview.updates.locked,
+    onChange: (key) => overview.chooseForAll(group, key),
+  });
 }
 
 function renderGroup(
@@ -191,20 +175,26 @@ function renderOthers(
 }
 
 /** Each finding to look out for once, with the updates that it is about. */
-function renderFindings(updates: ReviewedApplication[]) {
-  const about = new Map<string, { label: string; titles: string[] }>();
-  for (const { title, findings } of updates)
-    for (const { kind, message } of findings) {
+function renderFindings(updates: ReviewedApplication[], replace: boolean) {
+  const about = new Map<string, { label: string; titles: Set<string> }>();
+  for (const { title, findings, installFindings } of updates)
+    for (const { kind, message } of replace
+      ? [...findings, ...installFindings]
+      : findings) {
       if (kind === "not_checked") continue;
       const known = about.get(message);
-      if (known) known.titles.push(title);
-      else about.set(message, { label: FINDING_LABELS[kind], titles: [title] });
+      if (known) known.titles.add(title);
+      else
+        about.set(message, {
+          label: FINDING_LABELS[kind],
+          titles: new Set([title]),
+        });
     }
   return [...about].map(([message, { label, titles }]) => {
     const which =
       updates.length === 1
         ? ""
-        : ` for ${titles.length === updates.length ? "all of them" : titles.join(", ")}`;
+        : ` for ${titles.size === updates.length ? "all of them" : [...titles].join(", ")}`;
     return html`<p class="warning">${label}${which}: ${message}</p>`;
   });
 }
@@ -235,7 +225,8 @@ function renderReview(
       <ul>
         ${review.updates.map(({ title, selection, version }) => html`<li>${title}: ${selection.version || "Unknown version"} → ${version}</li>`)}
       </ul>
-      ${renderFindings(review.updates)} ${renderLeftOut(review)}
+      ${renderFindings(review.updates, overview.replace)}
+      ${renderLeftOut(review)}
       <label>
         <input
           type="checkbox"

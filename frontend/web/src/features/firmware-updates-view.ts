@@ -3,6 +3,7 @@ import { html, nothing } from "lit";
 import "../components/axis-button";
 import { confirmation } from "../components/axis-confirmation";
 import { message } from "../components/messages";
+import { selector } from "../components/selector";
 import type { Device, FirmwareUpdateSelection } from "../data/devices";
 import { deviceAddress } from "../device-details";
 import {
@@ -149,23 +150,19 @@ function renderDevice(firmware: FirmwareUpdatesController, device: Device) {
       <span class="update-installed"
         >${firmware.installed(serial) || "Unknown"} →</span
       >
-      <select
-        aria-label=${`Firmware for ${name}`}
-        .value=${image?.filename ?? ""}
-        ?disabled=${disabled || !matches.length}
-        @change=${(event: Event) => firmware.select(serial, (event.target as HTMLSelectElement).value)}
-      >
-        ${
-          !matches.length
-            ? html`<option value="">${firmware.unavailable(serial)}</option>`
-            : !image
-              ? html`<option value="" disabled hidden selected>
-                  Choose an image
-                </option>`
-              : nothing
-        }
-        ${matches.map((match) => html`<option value=${match.image.filename} ?selected=${match.image.filename === image?.filename}>${match.image.version || match.image.filename}</option>`)}
-      </select>
+      ${selector({
+        label: `Firmware for ${name}`,
+        value: image?.filename ?? "",
+        placeholder: matches.length
+          ? "Choose an image"
+          : firmware.unavailable(serial),
+        options: matches.map((match) => ({
+          value: match.image.filename,
+          label: match.image.version || match.image.filename,
+        })),
+        disabled: disabled || !matches.length,
+        onChange: (filename) => firmware.select(serial, filename),
+      })}
     </span>
     <span class="actions">
       ${

@@ -15,7 +15,7 @@ const STAGES: Record<UpdateStage, string> = {
   queued: "Queued",
   checking: "Checking device",
   uploading: "Uploading firmware",
-  replacing: "Replacing application",
+  removing: "Removing old application",
   waiting: "Waiting for device",
   responding: "Device responding",
   verifying: "Verifying firmware",
@@ -246,7 +246,7 @@ function renderJob(
 ) {
   const over = terminal.has(job.stage);
   const notable =
-    job.stage === "failed" || job.stage === "unknown" || (over && job.replaced);
+    job.stage === "failed" || job.stage === "unknown" || (over && job.removed);
   const texts = [job.upload_message, job.message].filter(Boolean);
   const device = updates.name(job.device);
   const title = job.name ? `${job.name} on ${device}` : device;

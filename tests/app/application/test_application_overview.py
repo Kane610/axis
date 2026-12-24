@@ -161,9 +161,25 @@ def test_a_package_from_another_vendor_takes_somebody_to_choose_it() -> None:
     assert (row.update, row.reason) == ("1.4.0", "")
 
 
+def test_the_reason_is_about_the_package_that_can_be_chosen() -> None:
+    """A file for another architecture does not hide the caution for the right one."""
+    target = DeviceApplications(
+        "A1", "aarch64", "12.10.70", [{**app("1.2.0"), "vendor": "Vendor"}]
+    )
+    files = [
+        replace(package("1.4.0", architecture), vendor="Other")
+        for architecture in ("armv7hf", "aarch64")
+    ]
+    for packages in (files, files[::-1]):
+        (row,) = compare_applications([target], packages)
+        assert row.reason == "Version 1.4.0 is from another vendor, Other."
+        assert row.choices[0].caution == row.reason
+
+
 def test_lists_every_newer_package_that_the_device_may_run() -> None:
     """Put the newest first, and of the same version the one that is known best."""
     signed = package("1.4.0")
+    # Another file with the same release is no choice.
     unsigned = replace(signed, filename="a.eap", signature="not_detected")
     other = replace(signed, filename="b.eap", vendor="Other")
     unknown = replace(signed, filename="c.eap", vendor="")
@@ -183,7 +199,6 @@ def test_lists_every_newer_package_that_the_device_may_run() -> None:
     (row,) = compare_applications([target], packages)
     assert [choice.filename for choice in row.choices] == [
         "counter_1.4.0_aarch64.eap",
-        "a.eap",
         "c.eap",
         "b.eap",
         "counter_1.3.0_aarch64.eap",

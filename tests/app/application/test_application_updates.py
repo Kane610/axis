@@ -19,6 +19,7 @@ from app.application.records import ConnectionSettings, DeviceRecord
 from tests.app.application.helpers import create_package
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 type Answer = str | OperationError | None
@@ -117,7 +118,7 @@ async def test_sends_the_reviewed_package_once_and_waits_for_its_version(
     assert job.target == ("SERIAL", "example")
     assert job.public()["name"] == "Example"
     assert job.public()["previous_version"] == "1.0.0"
-    assert job.public()["replaced"] is False
+    assert job.public()["removed"] is False
 
 
 @pytest.mark.parametrize(
@@ -153,10 +154,21 @@ async def test_a_refused_package_has_failed_at_the_first_answer(
 def replacement(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
     """Remove an application and install the package without a device."""
 
-    async def replace(_record: DeviceRecord, package: IO[bytes], *_: Any, **__: Any):
+    async def replace(
+        _record: DeviceRecord,
+        package: IO[bytes],
+        *_: Any,
+        report: Callable[[str], None],
+        **__: Any,
+    ):
+        for step in request.steps:
+            report(step)
         request.sent = package.read()
+        if request.failure is not None:
+            raise request.failure
 
     request = AsyncMock(side_effect=replace)
+    request.steps, request.failure = ("removed", "uploading"), None
     monkeypatch.setattr(updates.operations, "replace_catalog_application", request)
     return request
 
@@ -188,16 +200,15 @@ async def test_an_application_is_removed_first_when_that_is_agreed_to(
     job.on_change = lambda: stages.append(job.stage)
     ready = MagicMock()
     await updates.carry_out_update(job, str(tmp_path), before_sending=ready)
-    assert stages == ["uploading", "replacing", "verifying", "updated"]
+    assert stages == ["uploading", "removing", "uploading", "verifying", "updated"]
     assert job.message == message
-    assert job.upload_message == (
-        "The application was removed first, because the vendor differs."
-    )
-    assert job.public()["replaced"] is True
+    assert job.upload_message == updates.REMOVED_FIRST
+    assert job.public()["removed"] is True
     assert ready.call_count == 2
     replacement.assert_awaited_once()
     record, _package, *reviewed = replacement.await_args.args
     assert (record, reviewed) == (job.record, [job.package, "1.0.0", "Running"])
+    assert replacement.await_args.kwargs.pop("report")
     assert replacement.await_args.kwargs == {
         "remove": True,
         "confirmed": True,
@@ -219,7 +230,7 @@ async def test_nothing_is_removed_from_a_device_that_takes_the_package(
     job.replace = True
     report(monkeypatch, "2.0.0", "1.0.0")
     await updates.carry_out_update(job, str(tmp_path))
-    assert (job.stage, job.replaced, job.upload_message) == ("updated", False, "")
+    assert (job.stage, job.removed, job.upload_message) == ("updated", False, "")
     upload.side_effect = refused(5)
     await updates.carry_out_update(job, str(tmp_path))
     assert (job.stage, job.upload_message) == ("failed", "Refused.")
@@ -245,31 +256,78 @@ async def test_a_refused_vendor_says_how_to_go_on(
     replacement.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    ("steps", "failure"),
+    [
+        (
+            ("removed", "uploading"),
+            OperationError("No space.", outcome_unknown=True, device_code=3),
+        ),
+        # A refused login leaves the device as it was, but not without the removal.
+        (
+            ("removed", "uploading"),
+            OperationError("No access.", kind=ErrorKind.AUTHENTICATION),
+        ),
+        (("removed",), OperationError("Not started.", outcome_unknown=True)),
+        ((), OperationError("No answer to the removal.", outcome_unknown=True)),
+    ],
+)
 async def test_an_application_may_be_gone_when_its_replacement_fails(
     job: updates.ApplicationUpdate,
     upload: AsyncMock,
     replacement: AsyncMock,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    steps: tuple[str, ...],
+    failure: OperationError,
 ) -> None:
-    """Say what is left, or keep the reason that nothing was removed."""
+    """Read at once what is left, when the device is not installing anything."""
     job.replace = True
     upload.side_effect = refused(updates.VENDOR_DIFFERS)
-    replacement.side_effect = OperationError(
-        "Removal was accepted, but installation failed: No space.",
-        outcome_unknown=True,
-        device_code=3,
-    )
-    report(monkeypatch, None)
+    replacement.steps, replacement.failure = steps, failure
+    read = report(monkeypatch, None)
     await updates.carry_out_update(job, str(tmp_path))
-    assert (job.stage, job.replaced) == ("failed", False)
+    assert (job.stage, job.removed) == ("failed", "removed" in steps)
     assert job.message == "The application is no longer installed."
-    assert job.upload_message.endswith("installation failed: No space.")
+    assert job.upload_message == str(failure)
+    read.assert_awaited_once()
 
-    replacement.side_effect = OperationError("The device rejected the action.")
+
+async def test_nothing_is_read_when_the_removal_was_refused(
+    job: updates.ApplicationUpdate,
+    upload: AsyncMock,
+    replacement: AsyncMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the reason for the update beside the one for the removal."""
+    job.replace = True
+    upload.side_effect = refused(updates.VENDOR_DIFFERS)
+    replacement.steps = ()
+    replacement.failure = OperationError("The device rejected the action.")
+    read = report(monkeypatch)
     with pytest.raises(OperationError, match="rejected the action"):
         await updates.carry_out_update(job, str(tmp_path))
-    assert job.upload_message == "Refused."
+    assert (job.upload_message, job.removed) == ("Refused.", False)
+    read.assert_not_awaited()
+
+
+async def test_a_removal_is_told_also_when_the_answer_was_lost(
+    job: updates.ApplicationUpdate,
+    upload: AsyncMock,
+    replacement: AsyncMock,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The device installed the package, but the data and settings are gone."""
+    job.replace = True
+    upload.side_effect = refused(updates.VENDOR_DIFFERS)
+    replacement.failure = OperationError("Connection lost.", outcome_unknown=True)
+    report(monkeypatch, None, "2.0.0", status="Stopped")
+    await updates.carry_out_update(job, str(tmp_path))
+    assert (job.stage, job.removed) == ("updated", True)
+    assert job.upload_message == updates.REMOVED_FIRST
+    assert job.message.endswith("The application is stopped.")
 
 
 @pytest.mark.parametrize("code", [None, updates.INSTALLATION_TIMED_OUT])

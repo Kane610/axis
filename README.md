@@ -1354,7 +1354,8 @@ axis applications update counter --version 2.1.0 --replace --yes
 ```
 
 `--version` installs another newer version of one application than the one in the
-**update** column, also from another vendor. A device refuses a package whose
+**update** column, also from another vendor. A device that cannot have it is left
+out with the reason, which counts as a failure. A device refuses a package whose
 vendor ID differs. With `--replace`, its application is then removed first, with
 its data and settings.
 

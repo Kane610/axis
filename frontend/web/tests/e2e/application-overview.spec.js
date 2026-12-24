@@ -311,7 +311,7 @@ test("a package from another vendor is chosen by hand, and may replace the old o
     "updates/start-applications": (message) => {
       started.push(message);
       return (progress = {
-        ...batch(packageJob("1", "A2", "replacing")),
+        ...batch(packageJob("1", "A2", "removing")),
         revision: 2,
       });
     },
@@ -359,17 +359,59 @@ test("a package from another vendor is chosen by hand, and may replace the old o
     name: "Remove the old application first if the vendor differs",
   });
   await expect(remove).not.toBeChecked();
+  // What only counts for a new installation shows when that is agreed to.
+  const unknown = question.getByText("Unknown: Package vendor is unknown.");
+  await expect(unknown).toHaveCount(0);
   await remove.check();
+  await expect(unknown).toBeVisible();
   await question.getByRole("button", { name: "Confirm updates (1)" }).click();
   await expect(
     updates.getByRole("region", { name: "People Counter on Entrance" }),
-  ).toContainText("Replacing application");
+  ).toContainText("Removing old application");
   expect(started).toMatchObject([
     {
       replace: true,
       updates: [{ device: "A2", filename: "people_counter_4.0.0.eap" }],
     },
   ]);
+});
+
+test("the selectors show what is chosen, also when the choices change", async ({
+  page,
+}) => {
+  const [front, entrance] = otherVendor.applications;
+  const newest = {
+    filename: "people_counter_5.0.0.eap",
+    version: "5.0.0",
+    vendor: "Example Ltd",
+    caution: "",
+  };
+  // Entrance cannot have 5.0.0, which comes to the folder later.
+  let applications = [front, entrance];
+  const { updates } = await openApplications(page, {
+    "applications/check": () => ({ ...otherVendor, applications }),
+  });
+  const select = (name) =>
+    updates.getByRole("combobox", {
+      name: `Version of People Counter on ${name}`,
+    });
+  await select("Front door").selectOption("3.0.0");
+  applications = [{ ...front, choices: [newest, ...front.choices] }, entrance];
+  await updates.getByRole("button", { name: "Check devices" }).click();
+  await expect(select("Front door").getByRole("option")).toHaveCount(3);
+  await expect(select("Front door")).toHaveValue("people_counter_3.0.0.eap");
+
+  const all = select("all devices");
+  await all.selectOption("5.0.0");
+  await expect(select("Front door")).toHaveValue(newest.filename);
+  await expect(select("Entrance")).toHaveValue("");
+  // The devices differ, so the heading does not claim a version for all.
+  await expect(all).toHaveValue("");
+  await updates.getByRole("button", { name: "Select all eligible" }).click();
+  await all.selectOption({ label: "4.0.0 · Other Ltd" });
+  await expect(all).toHaveValue("4.0.0 Other Ltd");
+  await updates.getByRole("button", { name: "Select all eligible" }).click();
+  await expect(all).toHaveValue("");
 });
 
 test("an application that changed since the list was read is not updated", async ({

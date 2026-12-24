@@ -2028,7 +2028,7 @@ class UpdatedDevices:
                     {
                         "package": package.public(),
                         "warnings": warnings,
-                        "replacement": {"warnings": ()},
+                        "replacement": {"warnings": ("Package vendor is unknown.",)},
                     }
                     for package in packages
                 ],
@@ -2059,9 +2059,11 @@ class UpdatedDevices:
         _stream: IO[bytes],
         package: Package,
         *_args: Any,
+        report: Callable[[str], None],
         **_kwargs: Any,
     ) -> None:
         """Remove the application and install the package."""
+        report("removed")
         self.replaced.append(record.serial)
         self.versions[record.serial] = package.version
 
@@ -2134,7 +2136,7 @@ def test_updates_applications_one_device_at_a_time(
     ]
     done = invoke(two_devices, [*UPDATE, "--yes", "--json"])
     assert (done.exit_code, json.loads(done.stdout)) == (0, [])
-    assert "No application can be updated to a newer package" in done.stderr
+    assert "There is nothing to update." in done.stderr
 
 
 def test_updates_only_the_named_device_and_application(
@@ -2209,12 +2211,29 @@ def test_another_vendor_takes_a_version_to_choose_it(
     assert updated.packages == ["example.eap", "other.eap", "other.eap"]
     assert updated.versions == {"SERIAL": "3.0.0", "SECOND": "3.0.0"}
 
-    none = invoke(two_devices, [*UPDATE, "example", "--version", "2.5.0", "--yes"])
-    assert none.exit_code == 0
-    assert "No application can be updated to version 2.5.0" in none.stderr
-    every = invoke(two_devices, [*UPDATE, "--version", "3.0.0", "--yes"])
-    assert every.exit_code == 2
-    assert "Name the one application that --version is for." in every.stderr
+    done = invoke(two_devices, [*UPDATE, "example", "--version", "3.0.0", "--yes"])
+    assert done.exit_code == 0
+    assert "Every device already has version 3.0.0." in done.stderr
+    for args in (["--version", "3.0.0"], ["example", "--version", ""]):
+        incomplete = invoke(two_devices, [*UPDATE, *args, "--yes"])
+        assert incomplete.exit_code == 2
+        assert "Give --version a version, and name the one app" in incomplete.stderr
+
+
+def test_a_version_that_a_device_cannot_have_is_a_failure(
+    two_devices: Runtime, updated: UpdatedDevices
+) -> None:
+    """Name each device that is left out, and update the others."""
+    args = [*UPDATE, "example", "--yes", "--version"]
+    none = invoke(two_devices, [*args, "2.5.0"])
+    assert none.exit_code == 1
+    assert none.stderr.count("Version 2.5.0 is not an update for it.") == 2
+    assert none.stderr.endswith("Error: 0 of 2 applications were updated.\n")
+    updated.versions["SERIAL"] = "2.1.0"
+    some = invoke(two_devices, [*args, "2.0.0"])
+    assert some.exit_code == 1
+    assert "Left out Example on front door: Version 2.0.0 is not" in some.stderr
+    assert updated.sent == ["SECOND"]
 
 
 @pytest.mark.usefixtures("other_vendor")
@@ -2231,8 +2250,11 @@ def test_an_application_is_removed_first_with_replace(
     assert "allow the application to be removed first" in refused.stderr
     assert not updated.replaced
 
+    assert "Package vendor is unknown." not in refused.stderr
+
     asked = invoke(two_devices, [*args, "--replace"])
     assert asked.exit_code == 2
+    assert "Note: Package vendor is unknown.\n" in asked.stderr
     assert "is removed first, with its data and settings." in asked.stderr
     replaced = invoke(two_devices, [*args, "--replace", "--yes"])
     assert replaced.exit_code == 0

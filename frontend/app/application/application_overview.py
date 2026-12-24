@@ -125,8 +125,8 @@ def newer_packages(
     version = app["version"]
     installed = version_key(version)
     ranked: list[tuple[tuple[Any, ...], PackageChoice]] = []
-    # Why a newer version is not taken by default, the newest version first.
-    objections: list[tuple[tuple[Any, ...], str]] = []
+    # Why a newer version is not taken by default, and whether it can be chosen.
+    objections: list[tuple[tuple[Any, ...], bool, str]] = []
     incomparable = ""
     for package in packages:
         if package.name != app["name"] or package.version == version:
@@ -151,14 +151,15 @@ def newer_packages(
         )
         problem = _problem(package, assessment, device)
         if assessment is None or problem:
-            objections.append((candidate, f"Version {package.version} {problem}"))
+            text = f"Version {package.version} {problem}"
+            objections.append((candidate, False, text))
             continue
         caution = ""
         if assessment.other_vendor:
             caution = (
                 f"Version {package.version} is from another vendor, {package.vendor}."
             )
-            objections.append((candidate, caution))
+            objections.append((candidate, True, caution))
         # Of the same version, take the one that is known the best.
         certainty = not caution, -assessment.severity, -len(assessment.warnings)
         choice = PackageChoice(
@@ -166,11 +167,15 @@ def newer_packages(
         )
         ranked.append(((candidate, *certainty), choice))
     ranked.sort(key=lambda item: item[0], reverse=True)
-    choices = tuple(choice for _rank, choice in ranked)
+    # Another file with the same release, such as an unsigned one, is no choice.
+    releases: dict[tuple[str, str], PackageChoice] = {}
+    for _rank, choice in ranked:
+        releases.setdefault((choice.version, choice.vendor.casefold()), choice)
+    choices = tuple(releases.values())
     update = next((choice.version for choice in choices if not choice.caution), "")
     reason = incomparable if not update else ""
     if objections:
-        refused, objection = objections[0]
+        refused, _can_be_chosen, objection = max(objections, key=lambda item: item[:2])
         chosen = version_key(update)
         # The same release for another architecture needs no explanation.
         reason = "" if chosen is not None and refused <= chosen else objection

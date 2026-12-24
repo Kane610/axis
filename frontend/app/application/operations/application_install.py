@@ -2,7 +2,7 @@
 
 import asyncio
 from dataclasses import asdict
-from typing import IO, TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any, Literal
 
 from app.application.acap_catalog import (
     Package,
@@ -27,7 +27,7 @@ from axis.interfaces.vapix import UploadDigestError
 from axis.models.applications.application import Application, ApplicationControlError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
     from app.application.records import DeviceRecord
     from axis.device import AxisDevice
@@ -345,8 +345,13 @@ async def replace_catalog_application(
     reviewed_vendor: str,
     reviewed_warnings: tuple[str, ...],
     reviewed_install_warnings: tuple[str, ...],
+    report: Callable[[Literal["removed", "uploading"]], None] = lambda _step: None,
 ) -> None:
-    """Replace a reviewed application or install its package if already absent."""
+    """Replace a reviewed application or install its package if already absent.
+
+    ``report`` is called when the application is removed, and again right before
+    the package is sent, so that a failure can be placed.
+    """
     if confirmed is not True or type(remove) is not bool:
         msg = "Replacement requires explicit confirmation."
         raise OperationError(msg, kind=ErrorKind.VALIDATION)
@@ -375,6 +380,7 @@ async def replace_catalog_application(
             )
         if remove:
             await _control_application(device, "remove", package.name)
+            report("removed")
             try:
                 async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
                     architecture, firmware, policy = await _acap_device_info(
@@ -397,6 +403,7 @@ async def replace_catalog_application(
                 raise OperationError(
                     msg, kind=failure.kind, outcome_unknown=True
                 ) from None
+        report("uploading")
         try:
             await _upload_application(device, stream)
         except OperationError as exc:

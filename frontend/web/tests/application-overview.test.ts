@@ -313,7 +313,7 @@ test("a release can be chosen for all devices of an application", () => {
   expect(labels(group)).toEqual(["3.0.0 · Other", "2.5.0", "2.0.0"]);
   expect(list.groupChoice(group)).toBe("");
   list.selectAll(false);
-  list.chooseForAll(group, list.groupChoices(group)[0].key);
+  list.chooseForAll(group, list.groupChoices(group)[0].value);
   expect(
     list.selected.map((item) => [item.device, list.packageFor(item)?.filename]),
   ).toEqual([
@@ -323,6 +323,12 @@ test("a release can be chosen for all devices of an application", () => {
   expect(list.groupChoice(show(on("A", other, own), on("B", file)))).toBe(
     "3.0.0 Other",
   );
+  // Two vendors with the same version are told apart, with or without caution.
+  const twin = { ...other, filename: "twin.eap", vendor: "Third", caution: "" };
+  expect(labels(show(on("A", file, twin), on("B", file, twin)))).toEqual([
+    "3.0.0 · Other",
+    "3.0.0 · Third",
+  ]);
 });
 
 test("sends what the devices answered in the review, once", async () => {

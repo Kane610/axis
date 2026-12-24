@@ -10,7 +10,7 @@ import asyncio
 from dataclasses import dataclass
 from tempfile import TemporaryFile
 import time
-from typing import IO, TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any, Literal
 
 from app.application import operations
 from app.application.acap_catalog import (
@@ -40,6 +40,7 @@ VERIFY_READ_TIMEOUT = 15
 INSTALLATION_TIMED_OUT = 15
 # The application on the device has another vendor ID than the package.
 VENDOR_DIFFERS = 27
+REMOVED_FIRST = "The application was removed first, because the vendor differs."
 
 
 @dataclass
@@ -50,7 +51,7 @@ class ApplicationUpdate(UpdateJob):
     Nothing is sent if they no longer hold. With ``replace``, the application is
     removed first if the device refuses the package because the vendor differs.
     That deletes its data and settings, so somebody must have agreed to it.
-    ``install_warnings`` are the ones to review for that, and ``replaced`` says
+    ``install_warnings`` are the ones to review for that, and ``removed`` says
     that it happened.
     """
 
@@ -63,7 +64,7 @@ class ApplicationUpdate(UpdateJob):
     warnings: tuple[str, ...]
     install_warnings: tuple[str, ...] = ()
     replace: bool = False
-    replaced: bool = False
+    removed: bool = False
 
     @property
     def target(self) -> tuple[str, ...]:
@@ -77,7 +78,7 @@ class ApplicationUpdate(UpdateJob):
             "filename": self.package.filename,
             "version": self.package.version,
             "previous_version": self.version or None,
-            "replaced": self.replaced,
+            "removed": self.removed,
         }
 
 
@@ -193,7 +194,7 @@ async def carry_out_update(
         )
 
     async def replace(package: IO[bytes]) -> None:
-        job.update("replacing")
+        job.update("removing")
         await operations.replace_catalog_application(
             job.record,
             package,
@@ -205,23 +206,27 @@ async def carry_out_update(
             reviewed_warnings=job.warnings,
             reviewed_install_warnings=job.install_warnings,
             reviewed_vendor=job.vendor,
+            report=report,
         )
+
+    def report(step: Literal["removed", "uploading"]) -> None:
+        if step == "removed":
+            job.removed = True
+        else:
+            job.update("uploading")
 
     refusal = await _send(job, folder, before_sending, update)
     if refusal is not None and refusal.device_code == VENDOR_DIFFERS:
         if job.replace:
             refusal = await _send(job, folder, before_sending, replace)
-            job.replaced = refusal is None
         else:
             job.upload_message += (
                 " To install it anyway, update again and allow the application to be "
                 "removed first."
             )
-    if job.replaced:
-        job.upload_message = (
-            "The application was removed first, because the vendor differs."
-        )
-    return await check_update(job, finished=refusal is not None and _is_final(refusal))
+    # Without an upload, there is nothing that the device may still finish.
+    finished = refusal is not None and (job.stage != "uploading" or _is_final(refusal))
+    return await check_update(job, finished=finished)
 
 
 async def _send(
@@ -246,7 +251,8 @@ async def _send(
         msg = f"Cannot prepare the update: {exc}"
         raise OperationError(msg, kind=ErrorKind.VALIDATION) from None
     except OperationError as exc:
-        if not exc.outcome_unknown:
+        # Once the application is removed, nothing is as it was before.
+        if not exc.outcome_unknown and not job.removed:
             raise
         # What the device then has is read afterwards, so nobody needs to be told to.
         job.upload_message = str(exc).removesuffix(CHECK_APPLICATIONS).strip()
@@ -257,8 +263,9 @@ async def _send(
 def _is_final(refusal: OperationError) -> bool:
     """Tell whether the device is certainly done with a package it did not accept."""
     return (
+        not refusal.outcome_unknown
         # The device wants a login that no upload can use.
-        refusal.kind == ErrorKind.UNSUPPORTED
+        or refusal.kind == ErrorKind.UNSUPPORTED
         or refusal.device_code not in {None, INSTALLATION_TIMED_OUT}
     )
 
@@ -284,6 +291,8 @@ async def check_update(
                     app = found.get(job.package.name)
                     version = app["version"] if app else None
                     if app and version and same_version(version, job.package.version):
+                        if job.removed:
+                            job.upload_message = REMOVED_FIRST
                         job.update("updated", _success(job, app))
                         return applications
                     state = (
@@ -304,7 +313,7 @@ async def check_update(
 def _success(job: ApplicationUpdate, app: Mapping[str, Any]) -> str:
     """Say that the version is new, and whether a new application is running."""
     message = "The device reports the new version."
-    if job.replaced and app["status"] in {"Idle", "Stopped"}:
+    if job.removed and app["status"] in {"Idle", "Stopped"}:
         message += f" The application is {app['status'].lower()}."
     return message
 
