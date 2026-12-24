@@ -14,26 +14,49 @@ import type {
 export const applicationOverviewStyles = css`
   /* The version has a fixed width, so all of them stand in one column. */
   .application-device {
-    grid-template-columns: minmax(0, 1fr) 12rem;
+    grid-template-columns: minmax(0, 1fr) 12rem auto;
+  }
+  .other-device {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
   @media (max-width: 40rem) {
     .application-device {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+    .application-device > .actions {
+      grid-area: 1 / 2 / span 2;
     }
   }
 `;
+
+/** Open a device, and one application on it when it is named. */
+export type OpenDevice = (serial: string, application?: string) => void;
+
+function openButton(
+  overview: ApplicationOverviewController,
+  label: string,
+  open: () => void,
+) {
+  return html`<span class="actions">
+    <axis-button
+      aria-label=${`Open ${label}`}
+      ?disabled=${!overview.connected}
+      @click=${open}
+      >Open</axis-button
+    >
+  </span>`;
+}
 
 function renderDevice(
   overview: ApplicationOverviewController,
   group: ApplicationGroup,
   row: InstalledApplication,
+  open: OpenDevice,
 ) {
   const device = overview.registered(row.device);
   const name = device ? deviceName(device) : row.device;
-  return html`<li
-    class="update-device application-device"
-    aria-label=${`${group.title} on ${name}`}
-  >
+  const label = `${group.title} on ${name}`;
+  return html`<li class="update-device application-device" aria-label=${label}>
     <span class="row-text">
       <span>${name}</span>
       <span class="meta"
@@ -44,12 +67,14 @@ function renderDevice(
     <span
       >${row.version || "Unknown version"}${row.update ? ` → ${row.update}` : nothing}</span
     >
+    ${openButton(overview, label, () => open(row.device, row.name))}
   </li>`;
 }
 
 function renderGroup(
   overview: ApplicationOverviewController,
   group: ApplicationGroup,
+  open: OpenDevice,
 ) {
   const newest = overview.result?.packages[group.name];
   const inFolder = newest
@@ -63,13 +88,16 @@ function renderGroup(
       </p>
     </div>
     <ul class="update-devices" aria-label="Devices">
-      ${group.rows.map((row) => renderDevice(overview, group, row))}
+      ${group.rows.map((row) => renderDevice(overview, group, row, open))}
     </ul>
   </section>`;
 }
 
 /** The devices that the groups leave out, and why. */
-function renderOthers(overview: ApplicationOverviewController) {
+function renderOthers(
+  overview: ApplicationOverviewController,
+  open: OpenDevice,
+) {
   const { others } = overview;
   if (!others.length) return nothing;
   return html`<section class="group" aria-label="Other devices">
@@ -77,12 +105,16 @@ function renderOthers(overview: ApplicationOverviewController) {
     <ul class="update-devices" aria-label="Devices">
       ${others.map(
         ({ device, text, failed }) =>
-          html`<li class="update-device" aria-label=${deviceName(device)}>
+          html`<li
+            class="update-device other-device"
+            aria-label=${deviceName(device)}
+          >
             <span class="row-text">
               <span>${deviceName(device)}</span>
               <span class="meta">${deviceAddress(device)}</span>
               ${failed ? message("error", text) : html`<span class="meta">${text}</span>`}
             </span>
+            ${openButton(overview, deviceName(device), () => open(device.serial))}
           </li>`,
       )}
     </ul>
@@ -91,6 +123,7 @@ function renderOthers(overview: ApplicationOverviewController) {
 
 export function renderApplicationOverview(
   overview: ApplicationOverviewController,
+  open: OpenDevice,
 ) {
   const { connected, groups, result, showAll } = overview;
   const failed = failedRead({
@@ -142,7 +175,7 @@ export function renderApplicationOverview(
     ${message("status", remaining > 0 && `Reading devices… ${remaining} left.`)}
     ${result.folder ? nothing : html`<p>Configure an ACAP folder in Server settings to find newer packages.</p>`}
     ${message("error", unread > 0 && !showAll && `Could not read ${unread} device${unread === 1 ? "" : "s"}. Show All applications for details.`)}
-    ${groups.map((group) => renderGroup(overview, group))}
+    ${groups.map((group) => renderGroup(overview, group, open))}
     ${
       groups.length || remaining
         ? nothing
@@ -150,7 +183,7 @@ export function renderApplicationOverview(
             ${showAll ? "No applications have been read from the devices." : "No application has a newer package that suits its devices. Show All applications to see what is installed."}
           </p>`
     }
-    ${showAll && !remaining ? renderOthers(overview) : nothing}
+    ${showAll && !remaining ? renderOthers(overview, open) : nothing}
     ${oldest === null ? nothing : html`<p class="meta">Read from the devices ${formatMoment(oldest)} or later.</p>`}
   `;
 }

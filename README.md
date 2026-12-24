@@ -489,7 +489,9 @@ says why, such as another architecture. **Needs attention** shows applications
 with a newer package, and **All applications** everything that is installed. All
 devices are read when the part is first opened, and again with **Check
 devices**; a device that cannot be read says why and keeps what was read before.
-Nothing is installed from here. `axis applications list` prints the same.
+**Open** opens the application on that device, where it can be updated, started
+or removed, and closing the device leads back to the list. `axis applications
+list` prints the same comparison.
 
 **Firmware** groups devices by model: each model card shows the latest
 published version, whether it is in the firmware folder, its releases, and the

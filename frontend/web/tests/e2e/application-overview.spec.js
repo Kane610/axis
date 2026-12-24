@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openSample, overview } from "./screens.js";
+import { fail, openSample, overview } from "./screens.js";
 
 /** Open Updates at Applications, and record what the server is asked. */
 async function openApplications(page, answers = {}) {
@@ -35,11 +35,12 @@ test("Updates reads the applications on all devices, and says how far it is", as
     "applications/check": { ...overview, applications: [], remaining: 2 },
     "applications/overview": () => ({ ...overview, remaining }),
   });
-  await expect(updates.getByText("Reading devices… 2 left.")).toBeVisible();
+  const progress = updates.getByText("Reading devices…");
+  await expect(progress).toContainText("2 left.");
   const check = updates.getByRole("button", { name: "Check devices" });
   await expect(check).toBeDisabled();
   remaining = 0;
-  await expect(updates.getByText(/^Reading devices/)).toHaveCount(0);
+  await expect(progress).toHaveCount(0);
   await expect(check).toBeEnabled();
   await expect(
     updates.getByRole("listitem", { name: "People Counter on Front door" }),
@@ -79,4 +80,76 @@ test("Updates shows what needs attention first, and then every application", asy
     /Entrance.*Cannot reach the device/s,
     /Garage.*does not support applications/s,
   ]);
+});
+
+test("an application opens over the list, which is read again when it closes", async ({
+  page,
+}) => {
+  const counter = {
+    name: "people_counter",
+    nice_name: "People Counter",
+    version: "2.0.0",
+    status: "Running",
+    vendor: "Vendor",
+    license_status: "None",
+  };
+  let version = "2.0.0";
+  const { updates, asked } = await openApplications(page, {
+    "device/applications": () => [{ ...counter, version }],
+    "applications/overview": () => ({
+      ...overview,
+      applications: overview.applications.map((row) =>
+        row.device === "A1" && row.name === "people_counter"
+          ? { ...row, version, update: version === "3.0.0" ? "" : "3.0.0" }
+          : row,
+      ),
+    }),
+  });
+  const open = updates.getByRole("button", {
+    name: "Open People Counter on Front door",
+  });
+  await open.click();
+  const details = page.getByRole("dialog", { name: "People Counter" });
+  await expect(details.getByText("2.0.0")).toBeVisible();
+  const device = page.getByRole("dialog", { name: "Front door" });
+  await details.getByRole("button", { name: "Close" }).click();
+  await expect(
+    device.getByRole("button", { name: "Applications", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Another version was installed meanwhile, here or by someone else.
+  version = "3.0.0";
+  asked.length = 0;
+  await device.getByRole("button", { name: "Close" }).click();
+  await expect(device).toHaveCount(0);
+  await expect(updates).toBeVisible();
+  await expect.poll(() => asked).toEqual(["overview"]);
+  await expect(updates.getByText("No application has a newer")).toBeVisible();
+  await updates.getByRole("button", { name: "All applications" }).click();
+  await expect(open).toBeVisible();
+});
+
+test("focus returns to the row when its device closes", async ({ page }) => {
+  const { updates } = await openApplications(page, {
+    "device/applications": fail("Cannot reach the device."),
+  });
+  await updates.getByRole("button", { name: "All applications" }).click();
+  const garage = updates.getByRole("button", { name: "Open Garage" });
+  await garage.press("Enter");
+  const device = page.getByRole("dialog", { name: "Garage" });
+  await expect(device.getByText("Device actions")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(device).toHaveCount(0);
+  await expect(garage).toBeFocused();
+
+  // An application that can no longer be listed leaves its device open.
+  const analytics = updates.getByRole("button", {
+    name: "Open AXIS Object Analytics on Front door",
+  });
+  await analytics.press("Enter");
+  const front = page.getByRole("dialog", { name: "Front door" });
+  await expect(front.getByText("Cannot reach the device.")).toBeVisible();
+  await expect(page.locator("dialog[open]")).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(analytics).toBeFocused();
 });

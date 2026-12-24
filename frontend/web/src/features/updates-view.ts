@@ -3,7 +3,10 @@ import { css, html, nothing } from "lit";
 import "../components/axis-button";
 import "../components/axis-dialog";
 import type { ApplicationOverviewController } from "./application-overview";
-import { renderApplicationOverview } from "./application-overview-view";
+import {
+  renderApplicationOverview,
+  type OpenDevice,
+} from "./application-overview-view";
 import type { FirmwareUpdatesController } from "./firmware-updates";
 import { renderFirmwareUpdates } from "./firmware-updates-view";
 
@@ -35,12 +38,16 @@ export function renderUpdates(
   updates: FirmwareUpdatesController,
   overview: ApplicationOverviewController,
   host: HTMLElement,
+  /** A device's dialog is open over this one. */
+  covered: boolean,
+  open: OpenDevice,
 ) {
   return html`<axis-dialog
     class="updates"
     .eventContext=${host}
     .dialogClass=${"updates-dialog"}
     .heading=${"Updates"}
+    .covered=${covered}
     .closeDisabled=${updates.pending}
     @axis-close=${updates.close}
     @axis-cancel=${updates.close}
@@ -62,7 +69,7 @@ export function renderUpdates(
       !updates.open
         ? nothing
         : updates.part === "applications"
-          ? renderApplicationOverview(overview)
+          ? renderApplicationOverview(overview, open)
           : renderFirmwareUpdates(updates)
     }
   ></axis-dialog>`;

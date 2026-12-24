@@ -725,6 +725,13 @@ class AxisApp extends LitElement {
     void this.deviceViewReads.show(serial, view, refresh);
   }
 
+  /** Open a device over the dialog that lists it, at one of its applications. */
+  private openDevice = (serial: string, application?: string): void => {
+    void this.deviceViewReads.show(serial, "Health");
+    if (application)
+      void this.applications.openApplication(serial, application);
+  };
+
   /** The navigation button's view is waiting for a read or stream. */
   private viewBusy(view: DeviceNavigation, serial: string): boolean {
     if (view === "Events")
@@ -919,7 +926,7 @@ class AxisApp extends LitElement {
       ${device ? renderApiProbeDialog(this.apiProbe, device, connected, this) : nothing}
       ${device && this.events.open ? this.eventsView.renderEventLog() : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
-      ${renderUpdates(this.firmwareUpdates, this.applicationOverview, this)}
+      ${renderUpdates(this.firmwareUpdates, this.applicationOverview, this, this.state.selected !== "", this.openDevice)}
       ${renderPublishedReleasesDialog(this.firmwareUpdates.online, this)}
       ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
     `;

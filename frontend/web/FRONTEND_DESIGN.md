@@ -999,6 +999,9 @@ Applications view.
 - All applications ends with Other devices: every saved device that has no row,
   and why, and every device that could not be read. A device that could not be
   read keeps the rows it had. Needs attention only counts the failures.
+- Open on a row opens that application on that device, in the device's dialog
+  over the list, and Open on a row under Other devices opens the device. Closing
+  the dialog leads back to the row, and the list is read again.
 - The first time the part is opened on a page, all devices are read. After that
   only Check devices reads them again. While they are read, the list fills in
   and says how many are left. It rests when it is hidden or a device's dialog
