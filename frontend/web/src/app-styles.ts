@@ -2,37 +2,24 @@
 import { css } from "lit";
 
 export const appStyles = css`
-  .live-events {
+  /* A log: one compact row per entry, which may expand to its details. */
+  .log {
     list-style: none;
-    margin: 0;
     padding: 0;
   }
-  .live-events li {
+  .log > li {
     /* Skip layout and paint for rows outside the visible log. */
     content-visibility: auto;
     contain-intrinsic-size: auto 2rem;
-    border-block-end: 1px solid var(--axis-color-border);
-  }
-  .live-events summary {
-    cursor: pointer;
     padding-block: var(--axis-space-1);
+    border-block-end: var(--axis-border-width) solid var(--axis-color-border);
     overflow-wrap: anywhere;
   }
-  .live-events time,
-  .event-raw time {
+  time {
     font-variant-numeric: tabular-nums;
-  }
-  .live-events pre,
-  .event-raw pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    margin-block: var(--axis-space-1) var(--axis-space-2);
   }
   .event-sources .button-list {
     grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  }
-  .event-unsupported {
-    color: var(--axis-color-warning);
   }
   main {
     max-inline-size: var(--axis-content-width);

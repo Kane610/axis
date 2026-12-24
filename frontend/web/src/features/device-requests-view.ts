@@ -23,7 +23,7 @@ export function requestFailed(entry: DeviceRequest): boolean {
 function renderRequest(entry: DeviceRequest) {
   const line = html`<time>${formatReceived(entry.started_at * 1000)}</time>
     <code>${entry.method} ${entry.path}</code> ·
-    <span class=${requestFailed(entry) ? "request-failed" : ""}
+    <span class=${requestFailed(entry) ? "error" : ""}
       >${requestOutcome(entry)}</span
     >
     · ${entry.duration_ms} ms`;
@@ -45,7 +45,7 @@ function renderRequest(entry: DeviceRequest) {
                 : nothing
             }
           </details>`
-        : html`<div class="request-line">${line}</div>`
+        : html`<div>${line}</div>`
     }
   </li>`;
 }
@@ -80,7 +80,7 @@ export function renderDeviceRequests(
         ? html`<p>No requests recorded yet.</p>`
         : nothing
     }
-    <ol class="device-request-list">
+    <ol class="log">
       ${repeat(
         entries,
         (entry) => `${entry.started_at}:${entry.method}:${entry.path}`,
@@ -99,43 +99,10 @@ export function renderDeviceRequests(
 
 export const deviceRequestsStyles = css`
   .device-requests {
-    margin-block-start: var(--axis-space-4);
-    border-block-start: 1px solid var(--axis-color-border);
-    padding-block-start: var(--axis-space-2);
+    padding-block-start: var(--axis-space-3);
+    border-block-start: var(--axis-border-width) solid var(--axis-color-border);
   }
   .device-requests > summary {
-    cursor: pointer;
     font-weight: var(--axis-font-weight-medium);
-  }
-  .device-request-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .device-request-list li {
-    border-block-end: 1px solid var(--axis-color-border);
-  }
-  .device-request-list summary,
-  .device-request-list .request-line {
-    padding-block: var(--axis-space-1);
-    overflow-wrap: anywhere;
-  }
-  .device-request-list summary {
-    cursor: pointer;
-  }
-  .device-request-list time {
-    font-variant-numeric: tabular-nums;
-  }
-  .device-request-list details p {
-    margin-block: var(--axis-space-1) 0;
-    font-weight: var(--axis-font-weight-medium);
-  }
-  .device-request-list pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    margin-block: var(--axis-space-1) var(--axis-space-2);
-  }
-  .request-failed {
-    color: var(--axis-color-danger);
   }
 `;

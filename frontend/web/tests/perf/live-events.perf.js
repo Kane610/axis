@@ -104,7 +104,7 @@ test("live events with the event log open", async ({ page }, testInfo) => {
   await dialog.getByRole("button", { name: "View all events" }).click();
   const entries = page
     .getByRole("dialog", { name: "All events" })
-    .locator(".live-events > li");
+    .locator(".log > li");
 
   // A burst that fills the history while the log is open.
   await startRecording(page, cdp);
