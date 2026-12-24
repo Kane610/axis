@@ -1004,6 +1004,7 @@ axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
 axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
+axis applications list
 axis firmware releases|download
 axis doctor
 axis web
@@ -1013,8 +1014,8 @@ axis completion zsh
 Bare `axis` opens guided navigation on a terminal:
 
 - **Use a device** lists saved devices before showing Health, APIs, Parameters,
-  Events, Accounts, Sirens, Siren config, and Firmware. Selection is offline;
-  `s` changes the device inside these menus.
+  Events, Accounts, Sirens, Siren config, Applications, and Firmware. Selection
+  is offline; `s` changes the device inside these menus.
 - **Manage saved devices** lists, discovers, registers, renames, updates
   credentials, or removes local registrations. Alias, remove, and credentials
   always ask for a device first, before other inputs, even if another device
@@ -1282,6 +1283,25 @@ axis siren-config profile function-add Night Light Pulse --priority 12 --device 
 axis siren-config start-profile Night --device strobe --yes
 axis siren-config stop --all --device strobe
 ```
+
+### Applications on your devices
+
+`axis applications list` reads the installed applications (ACAPs) on all saved
+devices, a few at a time, or on one with `--device`. Each row gives the
+application, its version and status, and the device. **update** names the newest
+version in the ACAP folder that suits the device, and **note** says why a newer
+one does not, such as a package built for another architecture. The folder is
+the one chosen in the web interface's **Server settings → ACAP packages**.
+Nothing is installed.
+
+```bash
+axis applications list
+axis applications list --device front --json
+```
+
+A device that cannot be read is named on stderr with the reason, the others are
+still listed, and the command exits with 1. A device without support for
+applications is only mentioned.
 
 ### Published firmware releases
 
