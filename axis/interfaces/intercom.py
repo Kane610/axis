@@ -12,11 +12,18 @@ the device's ordinary event stream, see ``EventTopic``.
 https://developer.axis.com/vapix/intercom/intercom-service/
 """
 
-from typing import TYPE_CHECKING
+import asyncio
+from contextlib import asynccontextmanager
+from typing import TYPE_CHECKING, Any
 
+import aiohttp
+
+from ..errors import RequestError
 from ..models.api_discovery import ApiId
 from ..models.device_service import read_list, read_value
 from ..models.intercom import (
+    CALL_PREFIX,
+    NOTIFY,
     CardData,
     CardReaderConfiguration,
     CardType,
@@ -28,19 +35,31 @@ from ..models.intercom import (
     ServerReport,
     ServiceCapabilities,
     TagPresentedInfo,
+    decode_message,
+    decode_notifications,
+    encode_message,
 )
 from .device_service import DeviceServiceHandler
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 
     from ..models.device_service import Attribute
     from ..models.intercom import (
         CardDataConfig,
+        IntercomNotification,
         UiAudioFeedback,
         UiGraphicFeedback,
         UiLedFeedback,
     )
+
+
+REPLY_TIMEOUT = 15
+
+
+def _plain_topic(topic: str) -> str:
+    """Return a topic without namespaces, as the service's WebSocket takes it."""
+    return "/".join(part.rpartition(":")[2] for part in topic.split("/"))
 
 
 class IntercomHandler(DeviceServiceHandler):
@@ -52,6 +71,7 @@ class IntercomHandler(DeviceServiceHandler):
 
     api_id = ApiId.INTERCOM
     service_path = "/vapix/intercom"
+    websocket_path = "/vapix/intercomws"
 
     @property
     def listed_in_parameters(self) -> bool:
@@ -255,3 +275,71 @@ class IntercomHandler(DeviceServiceHandler):
             graphicFeedback=graphic_feedback,
         )
         return read_value(reply, "Result", bool)
+
+    # WebSocket
+
+    async def get_supported_events(self) -> dict[str, Any]:
+        """Read which events the service's WebSocket can send.
+
+        Axis does not document the answer, so it is returned as it is.
+        """
+        socket = await self.vapix.open_websocket(self.websocket_path)
+        try:
+            await socket.send_str(encode_message("axev:getSupported", {}))
+            async with asyncio.timeout(REPLY_TIMEOUT):
+                async for message in self._messages(socket):
+                    if "method" not in message:
+                        break
+        except TimeoutError as err:
+            msg = "Timeout"
+            raise RequestError(msg) from err
+        finally:
+            await socket.close()
+        result = message.get("data")
+        return result if isinstance(result, dict) else {"data": result}
+
+    @asynccontextmanager
+    async def subscribe_websocket(
+        self, *, topics: Sequence[str] = (), functions: Sequence[str] = ()
+    ) -> AsyncGenerator[AsyncIterator[IntercomNotification]]:
+        """Follow events, and the calls that others make to the service.
+
+        ``topics`` are those of ``EventTopic``, and ``functions`` are methods of
+        the service, such as ``SetUiFeedback``. The calls are only told here, not
+        in the ordinary event stream. Iterate over the result while the context is
+        open. A lost connection raises ``RequestError``, and a subscription that
+        the device refuses ``ApiError``.
+        """
+        socket = await self.vapix.open_websocket(self.websocket_path)
+        try:
+            await socket.send_str(
+                encode_message(
+                    "axev:subscribe",
+                    {
+                        "style": "ttMessage",
+                        "functions": [NOTIFY, *(CALL_PREFIX + f for f in functions)],
+                        "topics": [_plain_topic(topic) for topic in topics],
+                    },
+                )
+            )
+            yield self._notifications(socket)
+        finally:
+            await socket.close()
+
+    async def _notifications(
+        self, socket: aiohttp.ClientWebSocketResponse
+    ) -> AsyncIterator[IntercomNotification]:
+        """Yield what the messages of a subscription tell."""
+        async for message in self._messages(socket):
+            for notification in decode_notifications(message):
+                yield notification
+
+    async def _messages(
+        self, socket: aiohttp.ClientWebSocketResponse
+    ) -> AsyncIterator[dict[str, Any]]:
+        """Yield the messages until the connection is lost, which is an error."""
+        async for message in socket:
+            if message.type is aiohttp.WSMsgType.TEXT:
+                yield decode_message(message.data)
+        msg = "The device closed the connection."
+        raise RequestError(msg)

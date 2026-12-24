@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 import logging
 import re
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal
 
 import aiohttp
@@ -127,6 +128,7 @@ def _redact_body(body: bytes | None) -> bytes | None:
 
 
 TIME_OUT = 15
+WEBSOCKET_HEARTBEAT = 15
 
 
 @contextmanager
@@ -147,6 +149,18 @@ def _request_errors() -> Iterator[None]:
         raise RequestError(message) from err
 
 
+@contextmanager
+def _handshake_errors() -> Iterator[None]:
+    """Raise a WebSocket that is refused as the HTTP error that it is."""
+    try:
+        yield
+    except aiohttp.WSServerHandshakeError as err:
+        if err.status >= 400:
+            raise_error(err.status)
+        message = "The device did not open a WebSocket."
+        raise ResponseError(message) from err
+
+
 class UploadDigestError(ResponseError):
     """The device requires digest authentication that cannot stream a package."""
 
@@ -165,6 +179,20 @@ class _StreamingDigestAuthMiddleware(aiohttp.DigestAuthMiddleware):
                     raise UploadDigestError(msg)
                 self._challenge["qop"] = "auth"
         return await super()._encode(method, url, body)
+
+    async def websocket_login(self, url: str) -> str | None:
+        """Return the login for a WebSocket, or None before the first challenge."""
+        address: Any = url  # Only its path is used
+        return await self._encode("GET", address, b"") if self._challenge else None
+
+    def accept_challenge(self, refused: aiohttp.WSServerHandshakeError) -> bool:
+        """Keep the challenge of a refused WebSocket, and return whether it has one."""
+        response: Any = SimpleNamespace(
+            status=refused.status,
+            headers=refused.headers or {},
+            url=refused.request_info.url,
+        )
+        return self._authenticate(response)
 
 
 class InterfaceInspectionError(AxisException):
@@ -928,6 +956,46 @@ class Vapix:
                 request_timeout=2,
                 allow_redirects=False,
             )
+
+    async def open_websocket(self, path: str) -> aiohttp.ClientWebSocketResponse:
+        """Open a WebSocket on the device, signed in as its requests are.
+
+        The caller closes it. aiohttp does not run the middleware that signs in
+        the requests when it opens a WebSocket, so the login that the device
+        asks for is answered here, once.
+        """
+        url = self.device.config.url + path
+        with _request_errors(), _handshake_errors():
+            try:
+                return await self._connect_websocket(url)
+            except aiohttp.WSServerHandshakeError as err:
+                if err.status != 401 or not self._accept_challenge(err):
+                    raise
+            return await self._connect_websocket(url)
+
+    async def _connect_websocket(self, url: str) -> aiohttp.ClientWebSocketResponse:
+        """Open a WebSocket with the login that is known, if there is one."""
+        login = self.auth
+        if login is None and self._aiohttp_digest_middleware is not None:
+            login = await self._aiohttp_digest_middleware.websocket_login(url)
+        async with asyncio.timeout(TIME_OUT):
+            return await self.device.config.session.ws_connect(
+                url,
+                headers={"Authorization": login} if login else None,
+                heartbeat=WEBSOCKET_HEARTBEAT,
+                ssl=self.device.config.verify_ssl,
+            )
+
+    def _accept_challenge(self, refused: aiohttp.WSServerHandshakeError) -> bool:
+        """Prepare the login that the device asks for, and return whether it can be."""
+        digest = self._aiohttp_digest_middleware
+        if digest is not None and digest.accept_challenge(refused):
+            return True
+        if self._should_retry_with_basic(dict(refused.headers or {}), True):
+            self.auth = self._basic_auth_header()
+            self._aiohttp_digest_middleware = None
+            return True
+        return False
 
     async def upload_multipart(
         self,

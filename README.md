@@ -207,8 +207,21 @@ await intercom.set_ui_feedback(highlevel_feedbacks=[UIHighLevelFeedback.ACCESS_G
   they can open a door or make a call. They are sent once, as is every method that
   changes something.
 
+The service has a WebSocket of its own. It sends the same events as the ordinary
+event stream, with the time that `get_tag()` and `get_last_key_sequence()` take,
+and it also tells when somebody calls the service:
+
+```python
+async with intercom.subscribe_websocket(
+    topics=[EventTopic.INTERCOM_RFID], functions=["SetUiFeedback"]
+) as notifications:
+    async for notification in notifications:
+        print(notification)
+```
+
 The implementation follows the documentation and has not been tested on a real
-device yet.
+device yet. The documentation does not say how the WebSocket is signed in to. The
+library uses the same login as for the device's other addresses.
 
 ### Firmware management
 

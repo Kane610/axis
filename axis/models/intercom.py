@@ -21,8 +21,32 @@ https://developer.axis.com/vapix/intercom/intercom-service/
 from dataclasses import dataclass
 import enum
 import logging
+from typing import Any, Self
 
-from .device_service import Attribute, ServiceType, named, named_list
+import orjson
+
+from ..errors import ApiError, ResponseError
+from .device_service import (
+    INVALID_RESPONSE,
+    Attribute,
+    ServiceType,
+    named,
+    named_list,
+)
+from .events.event import (
+    DEFAULT_STATE_ITEM,
+    EVENT_SOURCE,
+    EVENT_SOURCE_IDX,
+    EVENT_TOPIC,
+    EVENT_TYPE,
+    EVENT_VALUE,
+    EVENT_VALUES,
+    TOPIC_TO_SOURCE_ITEM,
+    TOPIC_TO_STATE_ITEM,
+    Event,
+    extract_name_value,
+    extract_values,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -910,3 +934,98 @@ class UiGraphicFeedback(ServiceType):
     image: str | None = named("image", str)
     """A path on the device, or a data URL with the picture in base64."""
     duration_millisec: int | None = named("durationMillisec", int)
+
+
+# WebSocket
+
+NOTIFY = "axev:notify"
+"""The method of a message with events, which a subscription asks for."""
+CALL_PREFIX = "axdsapi:"
+"""Stands before the service's methods in a subscription and its messages."""
+
+
+@dataclass(frozen=True)
+class EventNotification:
+    """An event of the intercom, which came over the service's WebSocket."""
+
+    event: Event
+    timestamp: str
+    """When it happened. ``get_tag`` and ``get_last_key_sequence`` take it."""
+
+    @classmethod
+    def decode(cls, data: dict[str, Any]) -> Self:
+        """Read one notification, with the same state as in the event stream."""
+        topic = str(data.get("topic") or "")
+        message = data.get("data") or {}
+        source, source_id = extract_name_value(
+            message.get("Source") or {}, TOPIC_TO_SOURCE_ITEM.get(topic)
+        )
+        content = message.get("Data") or {}
+        name, value = extract_name_value(
+            content, TOPIC_TO_STATE_ITEM.get(topic, DEFAULT_STATE_ITEM)
+        )
+        return cls(
+            event=Event.decode(
+                {
+                    EVENT_TOPIC: topic,
+                    EVENT_SOURCE: source,
+                    EVENT_SOURCE_IDX: source_id,
+                    EVENT_TYPE: name,
+                    EVENT_VALUE: value,
+                    EVENT_VALUES: extract_values(content),
+                }
+            ),
+            timestamp=str(data.get("timestamp") or ""),
+        )
+
+
+@dataclass(frozen=True)
+class CallNotification:
+    """A call that a client, or the device itself, made to the service."""
+
+    method: str
+    """Such as ``SetUiFeedback``."""
+    arguments: dict[str, Any]
+
+
+type IntercomNotification = EventNotification | CallNotification
+
+
+def encode_message(method: str, params: dict[str, Any]) -> str:
+    """Write a call for the WebSocket, which has an envelope unlike the others."""
+    return orjson.dumps(
+        {"apiVersion": "1.0", "method": method, "params": params, "id": "axis"}
+    ).decode()
+
+
+def decode_message(data: str) -> dict[str, Any]:
+    """Read a message from the WebSocket, or raise the error that it reports."""
+    try:
+        message = orjson.loads(data)
+    except orjson.JSONDecodeError as err:
+        raise ResponseError(INVALID_RESPONSE) from err
+    if not isinstance(message, dict):
+        raise ResponseError(INVALID_RESPONSE)
+    if isinstance(error := message.get("error"), dict):
+        code, text = error.get("code"), error.get("message")
+        raise ApiError(
+            code if type(code) is int else 0, text if isinstance(text, str) else ""
+        )
+    return message
+
+
+def decode_notifications(message: dict[str, Any]) -> list[IntercomNotification]:
+    """Read what a message tells: events, a call, or nothing when it is an answer."""
+    method, params = message.get("method"), message.get("params")
+    if not isinstance(method, str) or not isinstance(params, dict):
+        return []
+    if method != NOTIFY:
+        return [CallNotification(method.removeprefix(CALL_PREFIX), params)]
+    notifications = params.get("notifications")
+    if not isinstance(notifications, list):
+        return []
+    return [
+        EventNotification.decode(item)
+        for item in notifications
+        if isinstance(item, dict)
+    ]
