@@ -160,6 +160,9 @@ export class FirmwareUpdatesController {
     void this.refresh();
   };
 
+  /** The serial whose Update button asked for the review, or "selected". */
+  reviewedFrom = "selected";
+
   constructor(
     private readonly host: UpdatesHost,
     private readonly connection: AxisConnection,
@@ -520,7 +523,12 @@ export class FirmwareUpdatesController {
     this.choices = choices;
   }
 
-  prepare = async (serials = this.selected): Promise<void> => {
+  prepare = async (serials?: string[]): Promise<void> => {
+    this.reviewedFrom = serials?.[0] ?? "selected";
+    return this.reviewDevices(serials ?? this.selected);
+  };
+
+  private async reviewDevices(serials: string[]): Promise<void> {
     if (this.locked || !serials.length) return;
     const concurrency =
       this.mode === "sequential"
@@ -571,7 +579,7 @@ export class FirmwareUpdatesController {
     } finally {
       this.pending = false;
     }
-  };
+  }
 
   confirm = async (): Promise<void> => {
     if (!this.review || this.locked) return;

@@ -12,7 +12,6 @@ export const deviceViewsStyles = css`
   .release-older {
     display: grid;
     list-style: none;
-    margin: 0;
     padding: 0;
   }
   .release-track {
@@ -28,7 +27,7 @@ export const deviceViewsStyles = css`
     padding-inline-start: var(--axis-space-2);
     border-inline-start: calc(var(--axis-border-width) * 3) solid transparent;
   }
-  .release-row > .application-info {
+  .release-row > .row-text {
     flex: 1 1 10rem;
   }
   .release-row[data-installed="latest"] {
@@ -40,19 +39,16 @@ export const deviceViewsStyles = css`
   .release-older {
     padding-inline-start: var(--axis-space-4);
   }
-  .release-older li + li,
-  .release-older li:first-child {
+  .release-older li {
     border-block-start: var(--axis-border-width) solid var(--axis-color-border);
   }
-  .release-progress {
+  .download-progress {
     display: grid;
-    flex-shrink: 0;
     gap: var(--axis-space-1);
-    justify-items: end;
-    min-inline-size: 8rem;
-    font-size: var(--axis-font-size-small);
+    inline-size: 9rem;
   }
-  .release-progress progress {
+  .download-progress progress {
     inline-size: 100%;
+    accent-color: var(--axis-color-primary);
   }
 `;

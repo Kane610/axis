@@ -114,7 +114,7 @@ for (const scheme of ["light", "dark"]) {
         .getByRole("button", { name: "Published releases", exact: true })
         .click();
       const dialog = page.getByRole("dialog", {
-        name: "Published releases for A9161",
+        name: "Published releases",
       });
       await dialog
         .getByRole("button", { name: "Show 1 older 1.81 release" })
@@ -158,7 +158,7 @@ for (const scheme of ["light", "dark"]) {
         .getByRole("button", { name: "Published releases", exact: true })
         .click();
       const dialog = page.getByRole("dialog", {
-        name: "Published releases for A9161",
+        name: "Published releases",
       });
       await expect(
         dialog.getByRole("progressbar", { name: "Downloading 1.80.0" }),
@@ -197,7 +197,9 @@ for (const scheme of ["light", "dark"]) {
       });
       const details = page.locator("axis-dialog.interface-details dialog");
       await details.getByRole("button", { name: "Factory default" }).click();
-      await expect(details.getByText(/Confirm factory default/)).toBeVisible();
+      await expect(
+        details.getByRole("group", { name: /^Factory default on/ }),
+      ).toBeVisible();
       await expectAccessible(page, "firmware management");
     });
 

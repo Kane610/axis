@@ -169,8 +169,7 @@ export class FirmwareController {
       this.context.update({
         firmwareFile: null,
         firmwareImage: null,
-        firmwareFileError:
-          "Choose one non-empty .bin file up to 1024 MB (1 GiB).",
+        firmwareFileError: "Choose one non-empty .bin file up to 1 GiB.",
       });
       return;
     }

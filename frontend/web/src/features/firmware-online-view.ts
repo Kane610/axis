@@ -1,6 +1,8 @@
 import { html, nothing } from "lit";
 import type { PublishedRelease } from "../data/devices";
 import type { OnlineFirmwareController } from "./firmware-online";
+import { message } from "../components/messages";
+import { formatMoment } from "../format";
 import { newerFirst, releaseTrack } from "./firmware-versions";
 
 /**
@@ -16,12 +18,12 @@ export function renderOnlineFirmware(
 ) {
   const result = online.result?.devices[serial];
   const newer = result?.comparison === "newer" && result.version !== "";
-  return html`<section class="firmware-online" aria-label="Online firmware">
-    <p class="application-meta">
+  return html`<section aria-label="Online firmware">
+    <p class="meta">
       Latest published:
       ${result?.version || "Not checked"}${newer ? " · Newer available online" : result?.version && result.comparison === "not_newer" ? " · No newer release" : ""}
     </p>
-    <div class="firmware-online-line">
+    <div class="actions">
       <axis-button
         ?disabled=${!connected || online.pending || online.result?.checking}
         @click=${() => online.check(serial)}
@@ -30,8 +32,8 @@ export function renderOnlineFirmware(
       ${releasesButton(online, serial, model, [installed], connected)}
       ${newer ? downloadAction(online, serial, result.version, connected) : nothing}
     </div>
-    ${result?.error ? html`<p role="alert">${result.error}${result.checked_at != null ? ` Last checked ${new Date(result.checked_at * 1000).toLocaleString()}.` : ""}</p>` : nothing}
-    ${online.error || online.result?.error ? html`<p role="alert">${online.error || online.result?.error}</p>` : nothing}
+    ${message("error", checkError(result))}
+    ${message("error", online.error || online.result?.error)}
     ${newer && online.result && !online.result.folder ? html`<p>Choose a firmware folder in Server settings to download.</p>` : nothing}
     ${online.result?.checking ? html`<p role="status">Checking online…</p>` : nothing}
   </section>`;
@@ -52,13 +54,13 @@ export function downloadAction(
   if (job && (job.stage === "queued" || job.stage === "downloading")) {
     const received = Math.floor(job.received / 1048576);
     const total = job.total ? Math.ceil(job.total / 1048576) : null;
-    return html`<span class="release-progress">
+    return html`<span class="download-progress">
       <progress
         aria-label="Downloading ${version}"
         value=${job.stage === "downloading" && job.total ? job.received : nothing}
         max=${job.total || 1}
       ></progress>
-      <span role="status"
+      <span class="meta" role="status"
         >${
           job.stage === "queued"
             ? "Queued"
@@ -70,16 +72,26 @@ export function downloadAction(
     </span>`;
   }
   if (job?.stage === "downloaded")
-    return html`<span class="release-progress" role="status">Downloaded</span>`;
-  return html`<span class="release-progress">
-    ${job?.stage === "failed" ? html`<span role="alert">${job.error || "Download failed"}</span>` : nothing}
+    return html`<span class="badge" data-kind="success" role="status"
+      >Downloaded</span
+    >`;
+  return html`${job?.stage === "failed" ? html`<span class="meta error" role="alert">${job.error || "Download failed"}</span>` : nothing}
     <axis-button
       aria-label="${job?.stage === "failed" ? "Retry" : "Download"} ${version}"
       ?disabled=${!connected || !online.result?.folder}
       @click=${() => online.download(serial, version)}
       >${job?.stage === "failed" ? "Retry" : "Download"}</axis-button
-    >
-  </span>`;
+    >`;
+}
+
+/** Why a device's online check failed, and when it last succeeded. */
+export function checkError(
+  result: { error: string; checked_at: number | null } | undefined,
+): string {
+  if (!result?.error) return "";
+  return result.checked_at == null
+    ? result.error
+    : `${result.error} Last checked ${formatMoment(result.checked_at * 1000)}.`;
 }
 
 /** The button that opens a model's published releases in their own dialog. */
@@ -133,20 +145,20 @@ export function renderPublishedReleasesDialog(
       class="release-row"
       data-installed=${installed.has(release.version) ? (release.version === latest ? "latest" : "behind") : nothing}
     >
-      <span class="application-info">
+      <span class="row-text">
         <span
           >${release.version}
           ${
             installed.has(release.version)
               ? html`<span
-                  class="firmware-badge"
+                  class="badge"
                   data-kind=${release.version === latest ? "success" : "warning"}
                   >Installed</span
                 >`
               : nothing
           }</span
         >
-        <span class="application-meta"
+        <span class="meta"
           >${release.published}${release.version === latest ? " · Latest" : ""}</span
         >
       </span>
@@ -157,20 +169,21 @@ export function renderPublishedReleasesDialog(
     class="published-releases"
     .eventContext=${host}
     .dialogClass=${"published-releases-dialog"}
-    .heading=${`Published releases for ${listing?.model || online.releasesModel || "this model"}`}
+    .heading=${"Published releases"}
+    .subheading=${listing?.model || online.releasesModel}
     @axis-close=${online.closeReleases}
     @axis-cancel=${online.closeReleases}
     .content=${
       serial
         ? html`
-            ${online.listingError ? html`<p role="alert">${online.listingError}</p>` : nothing}
+            ${message("error", online.listingError)}
             ${!listing && !online.listingError ? html`<p role="status">Listing releases…</p>` : nothing}
-            ${listing?.error ? html`<p role="alert">${listing.error}</p>` : nothing}
+            ${message("error", listing?.error)}
             ${listing && !listing.error && !releases.length ? html`<p>No releases are published for ${listing.model}.</p>` : nothing}
             ${listing && !online.result?.folder ? html`<p>Choose a firmware folder in Server settings to download.</p>` : nothing}
             ${
               listing?.url
-                ? html`<p class="application-meta">
+                ? html`<p class="meta">
                     The latest release of each track is shown first. Source:
                     <a
                       href=${listing.url}
