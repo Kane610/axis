@@ -188,7 +188,7 @@ Keep the list visible behind it, preserve each interface's read status, and retu
 focus to its button when the modal closes. Show cached results during refresh;
 show errors and explicit retry controls inside the modal. Closing a modal does
 not cancel its read or reopen it when that read completes. Reopening cached
-results does not fetch again; Refresh interface performs a fresh read. Reconnect
+results does not fetch again; Refresh performs a fresh read. Reconnect
 refreshes an open interface modal, or the Interfaces list when no modal is open.
 Temperature control displays sensors, heaters, and fans in grouped lists, with
 reported readings and actuator status; unexpected response shapes remain visible
@@ -266,7 +266,7 @@ its beam shape (or the light's default) and Remove; and an Add profile form
 which creates an empty profile. Add function opens a form inside the profile
 that offers only functions the profile does not use yet, then that function's
 patterns, intensities and priorities, like the start form. Remove asks inside
-its card, with a danger button of the same name and Cancel. Every change goes
+its card. Every change goes
 through the one `device/siren-config` command, needs a fresh read, is sent
 once, and reads the configuration again after success or failure. A setting in
 the lists is changed by choosing a value and pressing its Change button, which
@@ -279,7 +279,7 @@ on the device. Both are read-only and retain unexpected responses as JSON.
 Event instances lists readable topic names as buttons, with the ONVIF path below
 the Axis name when both are present and a friendly name when supplied. Search
 filters names and topics. Selecting one opens its definition in a separate
-modal with status badges, source and data items, the original topic, and
+modal with its facts, source and data items, the original topic, and
 serialized JSON. These are event definitions, not live event updates.
 Firmware management reads current status and API versions in its interface
 dialog. Firmware writes require fresh reviewed status and explicit confirmation.
@@ -652,8 +652,9 @@ data model or workflow. Depending on the screen, a row may open details,
 expand nested choices, or select an item. Preserve ordering, controls, and
 selection behavior specific to each list.
 
-Join the facts on a supporting line with " · ", put the fact that best tells
-rows apart first, and leave out facts that are unknown or repeat the label.
+Join the facts on a supporting line with " · ", using `joinFacts`, put the fact
+that best tells rows apart first, and leave out facts that are unknown or repeat
+the label. A row is named by its whole text, so give it no `aria-label`.
 Saved and discovered devices share one order, built by
 [device-details.ts](src/device-details.ts) and also used by the Updates rows:
 model, firmware, host, then MAC address. The model comes from the last known
@@ -673,11 +674,36 @@ an explicit `null` selects automatic discovery or clears the ACAP folder.
 Catalogue and folder-browser responses cannot replace results from a newer
 request or a later settings session.
 
-Use a shared dialog shell with a title, Close button, and independently
-scrolling content. Keep the device dialog's special positioning and center
-nested dialogs. Each workflow retains its own Escape, close, focus, and
-pending-action rules. Confirmation remains within the current dialog rather
-than requiring a new modal.
+Every dialog is an [`axis-dialog`](src/components/axis-dialog.ts): a title, an
+optional subtitle, its controls, and content that scrolls on its own.
+
+- The title is what the dialog shows, as short as it can be: the name of the
+  thing (`light_control`, mDNS-SD), or the task (Install application, Published
+  releases). The subtitle says what kind of thing it is and which version, or
+  what the task is for, joined with " · ": "Interface · light-control v1.1",
+  "I8116-E". Never put the kind in the title, and never let two open dialogs
+  share a title.
+- Controls stand in the upper corner of every dialog, in one order: Refresh, when
+  the content can be read again, then Close. The title wraps beside them; only a
+  single long word on a phone takes the row above them.
+- A dialog with a form ends with its action and Cancel. Other dialogs have only
+  Close.
+- Close has focus when a dialog opens. When it closes, focus returns to the
+  button that opened it, with [restoreFocus](src/components/focus.ts).
+- Escape first answers an open question, or goes back from a step that replaced
+  the content, such as Settings or a chosen version. Otherwise it closes the
+  topmost dialog, in every view.
+- The device dialog keeps its position under the page heading; dialogs over it
+  are centered.
+
+Ask before an action in the card or dialog that started it, never in a dialog
+of its own, and always with [`confirmation`](src/components/axis-confirmation.ts).
+It shows the question, its consequences, a button named "Confirm" and the
+action, and Cancel. It takes focus when it appears, so a screen reader reads the
+question and the consequences, and gives focus back when it goes away. Put the
+consequences in `details`, not in the question. Keep the button that asks in its
+place, disabled, while the question shows, and mark it with a `data-confirms`
+that matches the question's `id`.
 
 Only a running write keeps a dialog open: while it runs, Close is disabled and
 Escape does nothing. A read never blocks closing; closing cancels it, and its
@@ -698,8 +724,8 @@ There is only one vertical scroll area for the active screen:
 - Closing a dialog restores the underlying screen's previous scroll position.
 
 Keep the current behavior where clicking the device-dialog backdrop can
-discard unsaved settings. Preserve existing keyboard and focus behavior; the
-rules for accessibility are in [Accessibility](#accessibility).
+discard unsaved settings. The rules for accessibility are in
+[Accessibility](#accessibility).
 
 ## Visual design
 
@@ -723,16 +749,16 @@ literal values:
   `control-border` for the edges of buttons, inputs, text areas and selects, `primary` and `on-primary`, the status colors `success`, `warning` and
   `danger`, `pending` for indicators of work in progress such as connecting,
   and `backdrop` behind modal dialogs.
-- Type: `font-family`, `font-size` for body text, `font-size-small` for
-  supporting details, `font-size-x-small` for the smallest inline warnings,
-  `font-weight-normal` and `font-weight-medium`, and `line-height`.
-- Space: `--axis-space-1` to `--axis-space-6` (0.25 to 1.5 rem). Use `space-2`
-  between related controls and list rows and `space-4` between sections and
-  inside cards.
+- Type: `font-family`, `font-size` for body text, `font-size-large` for section
+  headings, `font-size-small` for supporting details, `font-weight-normal` and
+  `font-weight-medium`, and `line-height`.
+- Space: `--axis-space-1` to `--axis-space-6` (0.25 to 1.5 rem). `space-2`
+  stands between related controls and list rows, `space-3` between the parts of
+  a section, and `space-4` between sections and inside cards.
 - Shape and size: `radius-control` for controls and code blocks,
   `radius-card` for cards, `border-width`, `control-height` for the minimum
   height of buttons, `content-width` for the page's maximum width, and
-  `focus-ring` for custom focus outlines.
+  `focus-ring` and `focus-ring-offset` for the outline of the focused control.
 
 The theme maps Web Awesome's `--wa-*` properties from these. Features do not
 set `--wa-*` properties; change the mapping in the theme or a shared component
@@ -747,13 +773,17 @@ has less than 4.5:1 contrast, or `control-border` less than 3:1, against
 Features build on the shared components in [components](src/components/)
 rather than using Web Awesome elements directly:
 
-| Component                                                | Use it for                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`axis-button`](src/components/axis-button.ts)           | Every button. Outlined by default. Use `variant="brand"` for the action that carries out a workflow, such as Save settings, Install application or Confirm restart; `variant="danger"` for actions that remove something, such as Uninstall, Remove license or Clear cached data; `variant="neutral"` for the device view toggles. Set `pressed` for toggles, `expanded` for disclosure, and `busy` while its action runs. |
-| [`axis-button-list`](src/components/axis-button-list.ts) | A list of full-width rows; see [Button lists](#button-lists). Sort names with `sortByName`.                                                                                                                                                                                                                                                                                                                                |
-| [`axis-card`](src/components/axis-card.ts)               | A bordered, unshadowed group of related information or controls.                                                                                                                                                                                                                                                                                                                                                           |
-| [`axis-dialog`](src/components/axis-dialog.ts)           | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                          |
-| [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, not read yet, or failed; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                       |
+| Component                                                | Use it for                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`axis-button`](src/components/axis-button.ts)           | Every button; there are no native buttons. Outlined by default. Use `variant="brand"` for the action that carries out a workflow, such as Save settings, Install application or Confirm restart, and `variant="danger"` for actions that remove or reset something, such as Uninstall, Remove license or Factory default. A variant says what the button does, never how its last use went. Set `pressed` for the chosen one of several, `expanded` for disclosure, and `busy` while its action runs; pressed and expanded share one look. |
+| [`axis-button-list`](src/components/axis-button-list.ts) | A list of full-width rows; see [Button lists](#button-lists). Sort names with `sortByName`.                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| [`axis-card`](src/components/axis-card.ts)               | A section of the page or the device dialog.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| [`axis-dialog`](src/components/axis-dialog.ts)           | Every modal; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| [`axis-view-status`](src/components/axis-view-status.ts) | The colored line that shows whether a view's data is fresh, saved, being read, not read yet, or failed; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                                                                                                                                       |
+| [`confirmation`](src/components/axis-confirmation.ts)    | Every question before an action; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| [`message`, `failedRead`](src/components/messages.ts)    | Every error, warning and status text, and a failed read with its Retry button; see [Status and color](#status-and-color).                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| [`fileDrop`](src/components/file-drop.ts)                | Every place where a file is dropped or chosen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| [`format.ts`](src/format.ts)                             | `joinFacts` for the facts of a supporting line, `formatMoment` for a point in time, `signatureLabel` for a package's signature.                                                                                                                                                                                                                                                                                                                                                                                                            |
 
 A module that renders a component imports it, such as
 `import "./components/axis-device-list"`, so the element is registered; do not
@@ -768,24 +798,58 @@ beside it or in the view, not appended to the label.
 Use at most one `brand` action per form or confirmation step. A destructive
 action and its confirmation are both `danger`; Cancel and other secondary
 actions stay outlined. Put a workflow's actions in an `.actions` row after its
-content.
+content, the action first and Cancel last.
 
 ### Layout and type
 
 The page is one column, at most `content-width` wide, with the device list in
-a card of button rows. Content inside cards and dialogs uses
-[contentStyles](src/resources/theme.ts): `.actions` rows, `.warning` text,
-two-column definition lists for name and value pairs, and wrapping `pre`
-blocks on a muted fill for technical output. Long names and values wrap rather
-than widen the layout.
+a card of button rows.
+
+There are two surfaces, and one box inside them:
+
+- The page and the device dialog have the `background` color, and every section
+  on them is an `axis-card`. A device view is one card: its heading, with the
+  view's own controls at the end of the same row, then messages, then content.
+- A dialog over the device dialog is itself the `surface`. Its content stands
+  directly in it, never in another card.
+- A `.group` is a box inside either: one item of a list, a set of controls that
+  belong together, or a question. A group in a group gets the surface color.
+
+Containers space their content, so a view never sets a margin. Cards, groups,
+sections, forms, fieldsets, details and `.stack` put `space-3` between their
+children, and a dialog puts `space-4` between its sections. When two things
+touch, something stands outside such a container; a button always stands in an
+`.actions` row, or beside its field in a `.field-action`.
+
+[contentStyles](src/resources/theme.ts) holds the classes every view shares.
+Use them before writing a new one, and add a new one there when several views
+need it:
+
+| Class                   | Use it for                                                            |
+| ----------------------- | --------------------------------------------------------------------- |
+| `.actions`              | A row of buttons, also a single one.                                  |
+| `.split`                | Text at the start and its controls at the end, such as a heading row. |
+| `.row-text`             | A name with its supporting lines, in rows and choices.                |
+| `.meta`                 | Supporting text: small, normal weight.                                |
+| `.group`, `.group-list` | A box, and a list of them.                                            |
+| `.choice`, `.drop`      | A group that is a radio choice, and one that takes a file.            |
+| `.badge`                | A short state beside a name, with `data-kind` `success` or `warning`. |
+| `.field-action`         | A field and the button that acts on it.                               |
+| `.log`                  | Compact rows that may expand, newest first.                           |
+| `.stack`                | Any other container that spaces its children.                         |
+
+A field is a `label` with its text above the control. A checkbox, radio button
+or switch stands before its text; the layout follows from the control, without
+a class. Name and value pairs are a `dl`. Technical output is a `pre`, and
+secondary information, such as raw data, stands in a `details` that keeps its
+state. Long names and values wrap rather than widen the layout.
 
 Headings follow the page structure: one `h1` for the page, `h2` for a dialog
 title, which the dialog shell provides and is the only `h2` in a dialog, `h3`
-for a view's heading and the sections inside a dialog, and `h4` below that. Body text uses the theme's system font, size and line height;
-supporting details such as device and application metadata use
-`font-size-small` at normal weight, and only the device list's inline warnings
-use `font-size-x-small`. Separate names from descriptions by size or weight,
-not only by color.
+for a view's heading and the sections inside a dialog, and `h4` below that.
+Supporting details, such as device and application metadata, use
+`font-size-small` at normal weight. Separate names from descriptions by size or
+weight, not only by color.
 
 Feature styles live next to their views, in a `*-styles.ts` file or in the
 view file for a self-contained feature such as firmware updates; shell styles
@@ -793,10 +857,18 @@ are in [app-styles.ts](src/app-styles.ts).
 
 ### Status and color
 
+Show every message with `message`, which gives each kind one look and one way to
+be announced. An error is red and interrupts a screen reader; a warning is amber
+and a status has the color of the text, and both wait until it is idle. A text
+that is always there, such as a consequence inside a question, is a plain
+paragraph. Show what an action led to as text in the same card or dialog, never
+only as a tooltip, a hidden live region, or the color of the button.
+
 Success, warning and danger colors always come with text, a label or a
 description; never rely on color alone. Indicators that pulse while work is in
-progress stop pulsing when the user prefers reduced motion. Custom focus
-outlines use `--axis-focus-ring`.
+progress stop pulsing when the user prefers reduced motion. Every focused
+control gets the same outline from `contentStyles` and the theme; a view defines
+none of its own.
 
 ### Accessibility
 
@@ -809,10 +881,17 @@ The web client meets WCAG 2.2 level AA:
   such as a device, application or interface row, is named by its whole text,
   and symbols that only repeat the words are `aria-hidden`. Use `title` only
   for information that is not visible.
-- [accessibility.spec.js](tests/e2e/accessibility.spec.js) runs axe on every
-  main screen in light and dark mode and fails on any violation of the WCAG A
-  and AA rules axe can check. Add a new screen or dialog to it. Keyboard flow
-  and screen-reader wording still need a manual check.
+- [screens.spec.js](tests/e2e/screens.spec.js) opens every view and dialog in
+  [screens.js](tests/e2e/screens.js) in light and dark mode and at phone width.
+  It fails on any violation of the WCAG A and AA rules axe can check, on
+  controls that touch, on a button outside an `.actions` row, on dialog controls
+  that leave their corner, and on content wider than the screen. Add a new view
+  or dialog to it. Keyboard flow and screen-reader wording still need a manual
+  check.
+- [design-rules.test.ts](tests/design-rules.test.ts) fails on a native button, a
+  message written by hand instead of with `message`, an alert that is not an
+  error, facts joined with a dash, a margin in a feature's styles, and the
+  selector `* + *`, which makes every new event restyle the whole log.
 
 ## Actions and errors
 
@@ -844,8 +923,9 @@ Put each action with what it changes:
   Interfaces and continue there only when the new status allows them.
 - Actions on one application or interface go in its details.
 - A view's Refresh or Retry stays in that view.
-- Every action that changes the device is confirmed inline in the card or
-  dialog that started it. Do not open another dialog only to confirm.
+- An action that removes, resets or restarts something, or weakens security, is
+  confirmed where it was started; see
+  [Dialogs and scrolling](#dialogs-and-scrolling).
 
 ## Screens and workflows to preserve
 

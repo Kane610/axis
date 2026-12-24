@@ -548,7 +548,7 @@ may use a different format. License contents are not sent over the WebSocket.
 If a license change has an unknown outcome, check the app before retrying.
 
 To install an application, open **Install application**, choose or drag and drop
-an `.eap` package (up to 1024 MB / 1 GiB), or select an applicable package
+an `.eap` package (up to 1 GiB), or select an applicable package
 from the configured server catalog, and confirm. Suggested applications use
 compact list rows showing vendor, version, signature information, and any need
 for review. Select an application row to see its versions, then select a
@@ -690,8 +690,8 @@ by default. Both forms show the port number (443 for HTTPS or 80 for HTTP by
 default) and remember the last port for each protocol while the form is open.
 Use **Test connection** in either form to check the current connection
 settings without saving. For a saved device, the test also checks that the
-reported serial matches the registration. The button turns green on success
-or red on failure without changing its label or moving the form. A successful
+reported serial matches the registration. The result stands under the buttons;
+a failure is red and says what went wrong. A successful
 test is required to register a device or save changed connection settings.
 Editing a connection field clears the result; changing only the alias does not
 require a test.
@@ -730,7 +730,7 @@ when the port reports that it is configurable. Saving verifies the device and
 previously displayed settings, then refreshes the port data.
 Output ports also have an active-state switch. It shows the last device read,
 checks the output and its state again before changing it, and refreshes after
-the action; use Refresh interface to check for changes made elsewhere.
+the action; use Refresh to check for changes made elsewhere.
 I/O Port Management also supports editing name, usage, direction, and normal
 circuit state and switching outputs. Read-only ports cannot be changed; fixed
 ports retain their direction. Changing direction or normal state cancels a
@@ -755,8 +755,8 @@ snapshots. Installed applications and individual interface data are not retained
 across modal sessions. A moving dashed outline marks the button while it loads
 without moving the existing content. The modal starts at the top of the
 **Devices** box and scrolls independently. Use **Close** or click outside the
-modal to return to the list. **Esc** returns from Settings to the current view,
-or closes the modal otherwise.
+modal to return to the list. **Esc** cancels an open question or returns from
+Settings to the current view, and closes the modal otherwise.
 
 Use **Settings** next to **Close** to edit a saved device's local alias,
 address, port, credentials, protocol, or certificate verification. Clearing

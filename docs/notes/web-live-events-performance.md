@@ -65,6 +65,24 @@ event also updates a per-source summary. Same scenarios, two runs each against
 The burst settles about 30 ms later with a longer single frame; steady
 streaming is unchanged.
 
+## After the shared styles
+
+December 2026. The views got one set of shared styles, where containers space
+their content. The first version did that with `> :where(* + *)`. The selector
+matches nothing in the log, but with it in the stylesheet every new event made
+the browser restyle all rows. `:not(:first-child)` selects the same elements
+without that cost. Three to four runs each on the same machine:
+
+| Steady, 50/s for 10 s | Before | With `* + *` | With `:not(:first-child)` |
+| --- | --- | --- | --- |
+| Style | 1,718–1,755 ms | 6,755–6,880 ms | 1,738–1,785 ms |
+| Layout | 1,053–1,076 ms | 805–834 ms | 1,090–1,097 ms |
+| Main-thread tasks | 8,985–9,063 ms | 11,027–11,148 ms | 9,024–9,133 ms |
+
+The page kept up at this rate in all three, so no browser test noticed.
+`tests/design-rules.test.ts` rejects the selector. Run `pnpm perf` after a
+change to styles that the whole application shares.
+
 ## Pilot: the events view as its own element
 
 December 2026. A pilot for separate feature elements (option B in the
