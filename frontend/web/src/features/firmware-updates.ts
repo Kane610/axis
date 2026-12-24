@@ -10,7 +10,7 @@ import type {
 } from "../data/devices";
 import { OnlineFirmwareController } from "./firmware-online";
 import { newerFirst } from "./firmware-versions";
-import type { UpdatePart, UpdatesController } from "./updates";
+import type { Review, UpdatePart, UpdatesController } from "./updates";
 
 export type FirmwareUpdatesHost = {
   requestUpdate(): void;
@@ -50,8 +50,7 @@ function modelKey(model: string): string {
 export class FirmwareUpdatesController implements UpdatePart {
   readonly online: OnlineFirmwareController;
   showAll = false;
-  review: FirmwareUpdateSelection[] | null = null;
-  reviewConcurrency = 1;
+  review: Review<FirmwareUpdateSelection> | null = null;
   /** The serial whose Update button asked for the review, or "selected". */
   reviewedFrom = "selected";
   /** The image chosen for each device; replaced, never changed in place. */
@@ -68,10 +67,8 @@ export class FirmwareUpdatesController implements UpdatePart {
       () => host.requestUpdate(),
       () => this.host.refreshCatalog(),
     );
-    observeFields(
-      this,
-      ["showAll", "review", "reviewConcurrency", "choices"],
-      () => host.requestUpdate(),
+    observeFields(this, ["showAll", "review", "choices"], () =>
+      host.requestUpdate(),
     );
   }
 
@@ -283,21 +280,10 @@ export class FirmwareUpdatesController implements UpdatePart {
   /** Read the named devices, or the selected ones, for a review. */
   prepare = async (serials?: string[]): Promise<void> => {
     this.reviewedFrom = serials?.[0] ?? "selected";
-    const chosen = serials ?? this.selected;
-    if (this.updates.locked || !chosen.length) return;
-    const concurrency = this.updates.concurrency(chosen.length);
-    if (concurrency === null) return;
-    const review = await this.updates.prepare(async (current) => {
-      const items: FirmwareUpdateSelection[] = [];
-      for (const serial of chosen) {
-        if (!current()) break;
-        items.push(await this.readDevice(serial));
-      }
-      return items;
-    });
-    if (!review) return;
-    this.review = review;
-    this.reviewConcurrency = concurrency;
+    this.review = await this.updates.prepare(
+      serials ?? this.selected,
+      async (serial) => [await this.readDevice(serial)],
+    );
   };
 
   private async readDevice(serial: string): Promise<FirmwareUpdateSelection> {
@@ -307,9 +293,7 @@ export class FirmwareUpdatesController implements UpdatePart {
       device: serial,
     });
     if (status.is_committed === false)
-      throw new Error(
-        `Commit the active firmware on ${this.updates.name(serial)} before upgrading.`,
-      );
+      throw new Error("Commit the active firmware before upgrading.");
     return {
       device: serial,
       filename: image.filename,
@@ -326,11 +310,11 @@ export class FirmwareUpdatesController implements UpdatePart {
   }
 
   confirm = async (): Promise<void> => {
-    const { review, reviewConcurrency: concurrency } = this;
-    if (!review) return;
+    if (!this.review) return;
+    const { updates, concurrency } = this.review;
     await this.updates.start(() =>
       this.connection.callWS("updates/start-firmware", {
-        updates: review,
+        updates,
         concurrency,
         confirmed: true,
       }),

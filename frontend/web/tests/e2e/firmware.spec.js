@@ -452,11 +452,11 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
     time_to_rollback: null,
     last_upgrade_at: null,
   };
-  await expect.poll(() => requests.length).toBe(1);
-  expect(requests[0].type).toBe("device/firmware");
-  await respond(page, requests[0], { status, versions: ["1.4"] });
   await expect.poll(() => requests.length).toBe(2);
-  await respond(page, requests[1], { status, versions: ["1.4"] });
+  for (const request of requests) {
+    expect(request.type).toBe("device/firmware");
+    await respond(page, request, { status, versions: ["1.4"] });
+  }
   await expect(
     dialog.getByRole("group", {
       name: "Update the firmware of 2 devices?",

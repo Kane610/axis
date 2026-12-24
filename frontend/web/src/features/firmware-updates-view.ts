@@ -3,7 +3,7 @@ import { css, html, nothing } from "lit";
 import "../components/axis-button";
 import { confirmation } from "../components/axis-confirmation";
 import { message } from "../components/messages";
-import type { Device } from "../data/devices";
+import type { Device, FirmwareUpdateSelection } from "../data/devices";
 import { deviceAddress } from "../device-details";
 import {
   checkError,
@@ -11,7 +11,8 @@ import {
   releasesButton,
 } from "./firmware-online-view";
 import type { FirmwareUpdatesController, ModelGroup } from "./firmware-updates";
-import { renderBulkBar } from "./update-batch-view";
+import { renderBulkBar, renderLeftOut } from "./update-batch-view";
+import type { Review } from "./updates";
 
 export const firmwareUpdatesStyles = css`
   /* The actions have a fixed width, so the images stand in one column. */
@@ -49,12 +50,15 @@ export const firmwareUpdatesStyles = css`
   }
 `;
 
-function renderReview(firmware: FirmwareUpdatesController) {
+function renderReview(
+  firmware: FirmwareUpdatesController,
+  review: Review<FirmwareUpdateSelection>,
+) {
   const { updates } = firmware;
-  const review = firmware.review ?? [];
+  const count = review.updates.length;
   return confirmation({
     id: firmware.reviewedFrom,
-    question: `Update the firmware of ${review.length} ${review.length === 1 ? "device" : "devices"}?`,
+    question: `Update the firmware of ${count} ${count === 1 ? "device" : "devices"}?`,
     details: html`<p>
         Devices reboot and may become unavailable. Modern upgrades remove
         previous firmware even if the upgrade fails. No factory reset is
@@ -62,10 +66,10 @@ function renderReview(firmware: FirmwareUpdatesController) {
         supported.
       </p>
       ${
-        firmware.reviewConcurrency > 1
+        review.concurrency > 1
           ? html`<p class="warning">
-              Up to ${firmware.reviewConcurrency} devices will update
-              simultaneously and may all become unavailable together.
+              Up to ${review.concurrency} devices will update simultaneously and
+              may all become unavailable together.
             </p>`
           : html`<p>Devices will update sequentially, one at a time.</p>`
       }
@@ -74,9 +78,10 @@ function renderReview(firmware: FirmwareUpdatesController) {
         image.
       </p>
       <ul>
-        ${review.map((item) => html`<li>${updates.name(item.device)} (${item.device}): ${item.previous.active_firmware_version} → ${item.filename}</li>`)}
-      </ul>`,
-    confirm: `Confirm updates (${review.length})`,
+        ${review.updates.map((item) => html`<li>${updates.name(item.device)} (${item.device}): ${item.previous.active_firmware_version} → ${item.filename}</li>`)}
+      </ul>
+      ${renderLeftOut(review)}`,
+    confirm: `Confirm updates (${count})`,
     cancel: "Back to selection",
     busy: updates.pending,
     disabled: updates.locked,
@@ -287,5 +292,7 @@ function renderSelection(firmware: FirmwareUpdatesController) {
 
 /** Choose the firmware of each device, or confirm what was chosen. */
 export function renderFirmwareUpdates(firmware: FirmwareUpdatesController) {
-  return firmware.review ? renderReview(firmware) : renderSelection(firmware);
+  return firmware.review
+    ? renderReview(firmware, firmware.review)
+    : renderSelection(firmware);
 }

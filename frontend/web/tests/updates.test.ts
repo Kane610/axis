@@ -39,7 +39,11 @@ function setup() {
   const request = vi.spyOn(connection, "callWS").mockResolvedValue(empty);
   const host = {
     requestUpdate: vi.fn(),
-    devices: () => [{ serial: "A", alias: "Camera A" }] as Device[],
+    devices: () =>
+      ["A", "B", "C"].map((serial) => ({
+        serial,
+        alias: `Camera ${serial}`,
+      })) as Device[],
     focusTrigger: vi.fn(),
   };
   const updates = new UpdatesController(connection, host);
@@ -164,19 +168,81 @@ test("a review ends when it is sent, left or cut off", async () => {
   updates.dispose();
 });
 
-test("limits how many devices are updated at the same time", async () => {
+test("a review says how many devices are updated at the same time", async () => {
   const { updates } = setup();
   await updates.show();
-  updates.limit = "3";
-  expect(updates.concurrency(5)).toBe(1);
+  const devices = ["A", "B", "C"];
+  const read = vi.fn(async (device: string) => [device, device]);
+  const concurrency = async (count = devices.length) =>
+    (await updates.prepare(devices.slice(0, count), read))?.concurrency;
+  updates.limit = "2";
+  expect(await concurrency()).toBe(1);
   updates.mode = "parallel";
-  expect(updates.concurrency(5)).toBe(3);
-  expect(updates.concurrency(2)).toBe(2);
+  expect(await concurrency()).toBe(2);
+  expect(await concurrency(1)).toBe(1);
   updates.limit = "all";
-  expect(updates.concurrency(5)).toBe(5);
-  updates.limit = "0";
-  expect(updates.concurrency(5)).toBeNull();
-  expect(updates.error).toContain("whole number");
+  expect(await concurrency()).toBe(3);
+  read.mockClear();
+  for (const limit of ["0", "1.5", ""]) {
+    updates.limit = limit;
+    expect(await updates.prepare(devices, read)).toBeNull();
+    expect(updates.error).toContain("whole number");
+  }
+  expect(await updates.prepare([], read)).toBeNull();
+  expect(read).not.toHaveBeenCalled();
+  updates.close();
+});
+
+test("a review reads a few devices at a time, and keeps their order", async () => {
+  const { updates } = setup();
+  await updates.show();
+  const devices = ["1", "2", "3", "4", "5", "6"];
+  const answers = new Map<string, () => void>();
+  const read = vi.fn(
+    (device: string) =>
+      new Promise<string[]>((resolve) =>
+        answers.set(device, () => resolve([device])),
+      ),
+  );
+  const review = updates.prepare(devices, read);
+  expect(updates.pending).toBe(true);
+  expect(read).toHaveBeenCalledTimes(4);
+  answers.get("4")!();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(read).toHaveBeenCalledTimes(5);
+  for (const device of ["3", "2", "1", "5"]) answers.get(device)!();
+  await vi.advanceTimersByTimeAsync(0);
+  answers.get("6")!();
+  expect(await review).toEqual({
+    updates: devices,
+    leftOut: [],
+    concurrency: 1,
+  });
+  expect(updates.pending).toBe(false);
+  updates.close();
+});
+
+test("a device that cannot be reviewed is left out, with the reason", async () => {
+  const { updates } = setup();
+  await updates.show();
+  updates.mode = "parallel";
+  updates.limit = "all";
+  const reasons: Record<string, string> = { A: "Offline.", C: "Offline." };
+  const read = async (device: string) => {
+    if (reasons[device]) throw new Error(reasons[device]);
+    return [device];
+  };
+  expect(await updates.prepare(["A", "B", "C"], read)).toEqual({
+    updates: ["B"],
+    leftOut: [{ names: ["Camera A", "Camera C"], reason: "Offline." }],
+    concurrency: 1,
+  });
+  expect(updates.error).toBe("");
+  reasons.B = "Not committed.";
+  expect(await updates.prepare(["A", "B", "C"], read)).toBeNull();
+  expect(updates.error).toBe(
+    "Camera A, Camera C: Offline. Camera B: Not committed.",
+  );
   updates.close();
 });
 
@@ -214,22 +280,28 @@ test("repeated failed progress polls keep re-rendering elapsed times", async () 
 test("disconnect invalidates an unfinished review and reconnect reloads server progress", async () => {
   const { updates } = setup();
   await updates.show();
-  let resolve!: (value: string) => void;
-  const preparing = updates.prepare(
-    () => new Promise<string>((done) => (resolve = done)),
+  const answers: (() => void)[] = [];
+  const read = vi.fn(
+    (device: string) =>
+      new Promise<string[]>((resolve) => answers.push(() => resolve([device]))),
   );
+  const preparing = updates.prepare(["1", "2", "3", "4", "5"], read);
   expect(updates.locked).toBe(true);
   updates.close();
   expect(updates.open).toBe(true);
   updates.connectionChanged(false);
-  resolve("review");
+  for (const answer of answers) answer();
   expect(await preparing).toBeNull();
-  expect(updates.locked).toBe(true);
-  expect(await updates.prepare(async () => "locked")).toBeNull();
+  expect(updates.error).toBe("");
+  expect(await updates.prepare(["1"], read)).toBeNull();
+  // Nobody will see the review, so the fifth device is not read.
+  expect(read).toHaveBeenCalledTimes(4);
   updates.connectionChanged(true);
   await vi.advanceTimersByTimeAsync(0);
   expect(updates.progress).toEqual(empty);
-  expect(await updates.prepare(async () => "review")).toBe("review");
+  expect(await updates.prepare(["1"], async () => ["review"])).toMatchObject({
+    updates: ["review"],
+  });
   updates.dispose();
 });
 

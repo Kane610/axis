@@ -15,6 +15,20 @@ import { deviceName } from "../device-name";
 
 export type UpdateKind = UpdateJob["kind"];
 
+/** Devices that a review leaves out, and why they cannot be updated now. */
+export type LeftOut = { names: string[]; reason: string };
+
+/** The updates that a part asks the reader to confirm. */
+export type Review<T> = {
+  updates: T[];
+  leftOut: LeftOut[];
+  /** How many devices are updated at the same time. */
+  concurrency: number;
+};
+
+/** How many devices a review reads at the same time, as the server does. */
+const DEVICES_AT_ONCE = 4;
+
 /** One part of the dialog, which chooses updates of one kind. */
 export interface UpdatePart {
   /** Read what can be updated, as when the dialog opens or a batch ends. */
@@ -31,6 +45,11 @@ export type UpdatesHost = {
   /** Give focus back to the button that opens the dialog. */
   focusTrigger(): void;
 };
+
+/** Name the devices that are left out, and say why. */
+export function leftOutText({ names, reason }: LeftOut): string {
+  return `${names.join(", ")}: ${reason}`;
+}
 
 /** The stages in which an update is over. */
 export const terminal = new Set<UpdateJob["stage"]>([
@@ -269,42 +288,68 @@ export class UpdatesController {
   };
 
   /**
-   * How many devices to update at the same time, or null with an error when
-   * the chosen limit is not a number.
+   * Read the devices before asking about their updates, a few at a time. A
+   * device whose read fails is left out, so it does not hold back the others.
+   * The result is null when no update is left, which the dialog explains, and
+   * when the connection was lost.
    */
-  concurrency(devices: number): number | null {
-    const wanted =
+  async prepare<T>(
+    devices: string[],
+    read: (device: string) => Promise<T[]>,
+  ): Promise<Review<T> | null> {
+    if (this.locked || !devices.length) return null;
+    const most =
       this.mode === "sequential"
         ? 1
         : this.limit === "all"
-          ? devices
+          ? devices.length
           : Number(this.limit);
-    if (Number.isInteger(wanted) && wanted >= 1)
-      return Math.min(wanted, devices);
-    this.error = "Choose a positive whole number of parallel updates.";
-    return null;
-  }
-
-  /**
-   * Read what a review needs from the devices. The result is null when that
-   * failed, which the dialog then says, or when the connection was lost.
-   */
-  async prepare<T>(
-    read: (current: () => boolean) => Promise<T>,
-  ): Promise<T | null> {
-    if (this.locked) return null;
+    if (!Number.isInteger(most) || most < 1) {
+      this.error = "Choose a positive whole number of parallel updates.";
+      return null;
+    }
     const current = this.latest.watch();
     this.pending = true;
     this.error = "";
-    try {
-      const review = await read(current);
-      return current() ? review : null;
-    } catch (error) {
-      if (current()) this.error = (error as Error).message;
+    const found = new Map<string, T[]>();
+    const failed = new Map<string, string>();
+    const waiting = devices.values();
+    const work = async () => {
+      for (const device of waiting) {
+        if (!current()) return;
+        try {
+          found.set(device, await read(device));
+        } catch (error) {
+          failed.set(device, (error as Error).message);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: DEVICES_AT_ONCE }, work));
+    this.pending = false;
+    if (!current()) return null;
+    const leftOut = this.explain(devices, failed);
+    if (!found.size) {
+      this.error = leftOut.map(leftOutText).join(" ");
       return null;
-    } finally {
-      this.pending = false;
     }
+    return {
+      updates: devices.flatMap((device) => found.get(device) ?? []),
+      leftOut,
+      concurrency: Math.min(most, found.size),
+    };
+  }
+
+  /** Say each reason once, with every device that it holds for. */
+  private explain(devices: string[], reasons: Map<string, string>): LeftOut[] {
+    const leftOut: LeftOut[] = [];
+    for (const device of devices) {
+      const reason = reasons.get(device);
+      if (reason === undefined) continue;
+      const same = leftOut.find((item) => item.reason === reason);
+      if (same) same.names.push(this.name(device));
+      else leftOut.push({ names: [this.name(device)], reason });
+    }
+    return leftOut;
   }
 
   /** Send a confirmed batch, once; whatever is answered ends the review. */

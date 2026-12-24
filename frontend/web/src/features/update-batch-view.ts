@@ -3,7 +3,13 @@ import { css, html, nothing } from "lit";
 import "../components/axis-button";
 import { message } from "../components/messages";
 import type { UpdateJob, UpdateStage } from "../data/devices";
-import { terminal, type UpdateKind, type UpdatesController } from "./updates";
+import {
+  leftOutText,
+  terminal,
+  type Review,
+  type UpdateKind,
+  type UpdatesController,
+} from "./updates";
 
 const STAGES: Record<UpdateStage, string> = {
   queued: "Queued",
@@ -183,6 +189,13 @@ function renderLimit(updates: UpdatesController) {
           />`
         : nothing
     }`;
+}
+
+/** The selected devices that a review does not include. */
+export function renderLeftOut({ leftOut }: Review<unknown>) {
+  return leftOut.map(
+    (item) => html`<p class="warning">Left out ${leftOutText(item)}</p>`,
+  );
 }
 
 /** Why nothing can be started in a part, when the other part's batch runs. */

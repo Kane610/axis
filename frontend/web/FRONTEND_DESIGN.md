@@ -387,7 +387,11 @@ A bar after the models holds the selection count, Select all eligible, Clear
 selection, the run mode and Update selected. It sticks to the bottom of the
 dialog on wide screens and scrolls with the content on narrow ones, so it never
 covers a phone screen. Default to one device at a time. Parallel mode accepts a
-positive integer limit or all selected devices at once. Confirmation lists immutable reviewed
+positive integer limit or all selected devices at once. Before the question is
+asked, every device is read, four at a time. One that does not answer, or cannot
+be updated now, is left out and does not hold back the others: the question says
+which devices are left out and why, with each reason once. If none is left, the
+reasons show above the list instead. Confirmation lists immutable reviewed
 device/image choices, uses live firmware status, and warns about simultaneous
 outages. Batches use no factory reset and the device's default automatic
 commit/rollback policy; custom options remain in the existing upgrade dialog.

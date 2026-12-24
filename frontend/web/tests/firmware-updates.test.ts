@@ -292,7 +292,7 @@ test.each(["sequential", "limited", "all"] as const)(
     updates.mode = mode === "sequential" ? "sequential" : "parallel";
     updates.limit = mode === "all" ? "all" : "2";
     await controller.prepare();
-    expect(controller.review).toHaveLength(2);
+    expect(controller.review?.updates).toHaveLength(2);
     expect(
       request.mock.calls.filter(
         ([command]) => command === "updates/start-firmware",
@@ -325,7 +325,7 @@ test("individual review ignores bulk inclusion; invalid limits and failed prefli
   await updates.show();
   controller.selectEligible(false);
   await controller.prepare(["A"]);
-  expect(controller.review?.map((item) => item.device)).toEqual(["A"]);
+  expect(controller.review?.updates.map((item) => item.device)).toEqual(["A"]);
   controller.review = null;
   updates.mode = "parallel";
   updates.limit = "1.5";
@@ -334,7 +334,7 @@ test("individual review ignores bulk inclusion; invalid limits and failed prefli
   updates.limit = "2";
   request.mockRejectedValueOnce(new Error("offline"));
   await controller.prepare(["A"]);
-  expect(updates.error).toBe("offline");
+  expect(updates.error).toBe("Camera A: offline");
   expect(controller.review).toBeNull();
   expect(
     request.mock.calls.some(
@@ -344,12 +344,33 @@ test("individual review ignores bulk inclusion; invalid limits and failed prefli
   updates.close();
 });
 
+test("a device with uncommitted firmware is left out of the review", async () => {
+  const { controller, updates, request } = setup();
+  await updates.show();
+  request.mockResolvedValueOnce({
+    ...info,
+    status: { ...info.status, is_committed: false },
+  });
+  await controller.prepare();
+  expect(controller.review).toMatchObject({
+    updates: [{ device: "B" }],
+    leftOut: [
+      {
+        names: ["Camera A"],
+        reason: "Commit the active firmware before upgrading.",
+      },
+    ],
+  });
+  updates.close();
+  expect(controller.review).toBeNull();
+});
+
 test("legacy batch review preserves the verified version and null modern metadata", async () => {
   const { controller, updates, request } = setup();
   await updates.show();
   request.mockResolvedValueOnce(wireResults["device/firmware"]);
   await controller.prepare(["A"]);
-  expect(controller.review?.[0]?.previous).toEqual({
+  expect(controller.review?.updates[0].previous).toEqual({
     active_firmware_version: "6.50",
     active_firmware_part: null,
     inactive_firmware_version: null,
