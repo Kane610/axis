@@ -640,8 +640,12 @@ export const noAnswer = {};
 
 const STATIC = new URL("../../../app/web/static/", import.meta.url);
 
-/** Open the client against the sample server; ``answers`` replace some. */
+/**
+ * Open the client against the sample server; ``answers`` replace some. Returns
+ * the sockets that the client opens, for a test that closes one.
+ */
 export async function openSample(page, answers = {}) {
+  const sockets = [];
   await page.route("http://axis.test/**", (route) => {
     const script = new URL(route.request().url()).pathname === "/app.js";
     return route.fulfill({
@@ -651,12 +655,14 @@ export async function openSample(page, answers = {}) {
   });
   await page.routeWebSocket("ws://axis.test/api/websocket", (socket) => {
     const send = (message) => socket.send(JSON.stringify(message));
+    sockets.push(socket);
     socket.onMessage((raw) => {
       const message = JSON.parse(raw);
       if ("token" in message)
         return send({ type: "ready", version: 1, build: "sample" });
       const { id, type } = message;
       if (message.service === "intercom" && type === "device/events-start") {
+        answers[type]?.(message);
         send({ id, type: "events/ready" });
         for (const result of [
           {
@@ -690,6 +696,7 @@ export async function openSample(page, answers = {}) {
   await page.getByRole("button", { name: /^Front door/ }).click({
     trial: true,
   });
+  return sockets;
 }
 
 /** The topmost open dialog. */

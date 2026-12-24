@@ -223,12 +223,11 @@ test("a reader is unregistered from the list", async ({ page }) => {
 test("activity shows events and calls, newest first, while it is open", async ({
   page,
 }) => {
-  const stopped = [];
-  await openSample(page, {
-    "device/events-stop": (message) => {
-      stopped.push(message);
-      return null;
-    },
+  const stream = [];
+  const note = ({ type }) => void stream.push(type);
+  const sockets = await openSample(page, {
+    "device/events-start": note,
+    "device/events-stop": note,
   });
   await openIntercom(page, "Activity");
   const dialog = page.getByRole("dialog", { name: "Activity" });
@@ -239,7 +238,22 @@ test("activity shows events and calls, newest first, while it is open", async ({
   await expect(entries.nth(1)).toContainText("Key Pin");
   await entries.nth(0).locator("summary").click();
   await expect(entries.nth(0).getByText('"text": "Welcome"')).toBeVisible();
-  expect(stopped).toHaveLength(0);
+  expect(stream).toEqual(["device/events-start"]);
+
+  // It goes on when the server is back, with what it had already.
+  await sockets.at(-1).close({ code: 1001 });
+  await expect(dialog.getByRole("status")).toHaveText("Connecting…");
+  await expect(entries).toHaveCount(4);
+  await expect(dialog.getByRole("status")).toHaveText("Following the service");
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeEnabled();
+  expect(stream).toEqual(["device/events-start", "device/events-start"]);
+
   await dialog.getByRole("button", { name: "Close" }).click();
-  await expect.poll(() => stopped.length).toBe(1);
+  await expect
+    .poll(() => stream)
+    .toEqual([
+      "device/events-start",
+      "device/events-start",
+      "device/events-stop",
+    ]);
 });

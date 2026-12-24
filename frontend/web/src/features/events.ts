@@ -350,23 +350,26 @@ export class EventsController {
     this.selection = null;
   }
 
-  suspend(): void {
-    this.connection.stopEvents();
+  /** Stop this view's stream, but not one that another view has started. */
+  private stop(): void {
+    if (this.active) this.connection.stopEvents();
     this.active = false;
     this.received = false;
+  }
+
+  suspend(): void {
+    this.stop();
     if (this.open) this.state = "connecting";
   }
 
   close(): void {
-    this.connection.stopEvents();
+    this.stop();
     this.open = false;
-    this.active = false;
     this.serial = "";
     if (this.entries.length) this.entries = [];
     if (this.groups.size) this.groups = new Set();
     if (this.sources.size) this.sources = new Map();
     this.selection = null;
     this.error = "";
-    this.received = false;
   }
 }
