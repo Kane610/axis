@@ -203,6 +203,8 @@ await intercom.set_ui_feedback(highlevel_feedbacks=[UIHighLevelFeedback.ACCESS_G
   name the values that Axis documents, and `get_service_capabilities()` tells
   which of them the device supports.
 - A refused call raises `DeviceFault` with the device's reason.
+- `call("GetConfiguration")` takes and returns JSON data by the service's own names,
+  also for a method that the library does not know.
 - `inject_tag()` and `inject_key_sequence()` act as a card and as key presses, so
   they can open a door or make a call. They are sent once, as is every method that
   changes something.

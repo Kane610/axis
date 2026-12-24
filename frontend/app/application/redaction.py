@@ -28,7 +28,16 @@ _SENSITIVE = (
 )
 # Names that hold one of these words, but only tell which one is meant. Add a
 # name here to show it, instead of making the words above more exact.
-_IDENTIFIERS = {"credentialid"}
+_IDENTIFIERS = {
+    "accesscontrollertoken",
+    "accesspointtoken",
+    "applyuserauthentication",
+    "authenticationid",
+    "credentialid",
+    "sourcetoken",
+    "targettoken",
+}
+_PASSWORDS = ("passphrase", "passwd", "password", "pwd")
 # Names in front of a value, found without parsing: a body may be cut short.
 # A JSON name and its colon, also when that JSON is a string in other JSON.
 _JSON_NAME = re.compile(r'"(?P<name>(?:[^"\\]|\\.)*?)\\*"\s*:\s*')
@@ -78,6 +87,29 @@ def _redact_text(value: str, password: str) -> str:
         for secret in {password, quote(password, safe=""), quote_plus(password)}:
             value = value.replace(secret, "[redacted]")
     return value
+
+
+def hide_passwords(value: object, password: str) -> object:
+    """Hide only the passwords in JSON data, and the login password wherever it is.
+
+    For an API whose other fields are there to be read and changed, also those
+    that look like login details, such as a user name. A password that is empty
+    stays empty, so it shows that there is none.
+    """
+    if isinstance(value, dict):
+        return {
+            key: REDACTED
+            if item and isinstance(item, str) and _names_password(str(key))
+            else hide_passwords(item, password)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [hide_passwords(item, password) for item in value]
+    return _redact_text(value, password) if isinstance(value, str) else value
+
+
+def _names_password(key: str) -> bool:
+    return any(part in key.lower() for part in _PASSWORDS)
 
 
 def redact_body(text: str) -> str:

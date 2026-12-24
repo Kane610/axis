@@ -7,7 +7,9 @@ from typing import Never
 
 from aiohttp import ClientConnectionError, ClientPayloadError
 
+from app.application.redaction import _redact_text
 from axis.errors import (
+    DeviceFault,
     Forbidden,
     HttpError,
     LoginRequired,
@@ -161,3 +163,18 @@ def _failure(
     if status is not None:
         msg += f" The device answered HTTP {status}."
     return OperationError(msg, kind=kind, outcome_unknown=uncertain, http_status=status)
+
+
+def _refused_call(
+    fault: DeviceFault, password: str, action: str = "answer"
+) -> OperationError:
+    """Say why a device service refused a call, in the device's own words."""
+    text = "".join(char for char in fault.message or fault.reason if char.isprintable())
+    reason = _redact_text(text, password).strip()[:300].rstrip(".")
+    code = fault.sub_code or fault.code
+    return OperationError(
+        f"The device refused to {action}: {reason or 'no reason given'}"
+        + (f" ({code})." if code else "."),
+        kind=ErrorKind.UNSUPPORTED if "NotSupported" in code else ErrorKind.OPERATION,
+        http_status=fault.status,
+    )

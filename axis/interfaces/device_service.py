@@ -11,9 +11,7 @@ from ..models.device_service import ServiceRequest, read_fault
 from .api_handler import ApiHandler
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
-
-    from ..models.device_service import ServiceResponse
+    from collections.abc import Mapping
 
 
 class DeviceServiceHandler(ApiHandler[Any]):
@@ -22,22 +20,23 @@ class DeviceServiceHandler(ApiHandler[Any]):
     service_path: str
     prefix = ""
 
-    async def _read(self, method: str, **arguments: Any) -> dict[str, Any]:
-        """Call a method that only reads the device."""
-        return await self._call(self.vapix.api_request, method, arguments)
-
-    async def _send(self, method: str, **arguments: Any) -> dict[str, Any]:
-        """Call a method that changes the device or makes it do something, once."""
-        return await self._call(self.vapix.api_request_once, method, arguments)
-
-    async def _call(
+    async def call(
         self,
-        send: Callable[[ServiceRequest], Awaitable[ServiceResponse]],
         method: str,
-        arguments: dict[str, Any],
+        arguments: Mapping[str, Any] | None = None,
+        *,
+        once: bool = True,
     ) -> dict[str, Any]:
-        """Send a call, leaving out the arguments that are None."""
-        request = ServiceRequest(self.service_path, f"{self.prefix}{method}", arguments)
+        """Call a method by the service's own names, and return its reply as JSON data.
+
+        The other methods of a service use this one, and it also reaches methods
+        that the library does not know. Arguments that are None are left out. A
+        call is sent ``once``, unless it only reads and may be repeated to sign in.
+        """
+        request = ServiceRequest(
+            self.service_path, f"{self.prefix}{method}", dict(arguments or {})
+        )
+        send = self.vapix.api_request_once if once else self.vapix.api_request
         try:
             response = await send(request)
         except HttpError as err:
@@ -45,3 +44,11 @@ class DeviceServiceHandler(ApiHandler[Any]):
                 raise
             raise fault from err
         return response.data
+
+    async def _read(self, method: str, **arguments: Any) -> dict[str, Any]:
+        """Call a method that only reads the device."""
+        return await self.call(method, arguments, once=False)
+
+    async def _send(self, method: str, **arguments: Any) -> dict[str, Any]:
+        """Call a method that changes the device or makes it do something, once."""
+        return await self.call(method, arguments)

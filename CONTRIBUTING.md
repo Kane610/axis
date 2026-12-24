@@ -296,6 +296,7 @@ adding a feature to either of them:
 | Execute an approved account change | `app.application.operations` | `apply_account_change` |
 | Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
 | Start, stop and configure sirens and lights (Siren and light configuration API) | `app.application.operations` | `start_siren_light_pattern`, `start_siren_light_profile`, `stop_siren_light_tasks`, `change_siren_light_task`, `set_siren_light_default_beam_shape`, `check_siren_light_health`, `set_siren_light_maintenance_mode`, `add_siren_light_profile`, `remove_siren_light_profile`, `add_siren_light_profile_function`, `remove_siren_light_profile_function`, `change_siren_light_profile_function` |
+| Read, change and follow an intercom through its device services, by the services' own names | `app.application.operations` | `read_device_service`, `change_device_service`, `follow_intercom`, `read_intercom_events` |
 | Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
 | Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError`, `next_step` |
 
@@ -443,6 +444,9 @@ responses, and unknown operation failure. A failed write may still have changed
 the device: report that uncertainty, read the current state, and never automatically retry.
 Redaction belongs at application display/export boundaries, not in the underlying
 device models. Preserve useful library data for integration consumers.
+`normalize_payload` leaves out every field whose name looks like a login or a
+setting. An API whose fields are there to be read and changed uses
+`hide_passwords` instead, which only hides passwords and says that there is one.
 
 Before adding or moving functionality:
 
@@ -532,6 +536,12 @@ an envelope. A service like it is a `DeviceServiceHandler`:
   error that a handler does not tolerate, and these services refuse with HTTP 400.
 - Test each method against its documented call and reply, and keep a sample that
   has every field, so that a field that is missed fails a test.
+- In the app, list each method in `SERVICES` in
+  `app.application.operations.device_services`: as one that only reads, or as a
+  change with what it does. The CLI and the web client then call it by its own name,
+  with JSON data as Axis documents it, and a change is confirmed, sent once to an
+  identified device, and reported as unknown when its answer is lost. Name how to
+  read the current value for a method that takes a password.
 
 ### Terminal UX guidelines
 

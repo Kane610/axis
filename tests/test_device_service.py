@@ -126,6 +126,17 @@ async def test_call(http_route_mock, service: Service) -> None:
     }
 
 
+async def test_call_by_name(http_route_mock, service: Service) -> None:
+    """Any method can be called with JSON data, also one the library does not know."""
+    route = http_route_mock.post("/vapix/test").respond(json={"New": 1})
+    assert await service.call("Added", {"Id": "1", "Left": None}) == {"New": 1}
+    assert await service.call("Added", once=False) == {"New": 1}
+    assert [json.loads(call.request.content) for call in route.calls] == [
+        {"axtest:Added": {"Id": "1"}},
+        {"axtest:Added": {}},
+    ]
+
+
 @pytest.mark.parametrize("content", [b"", b"OK", b"[]", b"null"])
 async def test_reply_must_be_an_object(
     http_route_mock, service: Service, content: bytes

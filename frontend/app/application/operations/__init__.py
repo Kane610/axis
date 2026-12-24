@@ -44,6 +44,12 @@ from app.application.operations.device_access import (
     read_architecture,
     read_health,
 )
+from app.application.operations.device_services import (
+    change_device_service,
+    follow_intercom,
+    read_device_service,
+    read_intercom_events,
+)
 from app.application.operations.events import (
     list_events,
     listen,
@@ -107,12 +113,14 @@ __all__ = [
     "application_updates",
     "apply_account_change",
     "change_account",
+    "change_device_service",
     "change_siren_light_profile_function",
     "change_siren_light_task",
     "check_siren_light_health",
     "control_application",
     "discover_mdnssd",
     "firmware_action",
+    "follow_intercom",
     "health",
     "identify",
     "install_application",
@@ -134,8 +142,10 @@ __all__ = [
     "read_architecture",
     "read_configuration_documentation",
     "read_configuration_resource",
+    "read_device_service",
     "read_firmware",
     "read_health",
+    "read_intercom_events",
     "read_interface",
     "read_mdnssd_property",
     "read_port_states",

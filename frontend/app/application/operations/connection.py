@@ -11,13 +11,19 @@ from typing import TYPE_CHECKING
 from aiohttp import ClientSession, TCPConnector
 
 from app.application.diagnostics import request_trace_configs
-from app.application.errors import ErrorKind, OperationError, _failure
+from app.application.errors import (
+    ErrorKind,
+    OperationError,
+    _failure,
+    _refused_call,
+)
 from app.application.redaction import _redact_text, _sensitive_key
 from app.application.sessions import shared_session
 from axis.device import AxisDevice
 from axis.errors import (
     ApiError,
     AxisException,
+    DeviceFault,
     Forbidden,
     Unauthorized,
 )
@@ -73,6 +79,8 @@ async def _device(settings: ConnectionSettings) -> AsyncGenerator[AxisDevice]:
         raise OperationError(
             msg, kind=ErrorKind.OPERATION, device_code=exc.code
         ) from None
+    except DeviceFault as exc:
+        raise _refused_call(exc, settings.password) from None
     except Exception as exc:  # noqa: BLE001 - safe application boundary
         raise _failure(exc) from None
 
