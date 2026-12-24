@@ -45,6 +45,11 @@ class DeviceServiceHandler(ApiHandler[Any]):
             raise fault from err
         return response.data
 
+    async def _api_request(self) -> dict[str, Any]:
+        """Check that the service answers. It has no items to keep."""
+        await self.call("GetServiceCapabilities", once=False)
+        return {}
+
     async def _read(self, method: str, **arguments: Any) -> dict[str, Any]:
         """Call a method that only reads the device."""
         return await self.call(method, arguments, once=False)

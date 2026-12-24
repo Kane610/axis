@@ -716,6 +716,99 @@ async def test_siren_stop_command(
     await socket.close()
 
 
+async def test_device_service_commands(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, object]
+) -> None:
+    """A read and a confirmed change reach the service by its own names."""
+    read = AsyncMock(return_value=wire_results["device/service-read"])
+    change = AsyncMock(return_value=wire_results["device/service-change"])
+    monkeypatch.setattr(operations, "read_device_service", read)
+    monkeypatch.setattr(operations, "change_device_service", change)
+    socket = await connect(client)
+    call = {"device": "SERIAL", "service": "intercom"}
+    result = await command(
+        socket, type="device/service-read", method="GetLastTag", **call
+    )
+    assert result == {"id": 1, "result": wire_results["device/service-read"]}
+    assert read.await_args.args[1:] == ("intercom", "GetLastTag", None)
+    await command(
+        socket,
+        type="device/service-read",
+        method="GetTag",
+        arguments={"timestamp": "2026"},
+        **call,
+    )
+    assert read.await_args.args[1:] == ("intercom", "GetTag", {"timestamp": "2026"})
+    result = await command(
+        socket,
+        type="device/service-change",
+        method="RegisterReader",
+        arguments={"ReaderId": "app"},
+        confirmed=True,
+        **call,
+    )
+    assert result == {"id": 1, "result": wire_results["device/service-change"]}
+    assert change.await_args.args[1:] == (
+        "intercom",
+        "RegisterReader",
+        {"ReaderId": "app"},
+    )
+    await socket.close()
+
+
+@pytest.mark.parametrize(
+    ("fields", "code"),
+    [
+        ({"type": "device/service-read"}, "invalid_request"),
+        (
+            {"type": "device/service-read", "service": "intercom", "method": 1},
+            "invalid_request",
+        ),
+        (
+            {
+                "type": "device/service-read",
+                "service": "intercom",
+                "method": "GetTag",
+                "arguments": [],
+            },
+            "invalid_request",
+        ),
+        (
+            {
+                "type": "device/service-change",
+                "service": "intercom",
+                "method": "InjectTag",
+            },
+            "validation",
+        ),
+        (
+            {
+                "type": "device/service-change",
+                "service": "intercom",
+                "method": 1,
+                "confirmed": True,
+            },
+            "validation",
+        ),
+    ],
+)
+async def test_device_service_commands_refuse_unclear_requests(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    fields: dict[str, object],
+    code: str,
+) -> None:
+    """Nothing is sent without a method, valid arguments, and confirmation."""
+    call = AsyncMock()
+    monkeypatch.setattr(operations, "read_device_service", call)
+    monkeypatch.setattr(operations, "change_device_service", call)
+    socket = await connect(client)
+    result = await command(socket, device="SERIAL", **fields)
+    assert result["error"]["code"] == code
+    call.assert_not_awaited()
+    await socket.close()
+
+
 async def test_siren_config_command_routes_each_action(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, object]
 ) -> None:

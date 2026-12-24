@@ -328,6 +328,10 @@
   },
   "device/siren-start": { "light_id": null, "siren_id": 1 },
   "device/siren-config": { "task_id": "7" },
+  "device/service-read": {
+    "Tag": { "TagUid": "CA4DDA7A", "BitCount": 32, "ReaderId": "Internal" }
+  },
+  "device/service-change": { "Timeout": 60 },
   "device/requests": [
     {
       "started_at": 1766500000.123,

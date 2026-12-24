@@ -126,6 +126,19 @@ async def test_call(http_route_mock, service: Service) -> None:
     }
 
 
+async def test_check_that_a_service_answers(http_route_mock, service: Service) -> None:
+    """Updating the handler tells whether the device has the service, and keeps nothing."""
+    route = http_route_mock.post("/vapix/test").respond(json={"Capabilities": {}})
+    assert await service.update()
+    assert len(service) == 0
+    assert json.loads(route.calls.last.request.content) == {
+        "axtest:GetServiceCapabilities": {}
+    }
+    service.initialized = False
+    route.respond(status_code=404)
+    assert not await service.update()
+
+
 async def test_call_by_name(http_route_mock, service: Service) -> None:
     """Any method can be called with JSON data, also one the library does not know."""
     route = http_route_mock.post("/vapix/test").respond(json={"New": 1})

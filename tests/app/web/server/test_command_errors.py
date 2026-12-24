@@ -65,6 +65,8 @@ TIMEOUT_MESSAGES = {
     "device/restart": "Restart outcome is unknown. Check the device before trying again.",
     "device/requests": TIMEOUT,
     "device/requests-clear": TIMEOUT,
+    "device/service-change": "The outcome of the change is unknown. Refresh before trying again.",
+    "device/service-read": TIMEOUT,
     "device/settings": TIMEOUT,
     "device/siren-config": "Siren and light change outcome is unknown. Refresh the configuration before trying again.",
     "device/siren-start": "Start outcome is unknown. Refresh the siren status before trying again.",
