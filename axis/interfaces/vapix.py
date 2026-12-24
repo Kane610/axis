@@ -812,7 +812,7 @@ class Vapix:
                 )
 
             LOGGER.debug("status=%s headers=%s", status_code, response_headers)
-            raise_error(status_code)
+            raise_error(status_code, response_content)
 
         if not allow_redirects and status_code >= 300:
             msg = "Unexpected device redirect."

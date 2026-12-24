@@ -34,13 +34,51 @@ class HttpError(AxisException):
 
     ``status`` holds the code when the first argument is one, as when raised
     by ``raise_error``; it is None for errors raised with a message instead.
-    Subclasses name the statuses callers handle differently.
+    ``body`` is what the device wrote in its answer, which can say why, and is
+    empty when there is nothing. Subclasses name the statuses callers handle
+    differently.
     """
+
+    body: bytes = b""
 
     def __init__(self, *args: object) -> None:
         """Keep the arguments unchanged and read the status from the first."""
         super().__init__(*args)
         self.status: int | None = args[0] if args and type(args[0]) is int else None
+
+
+class DeviceFault(HttpError):
+    """A device service refused a call and said why, most often with HTTP 400.
+
+    Raised by the Intercom service and the Call service. ``code`` tells what kind
+    of fault it is, such as ``ter:InvalidArgVal``, sometimes with a ``sub_code``.
+    ``reason`` is a short text for the kind, and ``message`` says what was wrong
+    with this call. All of them are empty when the device leaves them out.
+    """
+
+    def __init__(
+        self,
+        status: int,
+        *,
+        fault: str = "",
+        code: str = "",
+        sub_code: str = "",
+        reason: str = "",
+        message: str = "",
+    ) -> None:
+        """Keep what the device said about the call."""
+        super().__init__(status)
+        self.fault = fault
+        self.code = code
+        self.sub_code = sub_code
+        self.reason = reason
+        self.message = message
+
+    def __str__(self) -> str:
+        """Say what the device answered, without the call itself."""
+        what = self.message or self.reason or "no reason given"
+        codes = "/".join(code for code in (self.code, self.sub_code) if code)
+        return f"Device refused the call: {what}" + (f" ({codes})" if codes else "")
 
 
 class Unauthorized(HttpError):
@@ -75,11 +113,13 @@ ERRORS = {
 }
 
 
-def raise_error(error: int) -> None:
-    """Raise the exception for an HTTP error status.
+def raise_error(error: int, body: bytes = b"") -> None:
+    """Raise the exception for an HTTP error status, with the answer's body.
 
     Mapped codes raise their own class, 5xx raises ServerError, and any other
     code raises HttpError.
     """
     cls = ERRORS.get(error, ServerError if 500 <= error <= 599 else HttpError)
-    raise cls(error)
+    exc = cls(error)
+    exc.body = body
+    raise exc

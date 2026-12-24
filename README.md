@@ -1561,14 +1561,20 @@ AxisException
     ├── Forbidden             403
     ├── PathNotFound          404
     ├── MethodNotAllowed      405
-    └── ServerError           any 5xx: the device is busy, starting or failing
+    ├── ServerError           any 5xx: the device is busy, starting or failing
+    └── DeviceFault           a service refused the call (.code, .sub_code, .message)
 ```
 
 An HTTP status never raises `RequestError`, so code that treats `RequestError`
 as "cannot connect" keeps doing so. A `ServerError` is often temporary: retry
 later rather than asking for new credentials. A status without its own class
 raises `HttpError`; read `.status` for the code. `.status` is None when the
-library raises one of these classes with a message instead of a status.
+library raises one of these classes with a message instead of a status. `.body`
+is what the device wrote in its answer.
+
+The Intercom service and the Call service say why they refuse a call, which is a
+`DeviceFault`: `.code` is the kind, such as `ter:InvalidArgVal`, and `.message`
+says what was wrong. A refused login stays `Unauthorized` or `Forbidden`.
 
 ## Event Instance Model Notes
 

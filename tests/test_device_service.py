@@ -1,0 +1,215 @@
+"""Test the base that the Intercom service and the Call service share.
+
+pytest --cov-report term-missing --cov=axis.models.device_service tests/test_device_service.py
+"""
+
+from dataclasses import dataclass
+import json
+from typing import TYPE_CHECKING, Any
+
+import pytest
+
+from axis.errors import (
+    DeviceFault,
+    Forbidden,
+    HttpError,
+    PathNotFound,
+    ResponseError,
+    ServerError,
+    Unauthorized,
+    raise_error,
+)
+from axis.interfaces.device_service import DeviceServiceHandler
+from axis.models.device_service import (
+    ServiceType,
+    named,
+    named_list,
+    read_fault,
+    read_list,
+    read_object,
+)
+
+if TYPE_CHECKING:
+    from axis.device import AxisDevice
+
+FAULT = {
+    "Fault": "env:Sender",
+    "FaultCode": "ter:InvalidArgVal",
+    "FaultSubCode": None,
+    "FaultReason": "Invalid argument",
+    "FaultMsg": "BeeperVolume should be <= 100",
+}
+
+
+@dataclass
+class Part(ServiceType):
+    """A type inside another type."""
+
+    pin: str | None = named("Pin", str)
+
+
+@dataclass
+class Whole(ServiceType):
+    """A type with every kind of field."""
+
+    enabled: bool | None = named("Enabled", bool)
+    gain: int | None = named("Gain", int)
+    names: list[str] | None = named_list("Names", str)
+    part: Part | None = named("Part", Part)
+    parts: list[Part] | None = named_list("Parts", Part)
+
+
+class Service(DeviceServiceHandler):
+    """A service with a prefix, as the Call service has."""
+
+    service_path = "/vapix/test"
+    prefix = "axtest:"
+
+
+@pytest.fixture
+def service(axis_device: AxisDevice) -> Service:
+    """Return a handler for a service that only exists here."""
+    return Service(axis_device.vapix)
+
+
+def test_type_reads_and_writes_the_devices_names() -> None:
+    """Fields have the library's names in Python and the device's names in JSON."""
+    data = {
+        "Enabled": False,
+        "Gain": 0,
+        "Names": [],
+        "Part": {"Pin": "I1"},
+        "Parts": [{"Pin": "I2"}, {}],
+    }
+    whole = Whole.decode(data)
+    assert whole == Whole(
+        enabled=False, gain=0, names=[], part=Part(pin="I1"), parts=[Part("I2"), Part()]
+    )
+    assert whole.encode() == data
+    assert Whole().encode() == {}
+
+
+def test_type_keeps_what_it_does_not_know() -> None:
+    """New fields, other types and null survive being read and written."""
+    data: dict[str, Any] = {
+        "Enabled": 1,
+        "Gain": "5",
+        "Names": ["a", 1],
+        "Part": {"Pin": "I1", "New": {"deep": [1]}},
+        "Parts": [{"Pin": "I2"}, "text"],
+        "Added": None,
+    }
+    whole = Whole.decode(data)
+    assert (whole.enabled, whole.gain, whole.names, whole.parts) == (None,) * 4
+    assert whole.part == Part(pin="I1", other={"New": {"deep": [1]}})
+    assert whole.encode() == data
+    whole.gain = 6
+    assert whole.encode() == {**data, "Gain": 6}
+    assert Whole.decode({"Names": "a", "Part": []}).encode() == {
+        "Names": "a",
+        "Part": [],
+    }
+
+
+async def test_call(http_route_mock, service: Service) -> None:
+    """The method is the only field, and arguments that are None are left out."""
+    route = http_route_mock.post("/vapix/test").respond(json={"Done": True})
+    reply = await service._read("Do", Id="1", Part=Part(pin="I1"), Left=None)
+    assert reply == {"Done": True}
+    assert json.loads(route.calls.last.request.content) == {
+        "axtest:Do": {"Id": "1", "Part": {"Pin": "I1"}}
+    }
+    assert route.calls.last.request.headers["Content-Type"] == "application/json"
+    await service._send("Undo", Parts=(Part(pin="I2"),))
+    assert json.loads(route.calls.last.request.content) == {
+        "axtest:Undo": {"Parts": [{"Pin": "I2"}]}
+    }
+
+
+@pytest.mark.parametrize("content", [b"", b"OK", b"[]", b"null"])
+async def test_reply_must_be_an_object(
+    http_route_mock, service: Service, content: bytes
+) -> None:
+    """Anything but a JSON object is an invalid reply."""
+    http_route_mock.post("/vapix/test").respond(content=content)
+    with pytest.raises(ResponseError):
+        await service._read("Do")
+
+
+@pytest.mark.parametrize("status", [400, 404, 500])
+async def test_fault(http_route_mock, service: Service, status: int) -> None:
+    """A refused call says why, whatever HTTP status it has."""
+    http_route_mock.post("/vapix/test").respond(json=FAULT, status_code=status)
+    with pytest.raises(DeviceFault) as raised:
+        await service._send("Do")
+    fault = raised.value
+    assert (fault.status, fault.fault, fault.code) == (
+        status,
+        "env:Sender",
+        "ter:InvalidArgVal",
+    )
+    assert (fault.sub_code, fault.reason, fault.message) == (
+        "",
+        "Invalid argument",
+        "BeeperVolume should be <= 100",
+    )
+    assert str(fault) == (
+        "Device refused the call: BeeperVolume should be <= 100 (ter:InvalidArgVal)"
+    )
+
+
+@pytest.mark.parametrize(("status", "error"), [(401, Unauthorized), (403, Forbidden)])
+async def test_refused_login_is_not_a_fault(
+    http_route_mock, service: Service, status: int, error: type[HttpError]
+) -> None:
+    """Callers that ask for other credentials still can."""
+    http_route_mock.post("/vapix/test").respond(json=FAULT, status_code=status)
+    with pytest.raises(error):
+        await service._read("Do")
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error"),
+    [
+        (404, b"<html>Not found</html>", PathNotFound),
+        (500, b"", ServerError),
+        (400, b'"text"', HttpError),
+        (400, b'{"error": 1}', HttpError),
+    ],
+)
+async def test_other_errors_stay_what_they_are(
+    http_route_mock,
+    service: Service,
+    status: int,
+    body: bytes,
+    error: type[HttpError],
+) -> None:
+    """Without a fault in the answer, the status decides, and the body is kept."""
+    http_route_mock.post("/vapix/test").respond(content=body, status_code=status)
+    with pytest.raises(HttpError) as raised:
+        await service._read("Do")
+    assert type(raised.value) is error
+    assert (raised.value.status, raised.value.body) == (status, body)
+
+
+def test_fault_without_details() -> None:
+    """A fault can lack its codes and texts, and an error can lack its status."""
+    with pytest.raises(HttpError) as raised:
+        raise_error(400, b'{"Fault": "env:Receiver", "FaultSubCode": "ter:Failure"}')
+    fault = read_fault(raised.value)
+    assert fault is not None
+    assert str(fault) == "Device refused the call: no reason given (ter:Failure)"
+    assert str(DeviceFault(400, reason="Busy")) == "Device refused the call: Busy"
+    assert read_fault(HttpError("No status")) is None
+
+
+def test_required_parts_of_a_reply() -> None:
+    """A reply that lacks what it is about is invalid."""
+    reply = {"Whole": {"Gain": 1}, "Names": ["a"], "Parts": [{"Pin": "I1"}]}
+    assert read_object(reply, "Whole", Whole) == Whole(gain=1)
+    assert read_list(reply, "Names", str) == ["a"]
+    assert read_list(reply, "Parts", Part) == [Part("I1")]
+    with pytest.raises(ResponseError):
+        read_object(reply, "Names", Whole)
+    with pytest.raises(ResponseError):
+        read_list(reply, "Whole", str)
