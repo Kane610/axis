@@ -11,8 +11,6 @@ export class AxisDialog extends HTMLElement {
   private preventFileDrops = false;
   private controls: TemplateResult | typeof nothing = nothing;
   private header: TemplateResult | typeof nothing = nothing;
-  private bodyClass = "";
-  private focusClose = false;
   private eventHost: HTMLElement | null = null;
 
   set eventContext(value: HTMLElement) {
@@ -63,16 +61,6 @@ export class AxisDialog extends HTMLElement {
 
   set extraHeader(value: TemplateResult | typeof nothing) {
     this.header = value;
-    this.renderDialog();
-  }
-
-  set contentClass(value: string) {
-    this.bodyClass = value;
-    this.renderDialog();
-  }
-
-  set autofocusClose(value: boolean) {
-    this.focusClose = value;
     this.renderDialog();
   }
 
@@ -127,7 +115,7 @@ export class AxisDialog extends HTMLElement {
               <div class="dialog-controls">
                 ${this.controls}
                 <axis-button
-                  ?autofocus=${this.focusClose}
+                  autofocus
                   ?disabled=${this.disabled}
                   @click=${this.requestClose}
                   >Close</axis-button
@@ -136,7 +124,7 @@ export class AxisDialog extends HTMLElement {
             </header>
             ${this.header}
           </div>
-          <div class="dialog-content ${this.bodyClass}">${this.body}</div>
+          <div class="dialog-content">${this.body}</div>
         </dialog>
       `,
       this,

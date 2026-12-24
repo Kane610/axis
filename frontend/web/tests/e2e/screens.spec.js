@@ -12,10 +12,6 @@ const VARIANTS = [
   { name: "phone", colorScheme: "light", width: 390 },
 ];
 
-// Screens that break a rule today, and in which variants. The step that fixes
-// a screen removes it here; a listed screen that passes fails the run.
-const NOT_YET = {};
-
 /** Buttons, fields and boxes that touch the one above them. */
 function touching() {
   const app = document.querySelector("axis-app").shadowRoot;
@@ -48,6 +44,31 @@ function touching() {
   );
 }
 
+/** Buttons directly in a card, box or section belong in .actions; a row does not. */
+function loose() {
+  const app = document.querySelector("axis-app").shadowRoot;
+  return [
+    ...app.querySelectorAll(
+      ":is(axis-card, section, form, fieldset, details, .stack, .dialog-content, .group:not(.split, .choice, .row-text)) > axis-button",
+    ),
+  ]
+    .filter(
+      (button) =>
+        button.checkVisibility() && !button.parentElement.matches("li"),
+    )
+    .map((button) => button.innerText);
+}
+
+/** Where a dialog's controls stand, counted from its upper end corner. */
+function corner(dialog) {
+  const edge = dialog.querySelector(".dialog-header").getBoundingClientRect();
+  const box = dialog.querySelector(".dialog-controls").getBoundingClientRect();
+  return {
+    top: Math.round(box.top - edge.top),
+    end: Math.round(edge.right - box.right),
+  };
+}
+
 for (const variant of VARIANTS)
   test.describe(variant.name, () => {
     test.use({
@@ -57,7 +78,6 @@ for (const variant of VARIANTS)
     });
     for (const [name, open, answers] of SCREENS)
       test(name, async ({ page }) => {
-        test.fail(Boolean(NOT_YET[name]?.includes(variant.name)));
         await openSample(page, answers);
         await open(page);
         await page.mouse.move(0, 0);
@@ -91,6 +111,10 @@ for (const variant of VARIANTS)
           "content wider than the screen",
         ).toBeLessThanOrEqual(0);
         expect(await page.evaluate(touching)).toEqual([]);
+        expect(await page.evaluate(loose)).toEqual([]);
+        // On a phone, a long name may take the whole row above the controls.
+        if ((await top.count()) && variant.width > 600)
+          expect(await top.evaluate(corner)).toEqual({ top: 16, end: 16 });
 
         // A dialog under another one cannot be used, only seen.
         const { violations } = await new AxeBuilder({ page })

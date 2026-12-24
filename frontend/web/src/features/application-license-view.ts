@@ -5,6 +5,7 @@ import { html, nothing } from "lit";
 import { type Device } from "../data/devices";
 import { confirmation } from "../components/axis-confirmation";
 import { fileDrop } from "../components/file-drop";
+import { message } from "../components/messages";
 import { ApplicationsController } from "./applications";
 import type { ApplicationsViewHost } from "./applications-view";
 
@@ -102,8 +103,8 @@ export class ApplicationLicenseView {
               this.applications.license.error = "Drop one license file.";
             },
           })}
-          ${this.applications.license.error ? html`<p class="error" role="alert">${this.applications.license.error}</p>` : nothing}
-          ${this.applications.applicationPending ? html`<p role="status">${this.applications.license.selection ? "Removing license…" : "Uploading license file…"}</p>` : nothing}
+          ${message("error", this.applications.license.error)}
+          ${message("status", this.applications.applicationPending && (this.applications.license.selection ? "Removing license…" : "Uploading license file…"))}
           <div class="actions">
             <axis-button
               variant="brand"

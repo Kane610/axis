@@ -1274,7 +1274,7 @@ test("event instance buttons open a separate definition modal", async ({
   ).toHaveText("Not reported");
   await expect(otherEvent.getByText("None reported.")).toBeVisible();
   await expect(
-    otherEvent.getByText("Unexpected format; see the raw event definition."),
+    otherEvent.getByText("Unexpected format; see Raw data."),
   ).toBeVisible();
   await otherEvent.getByRole("button", { name: "Close" }).click();
 

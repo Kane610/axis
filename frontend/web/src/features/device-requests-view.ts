@@ -9,6 +9,7 @@ import type { DeviceRequest } from "../data/devices";
 import type { DeviceRequestsController } from "./device-requests";
 import { formatReceived } from "./events";
 import "../components/axis-button";
+import { message } from "../components/messages";
 
 /** The answer in words: the HTTP status, or the error when none came. */
 export function requestOutcome(entry: DeviceRequest): string {
@@ -70,11 +71,7 @@ export function renderDeviceRequests(
       The latest requests this server sent to the device, newest first.
       Passwords and tokens are redacted.
     </p>
-    ${
-      open && requests.error
-        ? html`<p class="error" role="alert">${requests.error}</p>`
-        : nothing
-    }
+    ${message("error", open && requests.error)}
     ${
       open && !entries.length && !requests.error
         ? html`<p>No requests recorded yet.</p>`

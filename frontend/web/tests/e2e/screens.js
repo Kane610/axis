@@ -358,7 +358,12 @@ const ANSWERS = {
       version: "2.0.1",
       status: "Stopped",
       candidates: [
-        candidate("licensed", "2.1.0"),
+        candidate("licensed", "2.1.0", {
+          replacement: {
+            warnings: ["The vendor differs."],
+            findings: [{ kind: "review", message: "The vendor differs." }],
+          },
+        }),
         candidate("licensed", "1.9.0", { ...unsure, downgrade: true }),
       ],
     },
@@ -630,6 +635,23 @@ export const SCREENS = [
     },
   ],
   [
+    "application replacement confirmation",
+    async (page) => {
+      await page.route("http://axis.test/api/application-update", (route) =>
+        route.fulfill({
+          status: 400,
+          json: {
+            error: { message: "The device rejected it.", device_code: 27 },
+          },
+        }),
+      );
+      await openVersions(page);
+      await row(page, "Version 2.1.0");
+      await press(page, "Confirm update");
+      await press(page, "Remove and install");
+    },
+  ],
+  [
     "licenses",
     async (page) => {
       await openView(page, "Applications");
@@ -736,6 +758,7 @@ export const SCREENS = [
       await openInterface(page, "firmware_management");
       await press(page, "Published releases");
       await top(page).getByText("Installed").waitFor();
+      await press(page, "Show 1 older 12.10 release");
     },
   ],
   ["event definitions", (page) => openInterface(page, "event_instances")],

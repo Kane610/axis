@@ -102,10 +102,10 @@ export class DeviceMdnsSdView {
       }
       ${
         changedSinceEdit && !edit?.conflict
-          ? html`<p class="error" role="alert">
-              Settings changed since editing. Discard changes and review the
-              latest values before trying again.
-            </p>`
+          ? message(
+              "error",
+              "Settings changed since editing. Discard changes and review the latest values before trying again.",
+            )
           : nothing
       }
       <section aria-label="mDNS-SD discovery">
@@ -158,18 +158,8 @@ export class DeviceMdnsSdView {
               })
             : nothing
         }
-        ${
-          state.mdnsScanPending
-            ? html`<p role="status">
-                ${state.mdnsScanSerial === device.serial ? "The device is scanning…" : "A scan on another device is still running…"}
-              </p>`
-            : nothing
-        }
-        ${
-          state.mdnsScanError
-            ? html`<p class="error" role="alert">${state.mdnsScanError}</p>`
-            : nothing
-        }
+        ${message("status", state.mdnsScanPending && (state.mdnsScanSerial === device.serial ? "The device is scanning…" : "A scan on another device is still running…"))}
+        ${message("error", state.mdnsScanError)}
         ${
           state.mdnsScanResults
             ? state.mdnsScanResults.length

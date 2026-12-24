@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { sortByName } from "../components/axis-button-list";
+import { message } from "../components/messages";
 import type { ManagedPortSnapshot } from "../data/devices";
 import { formatPirSensitivity } from "./interface-pir";
 import {
@@ -411,7 +412,7 @@ export function renderInterfaceItems(
                               />
                             </label>`,
                       )}
-                      ${!valid ? html`<p class="error" role="alert">Enter valid port settings.</p>` : null}
+                      ${message("error", !valid && "Enter valid port settings.")}
                       <div class="actions">
                         <axis-button
                           variant="brand"
@@ -505,7 +506,7 @@ export function renderInterfaceItems(
                           }}
                         />
                       </label>
-                      ${!valid ? html`<p class="error" role="alert">Enter a sensitivity from 0 to 1.</p>` : null}
+                      ${message("error", !valid && "Enter a sensitivity from 0 to 1.")}
                       <div class="actions">
                         <axis-button
                           variant="brand"

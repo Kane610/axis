@@ -119,14 +119,11 @@ export class PortController {
       },
       portMessage: "",
     });
-    void this.context.host
-      .updateComplete()
-      .then(() =>
-        this.context.host
-          .root()
-          .querySelector<HTMLElement>("[data-port-field]")
-          ?.focus(),
-      );
+    restoreFocus(
+      this.context.host.updateComplete(),
+      () => this.context.host.root(),
+      "[data-port-field]",
+    );
   }
 
   cancel(): void {

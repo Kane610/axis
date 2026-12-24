@@ -153,7 +153,7 @@ export const firmwareUpdatesStyles = css`
 function renderBatch(updates: FirmwareUpdatesController) {
   const jobs = updates.progress?.jobs ?? [];
   return html`
-    <p role="status">${updates.finished} of ${jobs.length} finished</p>
+    ${message("status", `${updates.finished} of ${jobs.length} finished`)}
     ${jobs.map((job) => {
       const device = updates.registered(job.device);
       const graphic = !terminal.has(job.stage)
@@ -477,12 +477,12 @@ function renderSelection(updates: FirmwareUpdatesController) {
         >
       </div>
     </div>
-    ${updates.online.result?.checking ? html`<p role="status">Checking online…</p>` : nothing}
+    ${message("status", updates.online.result?.checking && "Checking online…")}
     ${message("error", updates.online.error || updates.online.result?.error)}
-    ${updates.catalog?.error ? html`<p class="error" role="alert">${updates.catalog.error}</p>` : nothing}
+    ${message("error", updates.catalog?.error)}
     ${!updates.catalog?.folder || (updates.online.result && !updates.online.result.folder) ? html`<p>Configure a firmware folder in Server settings to find and download images.</p>` : nothing}
     ${!updates.showAll && updates.parkedCount ? html`<p class="meta">${updates.parkedCount} parked ${updates.parkedCount === 1 ? "device is" : "devices are"} hidden until newer firmware is known. Show All devices to unpark.</p>` : nothing}
-    ${failed && !updates.showAll ? html`<p class="error" role="alert">Online checks failed for ${failed} device${failed === 1 ? "" : "s"}. Show All devices for details.</p>` : nothing}
+    ${message("error", failed > 0 && !updates.showAll && `Online checks failed for ${failed} device${failed === 1 ? "" : "s"}. Show All devices for details.`)}
     ${
       updates.groups.length
         ? updates.groups.map((group) => renderModel(updates, group))
@@ -585,10 +585,10 @@ export function renderFirmwareUpdates(
     .content=${
       updates.open
         ? html`
-            ${!updates.connected ? html`<p class="warning" role="alert">Disconnected. Progress may be out of date; reconnect to check the server.</p>` : nothing}
-            ${updates.error ? html`<p class="error" role="alert">${updates.error}</p>` : nothing}
-            ${updates.progressError ? html`<p class="error" role="alert">Could not refresh update progress: ${updates.progressError}</p>` : nothing}
-            ${updates.pending ? html`<p role="status">Preparing request…</p>` : nothing}
+            ${message("warning", !updates.connected && "Disconnected. Progress may be out of date; reconnect to check the server.")}
+            ${message("error", updates.error)}
+            ${message("error", updates.progressError && `Could not refresh update progress: ${updates.progressError}`)}
+            ${message("status", updates.pending && "Preparing request…")}
             ${updates.batchView ? renderBatch(updates) : updates.review ? renderReview(updates) : renderSelection(updates)}
           `
         : nothing

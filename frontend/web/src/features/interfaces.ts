@@ -444,14 +444,11 @@ export class InterfacesController implements InterfaceContext {
         view === "Applications"
           ? this.host.openApplications(serial)
           : this.host.showView(serial, view, forceRefresh);
-      void this.host
-        .updateComplete()
-        .then(() =>
-          this.host
-            .root()
-            .querySelector<HTMLElement>(".device-views axis-button.active")
-            ?.focus(),
-        );
+      restoreFocus(
+        this.host.updateComplete(),
+        () => this.host.root(),
+        ".device-views axis-button.active",
+      );
       return opening;
     }
     const refresh =

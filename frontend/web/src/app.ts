@@ -40,6 +40,8 @@ import {
 } from "./features/device-view-reads";
 import { DeviceViewsView } from "./features/device-views-view";
 import { deviceViewsStyles } from "./features/device-views-styles";
+import { restoreFocus } from "./components/focus";
+import { message } from "./components/messages";
 import { deviceName } from "./device-name";
 import { appStyles } from "./app-styles";
 import { EventsView } from "./features/events-view";
@@ -200,13 +202,12 @@ class AxisApp extends LitElement {
       devices: () => this.devices,
       catalog: () => this.serverSettings.state.firmwareCatalog,
       refreshCatalog: () => this.serverSettings.loadFirmwareCatalog(),
-      focusTrigger: () => {
-        void this.updateComplete.then(() =>
-          this.renderRoot
-            .querySelector<HTMLButtonElement>(".updates-trigger")
-            ?.focus(),
-        );
-      },
+      focusTrigger: () =>
+        restoreFocus(
+          this.updateComplete,
+          () => this.renderRoot,
+          ".updates-trigger",
+        ),
     },
     this.connection,
   );
@@ -630,9 +631,7 @@ class AxisApp extends LitElement {
       : this.state.deviceView;
     const warnings = this.deviceViews.warnings(serial, view);
     if (!warnings.length) return nothing;
-    return warnings.map(
-      (warning) => html`<p class="cache-warning" role="status">${warning}</p>`,
-    );
+    return warnings.map((warning) => message("warning", warning));
   }
 
   private viewStatus(view: StatusView, serial: string): ViewStatus {
@@ -735,9 +734,7 @@ class AxisApp extends LitElement {
       this.serverSettings.state.open ||
       this.deviceSettings.registration !== null ||
       this.state.selected !== "";
-    const error = this.state.error
-      ? html`<p class="error" role="alert">${this.state.error}</p>`
-      : nothing;
+    const error = message("error", this.state.error);
     return html`
       <main>
         <header class="app-heading">
@@ -792,7 +789,6 @@ class AxisApp extends LitElement {
         .heading=${this.serverSettings.state.open ? "Server settings" : this.deviceSettings.registration ? this.deviceSettings.registration.name.trim() || this.deviceSettings.registration.host : device ? deviceName(device) : "Device details"}
         .covered=${this.deviceDialogCovered}
         .closeDisabled=${this.deviceSettings.saving || this.serverSettings.state.pending || this.deviceWritePending}
-        .autofocusClose=${true}
         @axis-close=${this.dismissDevice}
         @pointerdown=${(event: PointerEvent) => {
           const dialog = event.target;

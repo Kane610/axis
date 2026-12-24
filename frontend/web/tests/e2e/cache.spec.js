@@ -94,7 +94,7 @@ test("shows saved-cache warnings without failing the view", async ({
   );
   await select(page, "A", requests, 1);
   const dialog = page.getByRole("dialog", { name: "Camera A" });
-  await expect(dialog.locator(".cache-warning")).toHaveText(
+  await expect(dialog.locator("p.warning")).toHaveText(
     "Saved view data is unavailable.",
   );
   await expect(viewStatus(dialog, "Device information")).toHaveAttribute(
@@ -117,7 +117,7 @@ test("shows cache-save warnings while keeping refreshed view data usable", async
   );
   const dialog = page.getByRole("dialog", { name: "Camera A" });
   await expect(dialog.getByText("Live product")).toBeVisible();
-  await expect(dialog.locator(".cache-warning")).toHaveText(
+  await expect(dialog.locator("p.warning")).toHaveText(
     "This Health refresh may not survive a server restart.",
   );
   await expect(viewStatus(dialog, "Device information")).toHaveAttribute(

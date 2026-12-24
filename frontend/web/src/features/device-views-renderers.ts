@@ -255,9 +255,9 @@ export function renderConfigurationApiDetails(
             <h3>${fields.find(([, , kind]) => kind === resource.kind)?.[0]}</h3>
             ${
               resource.pending
-                ? html`<p role="status">Reading from device…</p>`
+                ? message("status", "Reading from device…")
                 : resource.error
-                  ? html`<p class="error" role="alert">${resource.error}</p>`
+                  ? message("error", resource.error)
                   : html`
                       ${
                         resource.kind === "rest_api"
@@ -304,7 +304,7 @@ function renderEventItems(label: string, value: unknown) {
   )
     return html`<section>
       <h3>${label}</h3>
-      <p>Unexpected format; see the raw event definition.</p>
+      <p>Unexpected format; see Raw data.</p>
     </section>`;
   if (!value.items.length)
     return html`<section>
@@ -318,7 +318,7 @@ function renderEventItems(label: string, value: unknown) {
         ${value.items.map((item: unknown) => {
           if (!item || typeof item !== "object" || Array.isArray(item))
             return html`<li class="group">
-              Unexpected item format; see the raw event definition.
+              Unexpected item format; see Raw data.
             </li>`;
           const fields: Record<string, unknown> = Object.fromEntries(
             Object.entries(item),
@@ -345,7 +345,7 @@ function renderEventItems(label: string, value: unknown) {
                       : "None reported"
                     : values == null
                       ? "Not reported"
-                      : "Unexpected format; see the raw event definition."
+                      : "Unexpected format; see Raw data."
                 }
               </dd>
               <dt>Property state</dt>

@@ -4,6 +4,8 @@
  */
 import { html, nothing } from "lit";
 import { type Device } from "../data/devices";
+import { confirmation } from "../components/axis-confirmation";
+import { failedRead, message } from "../components/messages";
 import { ApplicationsController } from "./applications";
 import { joinFacts, signatureLabel } from "../format";
 import type { AcapCandidatesView } from "./application-candidates-view";
@@ -39,31 +41,31 @@ export class ApplicationUpdatesView {
           ${
             recovery
               ? html`
-                  <p class="error" role="alert">${recovery.message}</p>
+                  ${message("error", recovery.message)}
                   <p>
                     Package: ${recovery.candidate.package.filename}
                     (${recovery.candidate.package.version || "unknown version"})
                   </p>
                   ${
                     recovery.status === "checking"
-                      ? html`<p role="status">
-                          Checking installed applications…
-                        </p>`
+                      ? message("status", "Checking installed applications…")
                       : recovery.status === "unavailable"
-                        ? html`<p class="error" role="alert">
-                              Could not check installed
-                              applications${recovery.refreshError ? `: ${recovery.refreshError}` : "."}
-                            </p>
-                            <axis-button
-                              ?disabled=${!connected || this.applications.applicationPending}
-                              @click=${() => this.applications.updates.refreshRecovery(device.serial)}
-                              >Check applications</axis-button
-                            >`
+                        ? failedRead({
+                            error: `Could not check installed applications${recovery.refreshError ? `: ${recovery.refreshError}` : "."}`,
+                            retry: "Check applications",
+                            disabled:
+                              !connected ||
+                              this.applications.applicationPending,
+                            onRetry: () =>
+                              void this.applications.updates.refreshRecovery(
+                                device.serial,
+                              ),
+                          })
                         : recovery.status === "changed"
-                          ? html`<p class="error" role="alert">
-                              The application changed. Close this dialog and
-                              review its current state before continuing.
-                            </p>`
+                          ? message(
+                              "error",
+                              "The application changed. Close this dialog and review its current state before continuing.",
+                            )
                           : recovery.status === "missing"
                             ? html`<p>
                                 The application is no longer installed.
@@ -75,35 +77,49 @@ export class ApplicationUpdatesView {
                     recovery.candidate.replacement &&
                     (recovery.status === "installed" ||
                       recovery.status === "missing")
-                      ? recovery.confirming
-                        ? html` <p>
-                              ${recovery.status === "installed" ? `Remove ${recovery.app.nice_name || recovery.app.name} ${recovery.app.version || "unknown version"} and install ${recovery.candidate.package.version || "unknown version"}? Removal deletes the application's data and settings. The new installation may fail.` : `Install ${recovery.candidate.package.version || "unknown version"}? The device will make the final compatibility and signature checks.`}
-                            </p>
-                            ${this.candidates.renderAcapFindings({ ...recovery.candidate, ...recovery.candidate.replacement })}
-                            <div class="actions">
-                              <axis-button
-                                variant=${recovery.status === "installed" ? "danger" : "brand"}
-                                .busy=${this.applications.applicationPending}
-                                ?disabled=${!connected || this.applications.applicationPending}
-                                @click=${() => this.applications.updates.applyReplacement(device)}
-                                >Confirm
-                                ${recovery.status === "installed" ? "remove and install" : "install"}</axis-button
-                              >
-                              <axis-button
-                                ?disabled=${this.applications.applicationPending}
-                                @click=${() => (this.applications.updates.recovery = { ...recovery, confirming: false })}
-                                >Cancel</axis-button
-                              >
-                            </div>`
-                        : html` <p>
-                              ${recovery.status === "installed" ? "The device rejected this upgrade because the vendor IDs differ. Removing the existing application allows you to try installing this package instead." : "You can install the reviewed package now that the application is absent."}
-                            </p>
+                      ? html`<p>
+                            ${recovery.status === "installed" ? "The device rejected this upgrade because the vendor IDs differ. Removing the existing application allows you to try installing this package instead." : "You can install the reviewed package now that the application is absent."}
+                          </p>
+                          <div class="actions">
                             <axis-button
+                              data-confirms="replacement"
                               variant=${recovery.status === "installed" ? "danger" : "brand"}
-                              ?disabled=${!connected || this.applications.applicationPending}
+                              ?disabled=${!connected || this.applications.applicationPending || recovery.confirming}
                               @click=${() => (this.applications.updates.recovery = { ...recovery, confirming: true })}
                               >${recovery.status === "installed" ? "Remove and install" : "Install"}</axis-button
-                            >`
+                            >
+                          </div>
+                          ${
+                            recovery.confirming
+                              ? confirmation({
+                                  id: "replacement",
+                                  question:
+                                    recovery.status === "installed"
+                                      ? `Remove ${recovery.app.nice_name || recovery.app.name} ${recovery.app.version || "unknown version"} and install ${recovery.candidate.package.version || "unknown version"}?`
+                                      : `Install ${recovery.candidate.package.version || "unknown version"}?`,
+                                  details: html`<p>
+                                      ${recovery.status === "installed" ? "Removal deletes the application's data and settings. The new installation may fail." : "The device will make the final compatibility and signature checks."}
+                                    </p>
+                                    ${this.candidates.renderAcapFindings({ ...recovery.candidate, ...recovery.candidate.replacement })}`,
+                                  confirm: `Confirm ${recovery.status === "installed" ? "remove and install" : "install"}`,
+                                  variant:
+                                    recovery.status === "installed"
+                                      ? "danger"
+                                      : "brand",
+                                  busy: this.applications.applicationPending,
+                                  disabled: !connected,
+                                  onConfirm: () =>
+                                    void this.applications.updates.applyReplacement(
+                                      device,
+                                    ),
+                                  onCancel: () =>
+                                    (this.applications.updates.recovery = {
+                                      ...recovery,
+                                      confirming: false,
+                                    }),
+                                })
+                              : nothing
+                          }`
                       : nothing
                   }
                 `

@@ -20,7 +20,6 @@ const theme = css`
     --axis-font-size-large: 1.125rem;
     --axis-font-size: 1rem;
     --axis-font-size-small: 0.875rem;
-    --axis-font-size-x-small: 0.75rem;
     --axis-font-weight-normal: 400;
     --axis-font-weight-medium: 600;
     --axis-line-height: 1.5;
@@ -35,6 +34,7 @@ const theme = css`
     --axis-control-height: 2.75rem;
     --axis-content-width: 62.5rem;
     --axis-focus-ring: 2px solid var(--axis-color-primary);
+    --axis-focus-ring-offset: 2px;
 
     --wa-font-family-body: var(--axis-font-family);
     --wa-font-size-m: var(--axis-font-size);
@@ -68,7 +68,7 @@ const theme = css`
     --wa-color-mix-hover: var(--axis-color-border) 20%;
     --wa-color-mix-active: var(--axis-color-border) 30%;
     --wa-focus-ring: var(--axis-focus-ring);
-    --wa-focus-ring-offset: var(--axis-space-1);
+    --wa-focus-ring-offset: var(--axis-focus-ring-offset);
 
     font-family: var(--axis-font-family);
     font-size: var(--axis-font-size);
@@ -148,7 +148,6 @@ export const contentStyles = css`
     flex-wrap: wrap;
     align-items: center;
     gap: var(--axis-space-2);
-    margin-block-start: var(--axis-space-2);
   }
   /* A title or text at the start and its controls at the end. */
   .split {
@@ -264,6 +263,6 @@ export const contentStyles = css`
   }
   :focus-visible {
     outline: var(--axis-focus-ring);
-    outline-offset: 2px;
+    outline-offset: var(--axis-focus-ring-offset);
   }
 `;

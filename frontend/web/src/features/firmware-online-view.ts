@@ -35,7 +35,7 @@ export function renderOnlineFirmware(
     ${message("error", checkError(result))}
     ${message("error", online.error || online.result?.error)}
     ${newer && online.result && !online.result.folder ? html`<p>Choose a firmware folder in Server settings to download.</p>` : nothing}
-    ${online.result?.checking ? html`<p role="status">Checking online…</p>` : nothing}
+    ${message("status", online.result?.checking && "Checking online…")}
   </section>`;
 }
 
@@ -177,7 +177,7 @@ export function renderPublishedReleasesDialog(
       serial
         ? html`
             ${message("error", online.listingError)}
-            ${!listing && !online.listingError ? html`<p role="status">Listing releases…</p>` : nothing}
+            ${message("status", !listing && !online.listingError && "Listing releases…")}
             ${message("error", listing?.error)}
             ${listing && !listing.error && !releases.length ? html`<p>No releases are published for ${listing.model}.</p>` : nothing}
             ${listing && !online.result?.folder ? html`<p>Choose a firmware folder in Server settings to download.</p>` : nothing}

@@ -160,7 +160,7 @@ test("opens Applications directly using lightweight discovery and reuses its API
   await expect(
     dialog.getByRole("heading", { name: "Installed applications" }),
   ).toBeVisible();
-  await expect(dialog.locator(".cache-warning")).toHaveText(
+  await expect(dialog.locator("p.warning")).toHaveText(
     "This Applications refresh may not survive a server restart.",
   );
   await views.getByRole("button", { name: "APIs", exact: true }).click();
@@ -2430,7 +2430,10 @@ test("application refresh keeps cached policy and updates when partial reads fai
   ).toBeVisible();
   await expect(policy).toBeChecked();
   await expect(policy).toBeDisabled();
-  await expect(dialog.getByRole("alert")).toContainText("Catalog unavailable.");
+  await expect(dialog.getByRole("alert")).toContainText([
+    "Policy read failed.",
+    "Catalog unavailable.",
+  ]);
   await expect(status).toHaveAttribute("state", "error");
   await expect(status).toHaveAttribute("title", lastRefresh);
   await expect(row).toBeEnabled();
@@ -2452,7 +2455,10 @@ test("application refresh keeps cached policy and updates when partial reads fai
   await expect(
     dialog.getByText("Policy: Unavailable: Policy read failed."),
   ).toBeVisible();
-  await expect(dialog.getByRole("alert")).toContainText("Catalog unavailable.");
+  await expect(dialog.getByRole("alert")).toContainText([
+    "Policy read failed.",
+    "Catalog unavailable.",
+  ]);
   await applications.click();
   await expect.poll(() => requests.length).toBe(7);
   await respond(page, requests[5], undefined, {

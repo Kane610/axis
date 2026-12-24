@@ -2,6 +2,7 @@
  * Upgrades, rolls back, commits and purges device firmware from the interface
  * details.
  */
+import { restoreFocus } from "../components/focus";
 import { LatestRequest } from "../controllers/latest-request";
 import {
   firmwareAction,
@@ -146,14 +147,11 @@ export class FirmwareController {
       firmwareFileError: "",
       firmwareDragging: false,
     });
-    void this.context.host
-      .updateComplete()
-      .then(() =>
-        this.context.host
-          .root()
-          .querySelector<HTMLElement>(".firmware-upgrade-trigger")
-          ?.focus(),
-      );
+    restoreFocus(
+      this.context.host.updateComplete(),
+      () => this.context.host.root(),
+      ".firmware-upgrade-trigger",
+    );
   };
 
   selectFile(files: FileList | null): void {
@@ -274,14 +272,11 @@ export class FirmwareController {
       });
       await this.context.read(serial, "firmware_management");
       if (action === "upgrade")
-        void this.context.host
-          .updateComplete()
-          .then(() =>
-            this.context.host
-              .root()
-              .querySelector<HTMLElement>(".firmware-upgrade-trigger")
-              ?.focus(),
-          );
+        restoreFocus(
+          this.context.host.updateComplete(),
+          () => this.context.host.root(),
+          ".firmware-upgrade-trigger",
+        );
     }
   };
 }

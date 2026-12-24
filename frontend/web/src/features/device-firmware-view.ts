@@ -9,6 +9,7 @@ import type { FirmwareAction, FirmwareMatch } from "../data/devices";
 import { renderOnlineFirmware } from "./firmware-online-view";
 import { confirmation } from "../components/axis-confirmation";
 import { fileDrop } from "../components/file-drop";
+import { message } from "../components/messages";
 import { formatMoment, joinFacts } from "../format";
 import type { ViewHost } from "./device-views-view";
 import { newerFirst } from "./firmware-versions";
@@ -22,9 +23,7 @@ export class DeviceFirmwareView {
 
   renderFirmware(device: Device, connected: boolean, value: unknown) {
     if (!isFirmwareInfo(value))
-      return html`<p class="error" role="alert">
-        Invalid firmware status response.
-      </p>`;
+      return message("error", "Invalid firmware status response.");
     const state = this.interfaces.state;
     const status = value.status;
     const legacy = status.active_firmware_part === null;
@@ -290,7 +289,7 @@ export class DeviceFirmwareView {
         @axis-close=${firmware.closeUpgrade}
         @axis-cancel=${firmware.closeUpgrade}
         .content=${html`
-          ${!enabled && !state.firmwarePending ? html`<p class="error" role="alert">Firmware status is not fresh, the device is disconnected, or the active firmware needs to be committed. Close this dialog and refresh the interface before upgrading.</p>` : nothing}
+          ${message("error", !enabled && !state.firmwarePending && "Firmware status is not fresh, the device is disconnected, or the active firmware needs to be committed. Close this dialog and refresh the interface before upgrading.")}
           <fieldset ?disabled=${!enabled}>
             <legend><h3>1 · Choose an image</h3></legend>
             ${matches.map(
@@ -483,8 +482,8 @@ export class DeviceFirmwareView {
                 : nothing
             }
           </section>
-          ${state.firmwareFileError ? html`<p class="error" role="alert">${state.firmwareFileError}</p>` : nothing}
-          ${state.firmwarePending ? html`<p role="status">Uploading firmware and requesting upgrade…</p>` : nothing}
+          ${message("error", state.firmwareFileError)}
+          ${message("status", state.firmwarePending && "Uploading firmware and requesting upgrade…")}
           <p class="meta">firmware_management · upgrade</p>
           <div class="actions">
             <axis-button

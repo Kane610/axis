@@ -114,7 +114,7 @@ export class ApplicationsView {
             ? message("error", this.applications.applicationSupportError)
             : this.applications.applicationSupported === false
               ? html`<p>Applications are not supported by this device.</p>`
-              : html`<p role="status">Checking application support…</p>`
+              : message("status", "Checking application support…")
         }
         ${
           this.applications.applicationSupportError ||
@@ -247,11 +247,13 @@ export class ApplicationsView {
         ${
           this.applications.applicationSupported !== true
             ? html`${this.applications.applicationSupportError ? message("error", this.applications.applicationSupportError) : message("status", "Application support must be checked before making changes.")}
-                <axis-button
-                  ?disabled=${!connected || this.applications.applicationSupportPending !== null}
-                  @click=${() => this.applications.openApplications(device.serial, true)}
-                  >Retry support check</axis-button
-                >`
+                <div class="actions">
+                  <axis-button
+                    ?disabled=${!connected || this.applications.applicationSupportPending !== null}
+                    @click=${() => this.applications.openApplications(device.serial, true)}
+                    >Retry support check</axis-button
+                  >
+                </div>`
             : nothing
         }
         <div class="split">
@@ -278,13 +280,12 @@ export class ApplicationsView {
         </div>
         ${
           !this.applications.applications && cachedApplications !== undefined
-            ? html`<p role="status">
-                ${
-                  cachedApplications?.length
-                    ? "Saved application summary. Details and actions require a live refresh."
-                    : "Saved summary reports no installed applications. Refresh to confirm current state."
-                }
-              </p>`
+            ? message(
+                "status",
+                cachedApplications?.length
+                  ? "Saved application summary. Details and actions require a live refresh."
+                  : "Saved summary reports no installed applications. Refresh to confirm current state.",
+              )
             : nothing
         }
         <div class="stack">
@@ -332,15 +333,14 @@ export class ApplicationsView {
           ${
             this.applications.applicationPolicy === null ||
             this.applications.applicationPolicyStale
-              ? html`<p role="status">
-                    Policy:
-                    ${this.applications.applicationPolicyError || "Refresh required."}
-                  </p>
-                  <axis-button
-                    ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationPending || this.applications.installation.open || this.applications.license.open}
-                    @click=${() => this.applications.loadApplicationInfo(device.serial)}
-                    >Refresh application information</axis-button
-                  >`
+              ? html`${message(this.applications.applicationPolicyError ? "error" : "status", `Policy: ${this.applications.applicationPolicyError || "Refresh required."}`)}
+                  <div class="actions">
+                    <axis-button
+                      ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationPending || this.applications.installation.open || this.applications.license.open}
+                      @click=${() => this.applications.loadApplicationInfo(device.serial)}
+                      >Refresh application information</axis-button
+                    >
+                  </div>`
               : nothing
           }
         </div>
@@ -356,18 +356,23 @@ export class ApplicationsView {
               )}
               ${
                 !this.applications.applicationFailed && stopped
-                  ? html`<axis-button
-                      .busy=${this.applications.applicationPending}
-                      ?disabled=${controlsDisabled}
-                      @click=${() => {
-                        this.applications.selectedApplication = stopped;
-                        void this.applications.applyApplicationAction(device, {
-                          app: stopped,
-                          action: "start",
-                        });
-                      }}
-                      >Start ${stopped.nice_name || stopped.name}</axis-button
-                    >`
+                  ? html`<div class="actions">
+                      <axis-button
+                        .busy=${this.applications.applicationPending}
+                        ?disabled=${controlsDisabled}
+                        @click=${() => {
+                          this.applications.selectedApplication = stopped;
+                          void this.applications.applyApplicationAction(
+                            device,
+                            {
+                              app: stopped,
+                              action: "start",
+                            },
+                          );
+                        }}
+                        >Start ${stopped.nice_name || stopped.name}</axis-button
+                      >
+                    </div>`
                   : nothing
               }`
             : nothing
@@ -378,12 +383,14 @@ export class ApplicationsView {
           (this.applications.applicationFailed &&
             this.applications.applications !== null)
             ? html`${this.applications.applicationListError && !this.applications.applicationMessage ? message("error", this.applications.applicationListError) : nothing}
-                ${this.applications.applicationsStale ? html`<p role="status">Application list may be out of date.</p>` : nothing}
-                <axis-button
-                  ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updates.app !== null}
-                  @click=${() => this.applications.loadApplications(device.serial)}
-                  >Refresh applications</axis-button
-                >`
+                ${message("status", this.applications.applicationsStale && "Application list may be out of date.")}
+                <div class="actions">
+                  <axis-button
+                    ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updates.app !== null}
+                    @click=${() => this.applications.loadApplications(device.serial)}
+                    >Refresh applications</axis-button
+                  >
+                </div>`
             : nothing
         }
         ${this.applications.applications?.length === 0 ? html`<p>No applications installed.</p>` : nothing}
@@ -396,15 +403,18 @@ export class ApplicationsView {
                         "error",
                         `Update check failed: ${this.applications.applicationUpdatesError}`,
                       )
-                    : html`<p role="status">
-                        Update information may be out of date.
-                      </p>`
+                    : message(
+                        "status",
+                        "Update information may be out of date.",
+                      )
                 }
-                <axis-button
-                  ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationUpdatesLoading || this.applications.applicationPending}
-                  @click=${() => this.applications.loadAcapUpdates(device.serial)}
-                  >Retry update check</axis-button
-                >`
+                <div class="actions">
+                  <axis-button
+                    ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationUpdatesLoading || this.applications.applicationPending}
+                    @click=${() => this.applications.loadAcapUpdates(device.serial)}
+                    >Retry update check</axis-button
+                  >
+                </div>`
             : nothing
         }
         <axis-button-list
@@ -472,17 +482,17 @@ export class ApplicationsView {
                   ${this.applications.applicationMessage ? html`${outcome(this.applications.applicationMessage, this.applications.applicationFailed)}` : nothing}
                   ${
                     this.applications.applicationsStale
-                      ? html`<p role="status">
-                            Application details may be out of date.
-                          </p>
-                          <axis-button
-                            ?disabled=${!connected || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updates.app !== null}
-                            @click=${() => this.applications.loadApplications(device.serial)}
-                            >Refresh applications</axis-button
-                          >`
+                      ? html`${message("status", "Application details may be out of date.")}
+                          <div class="actions">
+                            <axis-button
+                              ?disabled=${!connected || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updates.app !== null}
+                              @click=${() => this.applications.loadApplications(device.serial)}
+                              >Refresh applications</axis-button
+                            >
+                          </div>`
                       : nothing
                   }
-                  ${this.applications.applicationSupportError ? html`<p class="error" role="alert">${this.applications.applicationSupportError} Close this dialog to retry the support check.</p>` : this.applications.applicationSupported === false ? html`<p class="error" role="alert">Applications are not supported by this device. Close this dialog to retry the support check.</p>` : nothing}
+                  ${message("error", this.applications.applicationSupportError ? `${this.applications.applicationSupportError} Close this dialog to retry the support check.` : this.applications.applicationSupported === false && "Applications are not supported by this device. Close this dialog to retry the support check.")}
                   <dl>
                     <dt>Package</dt>
                     <dd>${app.name}</dd>

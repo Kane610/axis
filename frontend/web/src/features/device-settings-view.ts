@@ -25,7 +25,7 @@ export class DeviceSettingsView {
       <axis-card>
         <h3>Device settings</h3>
         <p>These settings affect how Axis connects, not the device itself.</p>
-        ${!value && this.controller.settingsError ? html`<p class="error" role="alert">${this.controller.settingsError}</p>` : nothing}
+        ${message("error", !value && this.controller.settingsError)}
         ${
           value
             ? this.renderSettingsForm(value)
@@ -35,7 +35,7 @@ export class DeviceSettingsView {
                     >Back</axis-button
                   >
                 </div>`
-              : html`<p role="status">Reading settings…</p>`
+              : message("status", "Reading settings…")
         }
       </axis-card>
     `;

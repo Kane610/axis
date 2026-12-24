@@ -153,7 +153,6 @@ export class EventsView {
         .dialogClass=${"event-log-dialog"}
         .heading=${topic === null ? "All events" : eventTopicLabel(topic).title}
         .subheading=${"Live events"}
-        .autofocusClose=${true}
         @axis-close=${this.closeEventLog}
         @axis-cancel=${this.closeEventLog}
         .content=${topic === null ? this.renderAllEvents() : this.renderTopicEvents(topic)}

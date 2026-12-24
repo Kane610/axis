@@ -1,6 +1,7 @@
 /**
  * Removes and uploads application licenses from the Applications view.
  */
+import { restoreFocus } from "../components/focus";
 import {
   removeApplicationLicense,
   uploadApplicationLicense,
@@ -65,14 +66,11 @@ export class ApplicationLicenseController {
     } finally {
       this.applications.applicationPending = false;
       if (!this.open)
-        void this.applications.host
-          .updateComplete()
-          .then(() =>
-            this.applications.host
-              .root()
-              .querySelector<HTMLElement>(".license-trigger")
-              ?.focus(),
-          );
+        restoreFocus(
+          this.applications.host.updateComplete(),
+          () => this.applications.host.root(),
+          ".license-trigger",
+        );
     }
   }
 
@@ -86,14 +84,11 @@ export class ApplicationLicenseController {
     this.file = null;
     this.error = "";
     this.dragging = false;
-    void this.applications.host
-      .updateComplete()
-      .then(() =>
-        this.applications.host
-          .root()
-          .querySelector<HTMLElement>(".license-trigger")
-          ?.focus(),
-      );
+    restoreFocus(
+      this.applications.host.updateComplete(),
+      () => this.applications.host.root(),
+      ".license-trigger",
+    );
   }
 
   selectFile(files: FileList | null): void {
@@ -154,14 +149,11 @@ export class ApplicationLicenseController {
     } finally {
       this.applications.applicationPending = false;
       if (!this.open)
-        void this.applications.host
-          .updateComplete()
-          .then(() =>
-            this.applications.host
-              .root()
-              .querySelector<HTMLElement>(".license-trigger")
-              ?.focus(),
-          );
+        restoreFocus(
+          this.applications.host.updateComplete(),
+          () => this.applications.host.root(),
+          ".license-trigger",
+        );
     }
   }
 }

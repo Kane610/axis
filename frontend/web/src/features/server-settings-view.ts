@@ -186,8 +186,8 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
                               >
                                 <h4>Browse server folders</h4>
                                 ${settings.state.folderBrowser ? html`<p>Current folder: ${settings.state.folderBrowser.path}</p>` : nothing}
-                                ${settings.state.folderBrowserPending ? html`<p role="status">Reading folders…</p>` : nothing}
-                                ${settings.state.folderBrowserError ? html`<p class="error" role="alert">${settings.state.folderBrowserError}</p>` : nothing}
+                                ${message("status", settings.state.folderBrowserPending && "Reading folders…")}
+                                ${message("error", settings.state.folderBrowserError)}
                                 <div class="actions">
                                   <axis-button
                                     type="button"
@@ -260,8 +260,8 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
                                   >Scan ACAP folder</axis-button
                                 >
                               </div>
-                              ${settings.state.catalogError ? html`<p class="error" role="alert">${settings.state.catalogError}</p>` : nothing}
-                              ${settings.state.catalog?.errors.map((error) => html`<p class="error" role="alert">${error.filename}: ${error.message}</p>`)}
+                              ${message("error", settings.state.catalogError)}
+                              ${settings.state.catalog?.errors.map((error) => message("error", `${error.filename}: ${error.message}`))}
                               ${
                                 settings.state.catalog
                                   ? html`<p>
@@ -315,8 +315,8 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
                                   >Scan firmware folder</axis-button
                                 >
                               </div>
-                              ${settings.state.firmwareCatalogError ? html`<p class="error" role="alert">${settings.state.firmwareCatalogError}</p>` : nothing}
-                              ${settings.state.firmwareCatalog?.errors.map((error) => html`<p class="error" role="alert">${error.filename}: ${error.message}</p>`)}
+                              ${message("error", settings.state.firmwareCatalogError)}
+                              ${settings.state.firmwareCatalog?.errors.map((error) => message("error", `${error.filename}: ${error.message}`))}
                               ${
                                 settings.state.firmwareCatalog
                                   ? html`<p>
@@ -356,13 +356,7 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
                         files. Views already open may keep their in-memory
                         content.
                       </p>
-                      ${
-                        settings.state.cacheClearSucceeded
-                          ? html`<p role="status">
-                              Saved device-view data has been cleared.
-                            </p>`
-                          : nothing
-                      }
+                      ${message("status", settings.state.cacheClearSucceeded && "Saved device-view data has been cleared.")}
                       <div class="actions">
                         <axis-button
                           data-confirms="cache"

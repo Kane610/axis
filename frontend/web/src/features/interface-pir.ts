@@ -27,14 +27,11 @@ export class PirController {
       },
       pirMessage: "",
     });
-    void this.context.host
-      .updateComplete()
-      .then(() =>
-        this.context.host
-          .root()
-          .querySelector<HTMLInputElement>("[data-pir-slider]")
-          ?.focus(),
-      );
+    restoreFocus(
+      this.context.host.updateComplete(),
+      () => this.context.host.root(),
+      "[data-pir-slider]",
+    );
   }
 
   cancel(): void {

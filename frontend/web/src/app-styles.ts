@@ -120,6 +120,9 @@ export const appStyles = css`
     padding: var(--axis-space-4);
     border-block-end: var(--axis-border-width) solid var(--axis-color-border);
   }
+  .dialog-header > :where(:not(:first-child)) {
+    margin-block-start: var(--axis-space-2);
+  }
   /*
    * The controls stay in the corner and the title wraps between words beside
    * them. It takes the whole row only when one word is too long for that.
@@ -184,9 +187,6 @@ export const appStyles = css`
   }
   dialog[data-covered] > .dialog-content {
     overflow: hidden;
-  }
-  .cache-warning {
-    color: var(--axis-color-warning);
   }
   fieldset {
     border: 0;

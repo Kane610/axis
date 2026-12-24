@@ -360,7 +360,6 @@ export class DeviceViewsView {
         .heading=${displayName || "Interface details"}
         .subheading=${name ? joinFacts("Interface", interfaceItem && interfaceIdentity(interfaceItem)) : ""}
         .covered=${definition.covered?.() ?? false}
-        .autofocusClose=${true}
         .closeDisabled=${this.interfaces.state.firmwarePending}
         @axis-close=${this.interfaces.close}
         @axis-cancel=${this.interfaces.close}
@@ -402,7 +401,6 @@ export class DeviceViewsView {
         .dialogClass=${"configuration-api-details-dialog"}
         .heading=${configurationEntry ? configurationApiName(configurationEntry.api_id) : "API details"}
         .subheading=${configurationEntry ? joinFacts("Device Configuration API", `${configurationEntry.api_id} ${configurationEntry.major_version}`) : ""}
-        .autofocusClose=${true}
         @axis-close=${this.interfaces.closeConfigurationApi}
         @axis-cancel=${this.interfaces.closeConfigurationApi}
         .content=${
@@ -429,7 +427,6 @@ export class DeviceViewsView {
         .dialogClass=${"event-instance-details-dialog"}
         .heading=${eventLabel?.title ?? "Event details"}
         .subheading=${eventLabel ? joinFacts("Event definition", eventLabel.subtitle) : ""}
-        .autofocusClose=${true}
         @axis-close=${this.interfaces.closeEvent}
         @axis-cancel=${this.interfaces.closeEvent}
         .content=${
@@ -690,26 +687,30 @@ export class DeviceViewsView {
           this.host.state.deviceView === "APIs" &&
           configurationAdvertised &&
           configurationError
-            ? html`<p class="error" role="alert">
-                  Device Configuration discovery failed: ${configurationError}
-                </p>
-                <axis-button
-                  ?disabled=${!connected || this.views.pending(device.serial, this.interfaces.readKey("device_configuration"))}
-                  @click=${() => this.interfaces.refreshConfigurationCatalog(device.serial)}
-                  >Retry Device Configuration</axis-button
-                >`
+            ? failedRead({
+                error: `Device Configuration discovery failed: ${configurationError}`,
+                retry: "Retry Device Configuration",
+                disabled:
+                  !connected ||
+                  this.views.pending(
+                    device.serial,
+                    this.interfaces.readKey("device_configuration"),
+                  ),
+                onRetry: () =>
+                  this.interfaces.refreshConfigurationCatalog(device.serial),
+              })
             : nothing
         }
-        ${
+        ${message(
+          "status",
           this.host.state.deviceView === "APIs" &&
-          configurationAdvertised &&
-          this.views.pending(
-            device.serial,
-            this.interfaces.readKey("device_configuration"),
-          )
-            ? html`<p role="status">Reading Device Configuration APIs…</p>`
-            : nothing
-        }
+            configurationAdvertised &&
+            this.views.pending(
+              device.serial,
+              this.interfaces.readKey("device_configuration"),
+            ) &&
+            "Reading Device Configuration APIs…",
+        )}
         ${
           this.host.state.deviceView === "APIs" &&
           configurationAdvertised &&

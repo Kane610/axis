@@ -5,6 +5,7 @@
 import { html, nothing } from "lit";
 import { fileDrop } from "../components/file-drop";
 import { restoreFocus } from "../components/focus";
+import { message } from "../components/messages";
 import { joinFacts, signatureLabel } from "../format";
 import { type AcapCandidate, type Device } from "../data/devices";
 import { sortByName } from "../components/axis-button-list";
@@ -64,8 +65,8 @@ export class ApplicationInstallationView {
             </p>
           </details>
           <h3>Available server packages</h3>
-          ${this.applications.installation.candidatesLoading ? html`<p role="status">Checking server packages…</p>` : nothing}
-          ${this.applications.installation.candidatesError ? html`<p class="error" role="alert">${this.applications.installation.candidatesError}</p>` : nothing}
+          ${message("status", this.applications.installation.candidatesLoading && "Checking server packages…")}
+          ${message("error", this.applications.installation.candidatesError)}
           ${this.applications.installation.candidates?.length === 0 ? html`<p>No new applications found in the server catalog.</p>` : nothing}
           <axis-button-list
             .eventContext=${this.host.eventContext}
@@ -183,19 +184,18 @@ export class ApplicationInstallationView {
                   `
                 : nothing
             }
-            <p role="status">
-              ${
-                this.applications.installation.candidate
-                  ? html`<strong>Selected server package:</strong>
-                      ${this.applications.installation.candidate.package.friendly_name || this.applications.installation.candidate.package.name},
-                      ${this.applications.installation.candidate.package.version || "unknown version"}
-                      (${this.applications.installation.candidate.package.filename})`
-                  : this.applications.installation.file
-                    ? html`<strong>Selected:</strong>
-                        ${this.applications.installation.file.name}`
-                    : "No application package selected."
-              }
-            </p>
+            ${message(
+              "status",
+              this.applications.installation.candidate
+                ? html`<strong>Selected server package:</strong>
+                    ${this.applications.installation.candidate.package.friendly_name || this.applications.installation.candidate.package.name},
+                    ${this.applications.installation.candidate.package.version || "unknown version"}
+                    (${this.applications.installation.candidate.package.filename})`
+                : this.applications.installation.file
+                  ? html`<strong>Selected:</strong>
+                      ${this.applications.installation.file.name}`
+                  : "No application package selected.",
+            )}
             ${
               this.applications.installation.candidate ||
               this.applications.installation.file
@@ -247,18 +247,8 @@ export class ApplicationInstallationView {
                 : nothing
             }
           </section>
-          ${
-            this.applications.installation.error
-              ? html`<p class="error" role="alert">
-                  ${this.applications.installation.error}
-                </p>`
-              : nothing
-          }
-          ${
-            this.applications.applicationPending
-              ? html`<p role="status">Uploading and installing application…</p>`
-              : nothing
-          }
+          ${message("error", this.applications.installation.error)}
+          ${message("status", this.applications.applicationPending && "Uploading and installing application…")}
           <div class="actions">
             <axis-button
               variant="brand"
@@ -308,14 +298,11 @@ export class ApplicationInstallationView {
                     this.applications.installation.file = null;
                     this.applications.installation.error = "";
                     this.applications.installation.detail = null;
-                    void this.host
-                      .updateComplete()
-                      .then(() =>
-                        this.host
-                          .root()
-                          .querySelector<HTMLElement>(".installation-selection")
-                          ?.focus(),
-                      );
+                    restoreFocus(
+                      this.host.updateComplete(),
+                      () => this.host.root(),
+                      ".installation-selection",
+                    );
                   }}
                   >Select package</axis-button
                 >
