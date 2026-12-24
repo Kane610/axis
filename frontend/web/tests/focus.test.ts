@@ -43,3 +43,15 @@ test("uses the fallback only when nothing matches", async () => {
   await Promise.resolve();
   expect(without.querySelector).not.toHaveBeenCalled();
 });
+
+test("a selector string focuses the element that is there once", async () => {
+  const focus = vi.fn();
+  const querySelector = vi.fn(() => ({ focus }));
+  restoreFocus(
+    Promise.resolve(),
+    () => ({ querySelector }) as unknown as ParentNode,
+    ".license-trigger",
+  );
+  await vi.waitFor(() => expect(focus).toHaveBeenCalledOnce());
+  expect(querySelector).toHaveBeenCalledWith(".license-trigger");
+});
