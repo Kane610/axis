@@ -1004,6 +1004,29 @@ export const SCREENS = [
     },
   ],
   [
+    "Updates, image for other hardware",
+    async (page) => {
+      await openUpdates(page);
+      await press(page, "All devices");
+    },
+    {
+      "firmware/catalog": {
+        ...firmwareCatalog,
+        images: [
+          ...firmwareCatalog.images,
+          {
+            ...firmwareCatalog.images[0],
+            products: [{ model: "M1075-L", hardware_id: "92A.1" }],
+          },
+        ],
+        devices: {
+          ...firmwareCatalog.devices,
+          A2: { ...firmwareCatalog.devices.A2, hardware_id: "7a7" },
+        },
+      },
+    },
+  ],
+  [
     "Updates, many devices",
     async (page) => {
       await openUpdates(page);

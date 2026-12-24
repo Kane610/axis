@@ -88,7 +88,8 @@ test("online firmware discovery survives closing Updates and never enables an on
   await expect(
     row.getByRole("button", { name: "Update Camera A", exact: true }),
   ).toBeDisabled();
-  await expect(row.getByRole("combobox")).toBeDisabled();
+  await expect(row.getByRole("combobox")).toHaveCount(0);
+  await expect(row).toContainText("No image in folder");
   await expect(model.getByRole("link")).toHaveCount(0);
   const bounds = await model.boundingBox();
   expect(bounds.x).toBeGreaterThanOrEqual(0);

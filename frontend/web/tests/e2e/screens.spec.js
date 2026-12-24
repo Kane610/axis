@@ -106,6 +106,16 @@ function brokenRules() {
     if (own !== around)
       broken.push(`unstyled: ${text(field.closest("label"))}`);
   }
+  for (const select of all("select")) {
+    // As wide as what it shows, and without the space it was given.
+    const copy = document.createElement("select");
+    copy.append(new Option(text(select.selectedOptions[0])));
+    copy.style = "position: absolute; inline-size: max-content";
+    select.after(copy);
+    if (copy.offsetWidth > select.offsetWidth)
+      broken.push(`cut off: ${copy.options[0].text}`);
+    copy.remove();
+  }
   for (const form of all("form, axis-confirmation"))
     if (all('axis-button[variant="brand"]', form).length > 1)
       broken.push("several brand buttons in one form or question");

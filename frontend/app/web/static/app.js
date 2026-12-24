@@ -1862,24 +1862,24 @@ slot[name=end]::slotted(*),
     <ul class="update-devices" aria-label="Devices">
       ${e.devices.map(h=>Uo(s,h))}
     </ul>
-  </section>`}function Uo(s,e){let{updates:t}=s,i=e.serial,n=t.name(i),a=s.image(i),r=s.matches(i),c=t.locked;return o`<li class="update-device" aria-label=${n}>
+  </section>`}function Uo(s,e){let{updates:t}=s,i=e.serial,n=t.name(i),a=s.image(i),r=s.matches(i),c=t.locked,l=L(s.isParked(i)&&`Parked until newer than ${s.parked(i)}`,!r.length&&s.unavailable(i));return o`<li class="update-device" aria-label=${n}>
     <input
       type="checkbox"
       aria-label=${`Include ${n}`}
       .checked=${s.choices.get(i)?.included??!1}
       ?disabled=${c||!a}
-      @change=${l=>s.include(i,l.target.checked)}
+      @change=${d=>s.include(i,d.target.checked)}
     />
     <span class="row-text">
       <span>${n}</span>
       <span class="meta">${Ee(e)}</span>
     </span>
-    ${s.isParked(i)?o`<span class="update-note meta">Parked until newer than ${s.parked(i)}</span>`:p}
+    ${l?o`<span class="update-note meta">${l}</span>`:p}
     <span class="update-target">
       <span class="update-installed"
-        >${s.installed(i)||"Unknown"} →</span
+        >${s.installed(i)||"Unknown"}${r.length?" \u2192":p}</span
       >
-      ${R({label:`Firmware for ${n}`,value:a?.filename??"",placeholder:r.length?"Choose an image":s.unavailable(i),options:r.map(l=>({value:l.image.filename,label:l.image.version||l.image.filename})),disabled:c||!r.length,onChange:l=>s.select(i,l)})}
+      ${r.length?R({label:`Firmware for ${n}`,value:a?.filename??"",placeholder:"Choose an image",options:r.map(d=>({value:d.image.filename,label:d.image.version||d.image.filename})),disabled:c,onChange:d=>s.select(i,d)}):p}
     </span>
     <span class="actions">
       ${s.isParked(i)?o`<axis-button

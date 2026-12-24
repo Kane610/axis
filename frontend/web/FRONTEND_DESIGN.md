@@ -364,11 +364,12 @@ shares: the latest published version and whether it is in the firmware folder,
 then Published releases and the model's download with its meter, offered only
 while a device is behind and the image is not in the folder. Under it, each
 device is one row: include checkbox, name and address, installed → image
-selector, and Update. The selector lists only images, newest first; without
-images it says why: No newer image in folder when the folder only holds older
-ones, the hardware IDs a folder image for the model was built for when they
-differ from the device's, otherwise No image in folder. Before a choice it shows a placeholder
-that is not one of the options. A _Needs attention | All devices_
+selector, and Update. The selector lists only images, newest first, and before
+a choice it shows a placeholder that is not one of the options. A row without
+images has no selector, and says why on its line for notes: No newer image in
+folder when the folder only holds older ones, the hardware IDs a folder image
+for the model was built for when they differ from the device's, otherwise No
+image in folder. A _Needs attention | All devices_
 toggle, built from pressed buttons, chooses between devices with known newer
 online or local firmware and every registered device. A row with known newer
 firmware offers Park, which saves that newest known version on the server;
@@ -976,6 +977,8 @@ measured, add it to the test that fits, so that it holds for every view:
   - any violation of the WCAG A and AA rules that axe can check
   - a button whose name does not hold its text, and a field without a visible
     label, except in rows, or with the browser's own look
+  - a select whose text does not fit; a reason belongs in a note, not in a
+    select that has nothing to choose
   - a second `brand` button in a form or question, an answer that does not start
     with "Confirm", and a Cancel that is not last
   - a skipped heading level, and two open dialogs with the same title
