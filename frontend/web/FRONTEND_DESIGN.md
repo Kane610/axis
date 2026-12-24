@@ -1018,8 +1018,8 @@ starting and stopping stay in the device's own Applications view.
   updates it alone. Without a newer package both are disabled.
 - Before the question, each device is asked about its applications and the
   package again, as the list may be old. The question lists every update with
-  its versions and the findings to look out for. What was not checked, such as
-  the vendor ID, is one sentence for all of them, not a line for each.
+  its versions, then each finding to look out for once, with the updates that
+  it is about. What was not checked, such as the vendor ID, is one sentence.
 - _Needs attention | All applications_ works like the choice in Firmware. Needs
   attention keeps the rows with a newer package. Without an ACAP folder there is
   nothing to compare with, so All applications is chosen until the reader

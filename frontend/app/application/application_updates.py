@@ -16,6 +16,7 @@ from app.application import operations
 from app.application.acap_catalog import Package, PackageError, snapshot_package
 from app.application.concurrency import for_each
 from app.application.errors import ErrorKind, OperationError
+from app.application.operations.application_install import CHECK_APPLICATIONS
 from app.application.update_queue import UpdateJob
 
 if TYPE_CHECKING:
@@ -167,7 +168,8 @@ async def _send(job: ApplicationUpdate, package: IO[bytes]) -> bool:
     except OperationError as exc:
         if not exc.outcome_unknown:
             raise
-        job.upload_message = str(exc)
+        # What the device then has is read below, so nobody needs to be told to.
+        job.upload_message = str(exc).removesuffix(CHECK_APPLICATIONS).strip()
         return exc.device_code not in {None, INSTALLATION_TIMED_OUT}
     return False
 

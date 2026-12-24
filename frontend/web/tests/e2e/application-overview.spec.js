@@ -211,8 +211,11 @@ test("selected applications are reviewed and updated in one batch", async ({
   await expect(question).toBeFocused();
   await expect(question.getByRole("listitem")).toHaveText([
     "AXIS Object Analytics on Front door: 1.10.0 → 1.12.0",
-    "People Counter on Front door: 2.0.0 → 3.0.0 Unknown: AXIS OS compatibility is unknown.",
+    "People Counter on Front door: 2.0.0 → 3.0.0",
   ]);
+  await expect(question).toContainText(
+    "Unknown for People Counter on Front door: AXIS OS compatibility is unknown.",
+  );
   await expect(question).toContainText(
     "Left out Entrance: Cannot reach the device.",
   );
@@ -286,6 +289,9 @@ test("Update on a row asks about that application, and focus returns to it", asy
     name: "Update 1 application on 1 device?",
   });
   await expect(question.getByRole("listitem")).toContainText("on Entrance");
+  await expect(question).toContainText(
+    "Unknown: AXIS OS compatibility is unknown.",
+  );
   await page.keyboard.press("Escape");
   await expect(question).toHaveCount(0);
   await expect(update).toBeFocused();

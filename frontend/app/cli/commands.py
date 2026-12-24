@@ -2057,11 +2057,16 @@ def carry_out_updates(
             f"{application} on {found.name(update.record.serial)}"
         )
 
+    warnings: dict[str, list[str]] = {}
     for update in updates:
         versions = f"{update.version or 'unknown version'} -> {update.package.version}"
         click.echo(f"{title(update)}: {interactive.display_text(versions)}", err=True)
         for warning in update.warnings:
-            click.echo(f"  {warning}", err=True)
+            warnings.setdefault(warning, []).append(title(update))
+    for warning, titles in warnings.items():
+        which = "all of them" if len(titles) == len(updates) else ", ".join(titles)
+        about = f" for {which}" if len(updates) > 1 else ""
+        click.echo(f"Note{about}: {warning}", err=True)
     count = "1 application" if len(updates) == 1 else f"{len(updates)} applications"
     confirm(
         runtime,
@@ -2073,8 +2078,19 @@ def carry_out_updates(
         click.echo(f"Updating {title(update)}...", err=True)
         await carry_out_update(update, folder)
 
+    waiting = list(updates)
+
+    def report() -> None:
+        """Say why an update did not succeed as soon as it is over."""
+        while waiting and waiting[0].finished_at is not None:
+            update = waiting.pop(0)
+            if update.stage != "updated":
+                click.echo(
+                    f"  {update.stage.capitalize()}: {update_message(update)}", err=True
+                )
+
     async def run() -> None:
-        queue = UpdateQueue(execute)
+        queue = UpdateQueue(execute, on_change=report)
         queue.start(updates, 1)
         await queue.wait()
 
@@ -2089,36 +2105,38 @@ def carry_out_updates(
         raise interactive.CommandInterrupted(msg) from exc
 
 
+def update_message(update: ApplicationUpdate) -> str:
+    """Say what the device answered, and what it has after that."""
+    if update.stage == "updated":
+        return update.message
+    return " ".join(filter(None, (update.upload_message, update.message)))
+
+
 def update_results(
     found: FoundApplications, updates: list[ApplicationUpdate], *, as_json: bool
 ) -> list[dict[str, str]]:
     """Say how each update ended, with the list's names for the same things."""
-    results = []
-    for update in updates:
-        message = " ".join(filter(None, (update.upload_message, update.message)))
-        serial, package = update.record.serial, update.package
-        results.append(
-            {
-                "device": serial,
-                "name": package.name,
-                "nice_name": package.friendly_name,
-                "version": update.version,
-                "update": package.version,
-                "result": update.stage,
-                "message": message,
-                "alias": found.records[serial].alias,
-            }
-            if as_json
-            else {
-                "application": package.friendly_name or package.name,
-                "version": update.version,
-                "update": package.version,
-                "device": found.name(serial),
-                "result": update.stage,
-                "note": message,
-            }
-        )
-    return results
+    return [
+        {
+            "device": update.record.serial,
+            "name": update.package.name,
+            "nice_name": update.package.friendly_name,
+            "version": update.version,
+            "update": update.package.version,
+            "result": update.stage,
+            "message": update_message(update),
+            "alias": update.record.alias,
+        }
+        if as_json
+        else {
+            "application": update.package.friendly_name or update.package.name,
+            "version": update.version,
+            "update": update.package.version,
+            "device": found.name(update.record.serial),
+            "result": update.stage,
+        }
+        for update in updates
+    ]
 
 
 @cli.group()

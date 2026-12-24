@@ -7,7 +7,7 @@ import { deviceAddress } from "../device-details";
 import { deviceName } from "../device-name";
 import { formatMoment, joinFacts } from "../format";
 import type { InstalledApplication } from "../data/devices";
-import { renderFindings } from "./application-candidates-view";
+import { FINDING_LABELS } from "./application-candidates-view";
 import {
   rowKey,
   type ApplicationGroup,
@@ -137,6 +137,32 @@ function renderOthers(
   </section>`;
 }
 
+/** Each finding to look out for once, with the updates that it is about. */
+function renderFindings(
+  updates: ReviewedApplication[],
+  title: (update: ReviewedApplication) => string,
+) {
+  const about = new Map<string, { label: string; titles: string[] }>();
+  for (const update of updates)
+    for (const { kind, message } of update.findings) {
+      if (kind === "not_checked") continue;
+      const known = about.get(message);
+      if (known) known.titles.push(title(update));
+      else
+        about.set(message, {
+          label: FINDING_LABELS[kind],
+          titles: [title(update)],
+        });
+    }
+  return [...about].map(([message, { label, titles }]) => {
+    const which =
+      updates.length === 1
+        ? ""
+        : ` for ${titles.length === updates.length ? "all of them" : titles.join(", ")}`;
+    return html`<p class="warning">${label}${which}: ${message}</p>`;
+  });
+}
+
 function renderReview(
   overview: ApplicationOverviewController,
   review: Review<ReviewedApplication>,
@@ -144,6 +170,8 @@ function renderReview(
   const { updates } = overview;
   const count = review.updates.length;
   const devices = new Set(review.updates.map(({ row }) => row.device)).size;
+  const title = ({ row }: ReviewedApplication) =>
+    `${row.nice_name || row.name} on ${updates.name(row.device)}`;
   return confirmation({
     id: overview.reviewedFrom,
     question: `Update ${count} ${count === 1 ? "application" : "applications"} on ${devices} ${devices === 1 ? "device" : "devices"}?`,
@@ -159,16 +187,9 @@ function renderReview(
           : nothing
       }
       <ul>
-        ${review.updates.map(
-          ({ row, selection, findings }) =>
-            html`<li>
-              ${row.nice_name || row.name} on ${updates.name(row.device)}:
-              ${selection.version || "Unknown version"} → ${row.update}
-              ${renderFindings(findings.filter(({ kind }) => kind !== "not_checked"))}
-            </li>`,
-        )}
+        ${review.updates.map((update) => html`<li>${title(update)}: ${update.selection.version || "Unknown version"} → ${update.row.update}</li>`)}
       </ul>
-      ${renderLeftOut(review)}`,
+      ${renderFindings(review.updates, title)} ${renderLeftOut(review)}`,
     confirm: `Confirm updates (${count})`,
     cancel: "Back to selection",
     busy: updates.pending,

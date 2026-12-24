@@ -71,7 +71,11 @@ def report(monkeypatch: pytest.MonkeyPatch, *answers: Answer) -> AsyncMock:
 
 def refused(code: int | None) -> OperationError:
     """Describe an upload that may have changed something."""
-    return OperationError("Refused.", outcome_unknown=True, device_code=code)
+    return OperationError(
+        "Refused. Check applications before trying again.",
+        outcome_unknown=True,
+        device_code=code,
+    )
 
 
 async def test_sends_the_reviewed_package_once_and_waits_for_its_version(

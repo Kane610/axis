@@ -1349,8 +1349,9 @@ the guided menus, so without `--yes` it shows what an update would do. An
 interrupted or failed update can remove both versions of an application. The
 devices are updated one at a time, and each is read afterwards. The table, or
 `--json`, gives the **result**: `updated` when the device reports the new
-version, `failed`, or `unknown` when that could not be found out. A device that
-does not answer is left out, and the command exits with 1 unless every
+version, `failed`, or `unknown` when that could not be found out. Why an update
+did not succeed is printed on stderr, and is the `message` in the JSON. A device
+that does not answer is left out, and the command exits with 1 unless every
 application was updated.
 
 ### Published firmware releases

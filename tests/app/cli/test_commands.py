@@ -1974,7 +1974,7 @@ class UpdatedDevices:
     def __init__(self) -> None:
         """Start with an older version on both devices."""
         self.versions = {"SERIAL": "1.0.0", "SECOND": "1.0.0"}
-        self.warnings: tuple[str, ...] = ()
+        self.warnings: dict[str, tuple[str, ...]] = {}
         self.failing: dict[str, operations.OperationError] = {}
         self.refused: dict[str, operations.OperationError] = {}
         self.interrupted = ""
@@ -2001,7 +2001,8 @@ class UpdatedDevices:
         """Offer the package unless the device already has its version."""
         version = self.versions[record.serial]
         [package] = packages
-        candidate = {"package": package.public(), "warnings": self.warnings}
+        warnings = self.warnings.get(record.serial, ())
+        candidate = {"package": package.public(), "warnings": warnings}
         return [
             {
                 "name": "example",
@@ -2040,16 +2041,21 @@ def test_an_update_is_shown_before_it_is_confirmed(
     two_devices: Runtime, updated: UpdatedDevices
 ) -> None:
     """Without --yes a script learns what would change, and nothing is sent."""
-    updated.warnings = ("AXIS OS compatibility is unknown.",)
+    unknown = "AXIS OS compatibility is unknown."
+    updated.warnings = {"SERIAL": (unknown,), "SECOND": (unknown, "Vendor differs.")}
     result = invoke(two_devices, UPDATE)
     assert result.exit_code == 2
     assert result.stdout == ""
     assert (
         "Example on front door: 1.0.0 -> 2.0.0\n"
-        "  AXIS OS compatibility is unknown.\n"
         "Example on SECOND: 1.0.0 -> 2.0.0\n"
+        "Note for all of them: AXIS OS compatibility is unknown.\n"
+        "Note for Example on SECOND: Vendor differs.\n"
     ) in result.stderr
     assert "Update 2 applications?" in result.stderr
+    one = invoke(two_devices, [*UPDATE, "--device", "SERIAL"])
+    assert "Note: AXIS OS compatibility is unknown.\n" in one.stderr
+    assert "Update 1 application?" in one.stderr
     assert "Requires --yes in scripts." in result.stderr
     assert not updated.sent
 
@@ -2062,9 +2068,9 @@ def test_updates_applications_one_device_at_a_time(
     table = invoke(two_devices, [*UPDATE, "--yes"])
     assert table.exit_code == 0
     assert updated.sent == ["SERIAL"]
-    assert [line.split()[:7] for line in table.stdout.splitlines()] == [
-        ["application", "version", "update", "device", "result", "note"],
-        ["Example", "1.0.0", "2.0.0", "front", "door", "updated", "The"],
+    assert [line.split() for line in table.stdout.splitlines()] == [
+        ["application", "version", "update", "device", "result"],
+        ["Example", "1.0.0", "2.0.0", "front", "door", "updated"],
     ]
     assert "Updating Example on front door...\n" in table.stderr
 
@@ -2111,10 +2117,18 @@ def test_an_update_that_fails_does_not_stop_the_others(
     refused = invoke(two_devices, [*UPDATE, "--yes"])
     assert refused.exit_code == 1
     assert updated.sent == ["SERIAL", "SECOND"]
-    assert (
-        "failed   The package is incompatible. The device has version 1.0.0, not 2.0.0."
-    ) in refused.stdout
-    assert refused.stderr.endswith("Error: 1 of 2 applications were updated.\n")
+    assert [line.split()[-1] for line in refused.stdout.splitlines()] == [
+        "result",
+        "failed",
+        "updated",
+    ]
+    assert refused.stderr.endswith(
+        "Updating Example on front door...\n"
+        "  Failed: The package is incompatible. The device has version 1.0.0, not "
+        "2.0.0.\n"
+        "Updating Example on SECOND...\n"
+        "Error: 1 of 2 applications were updated.\n"
+    )
 
     # One device is away, and the other cannot be asked before its update.
     away = operations.OperationError("Away.", kind="connection")

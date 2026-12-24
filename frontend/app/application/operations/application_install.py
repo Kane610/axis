@@ -53,6 +53,8 @@ _UPLOAD_ERRORS = {
     54: "The developer-mode policy does not allow this manifest.",
 }
 
+CHECK_APPLICATIONS = "Check applications before trying again."
+
 
 async def install_application(
     record: DeviceRecord, package: IO[bytes], *, confirmed: bool = False
@@ -76,23 +78,19 @@ async def _upload_application(device: AxisDevice, package: IO[bytes]) -> None:
     except UploadDigestError:
         msg = (
             "The device requires digest auth-int, which cannot stream this package. "
-            "Check applications before trying again."
+            f"{CHECK_APPLICATIONS}"
         )
         raise OperationError(
             msg, kind=ErrorKind.UNSUPPORTED, outcome_unknown=True
         ) from None
     except ApplicationControlError as exc:
         detail = _UPLOAD_ERRORS.get(exc.code, f"Device reported error {exc.code}.")
-        msg = (
-            detail
-            if exc.code == 2
-            else f"{detail} Check applications before trying again."
-        )
+        msg = detail if exc.code == 2 else f"{detail} {CHECK_APPLICATIONS}"
         raise OperationError(msg, outcome_unknown=True, device_code=exc.code) from None
     except Exception as exc:  # noqa: BLE001 - device write may have begun
         failure = _failure(exc, outcome_unknown=True)
         if failure.outcome_unknown:
-            msg = "Installation outcome is unknown. Check applications before trying again."
+            msg = f"Installation outcome is unknown. {CHECK_APPLICATIONS}"
             raise OperationError(msg, kind=failure.kind, outcome_unknown=True) from None
         if failure.kind == ErrorKind.AUTHENTICATION:
             msg = "Device authentication failed."
