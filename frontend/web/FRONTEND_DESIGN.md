@@ -708,7 +708,8 @@ optional subtitle, its controls, and content that scrolls on its own.
   else has focus by then.
 - Escape first answers an open question, or goes back from a step that replaced
   the content, such as Settings or a chosen version. Otherwise it closes the
-  topmost dialog, in every view.
+  topmost dialog, in every view. A file picker that closes without a choice
+  leaves its dialog as it is.
 - The device dialog keeps its position under the page heading; dialogs over it
   are centered.
 

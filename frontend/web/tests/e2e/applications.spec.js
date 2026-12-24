@@ -2817,6 +2817,8 @@ test("application installation is confirmed and blocks navigation while pending"
       buffer: Buffer.from("package"),
     });
   };
+  // What the browser sends when its file picker closes without a choice.
+  await install.locator('input[type="file"]').dispatchEvent("cancel");
   await choose();
   await expect(install.getByText("Selected: example.eap")).toBeVisible();
   await expect(install.getByText(/upgraded or downgraded/)).toBeVisible();

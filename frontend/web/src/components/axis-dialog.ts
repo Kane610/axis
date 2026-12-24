@@ -82,6 +82,8 @@ export class AxisDialog extends HTMLElement {
   };
 
   private requestCancel = (event: Event): void => {
+    // A file input sends this too, when its picker closes without a choice.
+    if (event.target !== event.currentTarget) return;
     event.preventDefault();
     event.stopPropagation();
     // An open question is answered first, wherever in the dialog focus is.
