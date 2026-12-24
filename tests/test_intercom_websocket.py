@@ -233,11 +233,22 @@ def test_messages_without_content() -> None:
     assert decode_notifications({"data": {}}) == []
     assert decode_notifications({"method": "axev:notify", "params": []}) == []
     assert decode_notifications({"method": "axev:notify", "params": {}}) == []
-    (empty,) = decode_notifications(
-        {"method": "axev:notify", "params": {"notifications": ["text", {}]}}
+    (empty, text, group) = decode_notifications(
+        {
+            "method": "axev:notify",
+            "params": {
+                "notifications": [
+                    "text",
+                    {},
+                    {"data": "text"},
+                    {"data": {"Source": [], "Data": "text"}},
+                ]
+            },
+        }
     )
     assert isinstance(empty, EventNotification)
     assert empty.event.topic_base is EventTopic.UNKNOWN
+    assert empty == text == group
 
 
 async def test_digest_login(
