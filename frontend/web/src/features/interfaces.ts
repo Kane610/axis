@@ -452,7 +452,7 @@ export class InterfacesController implements InterfaceContext {
       restoreFocus(
         this.host.updateComplete(),
         () => this.host.root(),
-        ".device-views axis-button.active",
+        ".device-dialog .view-tabs axis-button.active",
       );
       return opening;
     }

@@ -479,8 +479,19 @@ does not confirm success: individual uploads report an unconfirmed outcome,
 while Updates verifies the saved serial and target version by read-back.
 Failed or uncertain modern writes never fall back to a legacy write.
 
-Open **Updates** beside **Server settings** to manage firmware across registered
-devices. Devices are grouped by model: each model card shows the latest
+Open **Updates** beside **Server settings** for the software on all registered
+devices. It has two parts, **Firmware** and **Applications**.
+
+**Applications** lists each application (ACAP), the devices that have it, and
+their versions. A device whose version is older than a package in the ACAP
+folder shows the newer version, and a newer package that does not suit a device
+says why, such as another architecture. **Needs attention** shows applications
+with a newer package, and **All applications** everything that is installed. All
+devices are read when the part is first opened, and again with **Check
+devices**; a device that cannot be read says why and keeps what was read before.
+Nothing is installed from here. `axis applications list` prints the same.
+
+**Firmware** groups devices by model: each model card shows the latest
 published version, whether it is in the firmware folder, its releases, and the
 model's download, and lists its devices below. **Needs attention** shows known
 newer matches; **All devices** also shows devices with unknown comparisons or

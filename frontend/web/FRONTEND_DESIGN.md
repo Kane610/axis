@@ -348,7 +348,11 @@ hide automatic commit/rollback options. Keep unconfirmed individual upload
 outcomes visible. Updates verifies the serial and target version without
 requiring legacy devices to report a modern commit state.
 
-The **Updates** button beside Server settings opens a separate batch modal.
+The **Updates** button beside Server settings opens a dialog about the software
+on all saved devices. Its header has two parts, Firmware and
+[Applications](#applications-in-updates), and the chosen one stays chosen. The
+rest of this section is about Firmware.
+
 Group devices by model, compared the way the server compares models, with
 devices of an unknown model last. Each model gets one card for what the model
 shares: the latest published version and whether it is in the firmware folder,
@@ -854,6 +858,7 @@ need it:
 | `.choice`, `.drop`      | A group that is a radio choice, and one that takes a file.            |
 | `.badge`                | A short state beside a name, with `data-kind` `success` or `warning`. |
 | `.field-action`         | A field and the button that acts on it.                               |
+| `.view-tabs`            | The views in a dialog's header, with `.active` on the shown one.      |
 | `.log`                  | Compact rows that may expand, newest first.                           |
 | `.stack`                | Any other container that spaces its children.                         |
 
@@ -975,6 +980,30 @@ with shared setup in [helpers.js](tests/e2e/helpers.js).
 | Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.                                                                                                                                                                        |
 | Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                                                                                                                                                                              |
 
+## Applications in Updates
+
+The Applications part answers which devices have an application, in which
+version, and whether the ACAP folder has a newer one. It changes nothing on a
+device: installing, licenses, starting and stopping stay in the device's own
+Applications view.
+
+- One card per application, named as the devices name it, with its package name
+  and the newest version in the folder. Under it one row per device: name,
+  address, status, and the installed version with an arrow to the newer one.
+- When a newer package does not suit a device, the row says why, such as another
+  architecture, instead of leaving the reader to wonder.
+- _Needs attention | All applications_ works like the choice in Firmware. Needs
+  attention keeps the rows with a newer package. Without an ACAP folder there is
+  nothing to compare with, so All applications is chosen until the reader
+  chooses.
+- All applications ends with Other devices: every saved device that has no row,
+  and why, and every device that could not be read. A device that could not be
+  read keeps the rows it had. Needs attention only counts the failures.
+- The first time the part is opened on a page, all devices are read. After that
+  only Check devices reads them again. While they are read, the list fills in
+  and says how many are left. It rests when it is hidden or a device's dialog
+  covers it, and reads the server's list again when it is back.
+
 ## Package catalog checks
 
 The server retains its five-minute local ACAP folder scan. Periodic
@@ -1030,6 +1059,8 @@ once a frame instead of on each assignment.
 | [Application records](src/features/application-records.ts)                      | Per-device application records, saved summaries and updates, current reads, and the overview's refresh progress                                                                                                                                     |
 | [Application license controller](src/features/application-license.ts)           | License removal and upload                                                                                                                                                                                                                          |
 | [Application updates controller](src/features/application-updates.ts)           | Catalog updates, and checking what was installed when an update's outcome is unknown                                                                                                                                                                |
+| [Updates dialog](src/features/updates-view.ts)                                  | The dialog about software on all devices, its two parts, and the row that both use for a device                                                                                                                                                     |
+| [Applications in Updates](src/features/application-overview.ts)                 | The list of applications on all devices, reading the devices once and on request, and following it; its presentation is [application-overview-view.ts](src/features/application-overview-view.ts)                                                   |
 | [Application installation controller](src/features/application-installation.ts) | Package and catalog installation, with the device's architecture and supported SDKs                                                                                                                                                                 |
 | [Applications view](src/features/applications-view.ts)                          | Application overview and details, and dialog synchronization; composes the dialog views below                                                                                                                                                       |
 | [Application dialog views](src/features/application-installation-view.ts)       | The installation, [update](src/features/application-updates-view.ts), and [license](src/features/application-license-view.ts) dialogs, and the [catalog candidates](src/features/application-candidates-view.ts) shared by installation and updates |

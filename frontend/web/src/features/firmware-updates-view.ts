@@ -47,10 +47,6 @@ export function updateGraphic(state: FirmwareUpdatesController["indicator"]) {
 }
 
 export const firmwareUpdatesStyles = css`
-  /* Updates compares devices in rows, so it is wider than other dialogs. */
-  .firmware-updates-dialog {
-    --axis-dialog-width: 48rem;
-  }
   .firmware-update-progress {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) 6ch;
@@ -86,16 +82,7 @@ export const firmwareUpdatesStyles = css`
   }
   /* The actions have a fixed width, so the images stand in one column. */
   .firmware-device {
-    display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto 12rem;
-    align-items: center;
-    gap: var(--axis-space-2) var(--axis-space-3);
-    padding-block: var(--axis-space-2);
-    border-block-start: var(--axis-border-width) solid var(--axis-color-border);
-  }
-  .firmware-device-list {
-    list-style: none;
-    padding: 0;
   }
   .firmware-device-target {
     display: flex;
@@ -364,7 +351,7 @@ function renderModel(updates: FirmwareUpdatesController, group: ModelGroup) {
         }
       </div>
     </div>
-    <ul class="firmware-device-list" aria-label="Devices">
+    <ul class="update-devices" aria-label="Devices">
       ${group.devices.map((device) => renderDevice(updates, device))}
     </ul>
   </section>`;
@@ -377,7 +364,7 @@ function renderDevice(updates: FirmwareUpdatesController, device: Device) {
   const image = updates.image(serial);
   const matches = updates.matches(serial);
   const disabled = updates.locked;
-  return html`<li class="firmware-device" aria-label=${name}>
+  return html`<li class="update-device firmware-device" aria-label=${name}>
     <input
       type="checkbox"
       aria-label=${`Include ${name}`}
@@ -570,30 +557,15 @@ function renderSelection(updates: FirmwareUpdatesController) {
   `;
 }
 
-export function renderFirmwareUpdates(
-  updates: FirmwareUpdatesController,
-  host: HTMLElement,
-) {
-  return html`<axis-dialog
-    class="firmware-updates"
-    .eventContext=${host}
-    .dialogClass=${"firmware-updates-dialog"}
-    .heading=${"Updates"}
-    .closeDisabled=${updates.pending}
-    @axis-close=${updates.close}
-    @axis-cancel=${updates.close}
-    .content=${
-      updates.open
-        ? html`
-            ${message("warning", !updates.connected && "Disconnected. Progress may be out of date; reconnect to check the server.")}
-            ${message("error", updates.error)}
-            ${message("error", updates.progressError && `Could not refresh update progress: ${updates.progressError}`)}
-            ${message("status", updates.pending && "Preparing request…")}
-            ${updates.batchView ? renderBatch(updates) : updates.review ? renderReview(updates) : renderSelection(updates)}
-          `
-        : nothing
-    }
-  ></axis-dialog>`;
+/** The Firmware part of Updates: choosing images, or the updates that run. */
+export function renderFirmwareUpdates(updates: FirmwareUpdatesController) {
+  return html`
+    ${message("warning", !updates.connected && "Disconnected. Progress may be out of date; reconnect to check the server.")}
+    ${message("error", updates.error)}
+    ${message("error", updates.progressError && `Could not refresh update progress: ${updates.progressError}`)}
+    ${message("status", updates.pending && "Preparing request…")}
+    ${updates.batchView ? renderBatch(updates) : updates.review ? renderReview(updates) : renderSelection(updates)}
+  `;
 }
 import {
   checkError,

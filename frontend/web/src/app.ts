@@ -15,9 +15,11 @@ import { FirmwareUpdatesController } from "./features/firmware-updates";
 import { renderPublishedReleasesDialog } from "./features/firmware-online-view";
 import {
   firmwareUpdatesStyles,
-  renderFirmwareUpdates,
   updateGraphic,
 } from "./features/firmware-updates-view";
+import { ApplicationOverviewController } from "./features/application-overview";
+import { applicationOverviewStyles } from "./features/application-overview-view";
+import { renderUpdates, updatesStyles } from "./features/updates-view";
 import { ApplicationsController } from "./features/applications";
 import { ApplicationsView } from "./features/applications-view";
 import { applicationsStyles } from "./features/applications-styles";
@@ -103,7 +105,9 @@ class AxisApp extends LitElement {
     buttonListStyles,
     applicationsStyles,
     deviceViewsStyles,
+    updatesStyles,
     firmwareUpdatesStyles,
+    applicationOverviewStyles,
     deviceRequestsStyles,
     appStyles,
   ];
@@ -210,6 +214,15 @@ class AxisApp extends LitElement {
         ),
     },
     this.connection,
+  );
+
+  private readonly applicationOverview = new ApplicationOverviewController(
+    this.connection,
+    {
+      requestUpdate: () => this.requestUpdate(),
+      connected: () => this.state.status === "connected",
+      devices: () => this.devices,
+    },
   );
 
   private readonly applications: ApplicationsController =
@@ -328,6 +341,7 @@ class AxisApp extends LitElement {
   disconnectedCallback(): void {
     this.events.close();
     this.firmwareUpdates.dispose();
+    this.applicationOverview.show(false);
     window.removeEventListener("hashchange", this.openAccessLink);
     window.removeEventListener("resize", this.alignDeviceDialog);
     window.removeEventListener("dragover", this.preventInstallationDrop);
@@ -337,6 +351,7 @@ class AxisApp extends LitElement {
   }
 
   private receiveCacheChange(message: CacheChange): void {
+    this.applicationOverview.resume();
     if (message.type === "cache-cleared") {
       this.firmwareUpdates.online.clear();
       void this.serverSettings.loadFirmwareCatalog();
@@ -413,6 +428,12 @@ class AxisApp extends LitElement {
     if (serial && serial !== this.state.selected) this.deviceRequests.reset();
     // Settings takes the panel's place in the dialog.
     this.deviceRequests.show(!this.deviceSettings.settings);
+    // The list rests under a device's dialog, and is read again after it.
+    this.applicationOverview.show(
+      this.firmwareUpdates.open &&
+        this.firmwareUpdates.part === "applications" &&
+        !this.state.selected,
+    );
   }
 
   protected updated(): void {
@@ -447,7 +468,7 @@ class AxisApp extends LitElement {
       );
     this.renderRoot
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
-        "axis-dialog.firmware-updates",
+        "axis-dialog.updates",
       )
       ?.syncOpen(this.firmwareUpdates.open);
     this.renderRoot
@@ -469,7 +490,9 @@ class AxisApp extends LitElement {
    * user's own scrolling of the row is kept.
    */
   private revealActiveTab(): void {
-    const nav = this.renderRoot.querySelector<HTMLElement>(".device-views");
+    const nav = this.renderRoot.querySelector<HTMLElement>(
+      ".device-dialog .view-tabs",
+    );
     const active = nav?.querySelector("axis-button.active") ?? null;
     if (active === this.revealedTab) return;
     this.revealedTab = active;
@@ -522,6 +545,7 @@ class AxisApp extends LitElement {
       this.state.status === "reconnecting" && status === "connected";
     this.state.status = status;
     this.firmwareUpdates.connectionChanged(status === "connected");
+    this.applicationOverview.connectionChanged(status === "connected");
     this.state.error =
       status === "denied"
         ? "Open the private URL printed by the running server."
@@ -859,7 +883,7 @@ class AxisApp extends LitElement {
         }
         .extraHeader=${
           device
-            ? html`<nav class="actions device-views" aria-label="Device views">
+            ? html`<nav class="actions view-tabs" aria-label="Device views">
                 ${DEVICE_VIEWS.map(
                   (view) => html`
                     <axis-button
@@ -895,7 +919,7 @@ class AxisApp extends LitElement {
       ${device ? renderApiProbeDialog(this.apiProbe, device, connected, this) : nothing}
       ${device && this.events.open ? this.eventsView.renderEventLog() : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
-      ${renderFirmwareUpdates(this.firmwareUpdates, this)}
+      ${renderUpdates(this.firmwareUpdates, this.applicationOverview, this)}
       ${renderPublishedReleasesDialog(this.firmwareUpdates.online, this)}
       ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
     `;

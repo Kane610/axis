@@ -4,6 +4,7 @@ import type {
   ConfiguredDevice,
   Application,
   ApplicationAction,
+  ApplicationOverview,
   ApplicationSupport,
   AcapCandidate,
   AcapCatalog,
@@ -76,6 +77,14 @@ type Commands = {
   };
   "acap/catalog": { args: Record<string, never>; result: AcapCatalog };
   "acap/scan": { args: Record<string, never>; result: AcapCatalog };
+  "applications/check": {
+    args: Record<string, never>;
+    result: ApplicationOverview;
+  };
+  "applications/overview": {
+    args: Record<string, never>;
+    result: ApplicationOverview;
+  };
   "firmware/catalog": { args: Record<string, never>; result: FirmwareCatalog };
   "firmware/online": {
     args: Record<string, never>;

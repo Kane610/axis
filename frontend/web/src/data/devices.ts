@@ -193,6 +193,43 @@ export type AcapCatalog = {
   error: string;
 };
 
+/** One application on one device, with the newer package for it, if any. */
+export type InstalledApplication = {
+  device: string;
+  name: string;
+  nice_name: string;
+  version: string;
+  status: string;
+  /** The newest version in the ACAP folder that suits the device, or "". */
+  update: string;
+  /** Why a newer version in the folder does not suit the device, or "". */
+  reason: string;
+};
+
+/** The applications on all saved devices, as they were last read. */
+export type ApplicationOverview = {
+  /** The server's ACAP folder, or null when none is chosen. */
+  folder: string | null;
+  /** Why the folder could not be read, or "". */
+  error: string;
+  /** How many devices a check in progress has yet to read. */
+  remaining: number;
+  applications: InstalledApplication[];
+  /** The newest version in the folder of each application. */
+  packages: Record<string, string>;
+  devices: Record<
+    string,
+    {
+      /** When its applications were last read, or null for never. */
+      read_at: number | null;
+      /** Why the last attempt after that failed, or "". */
+      error: string;
+      /** False when the device has no support for applications. */
+      supported: boolean;
+    }
+  >;
+};
+
 export type AcapUpdate = {
   name: string;
   version: string;
