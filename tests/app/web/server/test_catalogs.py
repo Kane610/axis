@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from app.application import operations
+from app.application.acap_catalog import inspect_package
 from app.application.errors import OperationError, StorageError
 from app.application.records import (
     ConnectionSettings,
@@ -127,49 +128,6 @@ def test_catalog_folder_permission_failure(
                 "acap_folder": str(tmp_path),
             },
         )
-
-
-def test_snapshot_rejects_nonregular_growing_and_unreadable_packages(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Snapshot preflight rejects invalid source files and read failures."""
-    path = tmp_path / "package.eap"
-    path.touch()
-    with (
-        BytesIO() as snapshot,
-        pytest.raises(server_catalogs.PackageError, match="non-empty regular"),
-    ):
-        server_uploads._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
-    path.write_bytes(b"content")
-    with monkeypatch.context() as patch:
-        patch.setattr(server_catalogs, "MAX_PACKAGE_SIZE", 4)
-        patch.setattr(
-            server_catalogs.os,
-            "fstat",
-            MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
-        )
-        with (
-            BytesIO() as snapshot,
-            pytest.raises(server_catalogs.PackageError, match="exceeds"),
-        ):
-            server_uploads._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
-    with monkeypatch.context() as patch:
-        source = MagicMock()
-        source.__enter__.return_value = source
-        source.read.side_effect = OSError("private")
-        patch.setattr(server_catalogs, "open_package", lambda *_: source)
-        patch.setattr(
-            server_catalogs.os,
-            "fstat",
-            MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
-        )
-        with (
-            BytesIO() as snapshot,
-            pytest.raises(
-                server_catalogs.PackageError, match="check folder permissions"
-            ),
-        ):
-            server_uploads._snapshot_acap(str(tmp_path), path.name, "a" * 64, snapshot)
 
 
 async def test_acap_updates_require_auth_confirmation_and_unchanged_file(
@@ -489,7 +447,7 @@ async def test_firmware_catalog_filters_versions_and_labels_unknown(
         type="updates/start-firmware",
         confirmed=True,
         concurrency=1,
-        devices=[
+        updates=[
             {
                 "device": "SERIAL",
                 "filename": older["filename"],
@@ -498,7 +456,7 @@ async def test_firmware_catalog_filters_versions_and_labels_unknown(
             }
         ],
     )
-    assert "error" in refused
+    assert "no longer available" in refused["error"]["message"]
     assert {
         item["image"]["filename"]: item["comparison"]
         for item in result["matches"]["S2"]
@@ -702,7 +660,7 @@ async def test_catalog_write_validates_requests_and_serializes_uploads(
     create_package(path, signed=True)
     registry.update_web_settings(None, str(folder))
     with path.open("rb") as package:
-        body["digest"] = server_catalogs.inspect_package(package, path.name).digest
+        body["digest"] = inspect_package(package, path.name).digest
     started = asyncio.Event()
     release = asyncio.Event()
 
@@ -740,15 +698,15 @@ async def test_catalog_write_rejects_folder_change_during_snapshot(
     create_package(path, signed=True)
     registry.update_web_settings(None, str(folder))
     with path.open("rb") as package:
-        digest = server_catalogs.inspect_package(package, path.name).digest
-    original = server_uploads._snapshot_acap
+        digest = inspect_package(package, path.name).digest
+    original = server_uploads.snapshot_package
 
     def snapshot(*args: Any) -> Any:
         package = original(*args)
         registry.update_web_settings(None, None)
         return package
 
-    monkeypatch.setattr(server_uploads, "_snapshot_acap", snapshot)
+    monkeypatch.setattr(server_uploads, "snapshot_package", snapshot)
     install = AsyncMock()
     monkeypatch.setattr(operations, "install_catalog_application", install)
     response = await client.post(

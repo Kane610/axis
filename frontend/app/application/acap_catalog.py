@@ -331,6 +331,41 @@ def open_package(folder: str, filename: str) -> IO[bytes]:
         raise PackageError(msg) from exc
 
 
+def snapshot_package(
+    folder: str, filename: str, digest: str, snapshot: IO[bytes]
+) -> Package:
+    """Copy a reviewed package from the folder, so that later changes do not count.
+
+    ``snapshot`` is a private temporary file, which is then ready to be sent.
+    """
+    try:
+        with open_package(folder, filename) as source:
+            info = os.fstat(source.fileno())
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or not 0 < info.st_size <= MAX_PACKAGE_SIZE
+            ):
+                msg = "Package must be a non-empty regular file up to 1 GiB."
+                raise PackageError(msg)
+            size = 0
+            while chunk := source.read(262144):
+                size += len(chunk)
+                if size > MAX_PACKAGE_SIZE:
+                    msg = "Package exceeds the 1 GiB size limit."
+                    raise PackageError(msg)
+                snapshot.write(chunk)
+        snapshot.seek(0)
+        package = inspect_package(snapshot, filename)
+        if package.digest != digest:
+            msg = "Package changed. Refresh before updating."
+            raise PackageError(msg)
+        snapshot.seek(0)
+        return package
+    except OSError as exc:
+        msg = "Cannot read the package; check folder permissions."
+        raise PackageError(msg) from exc
+
+
 def scan_folder(folder: str | None) -> dict[str, Any]:
     """Inspect packages in the configured folder and report individual failures."""
     if folder is None:

@@ -302,7 +302,7 @@ test.each(["sequential", "limited", "all"] as const)(
     expect(request).toHaveBeenCalledWith("updates/start-firmware", {
       concurrency: mode === "sequential" ? 1 : 2,
       confirmed: true,
-      devices: ["A", "B"].map((device) => ({
+      updates: ["A", "B"].map((device) => ({
         device,
         filename: image("12.10").filename,
         digest: image("12.10").digest,

@@ -468,7 +468,7 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   expect(firmwareBatchRequests[0]).toMatchObject({
     confirmed: true,
     concurrency: 2,
-    devices: [{ device: "A" }, { device: "B" }],
+    updates: [{ device: "A" }, { device: "B" }],
   });
   await expect(item("Camera C")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "All devices" })).toHaveCount(

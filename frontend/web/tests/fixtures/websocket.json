@@ -188,6 +188,58 @@
       }
     }
   },
+  "device/acap-updates": [
+    {
+      "name": "example",
+      "version": "1.0.0",
+      "status": "Running",
+      "vendor": "Vendor",
+      "candidates": [
+        {
+          "package": {
+            "filename": "example.eap",
+            "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "size": 10,
+            "name": "example",
+            "friendly_name": "Example",
+            "version": "2.0.0",
+            "architecture": "armv7hf",
+            "vendor": "Vendor",
+            "vendor_id": "0123456789",
+            "os_ranges": [["12.0", "13"]],
+            "sdk": "",
+            "signature": "present_unverified",
+            "schema_version": "2.1.0"
+          },
+          "warnings": [],
+          "findings": [
+            {
+              "kind": "not_checked",
+              "message": "The installed application's vendor ID is unavailable; the device may reject the upgrade even if vendor names match."
+            },
+            {
+              "kind": "not_checked",
+              "message": "Package signature is present but has not been verified locally."
+            }
+          ],
+          "downgrade": false,
+          "replacement": {
+            "warnings": [],
+            "findings": [
+              {
+                "kind": "not_checked",
+                "message": "Package vendor identity has not been verified."
+              },
+              {
+                "kind": "not_checked",
+                "message": "Package signature is present but has not been verified locally."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
   "updates/progress": {
     "revision": 0,
     "jobs": [],
@@ -209,6 +261,28 @@
         "previous_version": "1.0",
         "stage": "uploading",
         "started_at": 1796670000000,
+        "finished_at": null,
+        "message": "",
+        "responded_at": null,
+        "upload_message": ""
+      }
+    ]
+  },
+  "updates/start-applications": {
+    "revision": 1,
+    "server_time": 1796670000000,
+    "concurrency": 1,
+    "jobs": [
+      {
+        "id": "update-1",
+        "kind": "application",
+        "device": "SERIAL",
+        "name": "Example",
+        "filename": "example.eap",
+        "version": "2.0.0",
+        "previous_version": "1.0.0",
+        "stage": "queued",
+        "started_at": null,
         "finished_at": null,
         "message": "",
         "responded_at": null,

@@ -330,7 +330,7 @@ export class FirmwareUpdatesController implements UpdatePart {
     if (!review) return;
     await this.updates.start(() =>
       this.connection.callWS("updates/start-firmware", {
-        devices: review,
+        updates: review,
         concurrency,
         confirmed: true,
       }),

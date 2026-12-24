@@ -6,6 +6,7 @@ import type {
   ApplicationAction,
   ApplicationOverview,
   ApplicationSupport,
+  ApplicationUpdateSelection,
   AcapCandidate,
   AcapCatalog,
   AcapUpdate,
@@ -111,9 +112,17 @@ type Commands = {
     args: Record<string, never>;
     result: UpdateProgress;
   };
+  "updates/start-applications": {
+    args: {
+      updates: ApplicationUpdateSelection[];
+      concurrency: number;
+      confirmed: true;
+    };
+    result: UpdateProgress;
+  };
   "updates/start-firmware": {
     args: {
-      devices: FirmwareUpdateSelection[];
+      updates: FirmwareUpdateSelection[];
       concurrency: number;
       confirmed: true;
     };

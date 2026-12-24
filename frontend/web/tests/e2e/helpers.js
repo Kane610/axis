@@ -187,7 +187,7 @@ export async function openApp(
         firmwareBatchRequests.push(message);
         firmwareProgress.revision = (firmwareProgress.revision ?? 0) + 1;
         firmwareProgress.concurrency = message.concurrency;
-        firmwareProgress.jobs = message.devices.map((item, index) => ({
+        firmwareProgress.jobs = message.updates.map((item, index) => ({
           id: `job-${index}`,
           kind: "firmware",
           device: item.device,

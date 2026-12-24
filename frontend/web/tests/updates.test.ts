@@ -57,7 +57,7 @@ function setup() {
   const start = () =>
     updates.start(() =>
       connection.callWS("updates/start-firmware", {
-        devices: [],
+        updates: [],
         concurrency: 1,
         confirmed: true,
       }),

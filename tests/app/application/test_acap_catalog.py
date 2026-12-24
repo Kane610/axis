@@ -508,3 +508,44 @@ def test_manifest_schema_is_preserved(tmp_path: Path, schema: str) -> None:
     path = tmp_path / "package.eap"
     create_package(path, entries=[("manifest.json", json.dumps(manifest).encode())])
     assert read(path).schema_version == schema
+
+
+def test_snapshot_rejects_nonregular_growing_and_unreadable_packages(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Snapshot preflight rejects invalid source files and read failures."""
+    path = tmp_path / "package.eap"
+    path.touch()
+    with (
+        BytesIO() as snapshot,
+        pytest.raises(catalog.PackageError, match="non-empty regular"),
+    ):
+        catalog.snapshot_package(str(tmp_path), path.name, "a" * 64, snapshot)
+    path.write_bytes(b"content")
+    with monkeypatch.context() as patch:
+        patch.setattr(catalog, "MAX_PACKAGE_SIZE", 4)
+        patch.setattr(
+            catalog.os,
+            "fstat",
+            MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
+        )
+        with (
+            BytesIO() as snapshot,
+            pytest.raises(catalog.PackageError, match="exceeds"),
+        ):
+            catalog.snapshot_package(str(tmp_path), path.name, "a" * 64, snapshot)
+    with monkeypatch.context() as patch:
+        source = MagicMock()
+        source.__enter__.return_value = source
+        source.read.side_effect = OSError("private")
+        patch.setattr(catalog, "open_package", lambda *_: source)
+        patch.setattr(
+            catalog.os,
+            "fstat",
+            MagicMock(return_value=MagicMock(st_mode=0o100644, st_size=1)),
+        )
+        with (
+            BytesIO() as snapshot,
+            pytest.raises(catalog.PackageError, match="check folder permissions"),
+        ):
+            catalog.snapshot_package(str(tmp_path), path.name, "a" * 64, snapshot)

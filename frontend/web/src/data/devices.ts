@@ -96,6 +96,16 @@ export type FirmwareUpdateSelection = {
   digest: string;
   previous: FirmwareReview;
 };
+/** A reviewed package for an application; nothing is sent if it has changed. */
+export type ApplicationUpdateSelection = {
+  device: string;
+  filename: string;
+  digest: string;
+  version: string;
+  status: string;
+  vendor: string;
+  warnings: string[];
+};
 
 export type Discovery = {
   firmware: string;
@@ -239,6 +249,7 @@ export type AcapUpdate = {
   name: string;
   version: string;
   status: string;
+  vendor: string;
   candidates: AcapCandidate[];
 };
 

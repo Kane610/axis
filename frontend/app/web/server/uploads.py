@@ -11,10 +11,10 @@ from urllib.parse import unquote
 from aiohttp import web
 
 from app.application import operations
-from app.application.acap_catalog import PackageError
+from app.application.acap_catalog import PackageError, snapshot_package
 from app.application.errors import OperationError, StorageError
 from app.application.firmware_catalog import FirmwareCatalogError
-from app.web.server.catalogs import _snapshot_acap, _snapshot_firmware
+from app.web.server.catalogs import _snapshot_firmware
 from app.web.server.errors import device_error_text
 
 if TYPE_CHECKING:
@@ -223,7 +223,7 @@ class _Uploads:
             try:
                 with TemporaryFile() as snapshot:
                     package = await asyncio.to_thread(
-                        _snapshot_acap, folder, filename, digest, snapshot
+                        snapshot_package, folder, filename, digest, snapshot
                     )
                     if registry.web_acap_folder() != folder:
                         msg = "ACAP folder changed. Refresh before continuing."

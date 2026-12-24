@@ -55,8 +55,9 @@ async def command(socket: ClientWebSocketResponse, **message: object) -> dict[st
     while True:
         result = await socket.receive_json()
         if result.get("type") not in {
-            "updates/changed",
+            "cache/changed",
             "device/identity-updated",
+            "updates/changed",
         }:
             return result
 

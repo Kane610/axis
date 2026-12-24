@@ -197,6 +197,7 @@ published library contains nothing from the app.
 | Do the same work for many devices, a few at a time | `frontend/app/application/concurrency.py` |
 | Run a batch of software updates of any kind and keep its progress; each kind is an `UpdateJob` | `frontend/app/application/update_queue.py` |
 | Describe a firmware update, and check the device after it | `frontend/app/application/firmware_updates.py` |
+| Send a reviewed application package once, and check what the device then has | `frontend/app/application/application_updates.py` |
 | Compare the applications on several devices with the package folder, without contacting a device | `frontend/app/application/application_overview.py` |
 | Public firmware repository lookup, version discovery, and release listings | `frontend/app/application/firmware_online.py` |
 | Download, inspect, and publish pinned firmware images without installing them | `frontend/app/application/firmware_download.py` |
@@ -208,6 +209,7 @@ published library contains nothing from the app.
 | CLI arguments, completion, secret input, confirmation, rendering | `frontend/app/cli/` |
 | Local web server, WebSocket API, packaged frontend | `frontend/app/web/` |
 | Web command: its handler, and its text for a timeout or an unreachable device | One entry in a command table; see `frontend/app/web/server/commands.py` |
+| Carry out one kind of update from the web server's queue, with no other change running on the device | An `_Updater` in `frontend/app/web/server/update_jobs.py` |
 | Read and save a device view on the web server's own initiative, for one device or all | `_refresh_view` in `frontend/app/web/server/device_commands.py`, with `for_each` for several |
 | Web connection lifecycle, top-level navigation, and feature composition | `frontend/web/src/app.ts` |
 | Per-device view data, read lifecycle, cache hydration, and status | `frontend/web/src/controllers/` |

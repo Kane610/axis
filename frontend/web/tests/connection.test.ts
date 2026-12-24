@@ -8,6 +8,8 @@ import {
   readInterface,
   restartDevice,
   controlApplication,
+  type AcapUpdate,
+  type UpdateProgress,
 } from "../src/data/devices";
 import wireResults from "./fixtures/websocket.json";
 
@@ -390,7 +392,7 @@ test("sends the read commands and accepts the shared server responses", async ()
 
   async function check<T>(
     request: Promise<T>,
-    expected: Record<string, string>,
+    expected: Record<string, unknown>,
     result: NoInfer<T>,
   ) {
     const sent = JSON.parse(socket.sent.at(-1)!);
@@ -409,6 +411,34 @@ test("sends the read commands and accepts the shared server responses", async ()
     connection.callWS("updates/progress", {}),
     { type: "updates/progress" },
     wireResults["updates/progress"],
+  );
+  // JSON keeps neither pairs nor the fixed words of a type.
+  const [found] = wireResults["device/acap-updates"] as unknown as AcapUpdate[];
+  await check(
+    connection.callWS("device/acap-updates", { device }),
+    { type: "device/acap-updates", device },
+    [found],
+  );
+  const [{ package: file, warnings }] = found.candidates;
+  const batch = {
+    updates: [
+      {
+        device,
+        filename: file.filename,
+        digest: file.digest,
+        version: found.version,
+        status: found.status,
+        vendor: found.vendor,
+        warnings,
+      },
+    ],
+    concurrency: 1,
+    confirmed: true as const,
+  };
+  await check(
+    connection.callWS("updates/start-applications", batch),
+    { type: "updates/start-applications", ...batch },
+    wireResults["updates/start-applications"] as UpdateProgress,
   );
   await check(
     connection.callWS("firmware/catalog", {}),

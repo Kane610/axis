@@ -1,12 +1,18 @@
 """Answer commands about the batch of updates that the server carries out."""
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
+from app.application.application_updates import ApplicationUpdate
 from app.application.errors import ErrorKind, OperationError
 from app.application.firmware_updates import FirmwareUpdate
-from app.web.server.catalog_commands import _match_firmware
+from app.web.server.catalog_commands import (
+    ACAP_SCAN_RUNNING,
+    _available_packages,
+    _match_firmware,
+)
 from app.web.server.catalogs import _firmware_image
 from app.web.server.state import _Command
+from app.web.server.uploads import _warnings
 
 if TYPE_CHECKING:
     from app.web.server.state import _Request
@@ -27,27 +33,69 @@ async def _skip(request: _Request) -> object:
     return request.server.updates.skip(identifier)
 
 
-async def _start_firmware(request: _Request) -> object:
-    """Queue the reviewed updates if every image still suits its device."""
-    server, message = request.server, request.message
-    selected = message.get("devices")
-    concurrency = message.get("concurrency")
+def _confirmed_batch(message: dict[str, Any]) -> tuple[list[dict[str, Any]], int]:
+    """Return the reviewed updates, and how many devices to update at a time."""
+    selected, concurrency = message.get("updates"), message.get("concurrency")
     if (
         message.get("confirmed") is not True
         or not isinstance(selected, list)
         or not selected
         or len(selected) > 1000
+        or not all(
+            isinstance(item, dict) and isinstance(item.get("device"), str)
+            for item in selected
+        )
         or type(concurrency) is not int
     ):
         raise ValueError
+    return selected, concurrency
+
+
+async def _start_applications(request: _Request) -> object:
+    """Queue the reviewed updates if every package is still in the folder."""
+    selected, concurrency = _confirmed_batch(request.message)
+    packages = {
+        (package.filename, package.digest): package
+        for package in await _available_packages(request)
+    }
+    jobs = []
+    for item in selected:
+        version, status, vendor = (
+            item.get("version"),
+            item.get("status"),
+            item.get("vendor"),
+        )
+        if (
+            not isinstance(version, str)
+            or not isinstance(status, str)
+            or not isinstance(vendor, str)
+        ):
+            raise ValueError
+        package = packages.get((str(item.get("filename")), str(item.get("digest"))))
+        if package is None:
+            msg = "A selected package is no longer in the ACAP folder. Check devices."
+            raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        jobs.append(
+            ApplicationUpdate(
+                request.server.registry.resolve(item["device"]),
+                package,
+                version,
+                status,
+                vendor,
+                _warnings(item.get("warnings")),
+            )
+        )
+    return request.server.updates.start(jobs, concurrency)
+
+
+async def _start_firmware(request: _Request) -> object:
+    """Queue the reviewed updates if every image still suits its device."""
+    server = request.server
+    selected, concurrency = _confirmed_batch(request.message)
     catalog = await _match_firmware(server, await server.firmware_catalog.read())
     jobs = []
     for item in selected:
-        if (
-            not isinstance(item, dict)
-            or not isinstance(item.get("device"), str)
-            or not isinstance(item.get("previous"), dict)
-        ):
+        if not isinstance(item.get("previous"), dict):
             raise ValueError
         record = server.registry.resolve(item["device"])
         entry = next(
@@ -76,5 +124,6 @@ UPDATE_COMMANDS = {
     "updates/progress": _Command(_read_progress),
     "updates/recheck": _Command(_recheck),
     "updates/skip": _Command(_skip),
+    "updates/start-applications": _Command(_start_applications, ACAP_SCAN_RUNNING),
     "updates/start-firmware": _Command(_start_firmware),
 }

@@ -84,6 +84,7 @@ TIMEOUT_MESSAGES = {
     "updates/progress": TIMEOUT,
     "updates/recheck": TIMEOUT,
     "updates/skip": TIMEOUT,
+    "updates/start-applications": "ACAP scan is still running. Try again shortly.",
     "updates/start-firmware": TIMEOUT,
     "server/browse-folders": "Browsing the folder timed out. Try again.",
     "server/cache-clear": TIMEOUT,

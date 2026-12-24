@@ -80,7 +80,7 @@ async def setup_batch(
             "type": "updates/start-firmware",
             "confirmed": True,
             "concurrency": 1,
-            "devices": [
+            "updates": [
                 {
                     "device": "SERIAL",
                     "filename": image["filename"],
@@ -144,12 +144,12 @@ async def test_batch_survives_disconnect_and_verifies_target(
     "patch",
     [
         {"confirmed": False},
-        {"devices": []},
-        {"devices": [None]},
-        {"devices": [{"device": "SERIAL"}]},
+        {"updates": []},
+        {"updates": [None]},
+        {"updates": [{"device": "SERIAL"}]},
         {"concurrency": True},
         {
-            "devices": [
+            "updates": [
                 {
                     "device": "SERIAL",
                     "previous": {},
@@ -216,7 +216,7 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
     record = registry.resolve("SERIAL")
     with (tmp_path / "P_2_0.bin").open("rb") as source:
         image = server_catalogs.inspect_image(source, "P_2_0.bin")
-    item = FirmwareUpdate(record, image, request["devices"][0]["previous"])
+    item = FirmwareUpdate(record, image, request["updates"][0]["previous"])
     release.set()
     if case == "missing-folder":
         registry.update_web_settings(
@@ -300,7 +300,7 @@ async def test_recheck_only_reads_and_revalidates_saved_target(
     with (tmp_path / "P_2_0.bin").open("rb") as source:
         image = server_catalogs.inspect_image(source, "P_2_0.bin")
     item = FirmwareUpdate(
-        record, image, request["devices"][0]["previous"], stage="unknown"
+        record, image, request["updates"][0]["previous"], stage="unknown"
     )
     item.on_change = queue.changed
     queue.jobs = [item]

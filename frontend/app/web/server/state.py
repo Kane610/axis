@@ -11,10 +11,9 @@ if TYPE_CHECKING:
 
     from aiohttp import web
 
-    from app.application.firmware_updates import FirmwareUpdate
     from app.application.records import DeviceRecord, DiscoverySnapshot
     from app.application.storage import DeviceRegistry
-    from app.application.update_queue import UpdateQueue
+    from app.application.update_queue import UpdateJob, UpdateQueue
     from app.web.cache import DeviceViewCache
     from app.web.firmware_online import OnlineFirmwareChecks
     from app.web.server.application_checks import _ApplicationChecks
@@ -50,7 +49,7 @@ class _ServerState:
     registry: DeviceRegistry
     startup_cancel: asyncio.Event
     startup_errors: dict[str, str]
-    updates: UpdateQueue[FirmwareUpdate]
+    updates: UpdateQueue[UpdateJob]
     request_log: RequestLog = field(default_factory=RequestLog)
 
 

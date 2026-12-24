@@ -162,6 +162,7 @@ async def application_updates(
                         "name": _text(app.name, device.config.password),
                         "version": _text(app.version, device.config.password),
                         "status": app.status.value,
+                        "vendor": _text(app.vendor, device.config.password),
                         "candidates": ranked,
                     }
                 )

@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from io import BytesIO
+import json
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
@@ -45,7 +46,7 @@ async def test_install_requires_confirmation_and_matching_device(
 
 
 async def test_catalog_update_checks_identity_state_and_compatibility(
-    record: DeviceRecord, device: MagicMock
+    record: DeviceRecord, device: MagicMock, wire_results: dict[str, object]
 ) -> None:
     """Only update an unchanged installed application on the verified device."""
     package = Package(
@@ -78,8 +79,7 @@ async def test_catalog_update_checks_identity_state_and_compatibility(
     )
     upload = device.vapix.applications.upload_application = AsyncMock()
     updates = await operations.application_updates(record, [package])
-    assert updates[0]["name"] == "example"
-    assert updates[0]["candidates"][0]["replacement"]["warnings"] == ()
+    assert json.loads(json.dumps(updates)) == wire_results["device/acap-updates"]
     app.version = "1.0.0-very-secret-value"
     updates = await operations.application_updates(record, [package])
     assert "very-secret-value" not in str(updates[0]["version"])
