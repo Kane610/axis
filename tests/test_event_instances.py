@@ -590,6 +590,15 @@ def test_named_values_as_raw(value: object) -> None:
     assert EventInstanceSimpleItem.from_raw(raw).as_raw() == raw
 
 
+def test_event_instance_data_state() -> None:
+    """The state is the active item, or else the first, and it may have no value."""
+    first = EventInstanceSimpleItem(name="first", values=("1", "2"))
+    active = EventInstanceSimpleItem(name="active", values=("0",))
+    assert EventInstanceData(items=(first, active)).state_value == "0"
+    assert EventInstanceData(items=(first,)).state_value == "1"
+    assert EventInstanceData().state_value == ""
+
+
 def test_event_instance_source_as_raw_multiple_items() -> None:
     """Source with multiple items should keep list shape for backward compatibility."""
     source = EventInstanceSource(
