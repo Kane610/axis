@@ -71,7 +71,16 @@ def app(version: str, name: str = "counter", nice_name: str = "Counter") -> dict
         ("1.2.0", [package("1.2.0+5")], "", ""),
         # The same release for two architectures, and one only for the other.
         ("1.2.0", [package("1.3.0", "armv7hf"), package("1.3.0")], "1.3.0", ""),
-        ("1.2.0", [package("1.4.0", "armv7hf"), package("1.3.0")], "1.3.0", ""),
+        (
+            "1.2.0",
+            [
+                package("1.4.0", "armv7hf"),
+                package("1.3.0", "armv7hf"),
+                package("1.3.0"),
+            ],
+            "1.3.0",
+            "Version 1.4.0 is built for armv7hf, not aarch64.",
+        ),
         (
             "1.2.0",
             [package("1.3.0", "armv7hf")],
@@ -85,8 +94,8 @@ def app(version: str, name: str = "counter", nice_name: str = "Counter") -> dict
             [package("1.3.0", os_ranges=(("11.0", "11.11"),))],
             "",
             (
-                "Version 1.3.0: AXIS OS version is outside the package's declared "
-                "ranges. The device is expected to reject installation."
+                "Version 1.3.0 does not suit: AXIS OS version is outside the package's "
+                "declared ranges. The device is expected to reject installation."
             ),
         ),
         # Versions that do not follow the common format cannot be compared.

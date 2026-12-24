@@ -33,7 +33,7 @@ class InstalledApplication:
     """One application on one device, and the newer package for it, if any.
 
     ``update`` is the newest version in the folder that suits the device.
-    ``reason`` says why a newer version there does not.
+    ``reason`` says why a version there that is newer still does not.
     """
 
     device: str
@@ -94,9 +94,9 @@ def _newest_first(packages: Iterable[Package]) -> list[Package]:
 def _newer_package(
     name: str, version: str, device: DeviceApplications, packages: list[Package]
 ) -> tuple[str, str]:
-    """Return the newest version that suits the device, or why a newer one does not."""
+    """Return the newest version that suits the device, and why a newer one does not."""
     installed = version_key(version)
-    reason = ""
+    refused = reason = ""
     for package in packages:
         if package.name != name or package.version == version:
             continue
@@ -109,21 +109,28 @@ def _newer_package(
             continue
         if candidate <= installed:
             continue
-        assessment = assess_update(
-            package, name, version, device.architecture, device.firmware_version, None
-        )
-        if assessment is None:
-            reason = reason or (
-                f"Version {package.version} is built for {package.architecture}, "
-                f"not {device.architecture}."
-            )
-            continue
-        incompatible = [
-            finding.message
-            for finding in assessment.findings
-            if finding.kind == "incompatible"
-        ]
-        if not incompatible:
-            return package.version, ""
-        reason = reason or f"Version {package.version}: {incompatible[0]}"
+        problem = _problem(package, version, device)
+        if not problem:
+            # The same release for another architecture needs no explanation.
+            return package.version, reason if refused != package.version else ""
+        if not reason:
+            refused, reason = package.version, f"Version {package.version} {problem}"
     return "", reason
+
+
+def _problem(package: Package, version: str, device: DeviceApplications) -> str:
+    """Return why the device could not run a package, as the end of a sentence."""
+    assessment = assess_update(
+        package,
+        package.name,
+        version,
+        device.architecture,
+        device.firmware_version,
+        None,
+    )
+    if assessment is None:
+        return f"is built for {package.architecture}, not {device.architecture}."
+    for finding in assessment.findings:
+        if finding.kind == "incompatible":
+            return f"does not suit: {finding.message}"
+    return ""
