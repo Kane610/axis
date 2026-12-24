@@ -712,6 +712,7 @@ information**, Application opens **Applications**, and other implemented APIs
 share the same results, errors, and refresh state as their interface buttons.
 The PIR sensor configuration modal also lets you edit a configurable sensor's
 sensitivity from 0 to 1; after saving, it refreshes the device's reported value.
+**Enter** in a field saves in this and the other editors.
 The Siren and light modal shows what is running, with a Stop button for each
 operation and Stop all; a form that sounds the siren with a pattern, intensity,
 priority and duration chosen from what the device reports; and the stored

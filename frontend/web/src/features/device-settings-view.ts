@@ -3,6 +3,7 @@ import { html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import type { DiscoveryState } from "../components/axis-device-list";
 import type { DeviceSettings, DiscoveredDevice } from "../data/devices";
+import { submitOnEnter } from "../components/forms";
 import { message } from "../components/messages";
 import { deviceName } from "../device-name";
 import { defaultPort, type DeviceSettingsController } from "./device-settings";
@@ -102,24 +103,7 @@ export class DeviceSettingsView {
             : this.controller.submitSettings(event)}
         @input=${(event: Event) => this.controller.updateConnectionTest(event)}
         @change=${(event: Event) => this.controller.updateConnectionTest(event)}
-        @keydown=${(event: KeyboardEvent) => {
-          if (
-            event.key !== "Enter" ||
-            event.isComposing ||
-            !(event.target instanceof HTMLInputElement) ||
-            event.target.type === "checkbox"
-          )
-            return;
-          event.preventDefault();
-          if (
-            !pending &&
-            !testing &&
-            !blocked &&
-            !mustTest &&
-            event.currentTarget instanceof HTMLFormElement
-          )
-            event.currentTarget.requestSubmit();
-        }}
+        @keydown=${submitOnEnter}
       >
         <fieldset ?disabled=${pending || testing}>
           <legend>General</legend>

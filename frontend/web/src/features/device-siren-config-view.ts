@@ -13,6 +13,7 @@ import {
   sirenConfiguration,
 } from "./interface-siren-config";
 import { confirmation } from "../components/axis-confirmation";
+import { submitOnEnter } from "../components/forms";
 import type { InterfacesController } from "./interfaces";
 
 export class DeviceSirenConfigView {
@@ -556,55 +557,63 @@ export class DeviceSirenConfigView {
     const draft = this.interfaces.state.sirenConfigProfileDraft;
     const siren = this.interfaces.sirenConfig;
     return html`<h3>Add a profile</h3>
-      <div class="stack" role="group" aria-label="Add a profile">
-        <label
-          >Name
-          <input
-            .value=${draft.name}
-            maxlength="50"
-            ?disabled=${!enabled}
-            @input=${(event: Event) =>
-              siren.changeProfile(
-                "name",
-                (event.currentTarget as HTMLInputElement).value,
-              )}
-          />
-        </label>
-        <label
-          >Description (optional)
-          <input
-            .value=${draft.description}
-            maxlength="250"
-            ?disabled=${!enabled}
-            @input=${(event: Event) =>
-              siren.changeProfile(
-                "description",
-                (event.currentTarget as HTMLInputElement).value,
-              )}
-          />
-        </label>
-        <label
-          ><input
-            type="checkbox"
-            .checked=${draft.resumeOnStartup}
-            ?disabled=${!enabled}
-            @change=${(event: Event) =>
-              siren.changeProfile(
-                "resumeOnStartup",
-                (event.currentTarget as HTMLInputElement).checked,
-              )}
-          />
-          Start the profile again when the device starts</label
+      <div role="group" aria-label="Add a profile">
+        <form
+          @submit=${(event: SubmitEvent) => {
+            event.preventDefault();
+            void siren.addProfile(device.serial);
+          }}
+          @keydown=${submitOnEnter}
         >
-        <p>A new profile is empty; add its functions afterwards.</p>
-        <div class="actions">
-          <axis-button
-            variant="brand"
-            ?disabled=${!enabled || !draft.name.trim()}
-            @click=${() => void siren.addProfile(device.serial)}
-            >Add profile</axis-button
+          <label
+            >Name
+            <input
+              .value=${draft.name}
+              maxlength="50"
+              ?disabled=${!enabled}
+              @input=${(event: Event) =>
+                siren.changeProfile(
+                  "name",
+                  (event.currentTarget as HTMLInputElement).value,
+                )}
+            />
+          </label>
+          <label
+            >Description (optional)
+            <input
+              .value=${draft.description}
+              maxlength="250"
+              ?disabled=${!enabled}
+              @input=${(event: Event) =>
+                siren.changeProfile(
+                  "description",
+                  (event.currentTarget as HTMLInputElement).value,
+                )}
+            />
+          </label>
+          <label
+            ><input
+              type="checkbox"
+              .checked=${draft.resumeOnStartup}
+              ?disabled=${!enabled}
+              @change=${(event: Event) =>
+                siren.changeProfile(
+                  "resumeOnStartup",
+                  (event.currentTarget as HTMLInputElement).checked,
+                )}
+            />
+            Start the profile again when the device starts</label
           >
-        </div>
+          <p>A new profile is empty; add its functions afterwards.</p>
+          <div class="actions">
+            <axis-button
+              type="submit"
+              variant="brand"
+              ?disabled=${!enabled || !draft.name.trim()}
+              >Add profile</axis-button
+            >
+          </div>
+        </form>
       </div>`;
   }
 

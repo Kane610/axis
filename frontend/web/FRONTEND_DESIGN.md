@@ -267,7 +267,7 @@ supported, with one button that starts or stops it; each profile with Start,
 Stop, Add function and Remove, and each of its functions with its intensity,
 its beam shape (or the light's default) and Remove; and an Add profile form
 (name, optional description, and whether it starts again with the device),
-which creates an empty profile. Add function opens a form inside the profile
+which creates an empty profile, also by Enter in a field. Add function opens a form inside the profile
 that offers only functions the profile does not use yet, then that function's
 patterns, intensities and priorities, like the start form. Remove asks inside
 its card. Every change goes
@@ -700,7 +700,9 @@ optional subtitle, its controls, and content that scrolls on its own.
 - A dialog with a form ends with its action and Cancel. Other dialogs have only
   Close.
 - Close has focus when a dialog opens. When it closes, focus returns to the
-  button that opened it, with [restoreFocus](src/components/focus.ts).
+  button that opened it, with [restoreFocus](src/components/focus.ts). An editor
+  inside a dialog does the same after Cancel, and after a save unless something
+  else has focus by then.
 - Escape first answers an open question, or goes back from a step that replaced
   the content, such as Settings or a chosen version. Otherwise it closes the
   topmost dialog, in every view.
@@ -793,6 +795,7 @@ rather than using Web Awesome elements directly:
 | [`axis-view-status`](src/components/axis-view-status.ts)         | The colored line that shows whether a view's data is fresh, saved, being read, not read yet, or failed; see [Data status lines](#data-status-lines).                                                                                                                                                                                                                                                                                                                                                                                       |
 | [`confirmation`](src/components/axis-confirmation.ts)            | Every question before an action; see [Dialogs and scrolling](#dialogs-and-scrolling).                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | [`message`, `failedRead`](src/components/messages.ts)            | Every error, warning and status text, and a failed read with its Retry button; see [Status and color](#status-and-color).                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| [`submitOnEnter`](src/components/forms.ts)                       | Every form that saves, reads, or asks a question first; see [Layout and type](#layout-and-type).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | [`fileDrop`](src/components/file-drop.ts)                        | Every place where a file is dropped or chosen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | [`searchField`, `matchesSearch`](src/components/search-field.ts) | The field above a list that can grow long, and what it keeps; see [Button lists](#button-lists).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | [`format.ts`](src/format.ts)                                     | `joinFacts` for the facts of a supporting line, `formatMoment` for a point in time, `signatureLabel` for a package's signature.                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -852,9 +855,14 @@ need it:
 
 A field is a `label` with its text above the control. A checkbox, radio button
 or switch stands before its text; the layout follows from the control, without
-a class. Name and value pairs are a `dl`. Technical output is a `pre`, and
-secondary information, such as raw data, stands in a `details` that keeps its
-state. Long names and values wrap rather than widen the layout.
+a class. Fields that are sent together stand in a `form` whose button has
+`type="submit"`, and Enter in a field presses that button, with
+[submitOnEnter](src/components/forms.ts). Leave it out where the button starts
+something on the device at once, such as a siren or an upgrade.
+
+Name and value pairs are a `dl`. Technical output is a `pre`, and secondary
+information, such as raw data, stands in a `details` that keeps its state. Long
+names and values wrap rather than widen the layout.
 
 Headings follow the page structure: one `h1` for the page, `h2` for a dialog
 title, which the dialog shell provides and is the only `h2` in a dialog, `h3`

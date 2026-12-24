@@ -129,6 +129,11 @@ export class PortController {
   cancel(): void {
     const id = this.context.state.portEdit?.id;
     this.context.update({ portEdit: null, portMessage: "" });
+    this.focusEdit(id);
+  }
+
+  /** Focus the button that opens the editor, once the editor has closed. */
+  private focusEdit(id: string | undefined, onlyIfLost = false): void {
     restoreFocus(
       this.context.host.updateComplete(),
       () => this.context.host.root(),
@@ -137,6 +142,7 @@ export class PortController {
         attribute: "data-port-edit",
         value: id,
       },
+      { onlyIfLost },
     );
   }
 
@@ -205,6 +211,7 @@ export class PortController {
       this.context.views.invalidateResult(edit.serial, name);
       await this.context.read(edit.serial, name);
       this.context.update({ portPending: false });
+      this.focusEdit(edit.id, true);
     }
   }
 

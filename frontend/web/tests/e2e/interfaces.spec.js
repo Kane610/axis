@@ -10,6 +10,117 @@ import {
   interfaceRow,
 } from "./helpers.js";
 
+/** Open the details of an interface that reads as ``value``. */
+async function openDetails(page, name, value) {
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  await respond(page, requests[0], health("Camera"));
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Interfaces", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  await respond(page, requests[1], [{ name, supported: true }]);
+  await dialog.locator(`axis-button[data-interface="${name}"]`).click();
+  await expect.poll(() => requests.length).toBe(3);
+  await respond(page, requests[2], value);
+  return { requests, details: interfaceDetails(page) };
+}
+
+test("Enter saves a PIR sensitivity once it is valid, and focus returns to its button", async ({
+  page,
+}) => {
+  const sensor = { id: "0", sensitivity: 0.4, configurable: true };
+  const { requests, details } = await openDetails(
+    page,
+    "pir_sensor_configuration",
+    { 0: sensor },
+  );
+  const edit = details.getByRole("button", { name: "Edit sensitivity" });
+  await edit.click();
+  const value = details.getByLabel("Value", { exact: true });
+  // Unchanged and invalid values have nothing to save.
+  await value.press("Enter");
+  await value.fill("1.2");
+  await value.press("Enter");
+  expect(requests).toHaveLength(3);
+  await value.fill("0.8");
+  await value.press("Enter");
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/pir-sensitivity-set",
+    sensitivity: 0.8,
+    confirmed: true,
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], { 0: { ...sensor, sensitivity: 0.8 } });
+  await expect(edit).toBeFocused();
+});
+
+test("Enter saves a port, but does not take focus from what was chosen meanwhile", async ({
+  page,
+}) => {
+  const settings = { direction: "input", usage: "Door", input_name: "Entry" };
+  const port = {
+    id: "0",
+    name: "Entry",
+    direction: "input",
+    configurable: true,
+    port_settings: settings,
+  };
+  const { requests, details } = await openDetails(page, "port_cgi", {
+    0: port,
+  });
+  const edit = details.getByRole("button", { name: "Edit configuration" });
+  await edit.click();
+  await details.getByLabel("Input name", { exact: true }).fill("Gate");
+  await details.getByLabel("Input name", { exact: true }).press("Enter");
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/port-configuration-set",
+    settings: { input_name: "Gate" },
+    confirmed: true,
+  });
+  const close = details.getByRole("button", { name: "Close", exact: true });
+  await close.focus();
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], { 0: { ...port, name: "Gate" } });
+  await expect(edit).toBeEnabled();
+  await expect(close).toBeFocused();
+});
+
+test("Enter saves the mDNS-SD name and reviews a scan before it starts", async ({
+  page,
+}) => {
+  const { requests, details } = await openDetails(
+    page,
+    "device_configuration.mdnssd",
+    { 0: { id: "0", enabled: true, friendly_name: "Camera" } },
+  );
+  const name = details.getByLabel("Friendly name");
+  await name.fill("Front door");
+  await name.press("Enter");
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({
+    type: "device/mdnssd-setting",
+    field: "friendly_name",
+    value: "Front door",
+  });
+  await respond(page, requests[3], null);
+  await expect.poll(() => requests.length).toBe(5);
+  await respond(page, requests[4], {
+    0: { id: "0", enabled: true, friendly_name: "Front door" },
+  });
+  await expect(name).toBeFocused();
+
+  await details.getByLabel("Scan duration (seconds)").fill("3");
+  await details.getByLabel("Scan duration (seconds)").press("Enter");
+  await expect(
+    details.getByRole("group", { name: /^Scan for 3 seconds/ }),
+  ).toBeFocused();
+  expect(requests).toHaveLength(5);
+});
+
 test("Interfaces and APIs narrow to what is typed until the dialog closes", async ({
   page,
 }) => {
@@ -2600,7 +2711,8 @@ test("the siren and light configuration adds, edits and removes profiles", async
   await form.getByLabel("Name").fill("Night");
   await form.getByLabel("Description (optional)").fill("Quiet hours");
   await form.getByLabel(/Start the profile again/).check();
-  await add.click();
+  await expect(add).toBeEnabled();
+  await form.getByLabel("Description (optional)").press("Enter");
   await expect.poll(() => requests.length).toBe(4);
   expect(requests[3]).toMatchObject({
     type: "device/siren-config",

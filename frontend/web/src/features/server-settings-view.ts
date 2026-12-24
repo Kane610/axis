@@ -1,6 +1,7 @@
 import { html, nothing } from "lit";
 import { sortByName } from "../components/axis-button-list";
 import { confirmation } from "../components/axis-confirmation";
+import { submitOnEnter } from "../components/forms";
 import { message } from "../components/messages";
 import { joinFacts, signatureLabel } from "../format";
 import type { ServerSettingsController } from "./server-settings";
@@ -59,7 +60,10 @@ export function renderServerSettingsGroup(settings: ServerSettingsController) {
     ${
       snapshot
         ? html`
-            <form @submit=${settings.saveServerSettings}>
+            <form
+              @submit=${settings.saveServerSettings}
+              @keydown=${submitOnEnter}
+            >
               ${
                 settings.state.group === "Online firmware checks"
                   ? html`

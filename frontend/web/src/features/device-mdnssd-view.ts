@@ -4,6 +4,7 @@ import type { Device } from "../data/devices";
 import { type DeviceViews } from "../controllers/device-views";
 import { mdnsSdSettings } from "./interface-mdnssd";
 import { confirmation } from "../components/axis-confirmation";
+import { submitOnEnter } from "../components/forms";
 import { message } from "../components/messages";
 import type { InterfacesController } from "./interfaces";
 import type { ViewHost } from "./device-views-view";
@@ -67,28 +68,36 @@ export class DeviceMdnsSdView {
               </div>`
           : nothing
       }
-      <div class="field-action">
-        <label>
-          Friendly name
-          <input
-            type="text"
-            data-mdns-field="friendly_name"
-            .value=${edit && edit.values.friendly_name !== edit.previous.friendly_name ? edit.values.friendly_name : settings.friendly_name}
-            ?disabled=${!enabled}
-            @input=${(event: Event) => this.interfaces.mdns.change(device.serial, settings, { field: "friendly_name", value: (event.target as HTMLInputElement).value })}
-          />
-        </label>
-        ${
-          edit && edit.values.friendly_name !== edit.previous.friendly_name
-            ? html`<axis-button
-                variant="brand"
-                ?disabled=${!enabled}
-                @click=${() => this.interfaces.mdns.save("friendly_name")}
-                >Save friendly name</axis-button
-              >`
-            : nothing
-        }
-      </div>
+      <form
+        @submit=${(event: SubmitEvent) => {
+          event.preventDefault();
+          void this.interfaces.mdns.save("friendly_name");
+        }}
+        @keydown=${submitOnEnter}
+      >
+        <div class="field-action">
+          <label>
+            Friendly name
+            <input
+              type="text"
+              data-mdns-field="friendly_name"
+              .value=${edit && edit.values.friendly_name !== edit.previous.friendly_name ? edit.values.friendly_name : settings.friendly_name}
+              ?disabled=${!enabled}
+              @input=${(event: Event) => this.interfaces.mdns.change(device.serial, settings, { field: "friendly_name", value: (event.target as HTMLInputElement).value })}
+            />
+          </label>
+          ${
+            edit && edit.values.friendly_name !== edit.previous.friendly_name
+              ? html`<axis-button
+                  type="submit"
+                  variant="brand"
+                  ?disabled=${!enabled}
+                  >Save friendly name</axis-button
+                >`
+              : nothing
+          }
+        </div>
+      </form>
       ${
         edit
           ? html`<div class="actions">
@@ -113,38 +122,49 @@ export class DeviceMdnsSdView {
         <p>
           The device will scan its network; this does not change its settings.
         </p>
-        <label>
-          Service types (comma-separated)
-          <input
-            type="text"
-            placeholder="_axis-video._tcp"
-            .value=${state.mdnsScanServices}
-            ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
-            @input=${(event: Event) => this.interfaces.update({ mdnsScanServices: (event.target as HTMLInputElement).value })}
-          />
-        </label>
-        <p>Leave blank to send an empty service list to the device.</p>
-        <label>
-          Scan duration (seconds)
-          <input
-            type="number"
-            min="1"
-            max="15"
-            step="1"
-            .value=${state.mdnsScanSeconds}
-            ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
-            @input=${(event: Event) => this.interfaces.update({ mdnsScanSeconds: (event.target as HTMLInputElement).value })}
-          />
-        </label>
-        ${message("error", !validScan && "Enter a whole number from 1 to 15 seconds.")}
-        <div class="actions">
-          <axis-button
-            data-confirms="mdns-scan"
-            ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending || state.mdnsScanConfirming || !!edit || !validScan}
-            @click=${() => this.interfaces.update({ mdnsScanConfirming: true, mdnsScanError: "" })}
-            >Review scan</axis-button
-          >
-        </div>
+        <form
+          @submit=${(event: SubmitEvent) => {
+            event.preventDefault();
+            this.interfaces.update({
+              mdnsScanConfirming: true,
+              mdnsScanError: "",
+            });
+          }}
+          @keydown=${submitOnEnter}
+        >
+          <label>
+            Service types (comma-separated)
+            <input
+              type="text"
+              placeholder="_axis-video._tcp"
+              .value=${state.mdnsScanServices}
+              ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
+              @input=${(event: Event) => this.interfaces.update({ mdnsScanServices: (event.target as HTMLInputElement).value })}
+            />
+          </label>
+          <p>Leave blank to send an empty service list to the device.</p>
+          <label>
+            Scan duration (seconds)
+            <input
+              type="number"
+              min="1"
+              max="15"
+              step="1"
+              .value=${state.mdnsScanSeconds}
+              ?disabled=${state.mdnsScanPending || state.mdnsScanConfirming}
+              @input=${(event: Event) => this.interfaces.update({ mdnsScanSeconds: (event.target as HTMLInputElement).value })}
+            />
+          </label>
+          ${message("error", !validScan && "Enter a whole number from 1 to 15 seconds.")}
+          <div class="actions">
+            <axis-button
+              type="submit"
+              data-confirms="mdns-scan"
+              ?disabled=${!connected || state.mdnsPending || state.mdnsScanPending || state.mdnsScanConfirming || !!edit || !validScan}
+              >Review scan</axis-button
+            >
+          </div>
+        </form>
         ${
           state.mdnsScanConfirming
             ? confirmation({

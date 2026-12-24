@@ -161,6 +161,12 @@ export class MdnsSdController {
         }
       }
       this.context.update({ mdnsPending: false });
+      restoreFocus(
+        this.context.host.updateComplete(),
+        () => this.context.host.root(),
+        `[data-mdns-field="${field}"]`,
+        { onlyIfLost: true },
+      );
     }
   }
 

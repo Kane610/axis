@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { sortByName } from "../components/axis-button-list";
+import { submitOnEnter } from "../components/forms";
 import { message } from "../components/messages";
 import type { ManagedPortSnapshot } from "../data/devices";
 import { formatPirSensitivity } from "./interface-pir";
@@ -373,57 +374,68 @@ export function renderInterfaceItems(
                       class="group"
                       aria-label=${`Port ${id} configuration controls`}
                     >
-                      <h4>Configure port</h4>
-                      ${managed ? html`<p>Changing direction or normal circuit state cancels a running sequence. Changing an output's normal state may also change its circuit.</p>` : null}
-                      ${editable.map((field) =>
-                        field.options
-                          ? html`<label
-                              >${field.label}
-                              <select
-                                data-port-field
-                                ?disabled=${!enabled || (managed && field.key === "direction" && !managed.configurable)}
-                                @change=${(event: Event) => port.change(field.key, (event.target as HTMLSelectElement).value)}
-                              >
-                                ${
-                                  !field.options.includes(
-                                    edit.values[field.key],
-                                  )
-                                    ? html`<option
-                                        value=${edit.values[field.key]}
-                                        selected
-                                      >
-                                        ${edit.values[field.key]}
-                                      </option>`
-                                    : null
-                                }
-                                ${field.options.map((option) => html`<option value=${option} ?selected=${option === edit.values[field.key]}>${option}</option>`)}
-                              </select>
-                            </label>`
-                          : html`<label
-                              >${field.label}
-                              <input
-                                data-port-field
-                                type="text"
-                                inputmode=${"integer" in field && field.integer ? "numeric" : "text"}
-                                .value=${edit.values[field.key]}
-                                ?disabled=${!enabled}
-                                aria-invalid=${"integer" in field && field.integer && !/^-?\d+$/.test(edit.values[field.key])}
-                                @input=${(event: Event) => port.change(field.key, (event.target as HTMLInputElement).value)}
-                              />
-                            </label>`,
-                      )}
-                      ${message("error", !valid && "Enter valid port settings.")}
-                      <div class="actions">
-                        <axis-button
-                          variant="brand"
-                          ?disabled=${!enabled || !valid || !Object.keys(portChanges(edit)).length}
-                          @click=${port.save}
-                          >Save configuration</axis-button
-                        >
-                        <axis-button ?disabled=${!enabled} @click=${port.cancel}
-                          >Cancel</axis-button
-                        >
-                      </div>
+                      <form
+                        @submit=${(event: SubmitEvent) => {
+                          event.preventDefault();
+                          port.save();
+                        }}
+                        @keydown=${submitOnEnter}
+                      >
+                        <h4>Configure port</h4>
+                        ${managed ? html`<p>Changing direction or normal circuit state cancels a running sequence. Changing an output's normal state may also change its circuit.</p>` : null}
+                        ${editable.map((field) =>
+                          field.options
+                            ? html`<label
+                                >${field.label}
+                                <select
+                                  data-port-field
+                                  ?disabled=${!enabled || (managed && field.key === "direction" && !managed.configurable)}
+                                  @change=${(event: Event) => port.change(field.key, (event.target as HTMLSelectElement).value)}
+                                >
+                                  ${
+                                    !field.options.includes(
+                                      edit.values[field.key],
+                                    )
+                                      ? html`<option
+                                          value=${edit.values[field.key]}
+                                          selected
+                                        >
+                                          ${edit.values[field.key]}
+                                        </option>`
+                                      : null
+                                  }
+                                  ${field.options.map((option) => html`<option value=${option} ?selected=${option === edit.values[field.key]}>${option}</option>`)}
+                                </select>
+                              </label>`
+                            : html`<label
+                                >${field.label}
+                                <input
+                                  data-port-field
+                                  type="text"
+                                  inputmode=${"integer" in field && field.integer ? "numeric" : "text"}
+                                  .value=${edit.values[field.key]}
+                                  ?disabled=${!enabled}
+                                  aria-invalid=${"integer" in field && field.integer && !/^-?\d+$/.test(edit.values[field.key])}
+                                  @input=${(event: Event) => port.change(field.key, (event.target as HTMLInputElement).value)}
+                                />
+                              </label>`,
+                        )}
+                        ${message("error", !valid && "Enter valid port settings.")}
+                        <div class="actions">
+                          <axis-button
+                            type="submit"
+                            variant="brand"
+                            ?disabled=${!enabled || !valid || !Object.keys(portChanges(edit)).length}
+                            >Save configuration</axis-button
+                          >
+                          <axis-button
+                            type="button"
+                            ?disabled=${!enabled}
+                            @click=${port.cancel}
+                            >Cancel</axis-button
+                          >
+                        </div>
+                      </form>
                     </section>`
                   : null
               }
@@ -469,57 +481,66 @@ export function renderInterfaceItems(
                       class="group"
                       aria-label=${`Sensor ${id} sensitivity controls`}
                     >
-                      <h4>Configure sensitivity</h4>
-                      <label>
-                        New sensitivity
-                        <input
-                          type="range"
-                          data-pir-slider
-                          min="0"
-                          max="1"
-                          step="0.01"
-                          aria-label=${`Sensor ${id} sensitivity`}
-                          .value=${valid ? edit.value : String(edit.previous)}
-                          ?disabled=${!pir.enabled}
-                          @input=${(event: Event) => pir.change((event.target as HTMLInputElement).value)}
-                        />
-                      </label>
-                      <label>
-                        Value
-                        <input
-                          type="text"
-                          inputmode="decimal"
-                          .value=${edit.value}
-                          ?disabled=${!pir.enabled}
-                          aria-invalid=${!valid}
-                          @input=${(event: Event) => {
-                            const input = event.target as HTMLInputElement;
-                            const rounded =
-                              /^[+-]?\d*\.\d{3,}(?:e[+-]?\d+)?$/i.test(
-                                input.value,
-                              ) && Number.isFinite(Number(input.value));
-                            if (rounded)
-                              input.value = formatPirSensitivity(
-                                Number(input.value),
-                              );
-                            pir.change(input.value, rounded);
-                          }}
-                        />
-                      </label>
-                      ${message("error", !valid && "Enter a sensitivity from 0 to 1.")}
-                      <div class="actions">
-                        <axis-button
-                          variant="brand"
-                          ?disabled=${!pir.enabled || !valid || value === Number(formatPirSensitivity(edit.previous))}
-                          @click=${pir.save}
-                          >Save sensitivity</axis-button
-                        >
-                        <axis-button
-                          ?disabled=${!pir.enabled}
-                          @click=${pir.cancel}
-                          >Cancel</axis-button
-                        >
-                      </div>
+                      <form
+                        @submit=${(event: SubmitEvent) => {
+                          event.preventDefault();
+                          pir.save();
+                        }}
+                        @keydown=${submitOnEnter}
+                      >
+                        <h4>Configure sensitivity</h4>
+                        <label>
+                          New sensitivity
+                          <input
+                            type="range"
+                            data-pir-slider
+                            min="0"
+                            max="1"
+                            step="0.01"
+                            aria-label=${`Sensor ${id} sensitivity`}
+                            .value=${valid ? edit.value : String(edit.previous)}
+                            ?disabled=${!pir.enabled}
+                            @input=${(event: Event) => pir.change((event.target as HTMLInputElement).value)}
+                          />
+                        </label>
+                        <label>
+                          Value
+                          <input
+                            type="text"
+                            inputmode="decimal"
+                            .value=${edit.value}
+                            ?disabled=${!pir.enabled}
+                            aria-invalid=${!valid}
+                            @input=${(event: Event) => {
+                              const input = event.target as HTMLInputElement;
+                              const rounded =
+                                /^[+-]?\d*\.\d{3,}(?:e[+-]?\d+)?$/i.test(
+                                  input.value,
+                                ) && Number.isFinite(Number(input.value));
+                              if (rounded)
+                                input.value = formatPirSensitivity(
+                                  Number(input.value),
+                                );
+                              pir.change(input.value, rounded);
+                            }}
+                          />
+                        </label>
+                        ${message("error", !valid && "Enter a sensitivity from 0 to 1.")}
+                        <div class="actions">
+                          <axis-button
+                            type="submit"
+                            variant="brand"
+                            ?disabled=${!pir.enabled || !valid || value === Number(formatPirSensitivity(edit.previous))}
+                            >Save sensitivity</axis-button
+                          >
+                          <axis-button
+                            type="button"
+                            ?disabled=${!pir.enabled}
+                            @click=${pir.cancel}
+                            >Cancel</axis-button
+                          >
+                        </div>
+                      </form>
                     </section>`
                   : null
               }
