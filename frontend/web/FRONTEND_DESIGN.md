@@ -350,8 +350,13 @@ requiring legacy devices to report a modern commit state.
 
 The **Updates** button beside Server settings opens a dialog about the software
 on all saved devices. Its header has two parts, Firmware and
-[Applications](#applications-in-updates), and the chosen one stays chosen. The
-rest of this section is about Firmware.
+[Applications](#applications-in-updates), and the chosen one stays chosen. A
+part chooses what to update and asks before it starts; the bar that starts a
+batch and the batch itself are the same for all parts, and one batch runs at a
+time. It shows in the part that it belongs to, where the dialog also opens until
+the reader leaves the result. The other part then says what is being updated and
+cannot start anything until that is finished. The rest of this section is about
+Firmware, up to where it describes the bar and the batch.
 
 Group devices by model, compared the way the server compares models, with
 devices of an unknown model last. Each model gets one card for what the model
@@ -1064,7 +1069,9 @@ once a frame instead of on each assignment.
 | [Application records](src/features/application-records.ts)                      | Per-device application records, saved summaries and updates, current reads, and the overview's refresh progress                                                                                                                                     |
 | [Application license controller](src/features/application-license.ts)           | License removal and upload                                                                                                                                                                                                                          |
 | [Application updates controller](src/features/application-updates.ts)           | Catalog updates, and checking what was installed when an update's outcome is unknown                                                                                                                                                                |
-| [Updates dialog](src/features/updates-view.ts)                                  | The dialog about software on all devices, its two parts, and the row that both use for a device                                                                                                                                                     |
+| [Updates controller](src/features/updates.ts)                                   | Which part of the Updates dialog is open, and the batch that the server runs: following it, and starting, skipping and checking updates once each                                                                                                   |
+| [Updates dialog](src/features/updates-view.ts)                                  | The dialog about software on all devices, its two parts, and the row that both use for a device; [update-batch-view.ts](src/features/update-batch-view.ts) has the bar and the batch that they share                                                |
+| [Firmware in Updates](src/features/firmware-updates.ts)                         | The devices with newer firmware, the image chosen for each, parked notices, and the review before a batch; its presentation is [firmware-updates-view.ts](src/features/firmware-updates-view.ts)                                                    |
 | [Applications in Updates](src/features/application-overview.ts)                 | The list of applications on all devices, reading the devices once and on request, and following it; its presentation is [application-overview-view.ts](src/features/application-overview-view.ts)                                                   |
 | [Application installation controller](src/features/application-installation.ts) | Package and catalog installation, with the device's architecture and supported SDKs                                                                                                                                                                 |
 | [Applications view](src/features/applications-view.ts)                          | Application overview and details, and dialog synchronization; composes the dialog views below                                                                                                                                                       |

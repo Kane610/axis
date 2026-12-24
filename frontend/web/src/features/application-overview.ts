@@ -13,15 +13,9 @@ import type {
   Device,
   InstalledApplication,
 } from "../data/devices";
+import type { UpdatePart, UpdatesController } from "./updates";
 
 export const OVERVIEW_POLL_MS = 1000;
-
-export type ApplicationOverviewHost = {
-  requestUpdate(): void;
-  connected(): boolean;
-  /** The saved devices, in the order they are listed. */
-  devices(): Device[];
-};
 
 /** One application and the devices that have it. */
 export type ApplicationGroup = {
@@ -33,7 +27,7 @@ export type ApplicationGroup = {
 /** A device with no row of its own, or one that could not be read. */
 export type OtherDevice = { device: Device; text: string; failed: boolean };
 
-export class ApplicationOverviewController {
+export class ApplicationOverviewController implements UpdatePart {
   result: ApplicationOverview | null = null;
   error = "";
   /** What the reader chose to see; null until then. */
@@ -48,15 +42,11 @@ export class ApplicationOverviewController {
 
   constructor(
     private readonly connection: AxisConnection,
-    private readonly host: ApplicationOverviewHost,
+    readonly updates: UpdatesController,
+    changed: () => void,
   ) {
-    observeFields(this, ["result", "error", "chosenAll"], () =>
-      host.requestUpdate(),
-    );
-  }
-
-  get connected(): boolean {
-    return this.host.connected();
+    updates.add("application", this);
+    observeFields(this, ["result", "error", "chosenAll"], changed);
   }
 
   /** Every application, instead of those with a newer package for a device. */
@@ -85,7 +75,7 @@ export class ApplicationOverviewController {
   get others(): OtherDevice[] {
     const { applications = [], devices = {} } = this.result ?? {};
     const listed = new Set(applications.map((row) => row.device));
-    return this.host.devices().flatMap((device) => {
+    return this.updates.devices().flatMap((device) => {
       const state = devices[device.serial];
       if (state?.error)
         return [{ device, text: state.error, failed: state.supported }];
@@ -105,10 +95,6 @@ export class ApplicationOverviewController {
     return times.length ? Math.min(...times) : null;
   }
 
-  registered(serial: string): Device | undefined {
-    return this.host.devices().find((device) => device.serial === serial);
-  }
-
   /**
    * Follow whether the list is on the page and not covered. The first time it
    * is, all devices are read; after that only the server's list is.
@@ -116,14 +102,15 @@ export class ApplicationOverviewController {
   show(shown: boolean): void {
     if (shown === this.shown) return;
     this.shown = shown;
-    if (shown) this.resume();
+    if (shown) this.refresh();
     else this.stop();
   }
 
   connectionChanged(connected: boolean): void {
-    if (connected) this.resume();
-    else this.stop();
+    if (!connected) this.stop();
   }
+
+  clearReview(): void {}
 
   /**
    * A device's dialog opens over the list. Whatever is done there, such as an
@@ -134,13 +121,13 @@ export class ApplicationOverviewController {
   }
 
   /** Read the list again, as when a device may have changed. */
-  resume = (): void => {
+  refresh = (): void => {
     if (!this.shown) return;
     const { opened } = this;
     this.opened = "";
     if (!this.checked) void this.check();
     // A device that was removed meanwhile has nothing to read.
-    else if (this.registered(opened)) void this.check(opened);
+    else if (this.updates.registered(opened)) void this.check(opened);
     else void this.load();
   };
 
@@ -161,7 +148,7 @@ export class ApplicationOverviewController {
   private async request(
     read: () => Promise<ApplicationOverview>,
   ): Promise<void> {
-    if (!this.connected) return;
+    if (!this.updates.connected) return;
     clearTimeout(this.timer);
     const current = this.latest.start();
     try {

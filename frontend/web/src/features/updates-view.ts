@@ -2,6 +2,9 @@
 import { css, html, nothing } from "lit";
 import "../components/axis-button";
 import "../components/axis-dialog";
+import { message } from "../components/messages";
+import type { UpdateJob } from "../data/devices";
+import { deviceDetails } from "../device-details";
 import type { ApplicationOverviewController } from "./application-overview";
 import {
   renderApplicationOverview,
@@ -9,10 +12,12 @@ import {
 } from "./application-overview-view";
 import type { FirmwareUpdatesController } from "./firmware-updates";
 import { renderFirmwareUpdates } from "./firmware-updates-view";
+import { renderBatch, renderOtherBatch } from "./update-batch-view";
+import type { UpdatesController } from "./updates";
 
 const PARTS = [
   { part: "firmware", label: "Firmware" },
-  { part: "applications", label: "Applications" },
+  { part: "application", label: "Applications" },
 ] as const;
 
 export const updatesStyles = css`
@@ -34,14 +39,52 @@ export const updatesStyles = css`
   }
 `;
 
-export function renderUpdates(
-  updates: FirmwareUpdatesController,
-  overview: ApplicationOverviewController,
-  host: HTMLElement,
+export type UpdatesDialog = {
+  updates: UpdatesController;
+  firmware: FirmwareUpdatesController;
+  overview: ApplicationOverviewController;
+  host: HTMLElement;
   /** A device's dialog is open over this one. */
-  covered: boolean,
-  open: OpenDevice,
-) {
+  covered: boolean;
+  open: OpenDevice;
+};
+
+/** The line that identifies a job's device, with the firmware it has now. */
+function jobDetails(firmware: FirmwareUpdatesController, job: UpdateJob) {
+  const device = firmware.updates.registered(job.device);
+  if (!device) return job.device;
+  const installed =
+    job.kind !== "firmware"
+      ? firmware.installed(job.device)
+      : job.stage === "updated" || job.stage === "awaiting_commit"
+        ? job.version
+        : job.previous_version;
+  return deviceDetails(
+    device,
+    installed ?? undefined,
+    firmware.catalog?.devices[job.device]?.model,
+  );
+}
+
+function renderPart({ updates, firmware, overview, open }: UpdatesDialog) {
+  return html`
+    ${message("warning", !updates.connected && "Disconnected. This may be out of date; reconnect to check the server.")}
+    ${message("error", updates.error)}
+    ${message("error", updates.progressError && `Could not refresh update progress: ${updates.progressError}`)}
+    ${message("status", updates.pending && "Preparing request…")}
+    ${renderOtherBatch(updates)}
+    ${
+      updates.batchView
+        ? renderBatch(updates, (job) => jobDetails(firmware, job))
+        : updates.part === "application"
+          ? renderApplicationOverview(overview, open)
+          : renderFirmwareUpdates(firmware)
+    }
+  `;
+}
+
+export function renderUpdates(dialog: UpdatesDialog) {
+  const { updates, host, covered } = dialog;
   return html`<axis-dialog
     class="updates"
     .eventContext=${host}
@@ -65,12 +108,6 @@ export function renderUpdates(
           >`,
       )}
     </nav>`}
-    .content=${
-      !updates.open
-        ? nothing
-        : updates.part === "applications"
-          ? renderApplicationOverview(overview, open)
-          : renderFirmwareUpdates(updates)
-    }
+    .content=${updates.open ? renderPart(dialog) : nothing}
   ></axis-dialog>`;
 }

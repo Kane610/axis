@@ -13,12 +13,11 @@ import { ServerSettingsController } from "./features/server-settings";
 import { DiscoveryController } from "./features/discovery";
 import { FirmwareUpdatesController } from "./features/firmware-updates";
 import { renderPublishedReleasesDialog } from "./features/firmware-online-view";
-import {
-  firmwareUpdatesStyles,
-  updateGraphic,
-} from "./features/firmware-updates-view";
+import { firmwareUpdatesStyles } from "./features/firmware-updates-view";
 import { ApplicationOverviewController } from "./features/application-overview";
 import { applicationOverviewStyles } from "./features/application-overview-view";
+import { updateBatchStyles, updateGraphic } from "./features/update-batch-view";
+import { UpdatesController } from "./features/updates";
 import { renderUpdates, updatesStyles } from "./features/updates-view";
 import { ApplicationsController } from "./features/applications";
 import { ApplicationsView } from "./features/applications-view";
@@ -106,6 +105,7 @@ class AxisApp extends LitElement {
     applicationsStyles,
     deviceViewsStyles,
     updatesStyles,
+    updateBatchStyles,
     firmwareUpdatesStyles,
     applicationOverviewStyles,
     deviceRequestsStyles,
@@ -133,7 +133,7 @@ class AxisApp extends LitElement {
         void this.firmwareUpdates.online.load();
       }, 150);
     },
-    (progress) => this.firmwareUpdates.progressChanged(progress),
+    (progress) => this.updates.progressChanged(progress),
     (change) => this.receiveCacheChange(change),
   );
   private readonly discovery: DiscoveryController = new DiscoveryController({
@@ -200,29 +200,29 @@ class AxisApp extends LitElement {
       void this.serverSettings.loadFirmwareCatalog();
     },
   );
+  private readonly updates = new UpdatesController(this.connection, {
+    requestUpdate: () => this.requestUpdate(),
+    devices: () => this.devices,
+    focusTrigger: () =>
+      restoreFocus(
+        this.updateComplete,
+        () => this.renderRoot,
+        ".updates-trigger",
+      ),
+  });
   private readonly firmwareUpdates = new FirmwareUpdatesController(
+    this.connection,
+    this.updates,
     {
       requestUpdate: () => this.requestUpdate(),
-      devices: () => this.devices,
       catalog: () => this.serverSettings.state.firmwareCatalog,
       refreshCatalog: () => this.serverSettings.loadFirmwareCatalog(),
-      focusTrigger: () =>
-        restoreFocus(
-          this.updateComplete,
-          () => this.renderRoot,
-          ".updates-trigger",
-        ),
     },
-    this.connection,
   );
-
   private readonly applicationOverview = new ApplicationOverviewController(
     this.connection,
-    {
-      requestUpdate: () => this.requestUpdate(),
-      connected: () => this.state.status === "connected",
-      devices: () => this.devices,
-    },
+    this.updates,
+    () => this.requestUpdate(),
   );
 
   private readonly applications: ApplicationsController =
@@ -340,8 +340,7 @@ class AxisApp extends LitElement {
 
   disconnectedCallback(): void {
     this.events.close();
-    this.firmwareUpdates.dispose();
-    this.applicationOverview.show(false);
+    this.updates.dispose();
     window.removeEventListener("hashchange", this.openAccessLink);
     window.removeEventListener("resize", this.alignDeviceDialog);
     window.removeEventListener("dragover", this.preventInstallationDrop);
@@ -351,7 +350,7 @@ class AxisApp extends LitElement {
   }
 
   private receiveCacheChange(message: CacheChange): void {
-    this.applicationOverview.resume();
+    this.applicationOverview.refresh();
     if (message.type === "cache-cleared") {
       this.firmwareUpdates.online.clear();
       void this.serverSettings.loadFirmwareCatalog();
@@ -430,8 +429,9 @@ class AxisApp extends LitElement {
     this.deviceRequests.show(!this.deviceSettings.settings);
     // The list rests under a device's dialog, and is read again after it.
     this.applicationOverview.show(
-      this.firmwareUpdates.open &&
-        this.firmwareUpdates.part === "applications" &&
+      this.updates.open &&
+        this.updates.part === "application" &&
+        !this.updates.batchView &&
         !this.state.selected,
     );
   }
@@ -443,7 +443,7 @@ class AxisApp extends LitElement {
       this.serverSettings.state.open ||
       this.deviceSettings.registration !== null ||
       this.state.selected !== "";
-    this.toggleAttribute("modal-open", hasView || this.firmwareUpdates.open);
+    this.toggleAttribute("modal-open", hasView || this.updates.open);
     if (hasView) {
       this.alignDeviceDialog();
       if (!dialog.open) dialog.showModal();
@@ -470,7 +470,7 @@ class AxisApp extends LitElement {
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
         "axis-dialog.updates",
       )
-      ?.syncOpen(this.firmwareUpdates.open);
+      ?.syncOpen(this.updates.open);
     this.renderRoot
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
         "axis-dialog.published-releases",
@@ -544,8 +544,7 @@ class AxisApp extends LitElement {
     const reconnected =
       this.state.status === "reconnecting" && status === "connected";
     this.state.status = status;
-    this.firmwareUpdates.connectionChanged(status === "connected");
-    this.applicationOverview.connectionChanged(status === "connected");
+    this.updates.connectionChanged(status === "connected");
     this.state.error =
       status === "denied"
         ? "Open the private URL printed by the running server."
@@ -792,13 +791,13 @@ class AxisApp extends LitElement {
           <axis-button
             class="updates-trigger"
             aria-label="Updates"
-            aria-description=${this.firmwareUpdates.progressLabel}
-            title=${this.firmwareUpdates.progressLabel}
+            aria-description=${this.updates.progressLabel}
+            title=${this.updates.progressLabel}
             ?disabled=${!connected || this.deviceSettings.saving}
-            @click=${this.firmwareUpdates.show}
+            @click=${this.updates.show}
           >
             <span class="updates-label"
-              >${updateGraphic(this.firmwareUpdates.indicator)} Updates</span
+              >${updateGraphic(this.updates.indicator)} Updates</span
             >
           </axis-button>
           <axis-button
@@ -927,7 +926,14 @@ class AxisApp extends LitElement {
       ${device ? renderApiProbeDialog(this.apiProbe, device, connected, this) : nothing}
       ${device && this.events.open ? this.eventsView.renderEventLog() : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
-      ${renderUpdates(this.firmwareUpdates, this.applicationOverview, this, this.state.selected !== "", this.openDevice)}
+      ${renderUpdates({
+        updates: this.updates,
+        firmware: this.firmwareUpdates,
+        overview: this.applicationOverview,
+        host: this,
+        covered: this.state.selected !== "",
+        open: this.openDevice,
+      })}
       ${renderPublishedReleasesDialog(this.firmwareUpdates.online, this)}
       ${device && this.applications.applicationsOpen ? this.applicationsView.renderDialogs(device, connected) : nothing}
     `;

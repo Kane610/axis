@@ -1,0 +1,423 @@
+/**
+ * The Updates dialog, and the batch of updates that the server carries out.
+ *
+ * The server owns the batch: it goes on when the browser is closed, and every
+ * browser can follow it. This controller shows how far it has come, and asks
+ * the server to start, skip or check updates, but never sends anything twice on
+ * its own. The parts of the dialog choose what to update, one kind each, and
+ * start their batches here.
+ */
+import { LatestRequest } from "../controllers/latest-request";
+import { observeFields } from "../controllers/observe-fields";
+import type { AxisConnection } from "../data/connection";
+import type { Device, UpdateJob, UpdateProgress } from "../data/devices";
+import { deviceName } from "../device-name";
+
+export type UpdateKind = UpdateJob["kind"];
+
+/** One part of the dialog, which chooses updates of one kind. */
+export interface UpdatePart {
+  /** Read what can be updated, as when the dialog opens or a batch ends. */
+  refresh(): Promise<void> | void;
+  /** Drop a review, when it is sent or left. */
+  clearReview(): void;
+  connectionChanged(connected: boolean): void;
+}
+
+export type UpdatesHost = {
+  requestUpdate(): void;
+  /** The saved devices, in the order they are listed. */
+  devices(): Device[];
+  /** Give focus back to the button that opens the dialog. */
+  focusTrigger(): void;
+};
+
+/** The stages in which an update is over. */
+export const terminal = new Set<UpdateJob["stage"]>([
+  "updated",
+  "awaiting_commit",
+  "failed",
+  "unknown",
+  "skipped",
+]);
+
+export class UpdatesController {
+  open = false;
+  /** The part of the dialog that is shown. */
+  part: UpdateKind = "firmware";
+  connected = false;
+  mode: "sequential" | "parallel" = "sequential";
+  limit = "2";
+  /** A review is being read, or something was just asked of the server. */
+  pending = false;
+  error = "";
+  progressError = "";
+  progress: UpdateProgress | null = null;
+  /** Server clock minus local clock, for elapsed times. */
+  clockOffset = 0;
+  /** Progress may be out of date until the server answers again. */
+  uncertain = false;
+  /**
+   * When progress was last polled. It changes on every poll, even a failed
+   * one, so running jobs' elapsed times keep counting.
+   */
+  polledAt = 0;
+  /** The selection is shown instead of finished progress. */
+  selection = false;
+  /** The finished batch the user has dismissed. */
+  acknowledged = "";
+  private readonly parts = new Map<UpdateKind, UpdatePart>();
+  private readonly latest = new LatestRequest();
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private progressRead: Promise<void> | null = null;
+  private revision = -1;
+
+  constructor(
+    private readonly connection: AxisConnection,
+    private readonly host: UpdatesHost,
+  ) {
+    observeFields(
+      this,
+      [
+        "open",
+        "part",
+        "connected",
+        "mode",
+        "limit",
+        "pending",
+        "error",
+        "progressError",
+        "progress",
+        "clockOffset",
+        "uncertain",
+        "polledAt",
+        "selection",
+        "acknowledged",
+      ],
+      () => host.requestUpdate(),
+    );
+  }
+
+  /** Let a part choose updates of its kind. */
+  add(kind: UpdateKind, part: UpdatePart): void {
+    this.parts.set(kind, part);
+  }
+
+  get batchKey(): string {
+    return this.progress?.jobs.map((job) => job.id).join(",") ?? "";
+  }
+  /** What the batch updates; the jobs of one batch are of one kind. */
+  get batchKind(): UpdateKind | undefined {
+    return this.progress?.jobs[0]?.kind;
+  }
+  /** The part with a batch to show: one that runs, or is not dismissed. */
+  get batchPart(): UpdateKind | undefined {
+    return this.running || !this.selection ? this.batchKind : undefined;
+  }
+  /** The batch is shown, instead of what can be updated. */
+  get batchView(): boolean {
+    return this.batchPart === this.part;
+  }
+  get finished(): number {
+    return (
+      this.progress?.jobs.filter((job) => terminal.has(job.stage)).length ?? 0
+    );
+  }
+  get indicator():
+    | "idle"
+    | "running"
+    | "completed"
+    | "failed"
+    | "attention"
+    | "skipped"
+    | "unavailable" {
+    if (!this.connected || this.uncertain) return "unavailable";
+    if (this.running) return "running";
+    const jobs = this.progress?.jobs ?? [];
+    if (!jobs.length || this.acknowledged === this.batchKey) return "idle";
+    const attempted = jobs.filter((job) => job.stage !== "skipped");
+    if (!attempted.length) return "skipped";
+    if (attempted.every((job) => job.stage === "updated")) return "completed";
+    if (attempted.every((job) => job.stage === "failed")) return "failed";
+    return "attention";
+  }
+  get progressLabel(): string {
+    const count = this.progress?.jobs.length ?? 0;
+    return this.indicator === "running"
+      ? `Updates: ${this.finished} of ${count} finished`
+      : `Updates: ${this.indicator === "idle" ? "no unacknowledged results" : this.indicator === "unavailable" ? "status unavailable" : this.indicator === "attention" ? "attention needed" : this.indicator}`;
+  }
+  get canRecheck(): boolean {
+    return (
+      this.progress?.jobs.some(
+        (job) => job.stage === "unknown" || job.stage === "awaiting_commit",
+      ) ?? false
+    );
+  }
+  get running(): boolean {
+    return (
+      this.progress?.jobs.some(
+        (job) =>
+          !terminal.has(job.stage) ||
+          (job.started_at !== null && job.finished_at === null),
+      ) ?? false
+    );
+  }
+  /** Nothing can be started now. */
+  get locked(): boolean {
+    return (
+      !this.connected ||
+      this.pending ||
+      this.running ||
+      this.uncertain ||
+      this.progress === null
+    );
+  }
+  get duration(): string {
+    const jobs = this.progress?.jobs ?? [];
+    const starts = jobs.flatMap((job) =>
+      job.started_at === null ? [] : [job.started_at],
+    );
+    const ends = jobs.flatMap((job) =>
+      job.finished_at === null ? [] : [job.finished_at],
+    );
+    return starts.length && ends.length
+      ? this.formatElapsed(Math.max(...ends) - Math.min(...starts))
+      : "00:00";
+  }
+  count(stage: UpdateJob["stage"]): number {
+    return this.progress?.jobs.filter((job) => job.stage === stage).length ?? 0;
+  }
+  devices(): Device[] {
+    return this.host.devices();
+  }
+  registered(serial: string): Device | undefined {
+    return this.devices().find((device) => device.serial === serial);
+  }
+  name(serial: string): string {
+    const device = this.registered(serial);
+    return device ? deviceName(device) : serial;
+  }
+  elapsed(job: UpdateJob): string {
+    if (job.started_at === null) return "Not started";
+    return this.formatElapsed(
+      (job.finished_at ?? Date.now() + this.clockOffset) - job.started_at,
+    );
+  }
+  private formatElapsed(milliseconds: number): string {
+    const seconds = Math.max(0, Math.floor(milliseconds / 1000));
+    return `${Math.floor(seconds / 60)
+      .toString()
+      .padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+  }
+
+  /** Open the dialog, at the batch when there is one to show. */
+  show = async (): Promise<void> => {
+    this.open = true;
+    this.part = this.batchPart ?? this.part;
+    this.uncertain = true;
+    this.error = "";
+    await this.refresh();
+  };
+
+  close = (): void => {
+    if (this.pending) return;
+    this.open = false;
+    this.clearReviews();
+    this.host.focusTrigger();
+  };
+
+  private clearReviews(): void {
+    for (const part of this.parts.values()) part.clearReview();
+  }
+
+  /** Leave a finished batch, and show what can be updated now. */
+  back = (): void => {
+    if (this.running) return;
+    this.acknowledged = this.batchKey;
+    this.selection = true;
+    this.error = "";
+    void this.refresh();
+  };
+
+  connectionChanged(connected: boolean): void {
+    for (const part of this.parts.values()) part.connectionChanged(connected);
+    this.clearReviews();
+    this.connected = connected;
+    this.uncertain = true;
+    this.latest.cancel();
+    clearTimeout(this.timer);
+    this.revision = -1;
+    if (connected) void this.refresh();
+  }
+
+  dispose(): void {
+    for (const part of this.parts.values()) part.connectionChanged(false);
+    this.open = false;
+    this.connected = false;
+    this.latest.cancel();
+    clearTimeout(this.timer);
+  }
+
+  /** Read the batch, and what the parts show. */
+  refresh = async (): Promise<void> => {
+    if (!this.connected || this.pending) return;
+    await Promise.all([
+      this.loadProgress(),
+      ...[...this.parts.values()].map((part) => part.refresh()),
+    ]);
+  };
+
+  /**
+   * How many devices to update at the same time, or null with an error when
+   * the chosen limit is not a number.
+   */
+  concurrency(devices: number): number | null {
+    const wanted =
+      this.mode === "sequential"
+        ? 1
+        : this.limit === "all"
+          ? devices
+          : Number(this.limit);
+    if (Number.isInteger(wanted) && wanted >= 1)
+      return Math.min(wanted, devices);
+    this.error = "Choose a positive whole number of parallel updates.";
+    return null;
+  }
+
+  /**
+   * Read what a review needs from the devices. The result is null when that
+   * failed, which the dialog then says, or when the connection was lost.
+   */
+  async prepare<T>(
+    read: (current: () => boolean) => Promise<T>,
+  ): Promise<T | null> {
+    if (this.locked) return null;
+    const current = this.latest.watch();
+    this.pending = true;
+    this.error = "";
+    try {
+      const review = await read(current);
+      return current() ? review : null;
+    } catch (error) {
+      if (current()) this.error = (error as Error).message;
+      return null;
+    } finally {
+      this.pending = false;
+    }
+  }
+
+  /** Send a confirmed batch, once; whatever is answered ends the review. */
+  async start(send: () => Promise<UpdateProgress>): Promise<void> {
+    if (this.locked) return;
+    const current = this.latest.start();
+    this.pending = true;
+    this.error = "";
+    try {
+      const progress = await send();
+      if (current()) this.accept(progress);
+    } catch (error) {
+      if (!current()) return;
+      this.error = `${(error as Error).message} Refresh progress before submitting again; the server may have received the batch.`;
+      this.uncertain = true;
+    } finally {
+      this.clearReviews();
+      this.pending = false;
+      void this.loadProgress();
+    }
+  }
+
+  skip = async (job: string | null): Promise<void> => {
+    if (!this.connected || this.pending) return;
+    const current = this.latest.start();
+    this.pending = true;
+    this.error = "";
+    try {
+      const progress = await this.connection.callWS("updates/skip", { job });
+      if (current()) this.accept(progress);
+    } catch (error) {
+      if (current()) this.error = (error as Error).message;
+    } finally {
+      this.pending = false;
+    }
+  };
+
+  recheck = async (): Promise<void> => {
+    if (!this.connected || this.pending || this.running || this.uncertain)
+      return;
+    this.pending = true;
+    this.error = "";
+    const current = this.latest.start();
+    try {
+      const progress = await this.connection.callWS("updates/recheck", {});
+      if (current()) this.accept(progress);
+    } catch (error) {
+      if (current()) {
+        this.error = (error as Error).message;
+        this.uncertain = true;
+      }
+    } finally {
+      this.pending = false;
+      this.schedule();
+    }
+  };
+
+  /** The server sent progress without being asked. */
+  progressChanged = (progress: UpdateProgress): void => {
+    if (!this.connected) return;
+    this.accept(progress);
+    this.schedule();
+  };
+
+  private accept(progress: UpdateProgress): void {
+    if (progress.revision < this.revision) return;
+    const wasRunning = this.running;
+    const key = this.batchKey;
+    this.progress = progress;
+    this.revision = progress.revision;
+    if (key !== this.batchKey) {
+      this.selection = false;
+      this.acknowledged = "";
+    }
+    this.clockOffset = progress.server_time - Date.now();
+    this.progressError = "";
+    this.uncertain = false;
+    if (wasRunning && !this.running && this.batchKind)
+      void this.parts.get(this.batchKind)?.refresh();
+  }
+
+  private schedule(): void {
+    clearTimeout(this.timer);
+    if (this.connected && (this.open || this.running || this.uncertain))
+      this.timer = setTimeout(() => void this.loadProgress(), 1000);
+  }
+
+  private loadProgress = (): Promise<void> => {
+    if (!this.connected) return Promise.resolve();
+    if (this.progressRead) return this.progressRead;
+    const reading = this.readProgress().finally(() => {
+      this.progressRead = null;
+    });
+    this.progressRead = reading;
+    return reading;
+  };
+
+  private readProgress = async (): Promise<void> => {
+    if (!this.connected) return;
+    const generation = this.latest.watch();
+    const revision = this.revision;
+    clearTimeout(this.timer);
+    try {
+      const progress = await this.connection.callWS("updates/progress", {});
+      if (generation()) this.accept(progress);
+    } catch (error) {
+      if (generation() && revision === this.revision) {
+        this.progressError = (error as Error).message;
+        this.uncertain = true;
+      }
+    } finally {
+      this.polledAt = Date.now();
+      this.schedule();
+    }
+  };
+}

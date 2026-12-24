@@ -189,7 +189,9 @@ export async function openApp(
         firmwareProgress.concurrency = message.concurrency;
         firmwareProgress.jobs = message.devices.map((item, index) => ({
           id: `job-${index}`,
+          kind: "firmware",
           device: item.device,
+          name: "",
           filename: item.filename,
           version: "13.1",
           previous_version: item.previous.active_firmware_version,

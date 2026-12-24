@@ -40,7 +40,7 @@ function openButton(
   return html`<span class="actions">
     <axis-button
       aria-label=${`Open ${label}`}
-      ?disabled=${!overview.connected}
+      ?disabled=${!overview.updates.connected}
       @click=${open}
       >Open</axis-button
     >
@@ -53,8 +53,8 @@ function renderDevice(
   row: InstalledApplication,
   open: OpenDevice,
 ) {
-  const device = overview.registered(row.device);
-  const name = device ? deviceName(device) : row.device;
+  const device = overview.updates.registered(row.device);
+  const name = overview.updates.name(row.device);
   const label = `${group.title} on ${name}`;
   return html`<li class="update-device application-device" aria-label=${label}>
     <span class="row-text">
@@ -125,26 +125,22 @@ export function renderApplicationOverview(
   overview: ApplicationOverviewController,
   open: OpenDevice,
 ) {
-  const { connected, groups, result, showAll } = overview;
+  const { groups, result, showAll } = overview;
+  const { connected } = overview.updates;
   const failed = failedRead({
     error: overview.error,
     retry: "Retry applications",
     disabled: !connected,
-    onRetry: overview.resume,
+    onRetry: overview.refresh,
   });
-  const disconnected = message(
-    "warning",
-    !connected &&
-      "Disconnected. The list may be out of date; reconnect to read it again.",
-  );
   if (!result)
-    return html`${disconnected}
-    ${overview.error ? failed : message("status", connected && "Reading applications…")}`;
+    return overview.error
+      ? failed
+      : message("status", connected && "Reading applications…");
   const { remaining } = result;
   const unread = overview.others.filter((other) => other.failed).length;
   const oldest = overview.oldestRead;
   return html`
-    ${disconnected}
     <div class="split">
       <div class="actions" role="group" aria-label="Show">
         <axis-button

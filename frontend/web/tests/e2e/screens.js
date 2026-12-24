@@ -106,7 +106,9 @@ const firmware = {
 };
 const job = (id, device, stage, message = "") => ({
   id,
+  kind: "firmware",
   device,
+  name: "",
   filename: "I8116-E_12.11.65.bin",
   version: "12.11.65",
   previous_version: "12.10.70",

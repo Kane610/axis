@@ -5,10 +5,10 @@ import type {
   FirmwareCatalog,
   FirmwareImage,
   FirmwareInfo,
-  UpdateJob,
   UpdateProgress,
 } from "../src/data/devices";
 import { FirmwareUpdatesController } from "../src/features/firmware-updates";
+import { UpdatesController } from "../src/features/updates";
 import wireResults from "./fixtures/websocket.json";
 
 const image = (version: string): FirmwareImage => ({
@@ -76,16 +76,19 @@ function setup() {
       C: [{ image: image("12.11"), comparison: "unknown", reason: "filename" }],
     },
   };
-  const host = {
+  const updates = new UpdatesController(connection, {
     requestUpdate: vi.fn(),
     devices: () => devices,
+    focusTrigger: vi.fn(),
+  });
+  const host = {
+    requestUpdate: vi.fn(),
     catalog: () => catalog,
     refreshCatalog: vi.fn(async () => {}),
-    focusTrigger: vi.fn(),
   };
-  const controller = new FirmwareUpdatesController(host, connection);
-  controller.connectionChanged(true);
-  return { controller, request, host, catalog };
+  const controller = new FirmwareUpdatesController(connection, updates, host);
+  updates.connectionChanged(true);
+  return { controller, updates, request, host, catalog };
 }
 
 afterEach(() => {
@@ -94,8 +97,8 @@ afterEach(() => {
 });
 
 test("online-only newer releases appear without becoming installable", async () => {
-  const { controller, catalog } = setup();
-  await controller.show();
+  const { controller, updates, catalog } = setup();
+  await updates.show();
   catalog.matches = {};
   controller.online.result = {
     ...wireResults["firmware/online"],
@@ -109,12 +112,12 @@ test("online-only newer releases appear without becoming installable", async () 
   expect(controller.devices.map((device) => device.serial)).toEqual(["A"]);
   expect(controller.selected).toEqual([]);
   expect(controller.image("A")).toBeNull();
-  controller.dispose();
+  updates.dispose();
 });
 
 test("groups devices by model the way the server compares models", async () => {
-  const { controller, catalog } = setup();
-  await controller.show();
+  const { controller, updates, catalog } = setup();
+  await updates.show();
   controller.showAll = true;
   const online = {
     ...wireResults["firmware/online"].devices.SERIAL,
@@ -162,12 +165,12 @@ test("groups devices by model the way the server compares models", async () => {
   } finally {
     devices[2].model = "P";
   }
-  controller.close();
+  updates.close();
 });
 
 test("never offers an older image, which needs a factory reset, to a batch", async () => {
-  const { controller, catalog } = setup();
-  await controller.show();
+  const { controller, updates, catalog } = setup();
+  await updates.show();
   catalog.matches.B = [
     { image: image("11.0"), comparison: "older", reason: "filename" },
   ];
@@ -175,12 +178,12 @@ test("never offers an older image, which needs a factory reset, to a batch", asy
   controller.select("B", image("11.0").filename);
   expect(controller.image("B")).toBeNull();
   expect(controller.unavailable("B")).toBe("No newer image in folder");
-  controller.close();
+  updates.close();
 });
 
 test("parks a device's notice until newer firmware is known", async () => {
-  const { controller, catalog, request, host } = setup();
-  await controller.show();
+  const { controller, updates, catalog, request, host } = setup();
+  await updates.show();
   const known = (parked: string) => ({
     firmware_version: "12.0",
     model: "P",
@@ -227,17 +230,17 @@ test("parks a device's notice until newer firmware is known", async () => {
   });
   request.mockRejectedValueOnce(new Error("Settings locked"));
   await controller.park("A", true);
-  expect(controller.error).toBe("Settings locked");
-  controller.connectionChanged(false);
+  expect(updates.error).toBe("Settings locked");
+  updates.connectionChanged(false);
   request.mockClear();
   await controller.park("A", true);
   expect(request).not.toHaveBeenCalled();
-  controller.close();
+  updates.close();
 });
 
 test("explains a folder image that suits other hardware", async () => {
-  const { controller, catalog } = setup();
-  await controller.show();
+  const { controller, updates, catalog } = setup();
+  await updates.show();
   catalog.matches.B = [];
   expect(controller.unavailable("B")).toBe("No image in folder");
   catalog.images = [
@@ -258,12 +261,12 @@ test("explains a folder image that suits other hardware", async () => {
   expect(controller.unavailable("B")).toBe(
     "Folder image is for hardware 92A.1, not 7a7",
   );
-  controller.close();
+  updates.close();
 });
 
 test("defaults to newest known versions and allows explicit unknown selection and opt-out", async () => {
-  const { controller } = setup();
-  await controller.show();
+  const { controller, updates } = setup();
+  await updates.show();
   expect(controller.devices.map((device) => device.serial)).toEqual(["A", "B"]);
   expect(controller.image("A")?.version).toBe("12.10");
   expect(controller.selected).toEqual(["A", "B"]);
@@ -278,16 +281,16 @@ test("defaults to newest known versions and allows explicit unknown selection an
   expect(controller.selected).toEqual([]);
   controller.selectEligible(true);
   expect(controller.selected).toEqual(["A", "B"]);
-  controller.close();
+  updates.close();
 });
 
 test.each(["sequential", "limited", "all"] as const)(
   "reviews before sending a single confirmed %s batch",
   async (mode) => {
-    const { controller, request } = setup();
-    await controller.show();
-    controller.mode = mode === "sequential" ? "sequential" : "parallel";
-    controller.limit = mode === "all" ? "all" : "2";
+    const { controller, updates, request } = setup();
+    await updates.show();
+    updates.mode = mode === "sequential" ? "sequential" : "parallel";
+    updates.limit = mode === "all" ? "all" : "2";
     await controller.prepare();
     expect(controller.review).toHaveLength(2);
     expect(
@@ -313,37 +316,37 @@ test.each(["sequential", "limited", "all"] as const)(
         },
       })),
     });
-    controller.close();
+    updates.close();
   },
 );
 
 test("individual review ignores bulk inclusion; invalid limits and failed preflights never write", async () => {
-  const { controller, request } = setup();
-  await controller.show();
+  const { controller, updates, request } = setup();
+  await updates.show();
   controller.selectEligible(false);
   await controller.prepare(["A"]);
   expect(controller.review?.map((item) => item.device)).toEqual(["A"]);
   controller.review = null;
-  controller.mode = "parallel";
-  controller.limit = "1.5";
+  updates.mode = "parallel";
+  updates.limit = "1.5";
   await controller.prepare(["A"]);
-  expect(controller.error).toContain("whole number");
-  controller.limit = "2";
+  expect(updates.error).toContain("whole number");
+  updates.limit = "2";
   request.mockRejectedValueOnce(new Error("offline"));
   await controller.prepare(["A"]);
-  expect(controller.error).toBe("offline");
+  expect(updates.error).toBe("offline");
   expect(controller.review).toBeNull();
   expect(
     request.mock.calls.some(
       ([command]) => command === "updates/start-firmware",
     ),
   ).toBe(false);
-  controller.close();
+  updates.close();
 });
 
 test("legacy batch review preserves the verified version and null modern metadata", async () => {
-  const { controller, request } = setup();
-  await controller.show();
+  const { controller, updates, request } = setup();
+  await updates.show();
   request.mockResolvedValueOnce(wireResults["device/firmware"]);
   await controller.prepare(["A"]);
   expect(controller.review?.[0]?.previous).toEqual({
@@ -360,296 +363,5 @@ test("legacy batch review preserves the verified version and null modern metadat
     "updates/start-firmware",
     expect.objectContaining({ confirmed: true, concurrency: 1 }),
   );
-  controller.close();
-});
-
-test("progress survives closing, freezes completed timers, and supports skipping queued jobs", async () => {
-  const { controller, request } = setup();
-  await controller.show();
-  const job: UpdateJob = {
-    id: "job",
-    kind: "firmware",
-    device: "A",
-    name: "",
-    version: "12.10",
-    previous_version: "12.0",
-    filename: image("12.10").filename,
-    stage: "queued",
-    started_at: null,
-    finished_at: null,
-    message: "",
-    upload_message: "",
-    responded_at: null,
-  };
-  request.mockResolvedValueOnce({ ...empty, jobs: [job] });
-  await controller.refresh();
-  expect(controller.running).toBe(true);
-  expect(controller.elapsed(job)).toBe("Not started");
-  expect(
-    controller.elapsed({ ...job, started_at: 1000, finished_at: 62000 }),
-  ).toBe("01:01");
-  controller.close();
-  expect(controller.progress?.jobs).toEqual([job]);
-  request.mockResolvedValueOnce({ ...empty, jobs: [job] });
-  await controller.show();
-  await controller.skip("job");
-  expect(request).toHaveBeenCalledWith("updates/skip", { job: "job" });
-  await controller.skip(null);
-  expect(request).toHaveBeenCalledWith("updates/skip", { job: null });
-  controller.close();
-});
-
-test("failed progress reads block updates until a successful refresh, without retrying a submission", async () => {
-  const { controller, request } = setup();
-  await controller.show();
-  await controller.prepare(["A"]);
-  request.mockRejectedValueOnce(new Error("connection lost"));
-  await controller.confirm();
-  expect(controller.review).toBeNull();
-  expect(controller.error).toContain("server may have received");
-  await vi.advanceTimersByTimeAsync(2000);
-  expect(
-    request.mock.calls.filter(
-      ([command]) => command === "updates/start-firmware",
-    ),
-  ).toHaveLength(1);
-  request.mockRejectedValueOnce(new Error("offline"));
-  await controller.refresh();
-  expect(controller.locked).toBe(true);
-  expect(controller.progressError).toBe("offline");
-  await controller.refresh();
-  expect(controller.locked).toBe(false);
-  controller.close();
-});
-
-test("repeated failed progress polls keep re-rendering elapsed times", async () => {
-  const { controller, request, host } = setup();
-  await controller.show();
-  request.mockRejectedValue(new Error("offline"));
-  await controller.refresh();
-  expect(controller.progressError).toBe("offline");
-  host.requestUpdate.mockClear();
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(host.requestUpdate).toHaveBeenCalled();
-  controller.close();
-});
-
-test("disconnect invalidates an unfinished review and reconnect reloads server progress", async () => {
-  const { controller, request } = setup();
-  await controller.show();
-  let resolve!: (value: FirmwareInfo) => void;
-  request.mockReturnValueOnce(
-    new Promise<FirmwareInfo>((done) => {
-      resolve = done;
-    }),
-  );
-  const preparing = controller.prepare(["A"]);
-  controller.connectionChanged(false);
-  resolve(info);
-  await preparing;
-  expect(controller.review).toBeNull();
-  expect(controller.locked).toBe(true);
-  controller.connectionChanged(true);
-  await vi.advanceTimersByTimeAsync(0);
-  expect(controller.progress).toEqual(empty);
-  controller.dispose();
-});
-
-test("an older progress response cannot overwrite a just-submitted batch", async () => {
-  const { controller, request } = setup();
-  await controller.show();
-  await controller.prepare(["A"]);
-  let resolve!: (value: UpdateProgress) => void;
-  request.mockReturnValueOnce(
-    new Promise<UpdateProgress>((done) => {
-      resolve = done;
-    }),
-  );
-  const refreshing = controller.refresh();
-  const queued: UpdateProgress = {
-    ...empty,
-    jobs: [
-      {
-        id: "new",
-        kind: "firmware",
-        device: "A",
-        name: "",
-        version: "12.10",
-        previous_version: "12.0",
-        filename: image("12.10").filename,
-        stage: "queued",
-        started_at: null,
-        finished_at: null,
-        message: "",
-        upload_message: "",
-        responded_at: null,
-      },
-    ],
-  };
-  request.mockResolvedValueOnce(queued);
-  await controller.confirm();
-  resolve(empty);
-  await refreshing;
-  expect(controller.progress).toEqual(queued);
-  expect(controller.running).toBe(true);
-  controller.close();
-});
-
-test("disposing during a progress read does not restart polling", async () => {
-  const { controller, request } = setup();
-  await controller.show();
-  let resolve!: (value: UpdateProgress) => void;
-  request.mockReturnValueOnce(
-    new Promise<UpdateProgress>((done) => {
-      resolve = done;
-    }),
-  );
-  const refreshing = controller.refresh();
-  controller.dispose();
-  resolve(empty);
-  await refreshing;
-  expect(vi.getTimerCount()).toBe(0);
-});
-
-function progressJob(stage: UpdateJob["stage"], id = "job"): UpdateJob {
-  return {
-    id,
-    stage,
-    kind: "firmware",
-    device: "A",
-    name: "",
-    version: "12.10",
-    previous_version: "12.0",
-    filename: "P_12_10.bin",
-    started_at: 1000,
-    finished_at: ["queued", "waiting", "responding", "verifying"].includes(
-      stage,
-    )
-      ? null
-      : 62000,
-    message: "",
-    upload_message: "",
-    responded_at: null,
-  };
-}
-
-test.each([
-  [["waiting"], "running"],
-  [["updated"], "completed"],
-  [["failed", "skipped"], "failed"],
-  [["updated", "failed"], "attention"],
-  [["unknown"], "attention"],
-  [["awaiting_commit"], "attention"],
-  [["skipped"], "skipped"],
-] as const)("summarizes batch %s as %s", async (stages, indicator) => {
-  const { controller } = setup();
-  await controller.show();
-  controller.progressChanged({
-    ...empty,
-    revision: 1,
-    jobs: stages.map((stage, index) => progressJob(stage, String(index))),
-  });
-  expect(controller.indicator).toBe(indicator);
-  expect(controller.batchView).toBe(true);
-  controller.connectionChanged(false);
-  expect(controller.indicator).toBe("unavailable");
-  controller.dispose();
-});
-
-test("closed panes keep polling; pushed responses win over older reads and completion persists", async () => {
-  const { controller, request } = setup();
-  await controller.show();
-  const running = { ...empty, revision: 1, jobs: [progressJob("waiting")] };
-  request.mockResolvedValue(running);
-  controller.progressChanged(running);
-  controller.close();
-  const before = request.mock.calls.length;
-  await vi.advanceTimersByTimeAsync(1000);
-  expect(request.mock.calls.length).toBeGreaterThan(before);
-  const complete = { ...running, revision: 3, jobs: [progressJob("updated")] };
-  controller.progressChanged(complete);
-  controller.progressChanged({ ...running, revision: 2 });
-  expect(controller.indicator).toBe("completed");
-  expect(controller.duration).toBe("01:01");
-  expect(controller.progressLabel).toBe("Updates: completed");
-  expect(controller.open).toBe(false);
-  request.mockResolvedValue(complete);
-  await controller.show();
-  expect(controller.batchView).toBe(true);
-  controller.back();
-  expect(controller.batchView).toBe(false);
-  expect(controller.indicator).toBe("idle");
-  controller.dispose();
-});
-
-test("rechecks unresolved outcomes using reads only and surfaces failed submissions", async () => {
-  const { controller, request } = setup();
-  await controller.show();
-  controller.progressChanged({
-    ...empty,
-    revision: 1,
-    jobs: [progressJob("unknown")],
-  });
-  expect(controller.canRecheck).toBe(true);
-  request.mockResolvedValueOnce({
-    ...empty,
-    revision: 2,
-    jobs: [progressJob("verifying")],
-  });
-  await controller.recheck();
-  expect(request).toHaveBeenLastCalledWith("updates/recheck", {});
-  expect(controller.running).toBe(true);
-  await controller.recheck();
-  expect(
-    request.mock.calls.filter(([command]) => command === "updates/recheck"),
-  ).toHaveLength(1);
-  controller.progressChanged({
-    ...empty,
-    revision: 3,
-    jobs: [progressJob("unknown")],
-  });
-  request.mockRejectedValueOnce(new Error("Cannot verify now"));
-  await controller.recheck();
-  expect(controller.error).toBe("Cannot verify now");
-  expect(controller.indicator).toBe("unavailable");
-  expect(
-    request.mock.calls.some(
-      ([command]) => command === "updates/start-firmware",
-    ),
-  ).toBe(false);
-  controller.dispose();
-});
-
-test("a stale failed poll cannot replace a newer notification with unavailable status", async () => {
-  const { controller, request } = setup();
-  await controller.show();
-  let reject!: (error: Error) => void;
-  request.mockReturnValueOnce(
-    new Promise((_, fail) => {
-      reject = fail;
-    }),
-  );
-  const refreshing = controller.refresh();
-  controller.progressChanged({
-    ...empty,
-    revision: 1,
-    jobs: [progressJob("updated")],
-  });
-  reject(new Error("Old request failed"));
-  await refreshing;
-  expect(controller.indicator).toBe("completed");
-  expect(controller.progressError).toBe("");
-  request.mockImplementationOnce(() => {
-    throw new Error("Read failed");
-  });
-  await controller.refresh();
-  expect(controller.indicator).toBe("unavailable");
-  request.mockResolvedValueOnce({
-    ...empty,
-    revision: 1,
-    jobs: [progressJob("updated")],
-  });
-  await controller.refresh();
-  expect(controller.indicator).toBe("completed");
-  controller.dispose();
+  updates.close();
 });

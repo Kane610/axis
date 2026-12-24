@@ -483,17 +483,16 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   await expect(row("Camera A").getByRole("status")).toContainText(
     "Waiting for device",
   );
-  await expect(row("Camera A").locator(".firmware-update-timer")).toHaveText(
-    /01:/,
-  );
+  await expect(row("Camera A").locator(".update-timer")).toHaveText(/01:/);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await expect(
     page.getByRole("button", { name: "Updates", exact: true }),
   ).toBeFocused();
-  await expect(
-    page.locator(".updates-trigger .firmware-state"),
-  ).toHaveAttribute("data-state", "running");
+  await expect(page.locator(".updates-trigger .update-state")).toHaveAttribute(
+    "data-state",
+    "running",
+  );
   await select(page, "B", requests, 3);
   await respond(page, requests[2], health("Camera"));
   await page
@@ -526,7 +525,7 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   progress.jobs[0].stage = "updated";
   progress.jobs[0].finished_at = progress.jobs[0].started_at + 70000;
   await expect(row("Camera A").getByRole("status")).toContainText("Updated");
-  await expect(row("Camera A").locator(".firmware-update-timer")).toBeEmpty();
+  await expect(row("Camera A").locator(".update-timer")).toBeEmpty();
   await expect(
     dialog.getByRole("region", { name: "Update summary" }),
   ).toContainText("1 updated");
@@ -534,9 +533,10 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   await row("Camera A").getByText("Details", { exact: true }).click();
   await expect(row("Camera A")).toContainText("Elapsed time: 01:10");
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(
-    page.locator(".updates-trigger .firmware-state"),
-  ).toHaveAttribute("data-state", "completed");
+  await expect(page.locator(".updates-trigger .update-state")).toHaveAttribute(
+    "data-state",
+    "completed",
+  );
   expect(firmwareBatchRequests).toHaveLength(1);
 });
 
@@ -552,7 +552,9 @@ for (const [resultStages, indicator] of [
     const progress = {
       jobs: resultStages.map((stage, index) => ({
         id: `result-${index}`,
+        kind: "firmware",
         device: devices[index].serial,
+        name: "",
         filename: "P_13_1.bin",
         previous_version: "12.0",
         version: "13.1",
@@ -585,7 +587,7 @@ for (const [resultStages, indicator] of [
       progress,
     );
     const trigger = page.getByRole("button", { name: "Updates", exact: true });
-    const graphic = page.locator(".updates-trigger .firmware-state");
+    const graphic = page.locator(".updates-trigger .update-state");
     await expect(graphic).toHaveAttribute("data-state", indicator);
     const initial = await graphic.boundingBox();
     await trigger.click();

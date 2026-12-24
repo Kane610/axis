@@ -5,6 +5,7 @@ import {
   ApplicationOverviewController,
   OVERVIEW_POLL_MS,
 } from "../src/features/application-overview";
+import { UpdatesController } from "../src/features/updates";
 import wireResults from "./fixtures/websocket.json";
 
 const overview = wireResults["applications/overview"] as ApplicationOverview;
@@ -21,14 +22,15 @@ afterEach(() => {
 function setup(serials = ["SERIAL", "UNREAD"]) {
   const connection = new AxisConnection(vi.fn());
   const request = vi.spyOn(connection, "callWS").mockResolvedValue(overview);
-  const connected = vi.fn(() => true);
-  const list = new ApplicationOverviewController(connection, {
+  const updates = new UpdatesController(connection, {
     requestUpdate: vi.fn(),
-    connected,
     devices: () => serials.map((serial) => ({ serial }) as Device),
+    focusTrigger: vi.fn(),
   });
+  updates.connected = true;
+  const list = new ApplicationOverviewController(connection, updates, vi.fn());
   const asked = () => request.mock.calls.map(([command]) => command);
-  return { list, request, connected, asked };
+  return { list, updates, request, asked };
 }
 
 test("reads all devices once, and follows the server until it is done", async () => {
@@ -52,7 +54,7 @@ test("reads all devices once, and follows the server until it is done", async ()
 });
 
 test("rests while it is hidden or the server is away", async () => {
-  const { list, request, connected, asked } = setup();
+  const { list, updates, request, asked } = setup();
   let answer: (value: ApplicationOverview) => void = () => {};
   request.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
   list.show(true);
@@ -60,16 +62,17 @@ test("rests while it is hidden or the server is away", async () => {
   answer({ ...overview, remaining: 1 });
   await vi.advanceTimersByTimeAsync(OVERVIEW_POLL_MS * 2);
   expect(list.result).toBeNull();
-  list.resume();
+  list.refresh();
   expect(asked()).toEqual(["applications/check"]);
 
   // The server is reading the devices, so its list is enough from here.
-  connected.mockReturnValue(false);
+  updates.connected = false;
   list.show(true);
   list.connectionChanged(false);
   expect(asked()).toHaveLength(1);
-  connected.mockReturnValue(true);
+  updates.connected = true;
   list.connectionChanged(true);
+  list.refresh();
   await vi.advanceTimersByTimeAsync(0);
   expect(asked()).toEqual(["applications/check", "applications/overview"]);
 });
@@ -97,7 +100,7 @@ test("a failed first read asks for the devices again", async () => {
   list.show(true);
   await vi.advanceTimersByTimeAsync(0);
   expect(list.error).toBe("No answer.");
-  list.resume();
+  list.refresh();
   await vi.advanceTimersByTimeAsync(0);
   expect(asked()).toEqual(["applications/check", "applications/check"]);
   expect(list.error).toBe("");
@@ -183,5 +186,4 @@ test("says something about every device that the groups leave out", async () => 
     ["NEW", "Not read yet.", false],
   ]);
   expect(list.oldestRead).toBe(1000);
-  expect(list.registered("OFF")?.serial).toBe("OFF");
 });
