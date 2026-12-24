@@ -13,7 +13,12 @@ import time
 from typing import IO, TYPE_CHECKING, Any
 
 from app.application import operations
-from app.application.acap_catalog import Package, PackageError, snapshot_package
+from app.application.acap_catalog import (
+    Package,
+    PackageError,
+    same_version,
+    snapshot_package,
+)
 from app.application.concurrency import for_each
 from app.application.errors import ErrorKind, OperationError
 from app.application.operations.application_install import CHECK_APPLICATIONS
@@ -193,7 +198,7 @@ async def check_update(
                 if applications is not None:
                     versions = {app["name"]: app["version"] for app in applications}
                     version = versions.get(job.package.name)
-                    if version == job.package.version:
+                    if version and same_version(version, job.package.version):
                         job.update("updated", "The device reports the new version.")
                         return applications
                     state = (

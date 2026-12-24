@@ -25,6 +25,8 @@ SEMVER = re.compile(
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
     r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"
 )
+# How AXIS OS 9.80 lists version 4.5.2 of an application.
+OLDER_VERSION = re.compile(r"^(\d+\.\d+)-(\d+)$")
 
 
 @dataclass(frozen=True)
@@ -393,9 +395,18 @@ def scan_folder(folder: str | None) -> dict[str, Any]:
     return {"packages": packages, "errors": errors}
 
 
+def same_version(one: str, other: str) -> bool:
+    """Tell whether two versions are the same, however a device writes its own."""
+    key = version_key(one)
+    return one == other or (key is not None and key == version_key(other))
+
+
 def version_key(value: str) -> tuple[Any, ...] | None:
-    """Return a semantic-version ordering key, or None for unknown formats."""
-    match = SEMVER.fullmatch(value)
+    """Return a semantic-version ordering key, or None for unknown formats.
+
+    An older device writes the major, minor and micro number as ``4.5-2``.
+    """
+    match = SEMVER.fullmatch(OLDER_VERSION.sub(r"\1.\2", value))
     if not match:
         return None
     prerelease = match.group(4)

@@ -101,11 +101,14 @@ def app(version: str, name: str = "counter", nice_name: str = "Counter") -> dict
         # Versions that do not follow the common format cannot be compared.
         (
             "1.2.0",
-            [package("4.5-8")],
+            [package("4.5-beta")],
             "",
-            "Version 4.5-8 in the folder cannot be compared with 1.2.0.",
+            "Version 4.5-beta in the folder cannot be compared with 1.2.0.",
         ),
-        ("4.5-8", [package("4.5-8")], "", ""),
+        ("4.5-beta", [package("4.5-beta")], "", ""),
+        # AXIS OS 9.80 lists version 4.5.8 as 4.5-8.
+        ("4.5-8", [package("4.5.8"), package("4.5.7")], "", ""),
+        ("4.5-8", [package("4.5.10")], "4.5.10", ""),
         (
             "",
             [package("1.3.0")],
@@ -118,7 +121,7 @@ def app(version: str, name: str = "counter", nice_name: str = "Counter") -> dict
             "",
             "Version unknown in the folder cannot be compared with 1.2.0.",
         ),
-        ("1.2.0", [package("4.5-8"), package("1.3.0")], "1.3.0", ""),
+        ("1.2.0", [package("4.5-beta"), package("1.3.0")], "1.3.0", ""),
     ],
 )
 def test_offers_the_newest_package_that_suits_the_device(
@@ -164,7 +167,7 @@ def test_names_the_newest_version_of_each_application_in_the_folder() -> None:
     assert newest_packages(
         [
             package("1.3.0"),
-            package("4.5-8"),
+            package("4.5-beta"),
             package("1.10.0"),
             package("beta", name="other"),
         ]

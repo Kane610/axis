@@ -182,6 +182,15 @@ async def test_an_update_that_cannot_be_settled_has_an_unknown_outcome(
     upload.assert_awaited_once()
 
 
+async def test_an_older_device_may_write_the_version_in_its_own_way(
+    job: updates.ApplicationUpdate, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AXIS OS 9.80 lists version 2.0.0 as 2.0-0."""
+    report(monkeypatch, "2.0-0")
+    await updates.check_update(job, finished=True)
+    assert job.stage == "updated"
+
+
 async def test_a_device_that_stalls_is_read_again(
     job: updates.ApplicationUpdate, monkeypatch: pytest.MonkeyPatch
 ) -> None:

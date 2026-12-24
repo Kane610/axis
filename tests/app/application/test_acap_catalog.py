@@ -302,6 +302,12 @@ def test_semver_and_device_compatibility(tmp_path: Path) -> None:
     assert catalog.version_key("1.0.0-alpha.2") < catalog.version_key("1.0.0-alpha.10")
     assert catalog.version_key("1.0.0-alpha") < catalog.version_key("1.0.0")
     assert catalog.version_key("1.0.0-01") is None
+    # A device with AXIS OS 9.80 lists version 4.5.10 as 4.5-10.
+    assert catalog.same_version("4.5-10", "4.5.10")
+    assert catalog.version_key("4.5-9") < catalog.version_key("4.5.10")
+    assert not catalog.same_version("4.5-10", "4.5.10-1")
+    assert catalog.same_version("beta", "beta")
+    assert not catalog.same_version("beta", "gamma")
     assessment = catalog.assess_update(
         package, "example", "1.0.0", "armv7hf", "12.10.3", False, "Vendor"
     )
