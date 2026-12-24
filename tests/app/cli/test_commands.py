@@ -35,7 +35,8 @@ from app.application.firmware_online import ROOTS, OnlineFirmware
 from app.application.records import ConnectionSettings, DeviceRecord
 from app.application.storage import DeviceRegistry
 from app.cli import commands
-from app.cli.commands import Runtime, cli
+from app.cli.commands import cli
+from app.cli.runtime import Runtime, complete_devices
 from app.web import server as web_server
 from app.web.server.access import WebAccess
 
@@ -1007,17 +1008,15 @@ def test_completion_reads_only_local_store(runtime: Runtime, tmp_path: Path) -> 
     context = click.Context(cli)
     context.params["config"] = runtime.config_path
     parameter = click.Option(["--device"])
-    items = commands.complete_devices(context, parameter, "front")
+    items = complete_devices(context, parameter, "front")
     assert [item.value for item in items] == ["front door"]
     assert "SERIAL" in items[0].help
     context.params["config"] = tmp_path / "broken"
     context.params["config"].write_text("[")
-    assert commands.complete_devices(context, parameter, "") == []
+    assert complete_devices(context, parameter, "") == []
     context.params.clear()
-    with patch.object(
-        commands, "default_config_path", return_value=tmp_path / "absent"
-    ):
-        assert commands.complete_devices(context, parameter, "") == []
+    with patch("app.cli.runtime.default_config_path", return_value=tmp_path / "absent"):
+        assert complete_devices(context, parameter, "") == []
 
 
 def test_completion_source(runtime: Runtime) -> None:

@@ -16,7 +16,8 @@ from app.application import operations
 from app.application.errors import StorageError
 from app.application.records import ConnectionSettings, DeviceRecord, DiscoverySnapshot
 from app.cli import commands, interactive
-from app.cli.commands import Runtime, cli
+from app.cli.commands import cli
+from app.cli.runtime import Runtime
 from app.web import server as web_server
 from app.web.server.access import WebAccess
 

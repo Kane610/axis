@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from prompt_toolkit.document import Document
 
     from app.application.records import DeviceRecord
-    from app.cli.commands import Runtime
+    from app.cli.runtime import Runtime
 
 
 CLI_REQUEST_LOG = "run the command again with axis --trace"
