@@ -24,7 +24,7 @@ import type {
   FirmwareInfo,
   FirmwareOptions,
   FirmwareReview,
-  FirmwareUpdateProgress,
+  UpdateProgress,
   FirmwareUpdateSelection,
   SaveDevice,
   ServerSettings,
@@ -107,25 +107,25 @@ type Commands = {
     result: FirmwareReleases;
   };
   "firmware/scan": { args: Record<string, never>; result: FirmwareCatalog };
-  "firmware/updates": {
+  "updates/progress": {
     args: Record<string, never>;
-    result: FirmwareUpdateProgress;
+    result: UpdateProgress;
   };
-  "firmware/updates-start": {
+  "updates/start-firmware": {
     args: {
       devices: FirmwareUpdateSelection[];
       concurrency: number;
       confirmed: true;
     };
-    result: FirmwareUpdateProgress;
+    result: UpdateProgress;
   };
-  "firmware/updates-skip": {
+  "updates/skip": {
     args: { job: string | null };
-    result: FirmwareUpdateProgress;
+    result: UpdateProgress;
   };
-  "firmware/updates-recheck": {
+  "updates/recheck": {
     args: Record<string, never>;
-    result: FirmwareUpdateProgress;
+    result: UpdateProgress;
   };
   "devices/save": { args: SaveDevice; result: string };
   "devices/test-connection": { args: DeviceConnection; result: string };
@@ -385,9 +385,7 @@ export class AxisConnection {
   constructor(
     private readonly onStatus: (status: ConnectionStatus) => void,
     private readonly onIdentityUpdated: () => void = () => {},
-    private readonly onFirmwareUpdates: (
-      progress: FirmwareUpdateProgress,
-    ) => void = () => {},
+    private readonly onUpdates: (progress: UpdateProgress) => void = () => {},
     private readonly onCacheChanged: (change: CacheChange) => void = () => {},
   ) {}
 
@@ -423,8 +421,8 @@ export class AxisConnection {
         this.onIdentityUpdated();
         return;
       }
-      if (message.type === "firmware/updates-changed") {
-        this.onFirmwareUpdates(message.result as FirmwareUpdateProgress);
+      if (message.type === "updates/changed") {
+        this.onUpdates(message.result as UpdateProgress);
         return;
       }
       if (message.type === "cache/changed") {

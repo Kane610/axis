@@ -5,8 +5,8 @@ import type {
   FirmwareCatalog,
   FirmwareImage,
   FirmwareInfo,
-  FirmwareUpdateJob,
-  FirmwareUpdateProgress,
+  UpdateJob,
+  UpdateProgress,
 } from "../src/data/devices";
 import { FirmwareUpdatesController } from "../src/features/firmware-updates";
 import wireResults from "./fixtures/websocket.json";
@@ -33,7 +33,7 @@ const info: FirmwareInfo = {
   },
   versions: ["1.4"],
 };
-const empty: FirmwareUpdateProgress = {
+const empty: UpdateProgress = {
   revision: 0,
   jobs: [],
   concurrency: 1,
@@ -292,11 +292,11 @@ test.each(["sequential", "limited", "all"] as const)(
     expect(controller.review).toHaveLength(2);
     expect(
       request.mock.calls.filter(
-        ([command]) => command === "firmware/updates-start",
+        ([command]) => command === "updates/start-firmware",
       ),
     ).toHaveLength(0);
     await controller.confirm();
-    expect(request).toHaveBeenCalledWith("firmware/updates-start", {
+    expect(request).toHaveBeenCalledWith("updates/start-firmware", {
       concurrency: mode === "sequential" ? 1 : 2,
       confirmed: true,
       devices: ["A", "B"].map((device) => ({
@@ -335,7 +335,7 @@ test("individual review ignores bulk inclusion; invalid limits and failed prefli
   expect(controller.review).toBeNull();
   expect(
     request.mock.calls.some(
-      ([command]) => command === "firmware/updates-start",
+      ([command]) => command === "updates/start-firmware",
     ),
   ).toBe(false);
   controller.close();
@@ -357,7 +357,7 @@ test("legacy batch review preserves the verified version and null modern metadat
   request.mockResolvedValueOnce(empty);
   await controller.confirm();
   expect(request).toHaveBeenCalledWith(
-    "firmware/updates-start",
+    "updates/start-firmware",
     expect.objectContaining({ confirmed: true, concurrency: 1 }),
   );
   controller.close();
@@ -366,9 +366,11 @@ test("legacy batch review preserves the verified version and null modern metadat
 test("progress survives closing, freezes completed timers, and supports skipping queued jobs", async () => {
   const { controller, request } = setup();
   await controller.show();
-  const job: FirmwareUpdateJob = {
+  const job: UpdateJob = {
     id: "job",
+    kind: "firmware",
     device: "A",
+    name: "",
     version: "12.10",
     previous_version: "12.0",
     filename: image("12.10").filename,
@@ -391,9 +393,9 @@ test("progress survives closing, freezes completed timers, and supports skipping
   request.mockResolvedValueOnce({ ...empty, jobs: [job] });
   await controller.show();
   await controller.skip("job");
-  expect(request).toHaveBeenCalledWith("firmware/updates-skip", { job: "job" });
+  expect(request).toHaveBeenCalledWith("updates/skip", { job: "job" });
   await controller.skip(null);
-  expect(request).toHaveBeenCalledWith("firmware/updates-skip", { job: null });
+  expect(request).toHaveBeenCalledWith("updates/skip", { job: null });
   controller.close();
 });
 
@@ -408,7 +410,7 @@ test("failed progress reads block updates until a successful refresh, without re
   await vi.advanceTimersByTimeAsync(2000);
   expect(
     request.mock.calls.filter(
-      ([command]) => command === "firmware/updates-start",
+      ([command]) => command === "updates/start-firmware",
     ),
   ).toHaveLength(1);
   request.mockRejectedValueOnce(new Error("offline"));
@@ -457,19 +459,21 @@ test("an older progress response cannot overwrite a just-submitted batch", async
   const { controller, request } = setup();
   await controller.show();
   await controller.prepare(["A"]);
-  let resolve!: (value: FirmwareUpdateProgress) => void;
+  let resolve!: (value: UpdateProgress) => void;
   request.mockReturnValueOnce(
-    new Promise<FirmwareUpdateProgress>((done) => {
+    new Promise<UpdateProgress>((done) => {
       resolve = done;
     }),
   );
   const refreshing = controller.refresh();
-  const queued: FirmwareUpdateProgress = {
+  const queued: UpdateProgress = {
     ...empty,
     jobs: [
       {
         id: "new",
+        kind: "firmware",
         device: "A",
+        name: "",
         version: "12.10",
         previous_version: "12.0",
         filename: image("12.10").filename,
@@ -494,9 +498,9 @@ test("an older progress response cannot overwrite a just-submitted batch", async
 test("disposing during a progress read does not restart polling", async () => {
   const { controller, request } = setup();
   await controller.show();
-  let resolve!: (value: FirmwareUpdateProgress) => void;
+  let resolve!: (value: UpdateProgress) => void;
   request.mockReturnValueOnce(
-    new Promise<FirmwareUpdateProgress>((done) => {
+    new Promise<UpdateProgress>((done) => {
       resolve = done;
     }),
   );
@@ -507,14 +511,13 @@ test("disposing during a progress read does not restart polling", async () => {
   expect(vi.getTimerCount()).toBe(0);
 });
 
-function progressJob(
-  stage: FirmwareUpdateJob["stage"],
-  id = "job",
-): FirmwareUpdateJob {
+function progressJob(stage: UpdateJob["stage"], id = "job"): UpdateJob {
   return {
     id,
     stage,
+    kind: "firmware",
     device: "A",
+    name: "",
     version: "12.10",
     previous_version: "12.0",
     filename: "P_12_10.bin",
@@ -594,13 +597,11 @@ test("rechecks unresolved outcomes using reads only and surfaces failed submissi
     jobs: [progressJob("verifying")],
   });
   await controller.recheck();
-  expect(request).toHaveBeenLastCalledWith("firmware/updates-recheck", {});
+  expect(request).toHaveBeenLastCalledWith("updates/recheck", {});
   expect(controller.running).toBe(true);
   await controller.recheck();
   expect(
-    request.mock.calls.filter(
-      ([command]) => command === "firmware/updates-recheck",
-    ),
+    request.mock.calls.filter(([command]) => command === "updates/recheck"),
   ).toHaveLength(1);
   controller.progressChanged({
     ...empty,
@@ -613,7 +614,7 @@ test("rechecks unresolved outcomes using reads only and surfaces failed submissi
   expect(controller.indicator).toBe("unavailable");
   expect(
     request.mock.calls.some(
-      ([command]) => command === "firmware/updates-start",
+      ([command]) => command === "updates/start-firmware",
     ),
   ).toBe(false);
   controller.dispose();

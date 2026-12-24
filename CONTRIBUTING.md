@@ -195,7 +195,8 @@ published library contains nothing from the app.
 | Count the device HTTP requests a piece of work sends, for diagnostics | `frontend/app/application/diagnostics.py` |
 | Keep device connections open between a long-running application's reads | `frontend/app/application/sessions.py` |
 | Do the same work for many devices, a few at a time | `frontend/app/application/concurrency.py` |
-| Firmware batch scheduling and post-upgrade verification | `frontend/app/application/firmware_updates.py` |
+| Run a batch of software updates of any kind and keep its progress; each kind is an `UpdateJob` | `frontend/app/application/update_queue.py` |
+| Describe a firmware update, and check the device after it | `frontend/app/application/firmware_updates.py` |
 | Compare the applications on several devices with the package folder, without contacting a device | `frontend/app/application/application_overview.py` |
 | Public firmware repository lookup, version discovery, and release listings | `frontend/app/application/firmware_online.py` |
 | Download, inspect, and publish pinned firmware images without installing them | `frontend/app/application/firmware_download.py` |

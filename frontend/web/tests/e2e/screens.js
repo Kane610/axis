@@ -487,7 +487,7 @@ const ANSWERS = {
     })),
     error: "",
   },
-  "firmware/updates": batch(),
+  "updates/progress": batch(),
   "server/browse-folders": {
     path: "/srv",
     parent: "/",
@@ -923,7 +923,7 @@ export const SCREENS = [
     "Updates running",
     openUpdates,
     {
-      "firmware/updates": batch(
+      "updates/progress": batch(
         job("1", "A1", "uploading"),
         job("2", "A2", "queued"),
       ),
@@ -933,7 +933,7 @@ export const SCREENS = [
     "Updates finished",
     openUpdates,
     {
-      "firmware/updates": batch(
+      "updates/progress": batch(
         job("1", "A1", "updated", "Verified."),
         job("2", "A2", "unknown", "The device did not respond."),
       ),

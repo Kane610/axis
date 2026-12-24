@@ -6,8 +6,8 @@ import type {
   FirmwareCatalog,
   FirmwareImage,
   FirmwareMatch,
-  FirmwareUpdateJob,
-  FirmwareUpdateProgress,
+  UpdateJob,
+  UpdateProgress,
   FirmwareUpdateSelection,
 } from "../data/devices";
 import { deviceName } from "../device-name";
@@ -22,7 +22,7 @@ type UpdatesHost = {
   focusTrigger(): void;
 };
 
-export const terminal = new Set<FirmwareUpdateJob["stage"]>([
+export const terminal = new Set<UpdateJob["stage"]>([
   "updated",
   "awaiting_commit",
   "failed",
@@ -73,7 +73,7 @@ export class FirmwareUpdatesController {
   progressError = "";
   review: FirmwareUpdateSelection[] | null = null;
   reviewConcurrency = 1;
-  progress: FirmwareUpdateProgress | null = null;
+  progress: UpdateProgress | null = null;
   /** The image chosen for each device; replaced, never changed in place. */
   choices = new Map<string, FirmwareChoice>();
   private readonly latest = new LatestRequest();
@@ -148,7 +148,7 @@ export class FirmwareUpdatesController {
       ? this.formatElapsed(Math.max(...ends) - Math.min(...starts))
       : "00:00";
   }
-  count(stage: FirmwareUpdateJob["stage"]): number {
+  count(stage: UpdateJob["stage"]): number {
     return this.progress?.jobs.filter((job) => job.stage === stage).length ?? 0;
   }
   registered(serial: string): Device | undefined {
@@ -371,7 +371,7 @@ export class FirmwareUpdatesController {
       .find((device) => device.serial === serial);
     return device ? deviceName(device) : serial;
   }
-  elapsed(job: FirmwareUpdateJob): string {
+  elapsed(job: UpdateJob): string {
     if (job.started_at === null) return "Not started";
     return this.formatElapsed(
       (job.finished_at ?? Date.now() + this.clockOffset) - job.started_at,
@@ -439,7 +439,7 @@ export class FirmwareUpdatesController {
     }
   };
 
-  private accept(progress: FirmwareUpdateProgress): void {
+  private accept(progress: UpdateProgress): void {
     if (progress.revision < this.revision) return;
     const wasRunning = this.running;
     const key = this.batchKey;
@@ -455,7 +455,7 @@ export class FirmwareUpdatesController {
     if (wasRunning && !this.running) void this.host.refreshCatalog();
   }
 
-  progressChanged = (progress: FirmwareUpdateProgress): void => {
+  progressChanged = (progress: UpdateProgress): void => {
     if (!this.connected) return;
     this.accept(progress);
     this.schedule();
@@ -483,7 +483,7 @@ export class FirmwareUpdatesController {
     const revision = this.revision;
     clearTimeout(this.timer);
     try {
-      const progress = await this.connection.callWS("firmware/updates", {});
+      const progress = await this.connection.callWS("updates/progress", {});
       if (generation()) this.accept(progress);
     } catch (error) {
       if (generation() && revision === this.revision) {
@@ -590,7 +590,7 @@ export class FirmwareUpdatesController {
     this.pending = true;
     this.error = "";
     try {
-      const progress = await this.connection.callWS("firmware/updates-start", {
+      const progress = await this.connection.callWS("updates/start-firmware", {
         devices: this.review,
         concurrency: this.reviewConcurrency,
         confirmed: true,
@@ -615,7 +615,7 @@ export class FirmwareUpdatesController {
     this.pending = true;
     this.error = "";
     try {
-      const progress = await this.connection.callWS("firmware/updates-skip", {
+      const progress = await this.connection.callWS("updates/skip", {
         job,
       });
       if (generation()) this.accept(progress);
@@ -633,10 +633,7 @@ export class FirmwareUpdatesController {
     this.error = "";
     const generation = this.latest.start();
     try {
-      const progress = await this.connection.callWS(
-        "firmware/updates-recheck",
-        {},
-      );
+      const progress = await this.connection.callWS("updates/recheck", {});
       if (generation()) this.accept(progress);
     } catch (error) {
       if (generation()) {

@@ -2,7 +2,8 @@
 
 To add a command, write its handler and add one entry to the table it belongs
 to: ``DEVICE_COMMANDS`` for reading or changing one saved device,
-``CATALOG_COMMANDS`` for firmware images and ACAP packages, or
+``CATALOG_COMMANDS`` for firmware images and ACAP packages,
+``UPDATE_COMMANDS`` for the batch of updates the server carries out, or
 ``SERVER_COMMANDS`` here for everything else.
 """
 
@@ -21,6 +22,7 @@ from app.web.server.devices import _configure_saved, _connect_discovered
 from app.web.server.discovery import _web_discovery
 from app.web.server.settings import _browse_folders, _configure_server
 from app.web.server.state import _Command
+from app.web.server.update_commands import UPDATE_COMMANDS
 
 if TYPE_CHECKING:
     from app.application.discovery import DiscoveredDevice
@@ -219,4 +221,9 @@ SERVER_COMMANDS = {
     "server/settings": _Command(_server_settings, connection_message=None),
 }
 
-COMMANDS = {**CATALOG_COMMANDS, **DEVICE_COMMANDS, **SERVER_COMMANDS}
+COMMANDS = {
+    **CATALOG_COMMANDS,
+    **DEVICE_COMMANDS,
+    **SERVER_COMMANDS,
+    **UPDATE_COMMANDS,
+}

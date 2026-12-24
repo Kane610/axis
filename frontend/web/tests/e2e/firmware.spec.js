@@ -505,7 +505,7 @@ test("Updates reviews parallel selection, preserves progress on reopen, and excl
   progress.revision += 1;
   sockets[0].send(
     JSON.stringify({
-      type: "firmware/updates-changed",
+      type: "updates/changed",
       result: { ...progress, server_time: Date.now() },
     }),
   );

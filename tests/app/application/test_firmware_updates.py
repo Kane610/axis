@@ -1,4 +1,4 @@
-"""Verify batch scheduling, exclusions, and read-only post-upgrade checks."""
+"""Test checking a device after its firmware was updated."""
 
 import asyncio
 from datetime import UTC, datetime
@@ -27,90 +27,6 @@ def job(serial: str = "SERIAL") -> updates.FirmwareUpdate:
         FirmwareImage("P_2_0.bin", "a" * 64, 10, "2.0", (), (), (), "filename"),
         {"active_firmware_version": "1.0"},
     )
-
-
-@pytest.mark.parametrize("concurrency", [1, 2, 4])
-async def test_batch_concurrency_and_queued_exclusions(concurrency: int) -> None:
-    """Run only the selected concurrency and allow opting out before execution."""
-    release = asyncio.Event()
-    full = asyncio.Event()
-    active = maximum = 0
-
-    async def execute(item: updates.FirmwareUpdate) -> None:
-        nonlocal active, maximum
-        active += 1
-        maximum = max(maximum, active)
-        if active == concurrency:
-            full.set()
-        await release.wait()
-        item.stage = "updated"
-        active -= 1
-
-    queue = updates.FirmwareUpdates(execute)
-    jobs = [job(f"S{i}") for i in range(6)]
-    queue.start(jobs, concurrency)
-    await asyncio.wait_for(full.wait(), 1)
-    assert maximum == concurrency
-    with pytest.raises(OperationError, match="already running"):
-        queue.start([job()], 1)
-    with pytest.raises(OperationError, match="Only queued"):
-        queue.skip(jobs[0].id)
-    queue.skip(jobs[-1].id)
-    release.set()
-    await queue.task
-    assert jobs[-1].stage == "skipped"
-    assert all(item.stage == "updated" for item in jobs[:-1])
-    assert all(item.started_at <= item.finished_at for item in jobs[:-1])
-    assert "secret" not in str(queue.read())
-    await queue.close()
-
-
-@pytest.mark.parametrize("limit", [0, -1, True, 2])
-async def test_invalid_batch_limits(limit: int) -> None:
-    """Reject invalid concurrency before launching work."""
-    queue = updates.FirmwareUpdates(AsyncMock())
-    with pytest.raises(OperationError, match="distinct devices"):
-        queue.start([job()], limit)
-    with pytest.raises(OperationError):
-        queue.start([], 1)
-    with pytest.raises(OperationError):
-        queue.start([job(), job()], 1)
-    with pytest.raises(OperationError, match="no longer exists"):
-        queue.skip("missing")
-
-
-@pytest.mark.parametrize("unknown", [False, True])
-async def test_job_failure_is_not_retried(unknown: bool) -> None:
-    """Preserve actionable failures and uncertain outcomes without repeating writes."""
-    execute = AsyncMock(
-        side_effect=OperationError("check device", outcome_unknown=unknown)
-    )
-    queue = updates.FirmwareUpdates(execute)
-    queue.start([job()], 1)
-    await queue.task
-    assert queue.jobs[0].stage == ("unknown" if unknown else "failed")
-    assert queue.jobs[0].message == "check device"
-    execute.assert_awaited_once()
-
-
-async def test_shutdown_and_unexpected_failure_are_reported() -> None:
-    """Shutdown excludes queued jobs; interrupted writes never look successful."""
-    began = asyncio.Event()
-
-    async def hold(item: updates.FirmwareUpdate) -> None:
-        began.set()
-        await asyncio.Event().wait()
-
-    queue = updates.FirmwareUpdates(hold)
-    queue.start([job("S1"), job("S2")], 1)
-    await began.wait()
-    await queue.close()
-    assert [item.stage for item in queue.jobs] == ["unknown", "skipped"]
-    queue.execute = AsyncMock(side_effect=RuntimeError("unexpected"))
-    queue.start([job()], 1)
-    await queue.task
-    assert queue.jobs[0].stage == "unknown"
-    assert "Unexpected update failure" in queue.jobs[0].message
 
 
 @pytest.mark.parametrize("committed", [True, False, None])
@@ -304,32 +220,3 @@ async def test_probe_timeout_recovers_and_publishes_response_before_verification
     await updates.verify_update(item)
     assert calls == 2
     assert stages == ["waiting", "waiting", "responding", "verifying", "updated"]
-
-
-async def test_read_only_recheck_and_ordered_notifications() -> None:
-    """Rechecking an unresolved batch never invokes the upload executor again."""
-    changes = []
-
-    async def upload(item: updates.FirmwareUpdate) -> None:
-        msg = "Unconfirmed"
-        raise OperationError(msg, outcome_unknown=True)
-
-    async def verify(item: updates.FirmwareUpdate) -> None:
-        item.update("updated")
-
-    queue = updates.FirmwareUpdates(
-        upload, verify=verify, on_change=lambda: changes.append(queue.revision)
-    )
-    with pytest.raises(OperationError, match="no unresolved"):
-        queue.recheck()
-    queue.start([job()], 1)
-    with pytest.raises(OperationError, match="while updates"):
-        queue.recheck()
-    await queue.task
-    assert queue.jobs[0].stage == "unknown"
-    revision = queue.revision
-    queue.recheck()
-    await queue.task
-    assert queue.jobs[0].stage == "updated"
-    assert queue.revision > revision
-    assert changes == sorted(set(changes))

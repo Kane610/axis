@@ -2,14 +2,14 @@ import { css, html, nothing } from "lit";
 import { confirmation } from "../components/axis-confirmation";
 import { message } from "../components/messages";
 import { deviceAddress, deviceDetails } from "../device-details";
-import type { Device, FirmwareUpdateStage } from "../data/devices";
+import type { Device, UpdateStage } from "../data/devices";
 import {
   terminal,
   type FirmwareUpdatesController,
   type ModelGroup,
 } from "./firmware-updates";
 
-const stages: Record<FirmwareUpdateStage, string> = {
+const stages: Record<UpdateStage, string> = {
   queued: "Queued",
   checking: "Checking device",
   uploading: "Uploading firmware",

@@ -54,7 +54,7 @@ export type FirmwareCatalog = {
   matches: Record<string, FirmwareMatch[]>;
   devices: Record<string, LastKnownDevice>;
 };
-export type FirmwareUpdateStage =
+export type UpdateStage =
   | "queued"
   | "checking"
   | "uploading"
@@ -66,21 +66,26 @@ export type FirmwareUpdateStage =
   | "failed"
   | "unknown"
   | "skipped";
-export type FirmwareUpdateJob = {
+/** One update in the batch that the server carries out. */
+export type UpdateJob = {
   id: string;
+  /** What is updated: the device's firmware, or one of its applications. */
+  kind: "firmware" | "application";
   device: string;
+  /** The application's shown name; empty for firmware. */
+  name: string;
   filename: string;
   version: string;
   previous_version: string | null;
-  stage: FirmwareUpdateStage;
+  stage: UpdateStage;
   started_at: number | null;
   finished_at: number | null;
   message: string;
   upload_message: string;
   responded_at: number | null;
 };
-export type FirmwareUpdateProgress = {
-  jobs: FirmwareUpdateJob[];
+export type UpdateProgress = {
+  jobs: UpdateJob[];
   concurrency: number;
   server_time: number;
   revision: number;

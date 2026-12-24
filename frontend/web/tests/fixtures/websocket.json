@@ -188,20 +188,22 @@
       }
     }
   },
-  "firmware/updates": {
+  "updates/progress": {
     "revision": 0,
     "jobs": [],
     "concurrency": 1,
     "server_time": 1796670000000
   },
-  "firmware/updates-changed": {
+  "updates/changed": {
     "revision": 3,
     "server_time": 1796670000000,
     "concurrency": 1,
     "jobs": [
       {
         "id": "update-1",
+        "kind": "firmware",
         "device": "SERIAL",
+        "name": "",
         "filename": "P_2_0.bin",
         "version": "2.0",
         "previous_version": "1.0",

@@ -486,7 +486,7 @@ async def test_firmware_catalog_filters_versions_and_labels_unknown(
     )
     refused = await command(
         socket,
-        type="firmware/updates-start",
+        type="updates/start-firmware",
         confirmed=True,
         concurrency=1,
         devices=[

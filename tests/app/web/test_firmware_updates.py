@@ -10,8 +10,9 @@ import pytest
 
 from app.application import operations
 from app.application.errors import OperationError, StorageError
-from app.application.firmware_updates import FirmwareUpdate, FirmwareUpdates
+from app.application.firmware_updates import FirmwareUpdate
 from app.application.records import HealthSnapshot
+from app.application.update_queue import UpdateQueue
 from app.web import server
 from app.web.cache import DeviceViewCache
 from app.web.server import (
@@ -76,7 +77,7 @@ async def setup_batch(
     return (
         socket,
         {
-            "type": "firmware/updates-start",
+            "type": "updates/start-firmware",
             "confirmed": True,
             "concurrency": 1,
             "devices": [
@@ -121,7 +122,7 @@ async def test_batch_survives_disconnect_and_verifies_target(
     release.set()
     reconnected = await connect(clients[0])
     for _ in range(100):
-        response = await command(reconnected, type="firmware/updates")
+        response = await command(reconnected, type="updates/progress")
         if response.get("type") == "device/identity-updated":
             response = await reconnected.receive_json()
         if response["result"]["jobs"][0]["finished_at"] is not None:
@@ -173,8 +174,8 @@ async def test_batch_rejects_unreviewed_requests(
     assert "error" in await command(socket, **(request | patch))
     assert not began.is_set()
     release.set()
-    assert "error" in await command(socket, type="firmware/updates-skip", job=123)
-    assert (await command(socket, type="firmware/updates-skip", job=None))["result"][
+    assert "error" in await command(socket, type="updates/skip", job=123)
+    assert (await command(socket, type="updates/skip", job=None))["result"][
         "jobs"
     ] == []
     await socket.close()
@@ -201,14 +202,14 @@ async def test_batch_execution_preserves_safety_and_reports_failures(
     case: str,
 ) -> None:
     """Revalidate queued targets, never retry writes, and report persistence errors."""
-    queues: list[FirmwareUpdates] = []
+    queues: list[UpdateQueue] = []
 
-    def create(execute: Callable[..., Any], **kwargs: Any) -> FirmwareUpdates:
-        queue = FirmwareUpdates(execute, **kwargs)
+    def create(execute: Callable[..., Any], **kwargs: Any) -> UpdateQueue:
+        queue = UpdateQueue(execute, **kwargs)
         queues.append(queue)
         return queue
 
-    monkeypatch.setattr(server_app, "FirmwareUpdates", create)
+    monkeypatch.setattr(server_app, "UpdateQueue", create)
     socket, request, _began, release = await setup_batch(
         aiohttp_client, registry, tmp_path, monkeypatch
     )
@@ -269,8 +270,8 @@ async def test_update_commands_match_wire_examples(
     """Keep the new progress contract aligned with the shared wire fixture."""
     client = await aiohttp_client(server.create_app(registry, TOKEN, 8765))
     socket = await connect(client)
-    result = (await command(socket, type="firmware/updates"))["result"]
-    expected = wire_results["firmware/updates"]
+    result = (await command(socket, type="updates/progress"))["result"]
+    expected = wire_results["updates/progress"]
     assert result == {**expected, "server_time": result["server_time"]}
     assert result["server_time"] > 0
     await socket.close()
@@ -285,12 +286,12 @@ async def test_recheck_only_reads_and_revalidates_saved_target(
     """Unresolved results can be checked again without reading an image or uploading."""
     queues = []
 
-    def create(execute: Callable[..., Any], **kwargs: Any) -> FirmwareUpdates:
-        queue = FirmwareUpdates(execute, **kwargs)
+    def create(execute: Callable[..., Any], **kwargs: Any) -> UpdateQueue:
+        queue = UpdateQueue(execute, **kwargs)
         queues.append(queue)
         return queue
 
-    monkeypatch.setattr(server_app, "FirmwareUpdates", create)
+    monkeypatch.setattr(server_app, "UpdateQueue", create)
     socket, request, _began, _release = await setup_batch(
         aiohttp_client, registry, tmp_path, monkeypatch
     )
@@ -305,7 +306,7 @@ async def test_recheck_only_reads_and_revalidates_saved_target(
     queue.jobs = [item]
     upload = AsyncMock()
     monkeypatch.setattr(operations, "upgrade_firmware", upload)
-    result = await command(socket, type="firmware/updates-recheck")
+    result = await command(socket, type="updates/recheck")
     assert result["result"]["jobs"][0]["stage"] == "waiting"
     await queue.task
     assert item.stage == "updated"
@@ -314,7 +315,7 @@ async def test_recheck_only_reads_and_revalidates_saved_target(
     changed.alias = "different"
     registry.upsert(changed)
     item.stage = "unknown"
-    await command(socket, type="firmware/updates-recheck")
+    await command(socket, type="updates/recheck")
     await queue.task
     assert item.stage == "unknown"
     assert "settings changed" in item.message
@@ -342,7 +343,7 @@ async def test_progress_notifications_tolerate_a_disconnected_client(
     notified = asyncio.Event()
 
     async def send(self: web.WebSocketResponse, data: Any, **kwargs: Any) -> None:
-        if data.get("type") == "firmware/updates-changed":
+        if data.get("type") == "updates/changed":
             notified.set()
             raise ConnectionError
         await original(self, data, **kwargs)
@@ -355,7 +356,7 @@ async def test_progress_notifications_tolerate_a_disconnected_client(
     await socket.close()
     reconnected = await connect(clients[0])
     for _ in range(100):
-        response = await command(reconnected, type="firmware/updates")
+        response = await command(reconnected, type="updates/progress")
         if response.get("type") == "device/identity-updated":
             response = await reconnected.receive_json()
         job = response["result"]["jobs"][0]
@@ -391,12 +392,12 @@ async def test_progress_notification_matches_shared_job_contract(
         while True:
             response = await observer.receive_json()
             if (
-                response.get("type") == "firmware/updates-changed"
+                response.get("type") == "updates/changed"
                 and response["result"]["jobs"][0]["stage"] == "uploading"
             ):
                 break
     result = response["result"]
-    expected = wire_results["firmware/updates-changed"]
+    expected = wire_results["updates/changed"]
     actual_job = result["jobs"][0]
     assert result == {
         **expected,

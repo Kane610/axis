@@ -6,7 +6,7 @@ from importlib.resources import files
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
-from app.application.firmware_updates import FirmwareUpdates
+from app.application.update_queue import UpdateQueue
 from app.web.cache import DeviceViewCache
 from app.web.firmware_online import OnlineFirmwareChecks
 from app.web.server.application_checks import _ApplicationChecks
@@ -55,7 +55,7 @@ async def command(socket: ClientWebSocketResponse, **message: object) -> dict[st
     while True:
         result = await socket.receive_json()
         if result.get("type") not in {
-            "firmware/updates-changed",
+            "updates/changed",
             "device/identity-updated",
         }:
             return result
@@ -77,11 +77,11 @@ def offline_request(
             catalog=_AcapCatalog(registry),
             firmware_catalog=_FirmwareCatalog(registry),
             firmware_online=OnlineFirmwareChecks(registry, cache),
-            firmware_updates=FirmwareUpdates(AsyncMock()),
             reads=reads or _DeviceReadCoordinator(),
             registry=registry,
             startup_cancel=asyncio.Event(),
             startup_errors={},
+            updates=UpdateQueue(AsyncMock()),
         ),
         socket or MagicMock(),
         message,

@@ -63,10 +63,10 @@ test("delivers firmware progress notifications without an open pane or pending c
   socket.open();
   socket.message({ type: "ready" });
   socket.message({
-    type: "firmware/updates-changed",
-    result: wireResults["firmware/updates-changed"],
+    type: "updates/changed",
+    result: wireResults["updates/changed"],
   });
-  expect(changed).toHaveBeenCalledWith(wireResults["firmware/updates-changed"]);
+  expect(changed).toHaveBeenCalledWith(wireResults["updates/changed"]);
   connection.disconnect();
 });
 
@@ -406,9 +406,9 @@ test("sends the read commands and accepts the shared server responses", async ()
     wireResults["device/firmware"],
   );
   await check(
-    connection.callWS("firmware/updates", {}),
-    { type: "firmware/updates" },
-    wireResults["firmware/updates"],
+    connection.callWS("updates/progress", {}),
+    { type: "updates/progress" },
+    wireResults["updates/progress"],
   );
   await check(
     connection.callWS("firmware/catalog", {}),
