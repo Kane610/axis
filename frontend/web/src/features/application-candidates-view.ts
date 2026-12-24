@@ -8,22 +8,27 @@ import { isApplicationVersion } from "../application-versions";
 import { capitalize, joinFacts, signatureLabel } from "../format";
 import type { ApplicationsViewHost } from "./applications-view";
 
+/** What is known to speak against a package, or has not been checked. */
+export function renderFindings(findings: AcapCandidate["findings"]) {
+  const labels = {
+    incompatible: "Incompatible",
+    unknown: "Unknown",
+    not_checked: "Not checked",
+    review: "Review",
+  };
+  return findings.map(
+    (finding) =>
+      html`<p class=${finding.kind === "not_checked" ? "" : "warning"}>
+        ${labels[finding.kind]}: ${finding.message}
+      </p>`,
+  );
+}
+
 export class AcapCandidatesView {
   constructor(private readonly host: ApplicationsViewHost) {}
 
   renderAcapFindings(candidate: AcapCandidate) {
-    const labels = {
-      incompatible: "Incompatible",
-      unknown: "Unknown",
-      not_checked: "Not checked",
-      review: "Review",
-    };
-    return candidate.findings.map(
-      (finding) =>
-        html`<p class=${finding.kind === "not_checked" ? "" : "warning"}>
-          ${labels[finding.kind]}: ${finding.message}
-        </p>`,
-    );
+    return renderFindings(candidate.findings);
   }
 
   renderAcapCandidates(

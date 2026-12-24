@@ -29,13 +29,31 @@ export const updatesStyles = css`
     list-style: none;
     padding: 0;
   }
-  /* One device: what it is, its version, and what to do with it. */
+  /*
+   * One device: a checkbox, what it is, its versions, and what to do with it.
+   * The actions have a fixed width, so the versions stand in one column.
+   */
   .update-device {
     display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto 12rem;
     align-items: center;
     gap: var(--axis-space-2) var(--axis-space-3);
     padding-block: var(--axis-space-2);
     border-block-start: var(--axis-border-width) solid var(--axis-color-border);
+  }
+  .update-device > .actions {
+    justify-content: end;
+  }
+  @media (max-width: 40rem) {
+    .update-device {
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .update-device > :is(.update-target, .actions) {
+      grid-column: 2;
+    }
+    .update-device > .actions {
+      justify-content: start;
+    }
   }
 `;
 

@@ -15,10 +15,6 @@ import { renderBulkBar, renderLeftOut } from "./update-batch-view";
 import type { Review } from "./updates";
 
 export const firmwareUpdatesStyles = css`
-  /* The actions have a fixed width, so the images stand in one column. */
-  .firmware-device {
-    grid-template-columns: auto minmax(0, 1fr) auto 12rem;
-  }
   .firmware-device-target {
     display: flex;
     align-items: center;
@@ -30,22 +26,9 @@ export const firmwareUpdatesStyles = css`
   .firmware-device-target select {
     inline-size: 12rem;
   }
-  .firmware-device > .actions {
-    justify-content: end;
-  }
   @media (max-width: 40rem) {
-    .firmware-device {
-      grid-template-columns: auto minmax(0, 1fr);
-    }
-    .firmware-device-target,
-    .firmware-device > .actions {
-      grid-column: 2;
-    }
     .firmware-device-target select {
       flex: 1 1 0;
-    }
-    .firmware-device > .actions {
-      justify-content: start;
     }
   }
 `;
@@ -168,7 +151,7 @@ function renderDevice(firmware: FirmwareUpdatesController, device: Device) {
   const image = firmware.image(serial);
   const matches = firmware.matches(serial);
   const disabled = updates.locked;
-  return html`<li class="update-device firmware-device" aria-label=${name}>
+  return html`<li class="update-device" aria-label=${name}>
     <input
       type="checkbox"
       aria-label=${`Include ${name}`}
@@ -181,7 +164,7 @@ function renderDevice(firmware: FirmwareUpdatesController, device: Device) {
       <span class="meta">${deviceAddress(device)}</span>
       ${firmware.isParked(serial) ? html`<span class="meta">Parked until newer than ${firmware.parked(serial)}</span>` : nothing}
     </span>
-    <span class="firmware-device-target">
+    <span class="update-target firmware-device-target">
       <span class="firmware-device-installed"
         >${firmware.installed(serial) || "Unknown"} →</span
       >

@@ -1,31 +1,28 @@
 /** The Applications part of Updates: each application and its devices. */
 import { css, html, nothing } from "lit";
 import "../components/axis-button";
+import { confirmation } from "../components/axis-confirmation";
 import { failedRead, message } from "../components/messages";
 import { deviceAddress } from "../device-details";
 import { deviceName } from "../device-name";
 import { formatMoment, joinFacts } from "../format";
 import type { InstalledApplication } from "../data/devices";
-import type {
-  ApplicationGroup,
-  ApplicationOverviewController,
+import { renderFindings } from "./application-candidates-view";
+import {
+  rowKey,
+  type ApplicationGroup,
+  type ApplicationOverviewController,
+  type ReviewedApplication,
 } from "./application-overview";
+import { renderBulkBar, renderLeftOut } from "./update-batch-view";
+import type { Review } from "./updates";
 
 export const applicationOverviewStyles = css`
-  /* The version has a fixed width, so all of them stand in one column. */
-  .application-device {
-    grid-template-columns: minmax(0, 1fr) 12rem auto;
+  .application-version {
+    inline-size: 10rem;
   }
   .other-device {
     grid-template-columns: minmax(0, 1fr) auto;
-  }
-  @media (max-width: 40rem) {
-    .application-device {
-      grid-template-columns: minmax(0, 1fr) auto;
-    }
-    .application-device > .actions {
-      grid-area: 1 / 2 / span 2;
-    }
   }
 `;
 
@@ -37,15 +34,15 @@ function openButton(
   label: string,
   open: () => void,
 ) {
-  return html`<span class="actions">
-    <axis-button
-      aria-label=${`Open ${label}`}
-      ?disabled=${!overview.updates.connected}
-      @click=${open}
-      >Open</axis-button
-    >
-  </span>`;
+  return html`<axis-button
+    aria-label=${`Open ${label}`}
+    ?disabled=${!overview.updates.connected}
+    @click=${open}
+    >Open</axis-button
+  >`;
 }
+
+/** One device: include its update, open the application, or update it alone. */
 
 function renderDevice(
   overview: ApplicationOverviewController,
@@ -56,7 +53,15 @@ function renderDevice(
   const device = overview.updates.registered(row.device);
   const name = overview.updates.name(row.device);
   const label = `${group.title} on ${name}`;
-  return html`<li class="update-device application-device" aria-label=${label}>
+  const disabled = overview.updates.locked || !row.update;
+  return html`<li class="update-device" aria-label=${label}>
+    <input
+      type="checkbox"
+      aria-label=${`Include ${label}`}
+      .checked=${overview.included(row)}
+      ?disabled=${disabled}
+      @change=${(event: Event) => overview.include(row, (event.target as HTMLInputElement).checked)}
+    />
     <span class="row-text">
       <span>${name}</span>
       <span class="meta"
@@ -64,10 +69,19 @@ function renderDevice(
       >
       ${row.reason ? html`<span class="meta">${row.reason}</span>` : nothing}
     </span>
-    <span
+    <span class="update-target application-version"
       >${row.version || "Unknown version"}${row.update ? ` → ${row.update}` : nothing}</span
     >
-    ${openButton(overview, label, () => open(row.device, row.name))}
+    <span class="actions">
+      ${openButton(overview, label, () => open(row.device, row.name))}
+      <axis-button
+        data-confirms=${rowKey(row)}
+        aria-label=${`Update ${label}`}
+        ?disabled=${disabled}
+        @click=${() => overview.prepare(row)}
+        >Update</axis-button
+      >
+    </span>
   </li>`;
 }
 
@@ -114,17 +128,62 @@ function renderOthers(
               <span class="meta">${deviceAddress(device)}</span>
               ${failed ? message("error", text) : html`<span class="meta">${text}</span>`}
             </span>
-            ${openButton(overview, deviceName(device), () => open(device.serial))}
+            <span class="actions">
+              ${openButton(overview, deviceName(device), () => open(device.serial))}
+            </span>
           </li>`,
       )}
     </ul>
   </section>`;
 }
 
+function renderReview(
+  overview: ApplicationOverviewController,
+  review: Review<ReviewedApplication>,
+) {
+  const { updates } = overview;
+  const count = review.updates.length;
+  const devices = new Set(review.updates.map(({ row }) => row.device)).size;
+  return confirmation({
+    id: overview.reviewedFrom,
+    question: `Update ${count} ${count === 1 ? "application" : "applications"} on ${devices} ${devices === 1 ? "device" : "devices"}?`,
+    details: html`<p>
+        An interrupted or failed update can remove both versions of an
+        application. The devices make the final vendor ID and signature checks.
+      </p>
+      ${
+        devices > 1
+          ? html`<p>
+              ${review.concurrency > 1 ? `Up to ${review.concurrency} devices are updated at the same time.` : "The devices are updated one at a time."}
+            </p>`
+          : nothing
+      }
+      <ul>
+        ${review.updates.map(
+          ({ row, selection, findings }) =>
+            html`<li>
+              ${row.nice_name || row.name} on ${updates.name(row.device)}:
+              ${selection.version || "Unknown version"} → ${row.update}
+              ${renderFindings(findings.filter(({ kind }) => kind !== "not_checked"))}
+            </li>`,
+        )}
+      </ul>
+      ${renderLeftOut(review)}`,
+    confirm: `Confirm updates (${count})`,
+    cancel: "Back to selection",
+    busy: updates.pending,
+    disabled: updates.locked,
+    onConfirm: () => void overview.confirm(),
+    onCancel: () => overview.clearReview(),
+  });
+}
+
+/** Choose the applications to update, or confirm what was chosen. */
 export function renderApplicationOverview(
   overview: ApplicationOverviewController,
   open: OpenDevice,
 ) {
+  if (overview.review) return renderReview(overview, overview.review);
   const { groups, result, showAll } = overview;
   const { connected } = overview.updates;
   const failed = failedRead({
@@ -181,5 +240,10 @@ export function renderApplicationOverview(
     }
     ${showAll && !remaining ? renderOthers(overview, open) : nothing}
     ${oldest === null ? nothing : html`<p class="meta">Read from the devices ${formatMoment(oldest)} or later.</p>`}
+    ${renderBulkBar(overview.updates, {
+      count: overview.selected.length,
+      selectAll: (included) => overview.selectAll(included),
+      update: () => void overview.prepare(),
+    })}
   `;
 }

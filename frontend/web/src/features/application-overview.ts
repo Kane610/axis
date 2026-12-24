@@ -1,19 +1,24 @@
 /**
- * The applications on all saved devices, shown in Updates.
+ * The Applications part of Updates: what the saved devices have, and which of
+ * it to update.
  *
  * The server keeps what it last read from each device and compares it with its
  * package folder. This controller reads that list, asks the server to read the
- * devices again, and follows the progress until every device is read.
+ * devices again, and follows the progress until every device is read. Before an
+ * update it asks each device itself, as the list may be old.
  */
 import { LatestRequest } from "../controllers/latest-request";
 import { observeFields } from "../controllers/observe-fields";
 import type { AxisConnection } from "../data/connection";
 import type {
+  AcapCandidate,
+  AcapUpdate,
   ApplicationOverview,
+  ApplicationUpdateSelection,
   Device,
   InstalledApplication,
 } from "../data/devices";
-import type { UpdatePart, UpdatesController } from "./updates";
+import type { Review, UpdatePart, UpdatesController } from "./updates";
 
 export const OVERVIEW_POLL_MS = 1000;
 
@@ -27,11 +32,56 @@ export type ApplicationGroup = {
 /** A device with no row of its own, or one that could not be read. */
 export type OtherDevice = { device: Device; text: string; failed: boolean };
 
+/** One update to confirm: what is sent, and what is known about its package. */
+export type ReviewedApplication = {
+  row: InstalledApplication;
+  selection: ApplicationUpdateSelection;
+  findings: AcapCandidate["findings"];
+};
+
+/** Tell one application on one device from all others. */
+export function rowKey(row: InstalledApplication): string {
+  return `${row.device}/${row.name}`;
+}
+
+/** Take the row's newer version from what its device answered just now. */
+function review(
+  row: InstalledApplication,
+  installed: AcapUpdate[],
+): ReviewedApplication {
+  const app = installed.find((item) => item.name === row.name);
+  const candidate = app?.candidates.find(
+    (item) => item.package.version === row.update,
+  );
+  if (!app || !candidate)
+    throw new Error(
+      `${row.nice_name || row.name} can no longer be updated to ${row.update}. Check devices to see why.`,
+    );
+  return {
+    row,
+    selection: {
+      device: row.device,
+      filename: candidate.package.filename,
+      digest: candidate.package.digest,
+      version: app.version,
+      status: app.status,
+      vendor: app.vendor,
+      warnings: candidate.warnings,
+    },
+    findings: candidate.findings,
+  };
+}
+
 export class ApplicationOverviewController implements UpdatePart {
   result: ApplicationOverview | null = null;
   error = "";
   /** What the reader chose to see; null until then. */
   chosenAll: boolean | null = null;
+  /** The updates the reader opted out of, by row key; replaced when changed. */
+  excluded = new Set<string>();
+  review: Review<ReviewedApplication> | null = null;
+  /** The key of the row whose Update asked for the review, or "selected". */
+  reviewedFrom = "selected";
   private readonly latest = new LatestRequest();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private shown = false;
@@ -46,7 +96,11 @@ export class ApplicationOverviewController implements UpdatePart {
     changed: () => void,
   ) {
     updates.add("application", this);
-    observeFields(this, ["result", "error", "chosenAll"], changed);
+    observeFields(
+      this,
+      ["result", "error", "chosenAll", "excluded", "review"],
+      changed,
+    );
   }
 
   /** Every application, instead of those with a newer package for a device. */
@@ -69,6 +123,31 @@ export class ApplicationOverviewController implements UpdatePart {
         });
     }
     return [...groups.values()];
+  }
+
+  /** Every application with a newer package that suits its device. */
+  get updatable(): InstalledApplication[] {
+    return (this.result?.applications ?? []).filter((row) => row.update);
+  }
+
+  /** What Update selected updates: all of them, unless the reader opted out. */
+  get selected(): InstalledApplication[] {
+    return this.updatable.filter((row) => this.included(row));
+  }
+
+  included(row: InstalledApplication): boolean {
+    return row.update !== "" && !this.excluded.has(rowKey(row));
+  }
+
+  include(row: InstalledApplication, included: boolean): void {
+    const excluded = new Set(this.excluded);
+    if (included) excluded.delete(rowKey(row));
+    else excluded.add(rowKey(row));
+    this.excluded = excluded;
+  }
+
+  selectAll(included: boolean): void {
+    this.excluded = new Set(included ? [] : this.updatable.map(rowKey));
   }
 
   /** What there is to say about devices that the groups say nothing about. */
@@ -110,7 +189,38 @@ export class ApplicationOverviewController implements UpdatePart {
     if (!connected) this.stop();
   }
 
-  clearReview(): void {}
+  clearReview(): void {
+    this.review = null;
+  }
+
+  /** Ask the devices about one row, or all selected ones, before updating. */
+  prepare = async (row?: InstalledApplication): Promise<void> => {
+    this.reviewedFrom = row ? rowKey(row) : "selected";
+    const chosen = row ? [row] : this.selected;
+    this.review = await this.updates.prepare(
+      [...new Set(chosen.map((item) => item.device))],
+      async (device) => {
+        const installed = await this.connection.callWS("device/acap-updates", {
+          device,
+        });
+        return chosen
+          .filter((item) => item.device === device)
+          .map((item) => review(item, installed));
+      },
+    );
+  };
+
+  confirm = async (): Promise<void> => {
+    if (!this.review) return;
+    const { updates, concurrency } = this.review;
+    await this.updates.start(() =>
+      this.connection.callWS("updates/start-applications", {
+        updates: updates.map(({ selection }) => selection),
+        concurrency,
+        confirmed: true,
+      }),
+    );
+  };
 
   /**
    * A device's dialog opens over the list. Whatever is done there, such as an

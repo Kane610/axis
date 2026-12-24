@@ -24,6 +24,11 @@ const STAGES: Record<UpdateStage, string> = {
   unknown: "Could not verify",
   skipped: "Skipped",
 };
+/** The stages that are worded in another way for an application. */
+const APPLICATION_STAGES: Partial<Record<UpdateStage, string>> = {
+  uploading: "Uploading package",
+  verifying: "Checking version",
+};
 
 export const updateBatchStyles = css`
   .update-progress {
@@ -222,12 +227,21 @@ function jobGraphic(job: UpdateJob) {
   return updateGraphic("attention");
 }
 
+function stageText(job: UpdateJob): string {
+  return (
+    (job.kind === "application" && APPLICATION_STAGES[job.stage]) ||
+    STAGES[job.stage]
+  );
+}
+
 function renderJob(
   updates: UpdatesController,
   job: UpdateJob,
   details: (job: UpdateJob) => string,
 ) {
   const over = terminal.has(job.stage);
+  const problem = job.stage === "failed" || job.stage === "unknown";
+  const texts = [job.upload_message, job.message].filter(Boolean);
   const device = updates.name(job.device);
   const title = job.name ? `${job.name} on ${device}` : device;
   return html`<section class="group" aria-label=${title}>
@@ -239,7 +253,7 @@ function renderJob(
     </p>
     <div class="update-progress" role="status">
       ${jobGraphic(job)}
-      <span>${STAGES[job.stage]}</span>
+      <span>${stageText(job)}</span>
       <span
         class="update-timer"
         role="timer"
@@ -248,6 +262,7 @@ function renderJob(
         >${!over && job.started_at !== null ? updates.elapsed(job) : nothing}</span
       >
     </div>
+    ${problem ? message(job.stage === "failed" ? "error" : "warning", texts.join(" ")) : nothing}
     ${
       job.stage === "queued"
         ? html`<div class="actions">
@@ -263,8 +278,7 @@ function renderJob(
     <details>
       <summary>Details</summary>
       <p>${job.filename}</p>
-      ${job.message ? html`<p>${job.message}</p>` : nothing}
-      ${job.upload_message ? html`<p>${job.upload_message}</p>` : nothing}
+      ${problem ? nothing : texts.map((text) => html`<p>${text}</p>`)}
       ${job.responded_at !== null ? html`<p>Last response: ${new Date(job.responded_at).toLocaleTimeString()}</p>` : nothing}
       ${job.started_at !== null && over ? html`<p>Elapsed time: ${updates.elapsed(job)}</p>` : nothing}
     </details>

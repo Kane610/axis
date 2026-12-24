@@ -454,7 +454,9 @@ filtering. Keep device metadata compact, show the version transition, and put a
 fixed-size state graphic before the status label and right-aligned elapsed
 timer. Hide terminal timers without shifting the graphic or row layout; retain
 durations, filenames, response times, and technical messages in expandable
-details. Respect reduced motion and do not invent percentage progress.
+details. An update that failed or could not be verified says why in its card,
+outside the details. Respect reduced motion and do not invent percentage
+progress.
 
 The server owns batch execution independently of browser requests. Keep
 progress across modal closure and socket reconnects. Subscribe to authenticated,
@@ -486,6 +488,16 @@ Verification is bounded to ten minutes. Keep previously active jobs visible
 even when catalog refresh removes their now-current image. The queue retains
 only the latest batch, in server memory; server shutdown stops queued work and
 never resumes interrupted writes. Explain this lifecycle in the modal.
+
+An application update is sent once in the same way, after checking that the
+application, its vendor and the findings about the package are the reviewed
+ones. It is updated when the device lists the new version. A package that the
+device refuses has failed, and its card says which version is left or that the
+application is gone. After a lost answer the device may still be installing, so
+its list is read for up to two minutes before the outcome is unknown. Updates of
+the same device run one after the other, however many devices run in parallel.
+The server saves the list it read and tells every browser that the device
+changed.
 
 The basic_device_info, applications, and api_discovery buttons open Device
 information, Applications, and APIs respectively. Device information shows
@@ -992,15 +1004,22 @@ with shared setup in [helpers.js](tests/e2e/helpers.js).
 ## Applications in Updates
 
 The Applications part answers which devices have an application, in which
-version, and whether the ACAP folder has a newer one. It changes nothing on a
-device: installing, licenses, starting and stopping stay in the device's own
-Applications view.
+version, and whether the ACAP folder has a newer one, and updates them.
+Installing an application that a device does not have, downgrades, licenses,
+starting and stopping stay in the device's own Applications view.
 
 - One card per application, named as the devices name it, with its package name
   and the newest version in the folder. Under it one row per device: name,
   address, status, and the installed version with an arrow to the newer one.
 - When a newer package does not suit a device, the row says why, such as another
   architecture, also when an older one than that does.
+- A row with a newer package is selected from the start. Its checkbox leaves it
+  out of Update selected, in the same bar as in Firmware, and its own Update
+  updates it alone. Without a newer package both are disabled.
+- Before the question, each device is asked about its applications and the
+  package again, as the list may be old. The question lists every update with
+  its versions and the findings to look out for. What was not checked, such as
+  the vendor ID, is one sentence for all of them, not a line for each.
 - _Needs attention | All applications_ works like the choice in Firmware. Needs
   attention keeps the rows with a newer package. Without an ACAP folder there is
   nothing to compare with, so All applications is chosen until the reader
@@ -1076,7 +1095,7 @@ once a frame instead of on each assignment.
 | [Updates controller](src/features/updates.ts)                                   | Which part of the Updates dialog is open, and the batch that the server runs: following it, and starting, skipping and checking updates once each                                                                                                   |
 | [Updates dialog](src/features/updates-view.ts)                                  | The dialog about software on all devices, its two parts, and the row that both use for a device; [update-batch-view.ts](src/features/update-batch-view.ts) has the bar and the batch that they share                                                |
 | [Firmware in Updates](src/features/firmware-updates.ts)                         | The devices with newer firmware, the image chosen for each, parked notices, and the review before a batch; its presentation is [firmware-updates-view.ts](src/features/firmware-updates-view.ts)                                                    |
-| [Applications in Updates](src/features/application-overview.ts)                 | The list of applications on all devices, reading the devices once and on request, and following it; its presentation is [application-overview-view.ts](src/features/application-overview-view.ts)                                                   |
+| [Applications in Updates](src/features/application-overview.ts)                 | The list of applications on all devices, reading the devices for it, which of them to update, and the review before a batch; its presentation is [application-overview-view.ts](src/features/application-overview-view.ts)                          |
 | [Application installation controller](src/features/application-installation.ts) | Package and catalog installation, with the device's architecture and supported SDKs                                                                                                                                                                 |
 | [Applications view](src/features/applications-view.ts)                          | Application overview and details, and dialog synchronization; composes the dialog views below                                                                                                                                                       |
 | [Application dialog views](src/features/application-installation-view.ts)       | The installation, [update](src/features/application-updates-view.ts), and [license](src/features/application-license-view.ts) dialogs, and the [catalog candidates](src/features/application-candidates-view.ts) shared by installation and updates |

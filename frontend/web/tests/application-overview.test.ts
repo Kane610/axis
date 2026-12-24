@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AxisConnection } from "../src/data/connection";
-import type { ApplicationOverview, Device } from "../src/data/devices";
+import type {
+  AcapUpdate,
+  ApplicationOverview,
+  Device,
+} from "../src/data/devices";
 import {
   ApplicationOverviewController,
   OVERVIEW_POLL_MS,
@@ -24,7 +28,10 @@ function setup(serials = ["SERIAL", "UNREAD"]) {
   const request = vi.spyOn(connection, "callWS").mockResolvedValue(overview);
   const updates = new UpdatesController(connection, {
     requestUpdate: vi.fn(),
-    devices: () => serials.map((serial) => ({ serial }) as Device),
+    devices: () =>
+      serials.map(
+        (serial) => ({ serial, alias: `Camera ${serial}` }) as Device,
+      ),
     focusTrigger: vi.fn(),
   });
   updates.connected = true;
@@ -187,3 +194,107 @@ test("says something about every device that the groups leave out", async () => 
   ]);
   expect(list.oldestRead).toBe(1000);
 });
+
+/** A list with an update for each device, and what the devices answer. */
+function updates(...serials: string[]) {
+  const context = setup(serials);
+  const { list, updates: batch, request } = context;
+  const installed = structuredClone(
+    wireResults["device/acap-updates"],
+  ) as unknown as AcapUpdate[];
+  const progress = wireResults["updates/progress"];
+  request.mockImplementation(async (command) =>
+    command === "device/acap-updates" ? installed : progress,
+  );
+  batch.progress = progress;
+  list.result = {
+    ...overview,
+    applications: serials.flatMap((device) => [
+      { ...row, device },
+      { ...row, device, name: "other", update: "" },
+    ]),
+  };
+  return { ...context, batch, installed };
+}
+
+test("updates are selected from the start, and stay as the reader left them", async () => {
+  const { list } = updates("A", "B");
+  const selected = () => list.selected.map((item) => item.device);
+  expect(selected()).toEqual(["A", "B"]);
+  list.include(list.updatable[0], false);
+  expect(selected()).toEqual(["B"]);
+  list.result = { ...list.result! };
+  expect(selected()).toEqual(["B"]);
+  list.include(list.updatable[0], true);
+  expect(selected()).toEqual(["A", "B"]);
+  list.selectAll(false);
+  expect(selected()).toEqual([]);
+  list.selectAll(true);
+  expect(selected()).toEqual(["A", "B"]);
+  // An application without a newer package is never included.
+  expect(list.included(list.result!.applications[1])).toBe(false);
+});
+
+test("sends what the devices answered in the review, once", async () => {
+  const { list, batch, request, installed, asked } = updates("A", "B");
+  const [found] = installed;
+  batch.mode = "parallel";
+  // The device has changed since the list was read, and still suits the package.
+  found.version = "1.5.0";
+  await list.prepare();
+  expect(list.reviewedFrom).toBe("selected");
+  expect(asked()).toEqual(["device/acap-updates", "device/acap-updates"]);
+  await list.confirm();
+  await list.confirm();
+  const [candidate] = found.candidates;
+  const sent = request.mock.calls.filter(
+    ([command]) => command === "updates/start-applications",
+  );
+  expect(sent).toEqual([
+    [
+      "updates/start-applications",
+      {
+        updates: ["A", "B"].map((device) => ({
+          device,
+          filename: candidate.package.filename,
+          digest: candidate.package.digest,
+          version: "1.5.0",
+          status: "Running",
+          vendor: "Vendor",
+          warnings: [],
+        })),
+        concurrency: 2,
+        confirmed: true,
+      },
+    ],
+  ]);
+  expect(list.review).toBeNull();
+  batch.dispose();
+});
+
+test("asks about one row, whatever is selected", async () => {
+  const { list, batch } = updates("A", "B");
+  list.selectAll(false);
+  await list.prepare(list.updatable[1]);
+  expect(list.reviewedFrom).toBe("B/example");
+  expect(list.review?.updates.map(({ row }) => row.device)).toEqual(["B"]);
+  batch.close();
+  expect(list.review).toBeNull();
+  list.selectAll(false);
+  await list.prepare();
+  expect(list.review).toBeNull();
+});
+
+test.each(["without its package", "without the application"])(
+  "leaves out a device that answers %s",
+  async (answer) => {
+    const { list, batch, installed } = updates("A");
+    if (answer === "without its package") installed[0].candidates = [];
+    else installed.length = 0;
+    await list.prepare();
+    expect(list.review).toBeNull();
+    expect(batch.error).toBe(
+      "Camera A: Example can no longer be updated to 2.0.0. Check devices to see why.",
+    );
+  },
+);

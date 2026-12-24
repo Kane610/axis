@@ -104,7 +104,7 @@ const firmware = {
   },
   versions: ["1.4"],
 };
-const job = (id, device, stage, message = "") => ({
+const job = (id, device, stage, message = "", other = {}) => ({
   id,
   kind: "firmware",
   device,
@@ -118,8 +118,18 @@ const job = (id, device, stage, message = "") => ({
   message,
   upload_message: "",
   responded_at: null,
+  ...other,
 });
-const batch = (...jobs) => ({
+export const packageJob = (id, device, stage, message, upload_message = "") =>
+  job(id, device, stage, message, {
+    kind: "application",
+    name: "People Counter",
+    filename: "people_counter_3.0.0.eap",
+    version: "3.0.0",
+    previous_version: "2.0.0",
+    upload_message,
+  });
+export const batch = (...jobs) => ({
   concurrency: 1,
   server_time: 1767348060,
   revision: 1,
@@ -368,7 +378,7 @@ export const overview = {
       reason: "Version 3.0.0 is built for armv7hf, not aarch64.",
     }),
   ],
-  packages: { people_counter: "3.0.0" },
+  packages: { people_counter: "3.0.0", objectanalytics: "1.10.0" },
   devices: {
     A1: { read_at: readAt, error: "", supported: true },
     A2: {
@@ -383,6 +393,33 @@ export const overview = {
     },
   },
 };
+/** The same list when three applications on two devices can be updated. */
+export const updatable = {
+  ...overview,
+  applications: overview.applications.map((row) => ({
+    ...row,
+    update: row.name === "people_counter" ? "3.0.0" : "1.12.0",
+    reason: "",
+  })),
+  packages: { people_counter: "3.0.0", objectanalytics: "1.12.0" },
+};
+/** What a device answers when it is asked before its applications are updated. */
+export const newerPackages = ({ device: serial }) =>
+  updatable.applications
+    .filter((row) => row.device === serial)
+    .map((row) => ({
+      name: row.name,
+      version: row.version,
+      status: row.status,
+      vendor: "Example Ltd",
+      candidates: [
+        candidate(
+          row.name,
+          row.update,
+          row.name === "people_counter" && unsure,
+        ),
+      ],
+    }));
 const ANSWERS = {
   "applications/check": overview,
   "applications/overview": overview,
@@ -401,6 +438,7 @@ const ANSWERS = {
       name: "licensed",
       version: "2.0.1",
       status: "Stopped",
+      vendor: "Example Ltd",
       candidates: [
         candidate("licensed", "2.1.0", {
           replacement: {
@@ -910,6 +948,57 @@ export const SCREENS = [
     "Updates, applications failed read",
     openApplicationUpdates,
     { "applications/check": fail("Cannot reach the server.") },
+  ],
+  [
+    "Updates, applications review",
+    async (page) => {
+      await openApplicationUpdates(page);
+      await press(page, "Update selected (3)");
+      await top(page)
+        .getByRole("button", { name: /^Confirm/ })
+        .waitFor();
+    },
+    {
+      "applications/check": updatable,
+      "device/acap-updates": (message) =>
+        message.device === "A2"
+          ? fail("Cannot reach the device. Check that it is powered on.")
+          : newerPackages(message),
+    },
+  ],
+  [
+    "Updates, applications running",
+    openUpdates,
+    {
+      "updates/progress": batch(
+        packageJob("1", "A1", "uploading"),
+        packageJob("2", "A2", "queued"),
+      ),
+    },
+  ],
+  [
+    "Updates, applications finished",
+    openUpdates,
+    {
+      "updates/progress": batch(
+        packageJob("1", "A1", "updated", "The device reports the new version."),
+        packageJob(
+          "2",
+          "A2",
+          "failed",
+          "The device has version 2.0.0, not 3.0.0.",
+          "The package is incompatible with this device.",
+        ),
+      ),
+    },
+  ],
+  [
+    "Updates, firmware while applications are updated",
+    async (page) => {
+      await openUpdates(page);
+      await press(page, "Firmware");
+    },
+    { "updates/progress": batch(packageJob("1", "A1", "uploading")) },
   ],
   [
     "Updates review",
