@@ -2465,7 +2465,7 @@ ${typeof t.result=="string"?t.result:JSON.stringify(t.result,null,2)}</pre>
                         >Start ${c.nice_name||c.name}</axis-button
                       >
                     </div>`:p}`:p}
-        ${this.applications.applicationsStale||this.applications.applicationListError||this.applications.applicationFailed&&this.applications.applications!==null?o`${this.applications.applicationListError&&!this.applications.applicationMessage?v("error",this.applications.applicationListError):p}
+        ${this.applications.applicationsStale||this.applications.applicationListError||this.applications.applicationFailed?o`${this.applications.applicationListError&&!this.applications.applicationMessage?v("error",this.applications.applicationListError):p}
                 ${v("status",this.applications.applicationsStale&&"Application list may be out of date.")}
                 <div class="actions">
                   <axis-button

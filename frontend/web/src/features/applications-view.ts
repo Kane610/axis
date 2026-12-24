@@ -380,8 +380,7 @@ export class ApplicationsView {
         ${
           this.applications.applicationsStale ||
           this.applications.applicationListError ||
-          (this.applications.applicationFailed &&
-            this.applications.applications !== null)
+          this.applications.applicationFailed
             ? html`${this.applications.applicationListError && !this.applications.applicationMessage ? message("error", this.applications.applicationListError) : nothing}
                 ${message("status", this.applications.applicationsStale && "Application list may be out of date.")}
                 <div class="actions">

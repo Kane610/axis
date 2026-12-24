@@ -3070,6 +3070,15 @@ test("installation errors remain visible in the modal and do not retry", async (
     install.getByRole("button", { name: "Confirm installation" }),
   ).toBeDisabled();
   expect(uploads).toBe(1);
+
+  // The list is gone until it is read again, which the view offers.
+  await install.getByRole("button", { name: "Close" }).click();
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Refresh applications" }).click();
+  await expect.poll(() => requests.length).toBe(4);
+  expect(requests[3]).toMatchObject({ type: "device/applications" });
+  await respond(page, requests[3], []);
+  await expect(dialog.getByText("No applications installed.")).toBeVisible();
 });
 
 for (const status of ["Stopped", "Running"]) {
