@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 from app.application.firmware_updates import FirmwareUpdates
 from app.web.cache import DeviceViewCache
 from app.web.firmware_online import OnlineFirmwareChecks
+from app.web.server.application_checks import _ApplicationChecks
 from app.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
 from app.web.server.coordination import _DeviceReadCoordinator
 from app.web.server.state import _Request, _ServerState
@@ -71,6 +72,7 @@ def offline_request(
     cache = DeviceViewCache(registry.path)
     return _Request(
         _ServerState(
+            application_checks=_ApplicationChecks(),
             cache=cache,
             catalog=_AcapCatalog(registry),
             firmware_catalog=_FirmwareCatalog(registry),

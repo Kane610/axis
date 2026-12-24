@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from app.application.storage import DeviceRegistry
     from app.web.cache import DeviceViewCache
     from app.web.firmware_online import OnlineFirmwareChecks
+    from app.web.server.application_checks import _ApplicationChecks
     from app.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
     from app.web.server.coordination import _DeviceReadCoordinator
     from app.web.server.discovery import _StartupDiscovery
@@ -39,6 +40,7 @@ class _ServerState:
     by commands and by the work the server starts on its own.
     """
 
+    application_checks: _ApplicationChecks
     cache: DeviceViewCache
     catalog: _AcapCatalog
     firmware_catalog: _FirmwareCatalog

@@ -13,6 +13,7 @@ from app.application.sessions import DeviceSessions
 from app.web.cache import DeviceViewCache
 from app.web.firmware_online import OnlineFirmwareChecks
 from app.web.server.access import WebAccess
+from app.web.server.application_checks import _ApplicationChecks
 from app.web.server.background import _Background
 from app.web.server.catalogs import _AcapCatalog, _FirmwareCatalog
 from app.web.server.connections import MAX_MESSAGE_SIZE, _Clients, _Connection
@@ -52,6 +53,7 @@ def create_app(
     jobs = _FirmwareJobs(registry, cache, reads, clients)
     progress_changed = asyncio.Event()
     state = _ServerState(
+        application_checks=_ApplicationChecks(),
         cache=cache,
         catalog=_AcapCatalog(registry),
         firmware_catalog=firmware_catalog,

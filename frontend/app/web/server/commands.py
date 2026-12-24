@@ -157,6 +157,7 @@ async def _clear_cache(request: _Request) -> object:
     server.startup_errors.clear()
 
     async def clear() -> None:
+        await server.application_checks.stop()
         await server.firmware_online.clear()
         await asyncio.to_thread(server.cache.clear)
 

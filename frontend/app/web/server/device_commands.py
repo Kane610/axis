@@ -11,9 +11,12 @@ import asyncio
 import json
 from typing import TYPE_CHECKING, Any
 
+from aiohttp import web
+
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError, StorageError
-from app.web.server.state import _Command
+from app.web.server.coordination import _WebResult
+from app.web.server.state import _Command, _Request
 from app.web.server.view_cache import (
     _read_device_cache,
     _save_view_cache,
@@ -23,7 +26,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
     from app.application.records import DeviceRecord
-    from app.web.server.state import _Request, _ServerState
+    from app.web.server.state import _ServerState
 
     type Message = dict[str, Any]
 
@@ -572,3 +575,24 @@ DEVICE_COMMANDS = {
         "Restart outcome is unknown. Check the device before trying again.",
     ),
 }
+
+
+async def _refresh_view(server: _ServerState, serial: str, command: str) -> object:
+    """Read a view of a saved device and save it, without a browser that asks.
+
+    Nobody else sees the result, so one that could not be saved is a failure.
+    """
+    message = {"type": command, "device": serial}
+    request = _Request(server, web.WebSocketResponse(), message)
+    result = await DEVICE_COMMANDS[command].run(request)
+    if isinstance(result, _WebResult):
+        raise StorageError(result.cache_warning)
+    return result
+
+
+async def _refresh_identity(server: _ServerState, serial: str) -> None:
+    """Read and save who a device is, and refuse another device at its address."""
+    result = await _refresh_view(server, serial, "device/health")
+    if not isinstance(result, dict) or result.get("serial") != serial:
+        msg = "Connected device identity differs from the saved target."
+        raise OperationError(msg, kind=ErrorKind.CONFLICT)

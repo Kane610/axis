@@ -207,6 +207,7 @@ published library contains nothing from the app.
 | CLI arguments, completion, secret input, confirmation, rendering | `frontend/app/cli/` |
 | Local web server, WebSocket API, packaged frontend | `frontend/app/web/` |
 | Web command: its handler, and its text for a timeout or an unreachable device | One entry in a command table; see `frontend/app/web/server/commands.py` |
+| Read and save a device view on the web server's own initiative, for one device or all | `_refresh_view` in `frontend/app/web/server/device_commands.py`, with `for_each` for several |
 | Web connection lifecycle, top-level navigation, and feature composition | `frontend/web/src/app.ts` |
 | Per-device view data, read lifecycle, cache hydration, and status | `frontend/web/src/controllers/` |
 | Web feature workflows, drafts, actions, and feature-specific presentation | `frontend/web/src/features/` |

@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.application import operations
+from app.application.concurrency import DEVICES_AT_ONCE
 from app.application.errors import ErrorKind, OperationError, StorageError
 from app.application.records import (
     ConnectionSettings,
@@ -17,10 +18,7 @@ from app.application.records import (
 )
 from app.web import server
 from app.web.cache import DeviceViewCache
-from app.web.server import (
-    background as server_background,
-    launch as server_launch,
-)
+from app.web.server import launch as server_launch
 
 from tests.app.web.helpers import HEADERS, TOKEN, command, connect
 
@@ -60,7 +58,7 @@ async def test_startup_refreshes_all_devices_and_notifies_only_authenticated_cli
         calls.append(record.serial)
         active += 1
         maximum = max(maximum, active)
-        if active == server_background.STARTUP_DEVICE_READ_CONCURRENCY:
+        if active == DEVICES_AT_ONCE:
             started.set()
         try:
             await release.wait()
@@ -93,7 +91,7 @@ async def test_startup_refreshes_all_devices_and_notifies_only_authenticated_cli
     with pytest.raises(TimeoutError):
         await asyncio.wait_for(unauthenticated.receive(), 0.05)
     assert set(calls) == {"SERIAL", *(f"S{index}" for index in range(5))}
-    assert maximum == server_background.STARTUP_DEVICE_READ_CONCURRENCY
+    assert maximum == DEVICES_AT_ONCE
     result = (await command(socket, type="firmware/catalog"))["result"]
     assert result["devices"]["SERIAL"]["firmware_version"] == "1.0"
     assert "refresh failed" in result["devices"]["SERIAL"]["refresh_error"]
@@ -124,11 +122,11 @@ async def test_cache_clear_cancels_queued_startup_reads_and_discards_inflight_re
     async def read(record: DeviceRecord) -> HealthSnapshot:
         nonlocal finished
         calls.append(record.serial)
-        if len(calls) == server_background.STARTUP_DEVICE_READ_CONCURRENCY:
+        if len(calls) == DEVICES_AT_ONCE:
             started.set()
         await release.wait()
         finished += 1
-        if finished == server_background.STARTUP_DEVICE_READ_CONCURRENCY:
+        if finished == DEVICES_AT_ONCE:
             all_finished.set()
         return HealthSnapshot(
             "2.0",
@@ -151,7 +149,7 @@ async def test_cache_clear_cancels_queued_startup_reads_and_discards_inflight_re
     release.set()
     await asyncio.wait_for(all_finished.wait(), 2)
     await asyncio.sleep(0.05)
-    assert len(calls) == server_background.STARTUP_DEVICE_READ_CONCURRENCY
+    assert len(calls) == DEVICES_AT_ONCE
     assert DeviceViewCache(registry.path).read()["devices"] == {}
     await socket.close()
 

@@ -983,6 +983,15 @@ the device for updates happens on demand, such as loading or refreshing
 Applications or following a relevant change. A filesystem watcher is a
 possible separate improvement, not a prerequisite for this refactor.
 
+Two commands cover all saved devices at once. `applications/overview` compares
+each device's saved applications, architecture and AXIS OS version with the
+folder, and contacts no device, so a package that was just added counts at
+once. `applications/check` scans the folder and then reads the identity and the
+applications of every saved device, four at a time, whether or not a browser
+waits; `remaining` counts the devices left. It saves the same views as opening
+a device does, so the list and the device never disagree. Only the reason why a
+device could not be read is kept apart, in memory, until the device is read.
+
 ## Ownership
 
 Use composition rather than a shared workflow base class or a generic screen
