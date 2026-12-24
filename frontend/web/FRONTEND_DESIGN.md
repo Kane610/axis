@@ -906,8 +906,12 @@ layout follows from the control, without a class. Fields that are sent together 
 something on the device at once, such as a siren or an upgrade.
 
 Name and value pairs are a `dl`. Technical output is a `pre`, and secondary
-information, such as raw data, stands in a `details` that keeps its state. Long
-names and values wrap rather than widen the layout.
+information, such as raw data, stands in a `details` that keeps its state.
+
+Long names and values wrap rather than widen the layout. `contentStyles` makes
+all text do so, and a view does not turn it off. In a row, give a column that
+holds a value a limit, such as `fit-content(10rem)`, so that a long one leaves
+room for the name beside it.
 
 Headings follow the page structure: one `h1` for the page, `h2` for a dialog
 title, which the dialog shell provides and is the only `h2` in a dialog, `h3`

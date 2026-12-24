@@ -1964,15 +1964,15 @@ slot[name=end]::slotted(*),
   .update-device > .actions {
     justify-content: end;
   }
-  /* The choice keeps its place in a row that has none. */
+  /*
+   * The choice keeps its place in a row that has none. A long version takes
+   * more lines, so that the device's name keeps its room.
+   */
   .update-target {
     display: grid;
-    grid-template-columns: auto 12rem;
+    grid-template-columns: fit-content(10rem) 12rem;
     align-items: center;
     gap: var(--axis-space-2);
-  }
-  .update-installed {
-    white-space: nowrap;
   }
   .update-note {
     grid-area: 2 / 2 / auto / -1;
@@ -1988,7 +1988,7 @@ slot[name=end]::slotted(*),
       justify-content: start;
     }
     .update-target {
-      grid-template-columns: auto minmax(0, 1fr);
+      grid-template-columns: fit-content(50%) minmax(0, 1fr);
     }
   }
 `;function qo(s,e){let t=s.updates.registered(e.device);if(!t)return e.device;let i=e.kind!=="firmware"?s.installed(e.device):e.stage==="updated"||e.stage==="awaiting_commit"?e.version:e.previous_version;return Xt(t,i??void 0,s.catalog?.devices[e.device]?.model)}function No({updates:s,firmware:e,overview:t,open:i}){return o`
@@ -4292,7 +4292,6 @@ ${typeof t.result=="string"?t.result:JSON.stringify(t.result,null,2)}</pre>
     contain-intrinsic-size: auto 2rem;
     padding-block: var(--axis-space-1);
     border-block-end: var(--axis-border-width) solid var(--axis-color-border);
-    overflow-wrap: anywhere;
   }
   time {
     font-variant-numeric: tabular-nums;
@@ -4897,9 +4896,11 @@ ${typeof t.result=="string"?t.result:JSON.stringify(t.result,null,2)}</pre>
     overflow-y: hidden;
   }
 `,br=document.createElement("style");br.textContent=hl.cssText;document.head.append(br);var Ke=C`
+  /* Long names and values wrap everywhere, instead of widening what holds them. */
   :host {
     display: block;
     min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   /* Headings: h1 the page, h2 a dialog, h3 a section, h4 and h5 an item. */
@@ -4910,7 +4911,6 @@ ${typeof t.result=="string"?t.result:JSON.stringify(t.result,null,2)}</pre>
   h5,
   legend {
     font-weight: var(--axis-font-weight-medium);
-    overflow-wrap: anywhere;
   }
   h3 {
     font-size: var(--axis-font-size-large);
@@ -4976,7 +4976,6 @@ ${typeof t.result=="string"?t.result:JSON.stringify(t.result,null,2)}</pre>
     font-size: var(--axis-font-size-small);
     font-weight: var(--axis-font-weight-normal);
     opacity: 0.9;
-    overflow-wrap: anywhere;
   }
   .error {
     color: var(--axis-color-danger);
@@ -4998,7 +4997,6 @@ ${typeof t.result=="string"?t.result:JSON.stringify(t.result,null,2)}</pre>
     border: var(--axis-border-width) solid var(--axis-color-border);
     border-radius: var(--axis-radius-control);
     background: var(--axis-color-surface-muted);
-    overflow-wrap: anywhere;
   }
   .badge {
     font-size: var(--axis-font-size-small);
@@ -5055,13 +5053,11 @@ ${typeof t.result=="string"?t.result:JSON.stringify(t.result,null,2)}</pre>
   }
   dd {
     margin: 0;
-    overflow-wrap: anywhere;
   }
   pre {
     overflow-x: auto;
     overflow-y: hidden;
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
     background: var(--axis-color-surface-muted);
     padding: var(--axis-space-4);
     border-radius: var(--axis-radius-control);

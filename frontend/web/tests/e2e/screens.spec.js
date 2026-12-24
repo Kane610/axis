@@ -59,6 +59,49 @@ function loose() {
     .map((button) => button.innerText);
 }
 
+/**
+ * Make every value that the app fills in long, and list what then goes outside
+ * its box or is left with almost no room. Lit puts a comment before each value.
+ */
+function brokenByLongValues() {
+  const app = document.querySelector("axis-app").shadowRoot;
+  const root =
+    [...app.querySelectorAll("dialog[open] .dialog-content")].at(-1) ??
+    app.querySelector("main");
+  const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const values = [];
+  while (texts.nextNode()) {
+    const { currentNode: node } = texts;
+    if (
+      node.data.trim() &&
+      node.previousSibling?.nodeType === Node.COMMENT_NODE &&
+      !node.parentElement.closest("option, svg, pre, axis-button")
+    )
+      values.push(node);
+  }
+  for (const value of values)
+    value.data = `${value.data.trimEnd()}-2024.12.24.release_candidate15+build.2024`;
+
+  const broken = root.scrollWidth > root.clientWidth ? ["the content"] : [];
+  for (const element of root.querySelectorAll("*")) {
+    if (!element.checkVisibility() || element.closest("svg, option, pre"))
+      continue;
+    const box = element.getBoundingClientRect();
+    const frame = element.parentElement
+      .closest(".group, axis-card, .dialog-content, main")
+      ?.getBoundingClientRect();
+    const text = [...element.childNodes].some(
+      (node) => node.nodeType === Node.TEXT_NODE && node.data.trim(),
+    );
+    if (
+      (frame && box.width && box.right > frame.right + 1) ||
+      (text && box.width < 48 && box.height > 80)
+    )
+      broken.push(`${element.localName}.${element.className}`);
+  }
+  return broken;
+}
+
 /** Where a dialog's controls stand, counted from its upper end corner. */
 function corner(dialog) {
   const edge = dialog.querySelector(".dialog-header").getBoundingClientRect();
@@ -126,6 +169,10 @@ for (const variant of VARIANTS)
             (violation) =>
               `${violation.id} at ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`,
           ),
+        ).toEqual([]);
+        expect(
+          await page.evaluate(brokenByLongValues),
+          "long values that do not wrap",
         ).toEqual([]);
       });
   });

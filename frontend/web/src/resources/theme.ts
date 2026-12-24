@@ -91,9 +91,11 @@ style.textContent = theme.cssText;
 document.head.append(style);
 
 export const contentStyles = css`
+  /* Long names and values wrap everywhere, instead of widening what holds them. */
   :host {
     display: block;
     min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
 
   /* Headings: h1 the page, h2 a dialog, h3 a section, h4 and h5 an item. */
@@ -104,7 +106,6 @@ export const contentStyles = css`
   h5,
   legend {
     font-weight: var(--axis-font-weight-medium);
-    overflow-wrap: anywhere;
   }
   h3 {
     font-size: var(--axis-font-size-large);
@@ -170,7 +171,6 @@ export const contentStyles = css`
     font-size: var(--axis-font-size-small);
     font-weight: var(--axis-font-weight-normal);
     opacity: 0.9;
-    overflow-wrap: anywhere;
   }
   .error {
     color: var(--axis-color-danger);
@@ -192,7 +192,6 @@ export const contentStyles = css`
     border: var(--axis-border-width) solid var(--axis-color-border);
     border-radius: var(--axis-radius-control);
     background: var(--axis-color-surface-muted);
-    overflow-wrap: anywhere;
   }
   .badge {
     font-size: var(--axis-font-size-small);
@@ -249,13 +248,11 @@ export const contentStyles = css`
   }
   dd {
     margin: 0;
-    overflow-wrap: anywhere;
   }
   pre {
     overflow-x: auto;
     overflow-y: hidden;
     white-space: pre-wrap;
-    overflow-wrap: anywhere;
     background: var(--axis-color-surface-muted);
     padding: var(--axis-space-4);
     border-radius: var(--axis-radius-control);
