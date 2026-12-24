@@ -632,6 +632,37 @@ export const changeSirenConfig = (
     confirmed: true,
   });
 
+/** Call a method of a device service that only reads, by the service's names. */
+export const readService = (
+  connection: AxisConnection,
+  device: string,
+  service: string,
+  method: string,
+  args: Record<string, unknown>,
+) =>
+  connection.callWS("device/service-read", {
+    device,
+    service,
+    method,
+    arguments: args,
+  });
+
+/** Call a method of a device service that changes the device, once. */
+export const changeService = (
+  connection: AxisConnection,
+  device: string,
+  service: string,
+  method: string,
+  args: Record<string, unknown>,
+) =>
+  connection.callWS("device/service-change", {
+    device,
+    service,
+    method,
+    arguments: args,
+    confirmed: true,
+  });
+
 export const restartDevice = (connection: AxisConnection, device: string) =>
   connection.callWS("device/restart", { device, confirmed: true });
 

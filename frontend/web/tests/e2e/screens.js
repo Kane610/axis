@@ -3,7 +3,13 @@
  * server that answers any command with the sample data below. screens.spec.js
  * checks them all; add a new view or dialog to SCREENS when the client gets one.
  */
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+/** What an intercom answers, which the unit tests use as well. */
+export const intercom = JSON.parse(
+  readFileSync(new URL("../fixtures/intercom.json", import.meta.url), "utf8"),
+);
 
 const device = (serial, alias, model, host) => ({
   serial,
@@ -243,6 +249,7 @@ const READS = {
       data: { items: [item("active", true)] },
     },
   },
+  intercom: intercom["device/read"],
   io_port_management: {
     1: {
       id: "1",
@@ -560,6 +567,7 @@ const ANSWERS = {
     ),
     named("event_instances"),
     named("firmware_management", { api_id: "fwmgr", api_version: "1.4" }),
+    named("intercom", { api_id: "intercom-api", api_version: "1.0" }),
     named("io_port_management"),
     named("light_control", { api_id: "light-control", api_version: "1.1" }),
     named("param_cgi"),
@@ -581,6 +589,10 @@ const ANSWERS = {
   "device/probe": { data: { apiVersions: ["1.0"] } },
   "device/read": (message) => READS[message.name],
   "device/requests": [request, { ...request, status: 503, response: "" }],
+  "device/service-change": ({ method }) =>
+    method === "ProbeIPAccessConfiguration" ? intercom["door-probe"] : {},
+  "device/service-read": ({ method }) =>
+    method === "GetLastTag" ? intercom["last-card"] : intercom["last-keys"],
   "device/settings": { device: devices[0], username: "root" },
   "devices/discover": [
     { host: "192.0.2.40", macaddress: "B8A44F0000AA", name: "New camera" },
@@ -644,6 +656,18 @@ export async function openSample(page, answers = {}) {
       if ("token" in message)
         return send({ type: "ready", version: 1, build: "sample" });
       const { id, type } = message;
+      if (message.service === "intercom" && type === "device/events-start") {
+        send({ id, type: "events/ready" });
+        for (const result of [
+          {
+            ...event("Internal", "1234", "supported"),
+            topic: "tns1:Device/tnsaxis:Intercom/KeyPin",
+          },
+          { method: "SetUiFeedback", arguments: { text: "Welcome" } },
+        ])
+          send({ id, type: "events/event", result });
+        return;
+      }
       if (type === "device/events-start") {
         send({ id, type: "events/ready" });
         for (const result of [
@@ -693,6 +717,12 @@ const openInterface = async (page, name) => {
   await openView(page, "Interfaces");
   await top(page).locator(`axis-button[data-interface="${name}"]`).click();
   await page.locator("axis-dialog.interface-details dialog[open]").waitFor();
+};
+/** Open a group of the Intercom service, such as Readers. */
+export const openIntercom = async (page, group) => {
+  await openInterface(page, "intercom");
+  await row(page, group);
+  await page.locator("axis-dialog.service-group dialog[open]").waitFor();
 };
 const openSettings = async (page, group) => {
   await page.getByRole("button", { name: "Server settings" }).click();
@@ -922,6 +952,89 @@ export const SCREENS = [
       await press(page, "Published releases");
       await top(page).getByText("Installed").waitFor();
       await press(page, "Show 1 older 12.10 release");
+    },
+  ],
+  ["intercom", (page) => openInterface(page, "intercom")],
+  [
+    "intercom, failed read",
+    (page) => openInterface(page, "intercom"),
+    { "device/read": fail("The device refused to answer: Busy.") },
+  ],
+  ["intercom activity", (page) => openIntercom(page, "Activity")],
+  [
+    "intercom calls and sounds",
+    async (page) => {
+      await openIntercom(page, "Calls and sounds");
+      await top(page).getByLabel("Seconds before a visitor").fill("20");
+    },
+  ],
+  [
+    "intercom, saved",
+    async (page) => {
+      await openIntercom(page, "Calls and sounds");
+      await top(page).getByLabel("Seconds before a visitor").fill("20");
+      await press(page, "Save");
+      await top(page).getByText("Settings saved.").waitFor();
+    },
+  ],
+  [
+    "intercom card types",
+    async (page) => {
+      await openIntercom(page, "Card types and card data");
+      await top(page).getByLabel("Card data").last().fill("[");
+      await press(page, "Save");
+      await top(page).getByRole("alert").waitFor();
+    },
+  ],
+  [
+    "intercom cards and keys",
+    async (page) => {
+      await openIntercom(page, "Cards and keys");
+      await press(page, "Read last card");
+      await top(page).getByText("CA4DDA7A").waitFor();
+      await top(page).getByRole("textbox", { name: /^Keys/ }).fill("1234#");
+      await press(page, "Press keys");
+    },
+  ],
+  [
+    "intercom connection",
+    (page) => openIntercom(page, "Connection to access control"),
+  ],
+  [
+    "intercom door controller",
+    async (page) => {
+      await openIntercom(page, "Door controller");
+      await press(page, "Connect");
+      await top(page).getByText("used now").waitFor();
+    },
+  ],
+  [
+    "intercom JSON and methods",
+    async (page) => {
+      await openIntercom(page, "JSON and methods");
+      await top(page).getByRole("combobox").first().selectOption("GetLastTag");
+      await press(page, "Read");
+      await top(page).getByText("CA4DDA7A").waitFor();
+    },
+  ],
+  [
+    "intercom feedback",
+    (page) => openIntercom(page, "Lights, sounds and pictures"),
+  ],
+  [
+    "intercom readers",
+    async (page) => {
+      await openIntercom(page, "Readers");
+      await top(page).getByLabel("Name of the reader").fill("door-app");
+      await top(page).getByLabel("Mask the intercom").check();
+      await press(page, "Register");
+    },
+  ],
+  [
+    "intercom reader to unregister",
+    async (page) => {
+      await openIntercom(page, "Readers");
+      await press(page, "Unregister door-app");
     },
   ],
   ["event definitions", (page) => openInterface(page, "event_instances")],

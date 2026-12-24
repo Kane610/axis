@@ -27,6 +27,16 @@ from axis.interfaces.intercom import IntercomHandler
 from axis.models.event import Event
 from axis.models.intercom import CallNotification, EventNotification
 
+from tests.intercom_fixtures import (
+    CAPABILITIES,
+    CONFIGURATION as SAMPLE,
+    KEY_SEQUENCE,
+    PROBE,
+    READERS,
+    SERVER_REPORT,
+    TAG,
+)
+
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator
     from unittest.mock import MagicMock
@@ -351,6 +361,32 @@ async def test_read_interface(
         )
         == 12
     )
+
+
+async def test_the_web_client_uses_the_same_methods_and_answers(
+    record: DeviceRecord,
+    device: MagicMock,
+    intercom: MagicMock,
+    intercom_sample: dict[str, object],
+) -> None:
+    """The web client has each method of the table, and is tested with real shapes."""
+    replies: dict[str, Any] = {
+        "GetServiceCapabilities": {"Capabilities": CAPABILITIES},
+        "GetConfiguration": {"Configuration": SAMPLE},
+        "GetCurrentReaders": {"Readers": READERS},
+        "GetServerReport": SERVER_REPORT,
+    }
+    intercom.call.side_effect = lambda method, *, once: replies[method]
+    device.vapix.interfaces.return_value = {"intercom": intercom}
+    entry = DEVICE_SERVICES["intercom"]
+    assert intercom_sample == {
+        "reads": sorted(entry.reads),
+        "changes": sorted(entry.changes),
+        "device/read": await operations.read_interface(record, "intercom"),
+        "door-probe": PROBE,
+        "last-card": {"Tag": TAG},
+        "last-keys": KEY_SEQUENCE,
+    }
 
 
 async def test_follow(record: DeviceRecord, intercom: MagicMock) -> None:

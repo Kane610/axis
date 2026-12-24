@@ -1,0 +1,285 @@
+{
+  "reads": [
+    "GetCardData",
+    "GetCardReaderConfiguration",
+    "GetConfiguration",
+    "GetCurrentReaders",
+    "GetDefaultTagTypes",
+    "GetLastKeySequence",
+    "GetLastTag",
+    "GetServerReport",
+    "GetServiceCapabilities",
+    "GetSupportedTagTypes",
+    "GetTag"
+  ],
+  "changes": [
+    "InjectKeySequence",
+    "InjectTag",
+    "KeepAliveReader",
+    "ProbeIPAccessConfiguration",
+    "RegisterReader",
+    "SetConfiguration",
+    "SetUiFeedback",
+    "UnregisterReader",
+    "UpdateConfiguration",
+    "UpdateIPAccessConfiguration"
+  ],
+  "device/read": {
+    "capabilities": {
+      "Version": "1.1",
+      "Call": true,
+      "DTMFEvent": true,
+      "CallButton": true,
+      "CallKeypad": false,
+      "PinKeypad": true,
+      "Reader": true,
+      "uiLeds": [
+        {
+          "ledId": "stripe",
+          "ledType": "rgbpwm"
+        }
+      ],
+      "AccesscontrolIntegrationProtocols": [
+        "None",
+        "IPAccess",
+        "OSDP",
+        "Wiegand"
+      ],
+      "SupportedCards": [
+        {
+          "Name": "MIFARE_Classic",
+          "DisplayName": "MIFARE Classic",
+          "Category": "HighFrequency",
+          "DataSources": ["CSN", "Data"]
+        },
+        {
+          "Name": "EM4X02",
+          "DisplayName": "EM4x02",
+          "Category": "LowFrequency",
+          "DataSources": ["CSN"]
+        }
+      ],
+      "SupportedIOPins": ["I1", "I2", "I3"],
+      "SupportedColorNames": ["off", "red", "green", "amber"],
+      "IntegerValidators": [
+        {
+          "Name": "pinLength",
+          "Min": 0,
+          "Max": 32
+        }
+      ],
+      "CompatibilityConfigs": [
+        {
+          "Name": "ByteReversal",
+          "Value": "false",
+          "Type": "bool"
+        }
+      ],
+      "SupportedKeypressOutputFormatWiegand": ["FourBit", "Wiegand26"],
+      "SupportedCardOutputFormat": ["Raw", "Wiegand26", "Custom"],
+      "SupportedFacilityCodeOverrideMode": ["Auto", "Optional", "Override"],
+      "SupportedParityType": ["None", "Even", "Odd"],
+      "SupportedCallButtonIdleBehavior": ["Automatic", "Off", "On"],
+      "SupportedDefaultContactSorting": ["SortByFirstName", "SortByLastName"],
+      "SupportedDefaultNameFormat": ["FirstNameFirst", "LastNameFirst"]
+    },
+    "configuration": {
+      "Version": "1.0",
+      "CallTriggersEnabled": true,
+      "CallByNumbersEnabled": false,
+      "DefaultContactSorting": "SortByFirstName",
+      "DefaultNameFormat": "FirstNameFirst",
+      "FeedbackEnabled": true,
+      "FeedbackGain": -1,
+      "OutgoingRingtoneEnabled": true,
+      "OutgoingRingtoneGain": 0,
+      "OutgoingRingtone": "/etc/audioclips/calling.mp3",
+      "IncomingRingtoneEnabled": false,
+      "IncomingRingtoneGain": -20,
+      "IncomingRingtone": "/etc/audioclips/ringing.mp3",
+      "BeeperEnabled": true,
+      "BeeperGain": -3,
+      "PresenceTimeout": 12,
+      "CardReaderConfiguration": {
+        "Protocol": "Wiegand",
+        "CardTypes": ["MIFARE_Classic", "EM4X02"],
+        "WiegandConfiguration": {
+          "nbrOfLEDPins": 2,
+          "beeper": true,
+          "beeperPin": "I1",
+          "LED1Pin": "I2",
+          "LED2Pin": "I3",
+          "pulseWidth": 40,
+          "pulseInterval": 2000,
+          "frameInterval": 25000,
+          "LEDColorDefault": "off",
+          "LEDColor0": "red",
+          "LEDColor1": "green",
+          "LEDColor00": "off",
+          "LEDColor01": "red",
+          "LEDColor10": "green",
+          "LEDColor11": "#ffbf00",
+          "keypressFormat": "FourBit",
+          "keypressFacilityCode": 0
+        },
+        "OSDPConfiguration": {
+          "OSDPAddress": 1
+        },
+        "PinConfiguration": {
+          "pinLength": 4,
+          "pinTimeout": 10
+        },
+        "IPAccessConfiguration": {
+          "Scheme": "https",
+          "Address": "controller.local",
+          "Username": "intercom",
+          "Password": "[redacted]",
+          "VerifyCertificate": true,
+          "IPProtocol": "RemoteActivity",
+          "RequestAccessConfiguration": {
+            "Name": "Main door",
+            "Id": "option-1",
+            "Address": "controller.local",
+            "AccessControllerToken": "controller-token",
+            "SourceToken": "reader-token",
+            "TargetToken": "door-token",
+            "AccessPointToken": "point-token"
+          }
+        },
+        "CompatibilityConfiguration": {
+          "CompatibilityConfigs": [
+            {
+              "Name": "ByteReversal",
+              "Value": "true"
+            }
+          ]
+        },
+        "CardDataConfigs": [
+          {
+            "name": "employee",
+            "cardType": "MIFARE_DESFire",
+            "dataSource": "Data",
+            "enabled": true,
+            "required": false,
+            "useAsUid": false,
+            "offsetByte": 0,
+            "lengthInBytes": 4,
+            "offsetBits": 0,
+            "lengthInBits": 0,
+            "attributes": [
+              {
+                "Name": "future",
+                "Value": "use"
+              }
+            ],
+            "DESFireEncryption": {
+              "AID": "010203",
+              "keyFormat": "Plaintext",
+              "key": "00112233445566778899AABBCCDDEEFF",
+              "keyType": "EV1_AES",
+              "commMode": "Auto",
+              "keyNbr": 1,
+              "fileNbr": 2
+            },
+            "MifareClassicEncryption": {
+              "keyAFormat": "Plaintext",
+              "keyA": "FFFFFFFFFFFF",
+              "keyBFormat": "Protected",
+              "keyB": "EEEEEEEEEEEE",
+              "startSector": 1,
+              "startBlock": 0,
+              "skipLastBlockInSector": true
+            },
+            "MifareULEncryption": {
+              "keyFormat": "Plaintext",
+              "key": "FFEEDDCCBBAA99887766554433221100"
+            }
+          }
+        ],
+        "RegisteredReaderConfiguration": {
+          "ReaderIds": ["Internal"],
+          "Policy": "Auto"
+        },
+        "OutputFormat": {
+          "cardFormat": "Custom",
+          "cardFacilityCodeOverrideMode": "Auto",
+          "cardFacilityCode": 0,
+          "Custom": {
+            "facilityCodeSize": 8,
+            "cardNumberSize": 16,
+            "startParity": "Even",
+            "startParityBits": 12,
+            "stopParity": "Odd",
+            "stopParityBits": 12
+          }
+        },
+        "SensitiveRFIDEventEnabled": false,
+        "SensitivePINEventEnabled": true
+      },
+      "CallButtonConfigurations": [
+        {
+          "callButtonKeyTrigger": "C",
+          "suppressionTimeout": 2,
+          "suppressionMode": "Timeout"
+        }
+      ],
+      "CallButtonIdleBehavior": "Automatic"
+    },
+    "report": {
+      "Configuration": {
+        "Version": "1.0",
+        "PresenceTimeout": 12
+      },
+      "DiscardedFields": ["Password"],
+      "CallButtonInformation": {
+        "VMSCallEnabled": true,
+        "NumberOfRecipients": 1
+      },
+      "ContactsInformation": {
+        "NumberOfContacts": 3,
+        "NumberOfOrganizations": 1
+      }
+    },
+    "readers": [
+      {
+        "readerId": "Internal",
+        "isMasked": true
+      },
+      {
+        "readerId": "door-app",
+        "isMasked": false
+      }
+    ]
+  },
+  "door-probe": {
+    "Status": "OK",
+    "StatusText": "Everything works",
+    "IPAccessOptions": [
+      {
+        "Name": "Main door",
+        "Id": "option-1",
+        "IPProtocol": "RemoteActivity"
+      }
+    ],
+    "SuggestedId": "option-1",
+    "CurrentName": "Main door"
+  },
+  "last-card": {
+    "Tag": {
+      "TagUid": "CA4DDA7A",
+      "BitCount": 32,
+      "TagType": "MIFARE_Classic",
+      "ReaderId": "Internal",
+      "Age": 1,
+      "FacilityCode": "",
+      "CardNumber": "4711",
+      "Format": "Raw",
+      "Masked": true
+    }
+  },
+  "last-keys": {
+    "KeySequence": "1234#",
+    "Source": "Internal",
+    "timestamp": "2026-12-24T11:30:08.885643Z"
+  }
+}

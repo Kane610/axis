@@ -244,6 +244,25 @@ type Commands = {
     result: null;
   };
   "device/restart": { args: { device: string; confirmed: true }; result: null };
+  "device/service-read": {
+    args: {
+      device: string;
+      service: string;
+      method: string;
+      arguments: Record<string, unknown>;
+    };
+    result: unknown;
+  };
+  "device/service-change": {
+    args: {
+      device: string;
+      service: string;
+      method: string;
+      arguments: Record<string, unknown>;
+      confirmed: true;
+    };
+    result: unknown;
+  };
   "device/siren-start": {
     args: { device: string; confirmed: true } & SirenStart;
     result: SirenStarted;
@@ -510,7 +529,12 @@ export class AxisConnection {
     this.pending.clear();
   }
 
-  startEvents(device: string, handlers: EventStreamHandlers): void {
+  /** Follow a device's events, or what happens in its Intercom service. */
+  startEvents(
+    device: string,
+    handlers: EventStreamHandlers,
+    service?: "intercom",
+  ): void {
     this.stopEvents();
     const socket = this.socket;
     if (socket?.readyState !== WebSocket.OPEN || !this.connected) {
@@ -519,7 +543,14 @@ export class AxisConnection {
     }
     const id = ++this.nextId;
     this.eventStream = { ...handlers, id };
-    socket.send(JSON.stringify({ id, type: "device/events-start", device }));
+    socket.send(
+      JSON.stringify({
+        id,
+        type: "device/events-start",
+        device,
+        ...(service ? { service } : {}),
+      }),
+    );
   }
 
   stopEvents(): void {
@@ -784,7 +815,9 @@ export class AxisConnection {
                                 ? "Stop outcome is unknown. Refresh the siren status before trying again."
                                 : type === "device/siren-config"
                                   ? "Siren and light change outcome is unknown. Refresh the configuration before trying again."
-                                  : undefined;
+                                  : type === "device/service-change"
+                                    ? "The outcome of the change is unknown. Refresh before trying again."
+                                    : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);

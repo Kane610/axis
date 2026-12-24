@@ -536,12 +536,15 @@ an envelope. A service like it is a `DeviceServiceHandler`:
   error that a handler does not tolerate, and these services refuse with HTTP 400.
 - Test each method against its documented call and reply, and keep a sample that
   has every field, so that a field that is missed fails a test.
-- In the app, list each method in `SERVICES` in
+- In the app, list each method in `DEVICE_SERVICES` in
   `app.application.operations.device_services`: as one that only reads, or as a
   change with what it does. The CLI and the web client then call it by its own name,
   with JSON data as Axis documents it, and a change is confirmed, sent once to an
   identified device, and reported as unknown when its answer is lost. Name how to
   read the current value for a method that takes a password.
+- In the web client, give each setting and method a place in the table of the
+  service, such as `frontend/web/src/features/device-intercom-view.ts`; see
+  [Device services](frontend/web/FRONTEND_DESIGN.md#device-services).
 
 ### Terminal UX guidelines
 

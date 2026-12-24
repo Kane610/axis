@@ -886,6 +886,15 @@ mode; and the stored profiles with Start and Stop, their functions'
 intensity and beam shape, and forms that add a profile or a function to one.
 Removing a profile or one of its functions asks first. Every change reads the
 configuration again.
+The Intercom modal has what the [Intercom service](#intercom-service) offers, in
+groups: calls and sounds, card types and card data, the connection to access
+control, a door controller, and readers. Save sends only what you changed. You
+can also read the last card and keys, act as if a card was shown or keys were
+pressed, show a visitor something, and see **Activity**: the intercom's events, and
+the calls that others make to the service, while it is open. What can open a door
+or make a call asks first. **JSON and methods** has all settings as JSON, and calls any
+method with the names that Axis documents. A password is never shown, and the
+device keeps the one it has unless you type another.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and

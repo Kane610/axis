@@ -193,6 +193,11 @@ TAG: dict[str, Any] = {
     "Masked": True,
 }
 
+READERS: list[dict[str, Any]] = [
+    {"readerId": "Internal", "isMasked": True},
+    {"readerId": "door-app", "isMasked": False},
+]
+
 CARD_DATA: dict[str, Any] = {
     "name": "employee",
     "bitCount": 32,
