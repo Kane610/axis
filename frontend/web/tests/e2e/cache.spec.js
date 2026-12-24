@@ -148,10 +148,12 @@ test("clearing cached data requires confirmation and reports success", async ({
   });
 
   await dialog.getByRole("button", { name: "Clear cached data" }).click();
-  await expect(dialog.getByRole("status")).toContainText(
-    "This cannot be undone",
-  );
-  await dialog.getByRole("button", { name: "Keep cached data" }).click();
+  const question = dialog.getByRole("group", {
+    name: "Clear all saved device-view data?",
+  });
+  await expect(question).toBeFocused();
+  await expect(question).toHaveAccessibleDescription("This cannot be undone.");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
   expect(requests).toHaveLength(1);
 
   await dialog.getByRole("button", { name: "Clear cached data" }).click();

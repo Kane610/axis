@@ -73,7 +73,7 @@ test("server settings close while loading and return focus to their button", asy
     await open.focus();
     await page.keyboard.press("Enter");
     await expect(dialog.getByRole("status")).toHaveText(
-      "Loading server settings…",
+      "Reading server settings…",
     );
     const button = dialog.getByRole("button", { name: "Close" });
     await expect(button).toBeFocused();
@@ -280,16 +280,14 @@ test("server settings save the ACAP folder and show catalog metadata", async ({
     exact: true,
   });
   await expect(
-    dialog
-      .locator("p")
-      .filter({ hasText: /signature\s+present, not verified/ }),
+    dialog.getByText(/signature present, not verified/),
   ).toBeVisible();
-  await expect(
-    dialog.locator("p").filter({ hasText: "vendor ID 123" }),
-  ).toContainText("SDK 3.0");
-  await expect(
-    dialog.locator("p").filter({ hasText: "vendor ID 123" }),
-  ).toContainText("size 1024 bytes");
+  const packageRow = dialog
+    .getByRole("list", { name: "Packages" })
+    .getByRole("listitem")
+    .filter({ hasText: "vendor ID 123" });
+  await expect(packageRow).toContainText("SDK 3.0");
+  await expect(packageRow).toContainText("1024 bytes");
   await expect(dialog.getByRole("alert")).toContainText("bad.eap");
   await dialog.getByLabel("Server folder").fill("/srv/other");
   await dialog.getByRole("button", { name: "Save settings" }).click();
@@ -377,12 +375,10 @@ test("browse server folders and save the selected path", async ({ page }) => {
     ],
   });
   const browser = dialog.getByRole("region", { name: "Browse server folders" });
-  await expect(browser.locator(".folder-list axis-button")).toHaveText([
-    "Open ACAPs",
-    "Open beta",
-    "Open Zulu",
-  ]);
-  await expect(browser.locator(".folder-list")).toHaveCSS(
+  await expect(
+    browser.getByRole("list", { name: "Folders" }).locator("axis-button"),
+  ).toHaveText(["Open ACAPs", "Open beta", "Open Zulu"]);
+  await expect(browser.getByRole("list", { name: "Folders" })).toHaveCSS(
     "overflow-y",
     "visible",
   );

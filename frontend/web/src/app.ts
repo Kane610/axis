@@ -880,7 +880,7 @@ class AxisApp extends LitElement {
         .content=${html`
           ${hasView ? error : nothing}
           ${device && !this.deviceSettings.settings ? this.renderCacheWarnings(device.serial) : nothing}
-          ${this.serverSettings.state.open ? renderServerSettings(this.serverSettings) : nothing}
+          ${this.serverSettings.state.open ? html`<axis-card>${renderServerSettings(this.serverSettings)}</axis-card>` : nothing}
           ${this.deviceSettings.registration ? this.deviceSettingsView.renderRegistration(this.deviceSettings.registration) : nothing}
           ${this.deviceSettings.settings ? this.deviceSettingsView.renderSettings() : device && this.events.open ? this.eventsView.renderEvents() : device && this.applications.applicationsOpen ? this.applicationsView.renderApplications(device, connected) : device ? this.deviceViewsView.renderSavedView(device, connected) : nothing}
           ${device && !this.deviceSettings.settings ? renderDeviceRequests(this.deviceRequests, device.serial, connected) : nothing}

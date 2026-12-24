@@ -129,20 +129,6 @@ export const appStyles = css`
     max-block-size: calc(100dvh - var(--axis-space-4));
     background: var(--axis-color-surface);
   }
-  .folder-browser {
-    margin-block: var(--axis-space-3);
-    padding: var(--axis-space-3);
-    border: var(--axis-border-width) solid var(--axis-color-border);
-    border-radius: var(--axis-radius-card);
-  }
-  .folder-browser p {
-    overflow-wrap: anywhere;
-  }
-  .folder-list {
-    display: grid;
-    justify-items: start;
-    gap: var(--axis-space-1);
-  }
   .dialog-header {
     padding: var(--axis-space-4);
     border-block-end: var(--axis-border-width) solid var(--axis-color-border);
@@ -172,10 +158,6 @@ export const appStyles = css`
     flex: none;
     gap: var(--axis-space-2);
     margin-inline-start: auto;
-  }
-  .server-interface-detail {
-    font-size: var(--axis-font-size-small);
-    font-weight: var(--axis-font-weight-normal);
   }
   .device-views {
     flex-wrap: nowrap;
@@ -312,7 +294,6 @@ export const appStyles = css`
     cursor: not-allowed;
     opacity: 0.6;
   }
-  .form-status,
   .connection-status [role="status"] {
     position: absolute;
     clip-path: inset(50%);

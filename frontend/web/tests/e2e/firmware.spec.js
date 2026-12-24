@@ -675,10 +675,10 @@ test("selects an unverified server firmware suggestion for a confirmed upgrade",
     .getByRole("list", { name: "Devices", exact: true })
     .getByRole("listitem")
     .filter({ hasText: "Camera A" });
-  await expect(savedRow.locator(".device-meta")).toHaveText(
+  await expect(savedRow.locator(".meta")).toHaveText(
     "P · 12.0 · camera-a · 00:40:8c:01:02:03",
   );
-  await expect(savedRow.locator(".device-meta")).toHaveCount(1);
+  await expect(savedRow.locator(".meta")).toHaveCount(1);
   await expect(savedRow).not.toContainText(
     /Unverified|Last known|last checked|refresh failed/i,
   );

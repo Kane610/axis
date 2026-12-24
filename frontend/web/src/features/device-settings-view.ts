@@ -3,6 +3,7 @@ import { html, nothing } from "lit";
 import { keyed } from "lit/directives/keyed.js";
 import type { DiscoveryState } from "../components/axis-device-list";
 import type { DeviceSettings, DiscoveredDevice } from "../data/devices";
+import { message } from "../components/messages";
 import { deviceName } from "../device-name";
 import { defaultPort, type DeviceSettingsController } from "./device-settings";
 
@@ -34,7 +35,7 @@ export class DeviceSettingsView {
                     >Back</axis-button
                   >
                 </div>`
-              : html`<p role="status">Loading settings…</p>`
+              : html`<p role="status">Reading settings…</p>`
         }
       </axis-card>
     `;
@@ -58,6 +59,15 @@ export class DeviceSettingsView {
         </axis-card>
       `,
     );
+  }
+
+  /** What the connection test says, or that one is needed before saving. */
+  private connectionStatus(mustTest: boolean): string {
+    const test = this.controller.connectionTest;
+    if (test?.pending) return "Testing the connection…";
+    if (test?.failed) return "";
+    if (test?.draft) return test.message ?? "";
+    return mustTest ? "Test the connection before saving." : "";
   }
 
   private renderSettingsForm(
@@ -180,7 +190,7 @@ export class DeviceSettingsView {
               </option>
             </select>
           </label>
-          <label class="certificate">
+          <label>
             <input
               name="verify_ssl"
               type="checkbox"
@@ -190,33 +200,30 @@ export class DeviceSettingsView {
           </label>
           ${
             registering
-              ? html`<small class="warning">
+              ? html`<p class="meta warning">
                   Turning verification off allows self-signed certificates but
                   skips certificate checks. HTTP is not encrypted. Verify the
                   address and only continue if you trust the device and network.
-                </small>`
-              : html`<small>
+                </p>`
+              : html`<p class="meta">
                   Use HTTPS with certificate verification when possible. HTTP is
                   not encrypted.
-                </small>`
+                </p>`
           }
         </fieldset>
         <div class="actions">
           <axis-button
             type="submit"
-            variant=${saveError ? "danger" : "brand"}
+            variant="brand"
             .busy=${pending}
             ?disabled=${pending || testing || mustTest || Boolean(blocked)}
-            title=${blocked || saveError || (mustTest ? "Test the connection before saving." : "")}
           >
             ${saveLabel}
           </axis-button>
           <axis-button
             type="button"
-            variant=${test?.failed ? "danger" : test?.draft ? "success" : "neutral"}
             .busy=${testing}
             ?disabled=${pending || testing || Boolean(blocked)}
-            title=${blocked || test?.message || ""}
             @click=${(event: Event) => this.controller.testConnection(event)}
           >
             Test connection
@@ -232,12 +239,8 @@ export class DeviceSettingsView {
             Cancel
           </axis-button>
         </div>
-        <div class="form-status" role="status">
-          ${blocked || (test?.draft ? test.message : "")}
-        </div>
-        <div class="form-status" role="alert">
-          ${saveError || (test?.failed ? test.message : "")}
-        </div>
+        ${message("error", saveError || (test?.failed ? test.message : ""))}
+        ${message("status", blocked || this.connectionStatus(mustTest))}
       </form>
     `;
   }
