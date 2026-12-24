@@ -364,11 +364,12 @@ shares: the latest published version and whether it is in the firmware folder,
 then Published releases and the model's download with its meter, offered only
 while a device is behind and the image is not in the folder. Under it, each
 device is one row: include checkbox, name and address, installed → image
-selector, and Update. The selector lists only images, newest first; without
-images it says why: No newer image in folder when the folder only holds older
-ones, the hardware IDs a folder image for the model was built for when they
-differ from the device's, otherwise No image in folder. Before a choice it shows a placeholder
-that is not one of the options. A _Needs attention | All devices_
+selector, and Update. The selector lists only images, newest first, and before
+a choice it shows a placeholder that is not one of the options. A row without
+images has no selector, and says why on its line for notes: No newer image in
+folder when the folder only holds older ones, the hardware IDs a folder image
+for the model was built for when they differ from the device's, otherwise No
+image in folder. A _Needs attention | All devices_
 toggle, built from pressed buttons, chooses between devices with known newer
 online or local firmware and every registered device. A row with known newer
 firmware offers Park, which saves that newest known version on the server;
@@ -702,9 +703,9 @@ Saved and discovered devices share one order, built by
 model, firmware, host, then MAC address. The model comes from the last known
 device data, then the saved device, then discovery.
 
-Put a search field above a list that can grow past one screen: APIs, Interfaces,
-the Device Configuration catalog, the event definitions and both parts of
-Updates have one. Build it with `searchField` and filter with `matchesSearch`,
+Put a search field above a list that can grow past one screen: the devices on
+the first page, APIs, Interfaces, the Device Configuration catalog, the event
+definitions and both parts of Updates have one. Build it with `searchField` and filter with `matchesSearch`,
 on the item's name and IDs. Say so when nothing matches. The text stays while a
 result opened from the list is shown, and is gone when the dialog that holds the
 list opens again. An action on the whole list, such as Update selected, only
@@ -885,7 +886,9 @@ children, and a dialog puts `space-4` between its sections. When two things
 touch, something stands outside such a container; a button always stands in an
 `.actions` row, or beside its field in a `.field-action`.
 
-[contentStyles](src/resources/theme.ts) holds the classes every view shares.
+[contentStyles](src/resources/theme.ts) holds what every view shares: the look of
+text, fields and boxes, and the classes below. A component with a shadow root of
+its own, such as the device list, includes it in its `styles`.
 Use them before writing a new one, and add a new one there when several views
 need it:
 
@@ -969,16 +972,19 @@ measured, add it to the test that fits, so that it holds for every view:
 - [screens.spec.js](tests/e2e/screens.spec.js) opens every view and dialog in
   [screens.js](tests/e2e/screens.js) in light and dark mode and at phone width,
   so add each new one there, also with more rows than fit on one screen when it
-  is a list. It fails on:
+  is a list. It looks inside the components that draw a view of their own, such
+  as the device list. It fails on:
   - any violation of the WCAG A and AA rules that axe can check
   - a button whose name does not hold its text, and a field without a visible
-    label, except in rows
+    label, except in rows, or with the browser's own look
+  - a select whose text does not fit; a reason belongs in a note, not in a
+    select that has nothing to choose
   - a second `brand` button in a form or question, an answer that does not start
     with "Confirm", and a Cancel that is not last
   - a skipped heading level, and two open dialogs with the same title
   - dialog controls in another order or outside their corner
   - controls that touch, and a button outside an `.actions` row
-  - a dialog with ten or more rows and no search field
+  - a view with ten or more rows and no search field
   - content wider than the screen, and long names and values that do not wrap
 - [reading.spec.js](tests/e2e/reading.spec.js) closes dialogs with Close and
   Escape while a device does not answer. Add a dialog that reads something new.
@@ -1034,20 +1040,20 @@ The shell in [app.ts](src/app.ts) composes feature controllers and presentation,
 [browser tests](tests/e2e/) provide regression examples, one file per feature
 with shared setup in [helpers.js](tests/e2e/helpers.js).
 
-| Screen or workflow               | Purpose and important behavior                                                                                                                                                                                                                                                                                                           |
-| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. The Discover devices button only names its action (Discovering devices… while it runs, Retry discovery after a failure); the result or error is visible text beside it in a `role="status"` element. Saved rows are not live health checks. |
-| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                                                                                                                                                                                         |
-| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch. Device actions confirm a restart, which is not proof of completion, and start a firmware upgrade or factory default.                                                                                                                                  |
-| APIs                             | Show API data and safe documentation links.                                                                                                                                                                                                                                                                                              |
-| Interfaces                       | Browse interface results. The applications interface opens Applications.                                                                                                                                                                                                                                                                 |
-| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                                                                                                                                                                                        |
-| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                                                                                                                                                                                 |
-| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                                                                                                                                                                                      |
-| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                                                                                                                                                                                 |
-| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                                                                                                                                                                                   |
-| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.                                                                                                                                                                        |
-| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                                                                                                                                                                              |
+| Screen or workflow               | Purpose and important behavior                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Device list and discovery        | Show saved and newly discovered devices; select a saved device or register a discovered one. The search finds both, by name and by everything on the second line. A new scan empties it, so that what is found shows. The Discover devices button only names its action (Discovering devices… while it runs, Retry discovery after a failure); the result or error is visible text beside it in a `role="status"` element. Saved rows are not live health checks. |
+| Registration                     | Enter connection details and test the connection before saving. Explain HTTP and certificate-verification risks.                                                                                                                                                                                                                                                                                                                                                  |
+| Device information               | Show identity, product, model, firmware, and read time; warn on a serial mismatch. Device actions confirm a restart, which is not proof of completion, and start a firmware upgrade or factory default.                                                                                                                                                                                                                                                           |
+| APIs                             | Show API data and safe documentation links.                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Interfaces                       | Browse interface results. The applications interface opens Applications.                                                                                                                                                                                                                                                                                                                                                                                          |
+| Device settings                  | Edit local connection settings; connection changes require a successful test. Preserve the current return and dismissal behavior.                                                                                                                                                                                                                                                                                                                                 |
+| Server settings                  | Configure discovery interfaces and the ACAP folder, browse folders, inspect catalog results, and provide cache clearing.                                                                                                                                                                                                                                                                                                                                          |
+| Applications overview            | Show installed apps, state, signatures, and update indicators; provide installation and license entry points and confirmed unsigned-policy changes.                                                                                                                                                                                                                                                                                                               |
+| Application details              | Show available app and license information; start or stop directly, confirm restart or uninstall, and open configuration when available.                                                                                                                                                                                                                                                                                                                          |
+| Installation and package details | Browse catalog suggestions and versions or upload an `.eap` file; display findings and selected-package details, then confirm and verify installation.                                                                                                                                                                                                                                                                                                            |
+| Application versions             | Show version findings and confirm updates or downgrades; Escape from confirmation returns to the versions list. Preserve recovery safeguards for failed upgrades.                                                                                                                                                                                                                                                                                                 |
+| Licenses                         | Select an application, upload a license, or confirm removal; preserve validation, pending-state locks, and error reporting.                                                                                                                                                                                                                                                                                                                                       |
 
 ## Applications in Updates
 

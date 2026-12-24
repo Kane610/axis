@@ -714,6 +714,7 @@ const openVersions = async (page) => {
 /** Each screen's name, how to open it, and the answers that differ. */
 export const SCREENS = [
   ["device list", async () => {}],
+  ["device list, many devices", async () => {}, { "devices/list": many }],
   ["device information", openDevice],
   [
     "device information, failed read",
@@ -1000,6 +1001,29 @@ export const SCREENS = [
     async (page) => {
       await openApplicationUpdates(page);
       await press(page, "All applications");
+    },
+  ],
+  [
+    "Updates, image for other hardware",
+    async (page) => {
+      await openUpdates(page);
+      await press(page, "All devices");
+    },
+    {
+      "firmware/catalog": {
+        ...firmwareCatalog,
+        images: [
+          ...firmwareCatalog.images,
+          {
+            ...firmwareCatalog.images[0],
+            products: [{ model: "M1075-L", hardware_id: "92A.1" }],
+          },
+        ],
+        devices: {
+          ...firmwareCatalog.devices,
+          A2: { ...firmwareCatalog.devices.A2, hardware_id: "7a7" },
+        },
+      },
     },
   ],
   [

@@ -6,6 +6,7 @@ import { message } from "../components/messages";
 import { selector } from "../components/selector";
 import type { Device, FirmwareUpdateSelection } from "../data/devices";
 import { deviceAddress } from "../device-details";
+import { joinFacts } from "../format";
 import {
   checkError,
   downloadAction,
@@ -137,6 +138,11 @@ function renderDevice(firmware: FirmwareUpdatesController, device: Device) {
   const image = firmware.image(serial);
   const matches = firmware.matches(serial);
   const disabled = updates.locked;
+  const note = joinFacts(
+    firmware.isParked(serial) &&
+      `Parked until newer than ${firmware.parked(serial)}`,
+    !matches.length && firmware.unavailable(serial),
+  );
   return html`<li class="update-device" aria-label=${name}>
     <input
       type="checkbox"
@@ -149,24 +155,26 @@ function renderDevice(firmware: FirmwareUpdatesController, device: Device) {
       <span>${name}</span>
       <span class="meta">${deviceAddress(device)}</span>
     </span>
-    ${firmware.isParked(serial) ? html`<span class="update-note meta">Parked until newer than ${firmware.parked(serial)}</span>` : nothing}
+    ${note ? html`<span class="update-note meta">${note}</span>` : nothing}
     <span class="update-target">
       <span class="update-installed"
-        >${firmware.installed(serial) || "Unknown"} →</span
+        >${firmware.installed(serial) || "Unknown"}${matches.length ? " →" : nothing}</span
       >
-      ${selector({
-        label: `Firmware for ${name}`,
-        value: image?.filename ?? "",
-        placeholder: matches.length
-          ? "Choose an image"
-          : firmware.unavailable(serial),
-        options: matches.map((match) => ({
-          value: match.image.filename,
-          label: match.image.version || match.image.filename,
-        })),
-        disabled: disabled || !matches.length,
-        onChange: (filename) => firmware.select(serial, filename),
-      })}
+      ${
+        matches.length
+          ? selector({
+              label: `Firmware for ${name}`,
+              value: image?.filename ?? "",
+              placeholder: "Choose an image",
+              options: matches.map((match) => ({
+                value: match.image.filename,
+                label: match.image.version || match.image.filename,
+              })),
+              disabled,
+              onChange: (filename) => firmware.select(serial, filename),
+            })
+          : nothing
+      }
     </span>
     <span class="actions">
       ${

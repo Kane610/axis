@@ -519,8 +519,8 @@ as this part from the command line.
 published version, whether it is in the firmware folder, its releases, and the
 model's download, and lists its devices below. **Needs attention** shows known
 newer matches; **All devices** also shows devices with unknown comparisons or
-no matching images. Each device has a firmware selector and an individual
-**Update** action. The highest known
+no matching images. A device with an image to choose has a firmware selector and
+an individual **Update** action, and one without says why. The highest known
 newer release is selected initially; unknown comparisons require explicit
 selection. Uncheck a device to exclude it from **Update selected (N)**, or use
 **Select all eligible** and **Clear selection**.
@@ -723,6 +723,9 @@ New devices appear alongside saved devices with a different outline and a
 do not get a second tile. Discovery announcements are unverified. A scan does
 not log in, register devices, or update saved records.
 An empty scan does not mean there are no devices on the network.
+
+**Search devices** above the list finds saved and discovered devices by name,
+model, firmware, address, serial number or MAC address.
 
 Select a discovered device to open a form with the same **General**,
 **Connection**, and **Advanced** sections as saved-device Settings. Enter its
