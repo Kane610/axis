@@ -4,6 +4,7 @@ import { sortByName } from "../components/axis-button-list";
 import { message } from "../components/messages";
 import { matchesSearch, searchField } from "../components/search-field";
 import type { ConfigurationResource } from "../data/devices";
+import { joinFacts } from "../format";
 import { configurationApiName } from "./interfaces";
 
 export function eventTopicLabel(topic: string): {
@@ -275,6 +276,15 @@ function eventName(value: unknown): string {
     : "";
 }
 
+/** The name that a device shows for a value, such as "Call button" for "0". */
+function valueName(names: unknown, value: string): string {
+  const name =
+    names && typeof names === "object"
+      ? (names as Record<string, unknown>)[value]
+      : "";
+  return typeof name === "string" ? name : "";
+}
+
 function renderEventItems(label: string, value: unknown) {
   if (value == null)
     return html`<section>
@@ -324,7 +334,7 @@ function renderEventItems(label: string, value: unknown) {
                   values.every((entry) => typeof entry === "string")
                     ? values.length
                       ? html`<ul>
-                          ${values.map((entry) => html`<li>${entry}</li>`)}
+                          ${values.map((entry) => html`<li>${joinFacts(entry, valueName(fields.value_names, entry))}</li>`)}
                         </ul>`
                       : "None reported"
                     : values == null
