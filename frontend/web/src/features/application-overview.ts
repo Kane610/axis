@@ -283,10 +283,11 @@ export class ApplicationOverviewController implements UpdatePart {
 
   /** Ask the devices about one row, or all selected ones, before updating. */
   prepare = async (row?: InstalledApplication): Promise<void> => {
+    this.review = null;
     this.reviewedFrom = row ? rowKey(row) : "selected";
     this.replace = false;
     const rows = row ? [row] : this.selected;
-    this.review = await this.updates.prepare(
+    const review = await this.updates.prepare(
       [...new Set(rows.map((item) => item.device))],
       (device, leaveOut) =>
         this.ask(
@@ -295,6 +296,8 @@ export class ApplicationOverviewController implements UpdatePart {
           leaveOut,
         ),
     );
+    // One that was cancelled ends late, and must not take away the next one.
+    if (review) this.review = review;
   };
 
   /**

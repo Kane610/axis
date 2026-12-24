@@ -83,8 +83,10 @@ export class UpdatesController {
     firmware: ONE_AT_A_TIME,
     application: ONE_AT_A_TIME,
   };
-  /** A review is being read, or something was just asked of the server. */
+  /** The server was just asked to change something, which holds the dialog open. */
   pending = false;
+  /** Devices are read for a review; leaving the dialog cancels that. */
+  reading = false;
   error = "";
   progressError = "";
   progress: UpdateProgress | null = null;
@@ -103,6 +105,7 @@ export class UpdatesController {
   acknowledged = "";
   private readonly parts = new Map<UpdateKind, UpdatePart>();
   private readonly latest = new LatestRequest();
+  private readonly reviews = new LatestRequest();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private progressRead: Promise<void> | null = null;
   private revision = -1;
@@ -119,6 +122,7 @@ export class UpdatesController {
         "connected",
         "paces",
         "pending",
+        "reading",
         "error",
         "progressError",
         "progress",
@@ -202,6 +206,7 @@ export class UpdatesController {
     return (
       !this.connected ||
       this.pending ||
+      this.reading ||
       this.running ||
       this.uncertain ||
       this.progress === null
@@ -275,7 +280,10 @@ export class UpdatesController {
     this.host.focusTrigger();
   };
 
+  /** Drop the reviews, and one that is being read. */
   private clearReviews(): void {
+    this.reviews.cancel();
+    this.reading = false;
     for (const part of this.parts.values()) part.clearReview();
   }
 
@@ -303,6 +311,7 @@ export class UpdatesController {
 
   dispose(): void {
     for (const part of this.parts.values()) part.connectionChanged(false);
+    this.clearReviews();
     this.open = false;
     this.connected = false;
     this.latest.cancel();
@@ -311,7 +320,7 @@ export class UpdatesController {
 
   /** Read the batch, and what the parts show. */
   refresh = async (): Promise<void> => {
-    if (!this.connected || this.pending) return;
+    if (!this.connected || this.pending || this.reading) return;
     await Promise.all([
       this.loadProgress(),
       ...[...this.parts.values()].map((part) => part.refresh()),
@@ -322,7 +331,7 @@ export class UpdatesController {
    * Read the devices before asking about their updates, a few at a time. A
    * device whose read fails is left out, so it does not hold back the others,
    * and so is an update that `read` leaves out. The result is null when nothing
-   * remains, which the dialog explains, and when the connection was lost.
+   * remains, which the dialog explains, and when nobody waits for it any more.
    */
   async prepare<T>(
     devices: string[],
@@ -340,8 +349,8 @@ export class UpdatesController {
       this.error = "Choose a positive whole number of parallel updates.";
       return null;
     }
-    const current = this.latest.watch();
-    this.pending = true;
+    const current = this.reviews.start();
+    this.reading = true;
     this.error = "";
     // Devices answer in any order, but are shown in the one that was given.
     const answers = devices.map((device) => ({
@@ -365,8 +374,8 @@ export class UpdatesController {
       }
     };
     await Promise.all(Array.from({ length: DEVICES_AT_ONCE }, work));
-    this.pending = false;
     if (!current()) return null;
+    this.reading = false;
     // Each reason is said once, with everything that it holds for.
     const leftOut: LeftOut[] = [];
     for (const { name, reason } of answers.flatMap(

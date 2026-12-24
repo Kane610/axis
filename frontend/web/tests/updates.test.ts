@@ -216,7 +216,7 @@ test("a review reads a few devices at a time, and keeps their order", async () =
       ),
   );
   const review = updates.prepare(devices, read);
-  expect(updates.pending).toBe(true);
+  expect(updates.reading).toBe(true);
   expect(read).toHaveBeenCalledTimes(4);
   answers.get("4")!();
   await vi.advanceTimersByTimeAsync(0);
@@ -229,8 +229,54 @@ test("a review reads a few devices at a time, and keeps their order", async () =
     leftOut: [],
     concurrency: 1,
   });
-  expect(updates.pending).toBe(false);
+  expect(updates.reading).toBe(false);
   updates.close();
+});
+
+test("reading devices for a review never holds the dialog open", async () => {
+  const { updates, host } = setup();
+  await updates.show();
+  const answers: (() => void)[] = [];
+  const read = vi.fn(
+    (device: string) =>
+      new Promise<string[]>((resolve) => answers.push(() => resolve([device]))),
+  );
+  const cancelled = updates.prepare(["1", "2", "3", "4", "5"], read);
+  expect(updates.locked).toBe(true);
+  updates.close();
+  expect(updates.open).toBe(false);
+  expect(updates.reading).toBe(false);
+  expect(host.focusTrigger).toHaveBeenCalledTimes(1);
+
+  // Another review can start at once, and the late answers do not touch it.
+  await updates.show();
+  const review = updates.prepare(["6"], read);
+  for (const answer of answers.slice(0, 4)) answer();
+  expect(await cancelled).toBeNull();
+  expect(updates.reading).toBe(true);
+  expect(read).toHaveBeenCalledTimes(5);
+  answers[4]();
+  expect(await review).toMatchObject({ updates: ["6"] });
+  expect(updates.error).toBe("");
+  updates.close();
+});
+
+test("sending to the server holds the dialog open until it answers", async () => {
+  const { updates, request, start } = setup();
+  await updates.show();
+  let answer!: (progress: UpdateProgress) => void;
+  request.mockReturnValueOnce(
+    new Promise<UpdateProgress>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const sending = start();
+  updates.close();
+  expect(updates.open).toBe(true);
+  answer(empty);
+  await sending;
+  updates.close();
+  expect(updates.open).toBe(false);
 });
 
 test("a device that cannot be reviewed is left out, with the reason", async () => {
@@ -308,9 +354,8 @@ test("disconnect invalidates an unfinished review and reconnect reloads server p
   );
   const preparing = updates.prepare(["1", "2", "3", "4", "5"], read);
   expect(updates.locked).toBe(true);
-  updates.close();
-  expect(updates.open).toBe(true);
   updates.connectionChanged(false);
+  expect(updates.reading).toBe(false);
   for (const answer of answers) answer();
   expect(await preparing).toBeNull();
   expect(updates.error).toBe("");

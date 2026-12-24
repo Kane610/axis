@@ -106,7 +106,8 @@ function renderPart({ updates, firmware, overview, open }: UpdatesDialog) {
     ${message("warning", !updates.connected && "Disconnected. This may be out of date; reconnect to check the server.")}
     ${message("error", updates.error)}
     ${message("error", updates.progressError && `Could not refresh update progress: ${updates.progressError}`)}
-    ${message("status", updates.pending && "Preparing request…")}
+    ${message("status", updates.pending && "Sending to the server…")}
+    ${message("status", updates.reading && "Reading the devices before the update…")}
     ${renderOtherBatch(updates)}
     ${
       updates.batchView

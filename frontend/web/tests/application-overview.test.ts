@@ -419,6 +419,27 @@ test("asks about one row, whatever is selected", async () => {
   expect(list.review).toBeNull();
 });
 
+test("a review that was cancelled does not take away the next one", async () => {
+  const { list, batch, request, rows } = updates("A", "B");
+  let fail!: (error: Error) => void;
+  request.mockReturnValueOnce(
+    new Promise((_, reject) => {
+      fail = reject;
+    }),
+  );
+  const cancelled = list.prepare(rows[0]);
+  batch.close();
+  await batch.show();
+  await list.prepare(rows[1]);
+  fail(new Error("Offline."));
+  await cancelled;
+  expect(list.review?.updates.map(({ title }) => title)).toEqual([
+    "Example on Camera B",
+  ]);
+  expect(batch.error).toBe("");
+  batch.close();
+});
+
 test("leaves out only the application that can no longer be updated", async () => {
   const { list, batch, installed, rows } = updates("A");
   const [found] = installed;

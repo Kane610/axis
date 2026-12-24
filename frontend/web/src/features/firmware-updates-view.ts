@@ -218,7 +218,7 @@ function renderSelection(firmware: FirmwareUpdatesController) {
       </div>
       <div class="actions">
         <axis-button
-          ?disabled=${!updates.connected || updates.pending}
+          ?disabled=${!updates.connected || updates.pending || updates.reading}
           @click=${updates.refresh}
           >Refresh</axis-button
         >

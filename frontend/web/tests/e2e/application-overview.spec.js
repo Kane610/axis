@@ -3,6 +3,7 @@ import {
   batch,
   fail,
   newerPackages,
+  noAnswer,
   openSample,
   otherPackages,
   otherVendor,
@@ -163,6 +164,33 @@ test("focus returns to the row when its device closes", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(analytics).toBeFocused();
 });
+
+for (const part of ["Firmware", "Applications"])
+  test(`Updates closes while devices are read, ${part}`, async ({ page }) => {
+    const { updates } = await openApplications(page, {
+      "applications/check": updatable,
+      "applications/overview": updatable,
+      "device/acap-updates": noAnswer,
+      "device/firmware": noAnswer,
+    });
+    const trigger = page.getByRole("button", { name: "Updates", exact: true });
+    const button = (name) => updates.getByRole("button", { name, exact: true });
+    await button(part).click();
+    const reading = updates.getByText("Reading the devices before the update");
+    for (const leave of [
+      () => button("Close").click(),
+      () => page.keyboard.press("Escape"),
+    ]) {
+      await button(/^Update selected/).click();
+      await expect(reading).toBeVisible();
+      await expect(button(/^Update selected/)).toBeDisabled();
+      await leave();
+      await expect(updates).toBeHidden();
+      await expect(trigger).toBeFocused();
+      await trigger.click();
+      await expect(reading).toHaveCount(0);
+    }
+  });
 
 test("selected applications are reviewed and updated in one batch", async ({
   page,

@@ -612,6 +612,9 @@ const ANSWERS = {
 /** Make a command fail, as in `{ "device/apis": fail("No answer.") }`. */
 export const fail = (message) => ({ failure: message });
 
+/** Leave a command without an answer, as a device that is switched off does. */
+export const noAnswer = {};
+
 const STATIC = new URL("../../../app/web/static/", import.meta.url);
 
 /** Open the client against the sample server; ``answers`` replace some. */
@@ -642,6 +645,7 @@ export async function openSample(page, answers = {}) {
       }
       const answer = { ...ANSWERS, ...answers }[type] ?? null;
       const result = typeof answer === "function" ? answer(message) : answer;
+      if (result === noAnswer) return;
       if (result?.failure)
         send({ id, error: { code: "connection", message: result.failure } });
       else send({ id, result });

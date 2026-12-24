@@ -279,11 +279,14 @@ export class FirmwareUpdatesController implements UpdatePart {
 
   /** Read the named devices, or the selected ones, for a review. */
   prepare = async (serials?: string[]): Promise<void> => {
+    this.review = null;
     this.reviewedFrom = serials?.[0] ?? "selected";
-    this.review = await this.updates.prepare(
+    const review = await this.updates.prepare(
       serials ?? this.selected,
       async (serial) => [await this.readDevice(serial)],
     );
+    // One that was cancelled ends late, and must not take away the next one.
+    if (review) this.review = review;
   };
 
   private async readDevice(serial: string): Promise<FirmwareUpdateSelection> {

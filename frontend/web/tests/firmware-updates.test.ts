@@ -345,6 +345,25 @@ test("individual review ignores bulk inclusion; invalid limits and failed prefli
   updates.close();
 });
 
+test("a review that was cancelled does not take away the next one", async () => {
+  const { controller, updates, request } = setup();
+  await updates.show();
+  let answer!: (result: FirmwareInfo) => void;
+  request.mockReturnValueOnce(
+    new Promise<FirmwareInfo>((resolve) => {
+      answer = resolve;
+    }),
+  );
+  const cancelled = controller.prepare(["A"]);
+  updates.close();
+  await updates.show();
+  await controller.prepare(["B"]);
+  answer(info);
+  await cancelled;
+  expect(controller.review?.updates.map((item) => item.device)).toEqual(["B"]);
+  updates.close();
+});
+
 test("a device with uncommitted firmware is left out of the review", async () => {
   const { controller, updates, request } = setup();
   await updates.show();
