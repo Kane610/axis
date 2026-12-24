@@ -479,8 +479,21 @@ does not confirm success: individual uploads report an unconfirmed outcome,
 while Updates verifies the saved serial and target version by read-back.
 Failed or uncertain modern writes never fall back to a legacy write.
 
-Open **Updates** beside **Server settings** to manage firmware across registered
-devices. Devices are grouped by model: each model card shows the latest
+Open **Updates** beside **Server settings** for the software on all registered
+devices. It has two parts, **Firmware** and **Applications**.
+
+**Applications** lists each application (ACAP), the devices that have it, and
+their versions. A device whose version is older than a package in the ACAP
+folder shows the newer version, and a newer package that does not suit a device
+says why, such as another architecture. **Needs attention** shows applications
+with a newer package, and **All applications** everything that is installed. All
+devices are read when the part is first opened, and again with **Check
+devices**; a device that cannot be read says why and keeps what was read before.
+**Open** opens the application on that device, where it can be updated, started
+or removed, and closing the device leads back to the list. `axis applications
+list` prints the same comparison.
+
+**Firmware** groups devices by model: each model card shows the latest
 published version, whether it is in the firmware folder, its releases, and the
 model's download, and lists its devices below. **Needs attention** shows known
 newer matches; **All devices** also shows devices with unknown comparisons or
@@ -1004,6 +1017,7 @@ axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
 axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
+axis applications list
 axis firmware releases|download
 axis doctor
 axis web
@@ -1013,8 +1027,8 @@ axis completion zsh
 Bare `axis` opens guided navigation on a terminal:
 
 - **Use a device** lists saved devices before showing Health, APIs, Parameters,
-  Events, Accounts, Sirens, Siren config, and Firmware. Selection is offline;
-  `s` changes the device inside these menus.
+  Events, Accounts, Sirens, Siren config, Applications, and Firmware. Selection
+  is offline; `s` changes the device inside these menus.
 - **Manage saved devices** lists, discovers, registers, renames, updates
   credentials, or removes local registrations. Alias, remove, and credentials
   always ask for a device first, before other inputs, even if another device
@@ -1282,6 +1296,25 @@ axis siren-config profile function-add Night Light Pulse --priority 12 --device 
 axis siren-config start-profile Night --device strobe --yes
 axis siren-config stop --all --device strobe
 ```
+
+### Applications on your devices
+
+`axis applications list` reads the installed applications (ACAPs) on all saved
+devices, a few at a time, or on one with `--device`. Each row gives the
+application, its version and status, and the device. **update** names the newest
+version in the ACAP folder that suits the device, and **note** says why a newer
+one does not, such as a package built for another architecture. The folder is
+the one chosen in the web interface's **Server settings → ACAP packages**.
+Nothing is installed.
+
+```bash
+axis applications list
+axis applications list --device front --json
+```
+
+A device that cannot be read is named on stderr with the reason, the others are
+still listed, and the command exits with 1. A device without support for
+applications is only mentioned.
 
 ### Published firmware releases
 

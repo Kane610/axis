@@ -10,6 +10,27 @@
     "library": { "support": "unsupported" },
     "received_at": 1767225600000
   },
+  "applications/overview": {
+    "folder": "/srv/acap",
+    "error": "",
+    "remaining": 0,
+    "applications": [
+      {
+        "device": "SERIAL",
+        "name": "example",
+        "nice_name": "Example",
+        "version": "1.0.0",
+        "status": "Running",
+        "update": "2.0.0",
+        "reason": ""
+      }
+    ],
+    "packages": { "example": "2.0.0" },
+    "devices": {
+      "SERIAL": { "read_at": 1796670000000, "error": "", "supported": true },
+      "UNREAD": { "read_at": null, "error": "", "supported": true }
+    }
+  },
   "firmware/online": {
     "devices": {
       "SERIAL": {

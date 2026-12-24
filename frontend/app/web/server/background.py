@@ -4,21 +4,19 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
-from aiohttp import web
-
+from app.application.concurrency import for_each
 from app.application.diagnostics import record_device_requests
-from app.application.errors import ErrorKind, OperationError, StorageError
-from app.web.server.commands import _execute
-from app.web.server.coordination import _WebResult
+from app.application.errors import OperationError, StorageError
+from app.web.server.device_commands import _refresh_identity
 from app.web.server.discovery import _StartupDiscovery
-from app.web.server.state import _Request
 
 if TYPE_CHECKING:
+    from aiohttp import web
+
     from app.web.server.connections import _Clients
     from app.web.server.state import _ServerState
 
 LOGGER = logging.getLogger(__name__)
-STARTUP_DEVICE_READ_CONCURRENCY = 4
 
 
 class _Background:
@@ -74,6 +72,7 @@ class _Background:
         """Stop everything, including folder scans and downloads in progress."""
         state = self._state
         await _cancel(self._online)
+        await state.application_checks.stop()
         await state.firmware_online.clear()
         for task in self._services:
             await _cancel(task)
@@ -103,38 +102,20 @@ class _Background:
             LOGGER.warning("Could not read registered devices for startup refresh.")
             return
         cancelled = self._state.startup_cancel
-        queue = iter(serials)
 
-        async def worker() -> None:
-            for serial in queue:
-                if cancelled.is_set():
-                    return
-                await self._read_saved_device(serial)
-                if not cancelled.is_set():
-                    await self._clients.notify_identity()
+        async def read(serial: str) -> None:
+            if cancelled.is_set():
+                return
+            await self._read_saved_device(serial)
+            if not cancelled.is_set():
+                await self._clients.notify_identity()
 
-        await asyncio.gather(
-            *(
-                worker()
-                for _ in range(min(len(serials), STARTUP_DEVICE_READ_CONCURRENCY))
-            )
-        )
+        await for_each(serials, read)
 
     async def _read_saved_device(self, serial: str) -> None:
         """Read one device, and remember the failure to show beside its old data."""
         try:
-            result = await _execute(
-                _Request(
-                    self._state,
-                    web.WebSocketResponse(),
-                    {"type": "device/health", "device": serial},
-                )
-            )
-            if isinstance(result, _WebResult):
-                raise StorageError(result.cache_warning)
-            if not isinstance(result, dict) or result.get("serial") != serial:
-                msg = "Connected device identity differs from the saved target."
-                raise OperationError(msg, kind=ErrorKind.CONFLICT)
+            await _refresh_identity(self._state, serial)
         except StorageError, OperationError, TimeoutError:
             if not self._state.startup_cancel.is_set():
                 self._state.startup_errors[serial] = (

@@ -10,7 +10,7 @@ from app.application.firmware_catalog import compare_version, match_image
 from app.application.firmware_updates import FirmwareUpdate
 from app.web.server.catalogs import _firmware_image
 from app.web.server.state import _Command
-from app.web.server.view_cache import _save_view_cache
+from app.web.server.view_cache import _save_view_cache, _saved_identity
 
 if TYPE_CHECKING:
     from app.web.server.state import _Request, _ServerState
@@ -69,10 +69,7 @@ async def _match_firmware(
     devices: dict[str, dict[str, str]] = {}
     for record in server.registry.load().values():
         views = cached["devices"].get(record.serial, {})
-        saved = views.get("identity", views.get("health", {}))
-        health = saved.get("data", {})
-        if health.get("serial") != record.serial:
-            health = {}
+        health = _saved_identity(views, record.serial)
         information = health.get("device_information") or {}
         hardware_id = information.get("hardware_id", "")
         model = (
@@ -201,6 +198,17 @@ async def _scan_acap_catalog(request: _Request) -> object:
     return await request.server.catalog.scan()
 
 
+async def _read_applications(request: _Request) -> object:
+    """List the applications on all saved devices, from what was last read."""
+    return await request.server.application_checks.read(request.server)
+
+
+async def _check_applications(request: _Request) -> object:
+    """Start reading all saved devices, or one, and return the list as it is now."""
+    serial = request.device().serial if "device" in request.message else None
+    return await request.server.application_checks.start(request.server, serial)
+
+
 async def _available_packages(request: _Request) -> list[Package]:
     catalog = await request.server.catalog.read()
     if catalog["error"]:
@@ -254,6 +262,8 @@ async def _read_acap_install_candidates(request: _Request) -> object:
 
 
 CATALOG_COMMANDS = {
+    "applications/check": _Command(_check_applications, ACAP_SCAN_RUNNING),
+    "applications/overview": _Command(_read_applications, ACAP_SCAN_RUNNING),
     "acap/catalog": _Command(_read_acap_catalog, ACAP_SCAN_RUNNING),
     "acap/scan": _Command(_scan_acap_catalog, ACAP_SCAN_RUNNING),
     "device/acap-install-candidates": _Command(_read_acap_install_candidates),

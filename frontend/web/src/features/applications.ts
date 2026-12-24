@@ -500,6 +500,21 @@ export class ApplicationsController {
     await this.loadApplications(serial);
   }
 
+  /**
+   * Open the overview, and one application's details once it is listed. The
+   * reader may have gone elsewhere while the device was read.
+   */
+  async openApplication(serial: string, name: string): Promise<void> {
+    await this.openApplications(serial);
+    if (
+      this.host.state.selected === serial &&
+      this.applicationsOpen &&
+      !this.selectedApplication
+    )
+      this.selectedApplication =
+        this.applications?.find((app) => app.name === name) ?? null;
+  }
+
   async refreshApplications(serial: string): Promise<void> {
     if (
       this.applicationPending ||

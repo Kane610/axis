@@ -32,6 +32,8 @@ OWN_TEXT = "private transport detail"
 TIMEOUT_MESSAGES = {
     "acap/catalog": "ACAP scan is still running. Try again shortly.",
     "acap/scan": "ACAP scan is still running. Try again shortly.",
+    "applications/check": "ACAP scan is still running. Try again shortly.",
+    "applications/overview": "ACAP scan is still running. Try again shortly.",
     "device/acap-install-candidates": TIMEOUT,
     "device/acap-updates": TIMEOUT,
     "device/apis": TIMEOUT,

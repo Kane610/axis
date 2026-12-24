@@ -341,7 +341,49 @@ const event = (id, state, support) => ({
 });
 
 /** The answer to each command; a function gets the message. */
+const installed = (device, name, nice_name, version, other = {}) => ({
+  device,
+  name,
+  nice_name,
+  version,
+  status: "Running",
+  update: "",
+  reason: "",
+  ...other,
+});
+const readAt = Date.parse("2026-01-02T10:00:00Z");
+export const overview = {
+  folder: "/srv/acaps",
+  error: "",
+  remaining: 0,
+  applications: [
+    installed("A1", "objectanalytics", "AXIS Object Analytics", "1.10.0"),
+    installed("A1", "people_counter", "People Counter", "2.0.0", {
+      update: "3.0.0",
+    }),
+    installed("A2", "people_counter", "People Counter", "2.0.0", {
+      status: "Stopped",
+      reason: "Version 3.0.0 is built for armv7hf, not aarch64.",
+    }),
+  ],
+  packages: { people_counter: "3.0.0" },
+  devices: {
+    A1: { read_at: readAt, error: "", supported: true },
+    A2: {
+      read_at: readAt,
+      error: "Cannot reach the device. Check that it is powered on.",
+      supported: true,
+    },
+    A3: {
+      read_at: null,
+      error: "The device does not support applications.",
+      supported: false,
+    },
+  },
+};
 const ANSWERS = {
+  "applications/check": overview,
+  "applications/overview": overview,
   "acap/catalog": {
     folder: "/srv/acaps",
     packages: [candidate("counter", "3.1.0").package],
@@ -542,6 +584,10 @@ const openSettings = async (page, group) => {
 };
 const openUpdates = (page) =>
   page.getByRole("button", { name: "Updates", exact: true }).click();
+const openApplicationUpdates = async (page) => {
+  await openUpdates(page);
+  await press(page, "Applications");
+};
 const openInstall = async (page) => {
   await openView(page, "Applications");
   await press(page, "Install application");
@@ -835,6 +881,33 @@ export const SCREENS = [
       await openUpdates(page);
       await press(page, "All devices");
     },
+  ],
+  ["Updates, applications", openApplicationUpdates],
+  [
+    "Updates, all applications",
+    async (page) => {
+      await openApplicationUpdates(page);
+      await press(page, "All applications");
+    },
+  ],
+  [
+    "Updates, applications being read",
+    openApplicationUpdates,
+    {
+      "applications/check": {
+        ...overview,
+        folder: null,
+        remaining: 2,
+        applications: [],
+        devices: {},
+      },
+      "applications/overview": { ...overview, folder: null, remaining: 2 },
+    },
+  ],
+  [
+    "Updates, applications failed read",
+    openApplicationUpdates,
+    { "applications/check": fail("Cannot reach the server.") },
   ],
   [
     "Updates review",

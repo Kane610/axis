@@ -30,9 +30,14 @@ if TYPE_CHECKING:
 CLI_REQUEST_LOG = "run the command again with axis --trace"
 
 
-def report_error(exc: StorageError | operations.OperationError) -> None:
-    """Write a failure to stderr, then one thing to try when one fits."""
-    click.echo(f"Error: {exc}", err=True)
+def report_error(
+    exc: StorageError | operations.OperationError, device: str = ""
+) -> None:
+    """Write a failure to stderr, then one thing to try when one fits.
+
+    ``device`` names the device it is about, when a command reads several.
+    """
+    click.echo(f"Error: {device}: {exc}" if device else f"Error: {exc}", err=True)
     if isinstance(exc, operations.OperationError):
         hint = next_step(exc, request_log=CLI_REQUEST_LOG)
         if hint:
@@ -705,6 +710,7 @@ def launch(runtime: Runtime, command: click.Group) -> None:
         "accounts": "Accounts",
         "siren": "Sirens",
         "siren-config": "Siren config",
+        "applications": "Applications",
         "firmware": "Firmware",
     }
     stack: list[tuple[click.Group, list[str]]] = [(home, [])]

@@ -1,5 +1,6 @@
 """Test listing, starting, stopping, licensing, and removing device applications."""
 
+from dataclasses import replace
 from io import BytesIO
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
@@ -8,7 +9,8 @@ from aiohttp import web
 import pytest
 
 from app.application import operations
-from app.application.errors import OperationError
+from app.application.application_overview import DeviceApplications
+from app.application.errors import ErrorKind, OperationError
 from axis.errors import (
     Forbidden,
     PathNotFound,
@@ -22,6 +24,8 @@ from axis.models.applications.application import (
 from tests.http_route_mock import Route
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from app.application.records import DeviceRecord
     from axis.device import AxisDevice
 
@@ -118,6 +122,90 @@ async def test_application_support_through_real_handlers(
     assert result["supported"] is supported
     assert len(result["apis"]) == int(listed)
     assert parameter_calls == int(not listed)
+
+
+BASIC_DEVICE_INFO = (
+    "Brand",
+    "BuildDate",
+    "HardwareID",
+    "ProdFullName",
+    "ProdNbr",
+    "ProdShortName",
+    "ProdType",
+    "ProdVariant",
+    "Soc",
+    "SocSerialNumber",
+    "WebURL",
+)
+
+
+@pytest.fixture
+def camera(
+    record: DeviceRecord, aiohttp_server
+) -> Callable[..., Awaitable[DeviceRecord]]:
+    """Start servers that answer like devices, each with a saved record."""
+
+    async def start(
+        serial: str, *, reports: str = "", login: int = 200, listing: int = 200
+    ) -> DeviceRecord:
+        information = dict.fromkeys(BASIC_DEVICE_INFO, "") | {
+            "Architecture": "aarch64",
+            "SerialNumber": reports or serial,
+            "Version": "12.10.70",
+        }
+
+        async def answer(request: web.Request) -> web.Response:
+            if login != 200:
+                return web.Response(status=login)
+            if request.path == "/axis-cgi/basicdeviceinfo.cgi":
+                return web.json_response(
+                    {
+                        "apiVersion": "1.3",
+                        "context": "",
+                        "data": {"propertyList": information},
+                    }
+                )
+            return web.Response(
+                status=listing,
+                text='<reply result="ok"><application Name="vmd" NiceName="Motion" '
+                'Version="4.5.8" Status="Running"/></reply>',
+            )
+
+        app = web.Application()
+        app.router.add_route("*", "/{path:.*}", answer)
+        server = await aiohttp_server(app)
+        config = replace(
+            record.config, host=server.host, port=server.port, web_proto="http"
+        )
+        return replace(record, serial=serial, config=config)
+
+    return start
+
+
+async def test_reads_the_applications_of_several_devices(
+    camera: Callable[..., Awaitable[DeviceRecord]],
+) -> None:
+    """A device that fails says why, and the others are still read, in order."""
+    found, failed = await operations.read_applications(
+        [
+            await camera("LAST"),
+            await camera("LOCKED", login=401),
+            await camera("RELAY", listing=404),
+            await camera("MOVED", reports="ANOTHER"),
+            await camera("FIRST"),
+        ]
+    )
+    assert [device.serial for device in found] == ["LAST", "FIRST"]
+    (application,) = found[0].applications
+    assert found[0] == DeviceApplications("LAST", "aarch64", "12.10.70", [application])
+    assert application["name"] == "vmd"
+    assert application["version"] == "4.5.8"
+    assert {serial: error.kind for serial, error in failed.items()} == {
+        "LOCKED": ErrorKind.AUTHENTICATION,
+        "RELAY": ErrorKind.UNSUPPORTED,
+        "MOVED": ErrorKind.CONFLICT,
+    }
+    assert str(failed["RELAY"]) == "The device does not support applications."
 
 
 async def test_list_applications_uses_direct_read(

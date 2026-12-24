@@ -3,7 +3,7 @@
 import asyncio
 from datetime import UTC, datetime
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.application.errors import StorageError
 from app.web.server.coordination import _WebResult
@@ -24,6 +24,13 @@ async def _read_device_cache(
     except StorageError as err:
         return _WebResult({"views": {}}, f"Saved view data is unavailable: {err}")
     return {"views": views}
+
+
+def _saved_identity(views: dict[str, Any], serial: str) -> dict[str, Any]:
+    """Return what was last read about a device, or nothing if another answered."""
+    saved = views.get("identity", views.get("health", {}))
+    identity: dict[str, Any] = saved.get("data", {})
+    return identity if identity.get("serial") == serial else {}
 
 
 def _cache_view_data(view: str, result: object) -> object:

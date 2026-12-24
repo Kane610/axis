@@ -194,7 +194,9 @@ published library contains nothing from the app.
 | Reusable application read or mutation workflow | The feature's module in `frontend/app/application/operations/`, for example `ports.py`; shared connection and redaction helpers are in `connection.py` |
 | Count the device HTTP requests a piece of work sends, for diagnostics | `frontend/app/application/diagnostics.py` |
 | Keep device connections open between a long-running application's reads | `frontend/app/application/sessions.py` |
+| Do the same work for many devices, a few at a time | `frontend/app/application/concurrency.py` |
 | Firmware batch scheduling and post-upgrade verification | `frontend/app/application/firmware_updates.py` |
+| Compare the applications on several devices with the package folder, without contacting a device | `frontend/app/application/application_overview.py` |
 | Public firmware repository lookup, version discovery, and release listings | `frontend/app/application/firmware_online.py` |
 | Download, inspect, and publish pinned firmware images without installing them | `frontend/app/application/firmware_download.py` |
 | Validate and describe account changes without device access or passwords | `frontend/app/application/accounts.py` |
@@ -205,6 +207,7 @@ published library contains nothing from the app.
 | CLI arguments, completion, secret input, confirmation, rendering | `frontend/app/cli/` |
 | Local web server, WebSocket API, packaged frontend | `frontend/app/web/` |
 | Web command: its handler, and its text for a timeout or an unreachable device | One entry in a command table; see `frontend/app/web/server/commands.py` |
+| Read and save a device view on the web server's own initiative, for one device or all | `_refresh_view` in `frontend/app/web/server/device_commands.py`, with `for_each` for several |
 | Web connection lifecycle, top-level navigation, and feature composition | `frontend/web/src/app.ts` |
 | Per-device view data, read lifecycle, cache hydration, and status | `frontend/web/src/controllers/` |
 | Web feature workflows, drafts, actions, and feature-specific presentation | `frontend/web/src/features/` |
@@ -284,6 +287,7 @@ adding a feature to either of them:
 | Describe connections and read results | `app.application.records` | `ConnectionSettings`, `DeviceRecord`, `DeviceSummary`, `DiscoverySnapshot`, `HealthSnapshot` |
 | Save and select local registrations | `app.application.storage` | `DeviceRegistry`, `default_config_path` |
 | Identify a device or read its information | `app.application.operations` | `identify`, `read_health`, `list_apis`, `list_interfaces`, `read_interface`, `parameters`, `list_events`, `list_accounts` |
+| Read the applications on several devices, and compare them with a folder of packages | `app.application.operations`, `app.application.application_overview` | `read_applications`, `compare_applications`, `newest_packages` |
 | Receive live events | `app.application.operations` | `listen` |
 | Validate and review account changes | `app.application.accounts` | `validate_account_username`, `prepare_account_change`, `AccountChange`, `AccountChangeResult` |
 | Execute an approved account change | `app.application.operations` | `apply_account_change` |

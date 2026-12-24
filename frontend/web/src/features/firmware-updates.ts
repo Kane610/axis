@@ -62,6 +62,8 @@ function modelKey(model: string): string {
 export class FirmwareUpdatesController {
   readonly online: OnlineFirmwareController;
   open = false;
+  /** The part of the Updates dialog that is shown. */
+  part: "firmware" | "applications" = "firmware";
   connected = false;
   showAll = false;
   mode: "sequential" | "parallel" = "sequential";
@@ -176,6 +178,7 @@ export class FirmwareUpdatesController {
       this,
       [
         "open",
+        "part",
         "connected",
         "showAll",
         "mode",

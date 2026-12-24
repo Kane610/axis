@@ -33,6 +33,7 @@ from app.application.operations.applications import (
     control_application,
     list_applications,
     manage_application_license,
+    read_applications,
     set_application_policy,
 )
 from app.application.operations.connection import normalize_payload
@@ -129,6 +130,7 @@ __all__ = [
     "prepare_account_change",
     "probe_device",
     "probe_json_api",
+    "read_applications",
     "read_architecture",
     "read_configuration_documentation",
     "read_configuration_resource",

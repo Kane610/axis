@@ -18,6 +18,7 @@ from click.testing import CliRunner, Result
 import pytest
 
 from app.application import operations
+from app.application.application_overview import DeviceApplications
 from app.application.diagnostics import (
     DeviceRequest,
     RequestLog,
@@ -31,6 +32,8 @@ from app.cli import commands
 from app.cli.commands import Runtime, cli
 from app.web import server as web_server
 from app.web.server.access import WebAccess
+
+from tests.app.application.helpers import create_package
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -155,6 +158,8 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["siren-config", "profile", "function-add"],
         ["siren-config", "profile", "function-remove"],
         ["siren-config", "profile", "function-set"],
+        ["applications"],
+        ["applications", "list"],
         ["firmware"],
         ["firmware", "releases"],
         ["firmware", "download"],
@@ -1846,6 +1851,115 @@ def test_siren_config_write_interrupted(runtime: Runtime) -> None:
 
 
 FIRMWARE_FOLDER = ROOTS[0] + "M123/"
+
+
+def counter(serial: str, version: str) -> DeviceApplications:
+    """Describe a device that suits the packages of ``create_package``."""
+    app = {
+        "name": "example",
+        "nice_name": "Example",
+        "version": version,
+        "status": "Running",
+    }
+    return DeviceApplications(serial, "armv7hf", "12.10", [app])
+
+
+@pytest.fixture
+def two_devices(runtime: Runtime, tmp_path: Path) -> Runtime:
+    """Save a second device, and put one package in the ACAP folder."""
+    runtime.registry.upsert(
+        DeviceRecord("SECOND", ConnectionSettings("second.local", "root", "secret"))
+    )
+    folder = tmp_path / "packages"
+    folder.mkdir()
+    create_package(folder / "example.eap", signed=True)
+    (folder / "broken.eap").write_bytes(b"not a package")
+    runtime.registry.update_web_settings(None, str(folder))
+    return runtime
+
+
+def test_applications_of_all_devices(two_devices: Runtime) -> None:
+    """Compare every saved device with the folder, without asking which device."""
+    read = AsyncMock(
+        return_value=([counter("SERIAL", "1.0.0"), counter("SECOND", "2.0.0")], {})
+    )
+    with patch.object(operations, "read_applications", read):
+        table = invoke(two_devices, ["applications", "list"])
+        listed = invoke(two_devices, ["applications", "list", "--json"])
+    assert [record.serial for record in read.await_args.args[0]] == ["SERIAL", "SECOND"]
+    assert table.exit_code == listed.exit_code == 0
+    assert [line.split() for line in table.stdout.splitlines()] == [
+        ["application", "version", "update", "device", "status", "note"],
+        ["Example", "1.0.0", "2.0.0", "front", "door", "Running"],
+        ["Example", "2.0.0", "SECOND", "Running"],
+    ]
+    assert table.stderr.startswith("Skipped broken.eap: ")
+    assert json.loads(listed.stdout)[0] == {
+        "device": "SERIAL",
+        "name": "example",
+        "nice_name": "Example",
+        "version": "1.0.0",
+        "status": "Running",
+        "update": "2.0.0",
+        "reason": "",
+        "alias": "front door",
+    }
+
+
+def test_applications_of_one_device(two_devices: Runtime) -> None:
+    """Read only the device that is named, or selected in the guided menus."""
+    read = AsyncMock(return_value=([counter("SECOND", "1.0.0")], {}))
+    with patch.object(operations, "read_applications", read):
+        invoke(two_devices, ["applications", "list", "--device", "SECOND"])
+        two_devices.interactive, two_devices.selected = True, "SERIAL"
+        invoke(two_devices, ["applications", "list"])
+    assert [
+        [record.serial for record in call.args[0]] for call in read.await_args_list
+    ] == [["SECOND"], ["SERIAL"]]
+
+
+def test_applications_when_some_devices_fail(two_devices: Runtime) -> None:
+    """Print what was read, name each device that failed, and exit with 1."""
+    refused = operations.OperationError("Refused.", kind="authentication")
+    unsupported = operations.OperationError("No applications.", kind="unsupported")
+    args = ["applications", "list", "--json"]
+    with patch.object(operations, "read_applications", AsyncMock()) as read:
+        read.return_value = ([counter("SECOND", "2.0.0")], {"SERIAL": refused})
+        some = invoke(two_devices, args)
+        read.return_value = ([], {"SERIAL": refused, "SECOND": unsupported})
+        every = invoke(two_devices, args)
+        read.return_value = ([], {"SERIAL": unsupported, "SECOND": unsupported})
+        none = invoke(two_devices, args)
+        read.return_value = ([], {"SERIAL": refused})
+        one = invoke(two_devices, [*args, "--device", "SERIAL"])
+    assert some.exit_code == every.exit_code == 1
+    assert [row["device"] for row in json.loads(some.stdout)] == ["SECOND"]
+    assert (
+        "Error: front door: Refused.\n"
+        "Next step: Check the username and password for this device.\n"
+        "Error: Could not read 1 of 2 devices.\n"
+    ) in some.stderr
+    # A device without applications is no failure, but a failure prints no list.
+    assert every.stdout == ""
+    assert "SECOND: No applications.\n" in every.stderr
+    assert none.exit_code == 0
+    assert json.loads(none.stdout) == []
+    assert one.exception is refused
+
+
+def test_applications_without_packages_to_compare(
+    runtime: Runtime, tmp_path: Path
+) -> None:
+    """Still list the applications when the folder is missing or not chosen."""
+    read = AsyncMock(return_value=([counter("SERIAL", "1.0.0")], {}))
+    with patch.object(operations, "read_applications", read):
+        unset = invoke(runtime, ["applications", "list"])
+        runtime.registry.update_web_settings(None, str(tmp_path / "missing"))
+        missing = invoke(runtime, ["applications", "list"])
+    assert unset.exit_code == missing.exit_code == 0
+    assert "Example" in unset.stdout
+    assert "No ACAP folder is configured" in unset.stderr
+    assert "Newer versions are not shown: Cannot read ACAP folder" in missing.stderr
 
 
 def firmware_repository(failure: Exception | None = None) -> AsyncMock:

@@ -149,19 +149,19 @@ export const appStyles = css`
     gap: var(--axis-space-2);
     margin-inline-start: auto;
   }
-  .device-views {
+  .view-tabs {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: thin;
   }
-  .device-views axis-button {
+  .view-tabs axis-button {
     flex: none;
   }
-  .device-views axis-button::part(base) {
+  .view-tabs axis-button::part(base) {
     border-color: transparent;
     background: transparent;
   }
-  .device-views axis-button.active::part(base) {
+  .view-tabs axis-button.active::part(base) {
     border-color: var(--axis-color-border);
     background: var(--axis-color-surface-muted);
     color: var(--axis-color-primary);

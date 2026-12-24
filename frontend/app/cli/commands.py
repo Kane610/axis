@@ -20,8 +20,11 @@ import click
 from click.shell_completion import CompletionItem, ZshComplete, add_completion_class
 
 from app.application import operations
+from app.application.acap_catalog import Package, PackageError, scan_folder
+from app.application.application_overview import compare_applications
 from app.application.diagnostics import RequestLog, record_device_requests
 from app.application.discovery import discover_axis_devices
+from app.application.errors import ErrorKind
 from app.application.firmware_download import download_firmware
 from app.application.firmware_online import OnlineFirmware
 from app.application.storage import (
@@ -1850,6 +1853,85 @@ def siren_config_profile_function_set(
         ),
     )
     render({"status": "changed", "profile": profile, "function": function}, as_json)
+
+
+@cli.group()
+def applications() -> None:
+    """See which applications (ACAPs) are installed on your devices."""
+
+
+def folder_packages(runtime: Runtime) -> list[Package]:
+    """Inspect the packages in the ACAP folder, and say on stderr what is missing."""
+    folder = runtime.registry.web_acap_folder()
+    if not folder:
+        click.echo(
+            "No ACAP folder is configured, so newer versions are not shown. "
+            "Choose one in the web interface's Server settings.",
+            err=True,
+        )
+        return []
+    try:
+        catalog = scan_folder(folder)
+    except PackageError as exc:
+        click.echo(f"Newer versions are not shown: {exc}", err=True)
+        return []
+    for error in catalog["errors"]:
+        click.echo(f"Skipped {error['filename']}: {error['message']}", err=True)
+    return [Package(**entry) for entry in catalog["packages"]]
+
+
+@applications.command("list")
+@device_option
+@json_option
+@click.pass_obj
+def applications_list(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """List installed applications on all saved devices, or on one with --device.
+
+    The update column names the newest version in the ACAP folder that suits the
+    device. The folder is the one set in the web interface's Server settings.
+    Nothing is installed.
+    """
+    chosen = device or (runtime.selected if runtime.interactive else None)
+    records = (
+        [runtime.device(chosen)] if chosen else list(runtime.registry.load().values())
+    )
+    packages = folder_packages(runtime)
+    found, failed = runtime.run(operations.read_applications(records))
+    if chosen and failed:
+        raise failed[records[0].serial]
+    aliases = {record.serial: record.alias for record in records}
+    errors = {
+        serial: error
+        for serial, error in failed.items()
+        if error.kind != ErrorKind.UNSUPPORTED
+    }
+    rows = compare_applications(found, packages)
+    if found or not errors:
+        render(
+            [{**row.public(), "alias": aliases[row.device]} for row in rows]
+            if as_json
+            else [
+                {
+                    "application": row.nice_name or row.name,
+                    "version": row.version,
+                    "update": row.update,
+                    "device": aliases[row.device] or row.device,
+                    "status": row.status,
+                    "note": row.reason,
+                }
+                for row in rows
+            ],
+            as_json,
+        )
+    for serial, error in failed.items():
+        name = aliases[serial] or serial
+        if serial in errors:
+            interactive.report_error(error, name)
+        else:
+            click.echo(f"{name}: {error}", err=True)
+    if errors:
+        msg = f"Could not read {len(errors)} of {len(records)} devices."
+        raise click.ClickException(msg)
 
 
 @cli.group()

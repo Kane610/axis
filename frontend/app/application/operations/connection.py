@@ -142,6 +142,13 @@ def _row(value: object, password: str) -> dict[str, object]:
     return {str(key): item for key, item in result.items()}
 
 
+def _architecture(device: AxisDevice) -> str:
+    """Return the hardware architecture that ``_identity`` read."""
+    if device.vapix.basic_device_info.initialized:
+        return device.vapix.basic_device_info["0"].architecture
+    return device.vapix.params.property_handler["0"].system_architecture
+
+
 async def _refused_login(device: AxisDevice, message: str) -> OperationError | None:
     """Return ``message`` as a login failure if the device refuses the login.
 

@@ -3,16 +3,22 @@
 import asyncio
 from typing import IO, TYPE_CHECKING, Literal
 
+from app.application.application_overview import DeviceApplications
+from app.application.concurrency import for_each
 from app.application.errors import ErrorKind, OperationError, _failure
+from axis.errors import PathNotFound
 from axis.models.applications.application import ApplicationControlError
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from app.application.records import DeviceRecord
     from axis.device import AxisDevice
 
 from app.application.operations.connection import (
     RESTART_PREFLIGHT_TIMEOUT,
     RESTART_REQUEST_TIMEOUT,
+    _architecture,
     _device,
     _identity,
     _row,
@@ -40,8 +46,58 @@ async def application_support(record: DeviceRecord) -> dict[str, object]:
 async def list_applications(record: DeviceRecord) -> list[dict[str, object]]:
     """Read installed applications without initializing unrelated interfaces."""
     async with _device(record.config) as device:
+        return await _installed(device)
+
+
+async def _installed(device: AxisDevice) -> list[dict[str, object]]:
+    try:
         applications = await device.vapix.applications.list_applications()
-        return [_row(app, device.config.password) for app in applications.values()]
+    except PathNotFound:
+        msg = "The device does not support applications."
+        raise OperationError(msg, kind=ErrorKind.UNSUPPORTED) from None
+    return [_row(app, device.config.password) for app in applications.values()]
+
+
+async def read_applications(
+    records: Sequence[DeviceRecord],
+) -> tuple[list[DeviceApplications], dict[str, OperationError]]:
+    """Read the applications on several devices, with what decides which packages suit.
+
+    A few devices are read at a time. One that fails does not stop the others:
+    its error is in the second result, under its serial. Both keep the order of
+    ``records``.
+    """
+    found: dict[str, DeviceApplications] = {}
+    failed: dict[str, OperationError] = {}
+
+    async def read(record: DeviceRecord) -> None:
+        try:
+            found[record.serial] = await _read_applications(record)
+        except OperationError as exc:
+            failed[record.serial] = exc
+
+    await for_each(records, read)
+    serials = [record.serial for record in records]
+    return (
+        [found[serial] for serial in serials if serial in found],
+        {serial: failed[serial] for serial in serials if serial in failed},
+    )
+
+
+async def _read_applications(record: DeviceRecord) -> DeviceApplications:
+    """Read one device's applications after checking that it is the saved one."""
+    async with _device(record.config) as device:
+        await _identity(device)
+        if device.vapix.serial_number.strip() != record.serial:
+            msg = "Connected device identity differs from the saved target."
+            raise OperationError(msg, kind=ErrorKind.CONFLICT)
+        password = device.config.password
+        return DeviceApplications(
+            record.serial,
+            _text(_architecture(device), password).strip(),
+            _text(device.vapix.firmware_version, password).strip(),
+            await _installed(device),
+        )
 
 
 async def control_application(
