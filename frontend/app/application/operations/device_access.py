@@ -4,7 +4,12 @@ from dataclasses import fields
 from datetime import UTC, datetime
 
 from app.application.errors import ErrorKind, OperationError
-from app.application.operations.connection import _device, _identity, _text
+from app.application.operations.connection import (
+    _architecture,
+    _device,
+    _identity,
+    _text,
+)
 from app.application.records import ConnectionSettings, DeviceRecord, HealthSnapshot
 
 
@@ -62,10 +67,7 @@ async def read_architecture(record: DeviceRecord) -> str:
         if device.vapix.serial_number.strip() != record.serial:
             msg = "Connected device identity differs from the saved target."
             raise OperationError(msg, kind=ErrorKind.CONFLICT)
-        if device.vapix.basic_device_info.initialized:
-            architecture = device.vapix.basic_device_info["0"].architecture
-        else:
-            architecture = device.vapix.params.property_handler["0"].system_architecture
+        architecture = _architecture(device)
         if not isinstance(architecture, str) or not architecture.strip():
             msg = "The device did not report its hardware architecture."
             raise OperationError(msg, kind=ErrorKind.RESPONSE)
