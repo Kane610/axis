@@ -8,12 +8,15 @@ import xmltodict
 
 from ..api import ApiItem, ApiRequest, ApiResponse
 from .event import (
+    DEFAULT_STATE_ITEM,
     EVENT_OPERATION,
     EVENT_SOURCE,
     EVENT_SOURCE_IDX,
     EVENT_TOPIC,
     EVENT_VALUE,
     TOPIC_TO_INACTIVE_STATE,
+    TOPIC_TO_SOURCE_ITEM,
+    TOPIC_TO_STATE_ITEM,
     Event,
     EventOperation,
     EventTopic,
@@ -233,13 +236,13 @@ class EventInstanceData:
         return raw_items
 
 
-def _extract_source_values(source: EventInstanceSource) -> tuple[str, list[str]]:
-    """Extract the source name and source values.
-
-    Keep behavior aligned with event stream parsing by selecting the first source item
-    when multiple source items exist.
-    """
-    return source.name, list(source.values)
+def _preferred_item(
+    items: tuple[EventInstanceSimpleItem, ...], name: str | None
+) -> EventInstanceSimpleItem | None:
+    """Return the item with a name, or else the first, as when an event is received."""
+    return next(
+        (item for item in items if item.name == name), items[0] if items else None
+    )
 
 
 def _inactive_state(topic: str, item: EventInstanceSimpleItem | None) -> str:
@@ -354,20 +357,25 @@ class EventInstance(ApiItem):
 
         Topics are preserved exactly as declared, and every event starts inactive.
         """
-        source_name, source_values = _extract_source_values(self.source)
-        state_value = _inactive_state(self.topic, self.data.state_item)
+        source = _preferred_item(
+            self.source.items, TOPIC_TO_SOURCE_ITEM.get(self.topic)
+        )
+        state = _preferred_item(
+            self.data.items, TOPIC_TO_STATE_ITEM.get(self.topic, DEFAULT_STATE_ITEM)
+        )
+        state_value = _inactive_state(self.topic, state)
 
         return [
             Event.decode(
                 {
                     EVENT_OPERATION: EventOperation.INITIALIZED,
                     EVENT_TOPIC: self.topic,
-                    EVENT_SOURCE: source_name,
+                    EVENT_SOURCE: source.name if source else "",
                     EVENT_SOURCE_IDX: source_value,
                     EVENT_VALUE: state_value,
                 }
             )
-            for source_value in source_values
+            for source_value in (source.values if source else ()) or ("",)
         ]
 
 

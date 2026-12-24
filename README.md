@@ -111,6 +111,55 @@ The feature follows the
 [VAPIX I/O port API](https://developer.axis.com/vapix/network-video/input-and-outputs/)
 documentation and has not been tested on a real device yet.
 
+### Events of intercoms
+
+An intercom sends events about its calls, keypad, card reader, door, and entry list.
+`event.state` is the value that says what happened, and `event.values` has all of
+them, such as the other party of a call:
+
+| `EventTopic` | `event.state` |
+| --- | --- |
+| `CALL_STATE` | A `CallState`: idle, calling, ringing, or active |
+| `CALL_STATE_CHANGE` | A `CallStateChangeReason`, such as no answer |
+| `CALL_DTMF` | The call in which a code was entered; `event.id` is the DTMF event |
+| `CALL_NETWORK_QUALITY` | The device's `WarningLevel` for a call |
+| `CALL_INCOMING_VIDEO`, `INTERCOM_INCOMING_VIDEO` | The device's `VideoRelay` for a call |
+| `INTERCOM_CALL_STATE`, `INTERCOM_CALL_SESSION` | The state of a call, with the contact in `event.values` |
+| `INTERCOM_MAIN_STATE` | A `MainState`: idle, keying, or in conversation, with `Presence` in `event.values` |
+| `INTERCOM_KEYPAD_STATE` | A `KeypadState`: what the keypad waits for |
+| `INTERCOM_KEY_PIN` | The code that was entered |
+| `INTERCOM_RFID`, `INTERCOM_RFID_LONG` | The ID of a card, and of a card that is held longer, with its number and type in `event.values` |
+| `INTERCOM_ENTRY_LIST_GRANTED`, `_DENIED`, `_CUSTOM` | The ID of the credential in the entry list |
+| `INTERCOM_DOOR_STATE` | `0` or `1` |
+| `INTERCOM_CONFIGURATION_CHANGED`, `INTERCOM_RFID_UART` | None; the event itself is the message |
+
+`CallState` and `CallStateChangeReason` are in `axis.models.call_service`, and
+`MainState` and `KeypadState` in `axis.models.intercom`. Axis can add values, and
+`event.state` then has the device's own text.
+
+Pressing the call button makes a call, so an integration can use it as a doorbell.
+`is_tripped` is true from the first ring until the call has ended. Look for the
+calling state, so that it does not ring again when somebody answers:
+
+```python
+from axis.models.call_service import CallState
+from axis.models.event import EventTopic
+
+
+def on_call(event):
+    if event.state == CallState.CALLING:
+        print("Somebody is at the door")
+
+
+device.event.subscribe(on_call, topic_filter=EventTopic.CALL_STATE)
+```
+
+No call comes if the button is turned off or has nobody to call. The topics and
+their values come from the event declarations of a real intercom and from the
+[Call service](https://developer.axis.com/vapix/intercom/call-service-api/) and
+[Intercom service](https://developer.axis.com/vapix/intercom/intercom-service/)
+documentation. No call has been followed on a real device yet.
+
 ### Firmware management
 
 The device library exposes `device.vapix.firmware_management` for status,

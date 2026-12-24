@@ -29,9 +29,27 @@ class EventTopic(enum.StrEnum):
     AIR_QUALITY_METADATA = "tnsaxis:AirQualityMonitor/Metadata"
     AIR_QUALITY_VAPING = "tnsaxis:AirQualityMonitor/Vaping"
     AUDIO_CLASSIFICATION = "tnsaxis:AudioClassification"
+    CALL_DTMF = "tnsaxis:Call/DTMF"
+    CALL_INCOMING_VIDEO = "tnsaxis:Call/IncomingVideo"
+    CALL_NETWORK_QUALITY = "tnsaxis:Call/NetworkQuality"
+    CALL_STATE = "tnsaxis:Call/State"
+    CALL_STATE_CHANGE = "tnsaxis:Call/StateChange"
     DAY_NIGHT_VISION = "tns1:VideoSource/tnsaxis:DayNightVision"
     FENCE_GUARD = "tnsaxis:CameraApplicationPlatform/FenceGuard"
+    INTERCOM_CALL_SESSION = "tns1:Device/tnsaxis:Intercom/CallSession"
+    INTERCOM_CALL_STATE = "tns1:Device/tnsaxis:Intercom/CallState"
+    INTERCOM_CONFIGURATION_CHANGED = "tns1:Configuration/tnsaxis:Intercom/Changed"
     INTERCOM_DOOR_STATE = "tns1:Device/tnsaxis:Intercom/DoorState"
+    INTERCOM_ENTRY_LIST_CUSTOM = "tns1:Device/tnsaxis:Intercom/ELCustom"
+    INTERCOM_ENTRY_LIST_DENIED = "tns1:Device/tnsaxis:Intercom/ELAccessDenied"
+    INTERCOM_ENTRY_LIST_GRANTED = "tns1:Device/tnsaxis:Intercom/ELAccessGranted"
+    INTERCOM_INCOMING_VIDEO = "tns1:Device/tnsaxis:Intercom/IncomingVideo"
+    INTERCOM_KEY_PIN = "tns1:Device/tnsaxis:Intercom/KeyPin"
+    INTERCOM_KEYPAD_STATE = "tns1:Device/tnsaxis:Intercom/KeypadState"
+    INTERCOM_MAIN_STATE = "tns1:Device/tnsaxis:Intercom/MainState"
+    INTERCOM_RFID = "tns1:Device/tnsaxis:Intercom/RFID"
+    INTERCOM_RFID_LONG = "tns1:Device/tnsaxis:Intercom/RFIDLong"
+    INTERCOM_RFID_UART = "tns1:Device/tnsaxis:Intercom/RFID_UART"
     LIGHT_STATUS = "tns1:Device/tnsaxis:Light/Status"
     LOITERING_GUARD = "tnsaxis:CameraApplicationPlatform/LoiteringGuard"
     MOTION_DETECTION = "tns1:VideoAnalytics/tnsaxis:MotionDetection"
@@ -62,13 +80,52 @@ TOPIC_TO_STATE = {
     EventTopic.RELAY: "active",
 }
 
-KNOWN_FALSE_STATES = {"", "0", "false", "inactive", "low", "off"}
+KNOWN_FALSE_STATES = {
+    "",
+    "0",
+    "false",
+    "idle",
+    "inactive",
+    "ksm_idle",  # An intercom's keypad
+    "low",
+    "msm_idle",  # An intercom's main state
+    "off",
+}
 KNOWN_TRUE_STATES = {"1", "active", "high", "on", "true"}
 
 TOPIC_TO_INACTIVE_STATE = {
+    EventTopic.CALL_STATE: "Idle",
+    EventTopic.INTERCOM_KEYPAD_STATE: "KSM_IDLE",
+    EventTopic.INTERCOM_MAIN_STATE: "MSM_IDLE",
     EventTopic.LIGHT_STATUS: "OFF",
     EventTopic.RELAY: "inactive",
 }
+
+# The source item that identifies an event, for topics where it is not the first.
+# Devices do not send items in a documented order, so name it for each new topic
+# with several.
+TOPIC_TO_SOURCE_ITEM: dict[str, str] = {
+    EventTopic.AIR_QUALITY_ALARM.value: "source",
+    EventTopic.INTERCOM_KEY_PIN.value: "Source",
+}
+
+# The data item that is the state, for topics with several. Others use "active",
+# or else the first. All of them are in ``Event.values``.
+TOPIC_TO_STATE_ITEM: dict[str, str] = {
+    EventTopic.CALL_INCOMING_VIDEO.value: "VideoRelay",
+    EventTopic.CALL_NETWORK_QUALITY.value: "WarningLevel",
+    EventTopic.CALL_STATE_CHANGE.value: "Reason",
+    EventTopic.INTERCOM_CALL_SESSION.value: "State",
+    EventTopic.INTERCOM_CALL_STATE.value: "CallState",
+    EventTopic.INTERCOM_ENTRY_LIST_CUSTOM.value: "CredentialId",
+    EventTopic.INTERCOM_ENTRY_LIST_DENIED.value: "CredentialId",
+    EventTopic.INTERCOM_ENTRY_LIST_GRANTED.value: "CredentialId",
+    EventTopic.INTERCOM_INCOMING_VIDEO.value: "VideoRelay",
+    EventTopic.INTERCOM_MAIN_STATE.value: "State",
+    EventTopic.INTERCOM_RFID.value: "UID",
+    EventTopic.INTERCOM_RFID_LONG.value: "UID",
+}
+DEFAULT_STATE_ITEM = "active"
 
 EVENT_OPERATION = "operation"
 EVENT_SOURCE = "source"
@@ -120,16 +177,21 @@ def extract_name_value(
 
 def preferred_source(topic: str) -> str | None:
     """Return the source item identifying events of topics with several sources."""
-    if topic == EventTopic.AIR_QUALITY_ALARM:
-        return "source"
-    return None
+    return TOPIC_TO_SOURCE_ITEM.get(topic)
 
 
 def select_source(topic: str, source: dict[str, Any]) -> tuple[str, Any]:
     """Return the preferred or first source name and value of a JSON event."""
-    if (prefer := preferred_source(topic)) is not None and prefer in source:
+    if (prefer := TOPIC_TO_SOURCE_ITEM.get(topic)) is not None and prefer in source:
         return prefer, source[prefer]
     return next(iter(source.items()), ("", ""))
+
+
+def select_state(topic: str, data: dict[str, Any]) -> tuple[str, Any]:
+    """Return the preferred or first data name and value of a JSON event."""
+    if (prefer := TOPIC_TO_STATE_ITEM.get(topic, DEFAULT_STATE_ITEM)) in data:
+        return prefer, data[prefer]
+    return next(iter(data.items()), ("", ""))
 
 
 def extract_values(
@@ -270,7 +332,7 @@ class Event:
         if not stream or not any(key != "xmlns" for key in stream):
             return cls._decode_from_dict({})
 
-        topic = traverse(raw, TOPIC)
+        topic = traverse(raw, TOPIC) or ""  # An event can lack its topic
         operation = traverse(raw, OPERATION)
 
         source = source_idx = ""
@@ -280,7 +342,9 @@ class Event:
         data_type = data_value = ""
         values = {}
         if match := traverse(raw, DATA):
-            data_type, data_value = extract_name_value(match, "active")
+            data_type, data_value = extract_name_value(
+                match, TOPIC_TO_STATE_ITEM.get(topic, DEFAULT_STATE_ITEM)
+            )
             values = extract_values(match)
 
         return cls._decode_from_dict(

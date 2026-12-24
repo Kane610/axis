@@ -604,6 +604,21 @@ def __post_init__(self) -> None:
 - Always normalize the parsed root to a `dict` before traversing — never assume a fixed shape.
 - Use the `traverse()` helper in [`axis/models/events/event.py`](axis/models/events/event.py) for nested key access.
 
+To support a new event topic, add it to `EventTopic` in the same file, and to the
+tables below it when they apply. RTSP, WebSocket, MQTT and the events made from a
+device's declarations all read them, so a topic means the same everywhere:
+
+- `TOPIC_TO_SOURCE_ITEM` and `TOPIC_TO_STATE_ITEM`, when its events have several
+  source or data items. Name the one that identifies the event and the one that is
+  its state. Never rely on the order in which a device sends them.
+- `KNOWN_FALSE_STATES`, when it has a word of its own for that nothing goes on,
+  and `TOPIC_TO_INACTIVE_STATE`, so that an event made from a declaration starts
+  there.
+
+Use what a device really sends as test data: `axis events listen --all --json` for
+events, and `axis events list --json` for declarations. Leave out serial numbers
+and IDs that belong to the device.
+
 ### Type annotations
 
 All code must pass strict `mypy` (see `[tool.mypy]` in `pyproject.toml`). Key requirements:
