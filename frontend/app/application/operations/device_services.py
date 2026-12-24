@@ -1,4 +1,4 @@
-"""Read and change an intercom through its device services.
+"""Read and change a device through its Intercom service and its Call service.
 
 A device service has many methods that work alike, so they stand in a table
 instead of having an operation each: ``read_device_service`` calls the methods
@@ -45,29 +45,65 @@ type Arguments = dict[str, Any]
 
 
 @dataclass(frozen=True)
+class Part:
+    """A method that a view of the service reads, and what it needs of the answer."""
+
+    method: str
+    name: str = ""
+    """The field of the answer to show, or all of it."""
+    needs: str = ""
+    """The capability that a device has to have for it."""
+    required: bool = False
+    """The view has nothing to show without it, so a refusal is an error."""
+
+
+@dataclass(frozen=True)
 class DeviceService:
-    """The methods of one service, and what the changes do."""
+    """The methods of one service, what the changes do, and what a view reads."""
 
     title: str
+    parts: Mapping[str, Part]
+    """By their names in the view. The capabilities come first."""
     reads: frozenset[str]
     changes: Mapping[str, str]
     """What each method does, as in "The device refused to change the settings"."""
-    current: Mapping[str, tuple[str, Callable[[Arguments], Arguments]]] = field(
-        default_factory=dict
+    current: Mapping[str, tuple[str, Callable[[Arguments, Arguments], Arguments]]] = (
+        field(default_factory=dict)
     )
-    """For methods that take a password: how to read what the device has now, in the
-    form of the method's arguments."""
+    """For methods that take a password: how to read what the device has now, and how
+    to put it in the form of the method's arguments."""
 
 
-def _access(reply: Arguments) -> Arguments:
+CAPABILITIES = Part("GetServiceCapabilities", "Capabilities", required=True)
+
+
+def _same(reply: Arguments, arguments: Arguments) -> Arguments:
+    """Use an answer that has the form of the arguments as it is."""
+    return reply
+
+
+def _access(reply: Arguments, arguments: Arguments) -> Arguments:
     """Take the login to the door controller out of all settings."""
     reader = reply.get("Configuration", {}).get("CardReaderConfiguration") or {}
     return {"IPAccessConfiguration": reader.get("IPAccessConfiguration")}
 
 
+def _account(reply: Arguments, arguments: Arguments) -> Arguments:
+    """Take the account that is written out of all accounts. A new one is not there."""
+    account = arguments.get("SIPAccount")
+    known = reply.get("SIPAccount") or []
+    return {"SIPAccount": _counterpart(account, len(known), known)}
+
+
 DEVICE_SERVICES: dict[str, DeviceService] = {
     "intercom": DeviceService(
         title="Intercom service",
+        parts={
+            "capabilities": CAPABILITIES,
+            "configuration": Part("GetConfiguration", "Configuration", required=True),
+            "report": Part("GetServerReport"),
+            "readers": Part("GetCurrentReaders", "Readers", needs="Reader"),
+        },
         reads=frozenset(
             {
                 "GetCardData",
@@ -97,8 +133,103 @@ DEVICE_SERVICES: dict[str, DeviceService] = {
         },
         current={
             "ProbeIPAccessConfiguration": ("GetConfiguration", _access),
-            "SetConfiguration": ("GetConfiguration", dict),
-            "UpdateConfiguration": ("GetConfiguration", dict),
+            "SetConfiguration": ("GetConfiguration", _same),
+            "UpdateConfiguration": ("GetConfiguration", _same),
+        },
+    ),
+    "call_service": DeviceService(
+        title="Call service",
+        parts={
+            "capabilities": CAPABILITIES,
+            "calls": Part("GetCallStatuses", "CallStatus"),
+            "sip_configuration": Part(
+                "GetSIPConfiguration", "SIPConfiguration", needs="SIP"
+            ),
+            "sip_attributes": Part(
+                "GetSupportedSIPConfigurationAttributes",
+                "AttributeInfo",
+                needs="Attribute",
+            ),
+            "sip_accounts": Part("GetSIPAccounts", "SIPAccount", needs="SIP"),
+            "sip_account_statuses": Part(
+                "GetSIPAccountStatuses", "SIPAccountStatus", needs="SIP"
+            ),
+            "sip_account_attributes": Part(
+                "GetSupportedSIPAccountAttributes", "AttributeInfo", needs="Attribute"
+            ),
+            "media_encryption": Part(
+                "GetSupportedMediaEncryptionModes",
+                "MediaEncryption",
+                needs="MediaEncryption",
+            ),
+            "dtmf_events": Part("GetDTMFEvents", "DTMFEvent", needs="DTMF"),
+            "dtmf_triggers": Part("GetDTMFTriggers", "DTMFTrigger", needs="DTMF"),
+            "dtmf_configurations": Part(
+                "GetDTMFConfigurations", "DTMFConfiguration", needs="DTMF"
+            ),
+            "vms_call_configuration": Part(
+                "GetVMSCallConfiguration", "VMSCallConfiguration"
+            ),
+            "audio_codecs": Part("GetAudioCodecs", "AudioCodec", needs="AudioCodec"),
+            "default_audio_codecs": Part(
+                "GetDefaultAudioCodecs", "AudioCodec", needs="AudioCodec"
+            ),
+            "supported_audio_codecs": Part(
+                "GetSupportedAudioCodecs", "AudioCodec", needs="AudioCodec"
+            ),
+        },
+        reads=frozenset(
+            {
+                "GetAudioCodecs",
+                "GetCallStatus",
+                "GetCallStatuses",
+                "GetDTMFConfiguration",
+                "GetDTMFConfigurations",
+                "GetDTMFEvent",
+                "GetDTMFEvents",
+                "GetDTMFTrigger",
+                "GetDTMFTriggers",
+                "GetDefaultAudioCodecs",
+                "GetSIPAccount",
+                "GetSIPAccountStatus",
+                "GetSIPAccountStatuses",
+                "GetSIPAccounts",
+                "GetSIPConfiguration",
+                "GetServiceCapabilities",
+                "GetSupportedAudioCodecs",
+                "GetSupportedMediaEncryptionModes",
+                "GetSupportedSIPAccountAttributes",
+                "GetSupportedSIPConfigurationAttributes",
+                "GetVMSCallConfiguration",
+            }
+        ),
+        changes={
+            "Call": "make the call",
+            "RemoveDTMFConfiguration": "remove the configuration",
+            "RemoveDTMFConfigurations": "remove the configurations",
+            "RemoveDTMFEvent": "remove the event",
+            "RemoveDTMFEvents": "remove the events",
+            "RemoveDTMFTrigger": "remove the trigger",
+            "RemoveDTMFTriggers": "remove the triggers",
+            "RemoveSIPAccount": "remove the account",
+            "RemoveSIPAccounts": "remove the accounts",
+            "SetAudioCodecs": "change the codecs",
+            "SetDTMFConfiguration": "save the configuration",
+            "SetDTMFConfigurations": "save the configurations",
+            "SetDTMFEvent": "save the event",
+            "SetDTMFEvents": "save the events",
+            "SetDTMFTrigger": "save the trigger",
+            "SetDTMFTriggers": "save the triggers",
+            "SetSIPAccount": "save the account",
+            "SetSIPAccounts": "save the accounts",
+            "SetSIPConfiguration": "change the SIP settings",
+            "SetVMSCallConfiguration": "change the settings for VMS calls",
+            "TerminateCall": "end the call",
+        },
+        current={
+            "SetSIPAccount": ("GetSIPAccounts", _account),
+            "SetSIPAccounts": ("GetSIPAccounts", _same),
+            "SetSIPConfiguration": ("GetSIPConfiguration", _same),
         },
     ),
 }
@@ -171,7 +302,7 @@ async def change_device_service(
                 raise OperationError(msg, kind=ErrorKind.CONFLICT)
             if method in entry.current and _has_hidden(values):
                 read, place = entry.current[method]
-                current = place(await handler.call(read, once=False))
+                current = place(await handler.call(read, once=False), values)
                 values = _restored(values, current, password, "")
         if _has_hidden(values):
             msg = "Write the hidden value again; the device has none to keep."
@@ -232,46 +363,51 @@ def _restored(new: Any, current: object, password: str, name: str) -> Any:
 
 
 def _counterpart(item: object, index: int, known: list[Any]) -> object:
-    """Find an item of a list on the device: by its ID or name, or else its place."""
-    if isinstance(item, dict):
-        for key in ("Id", "Server", "name"):
-            if key in item:
-                return next(
-                    (
-                        old
-                        for old in known
-                        if isinstance(old, dict) and old.get(key) == item[key]
-                    ),
-                    None,
-                )
-    return known[index] if index < len(known) else None
+    """Find an item of a list on the device: by its ID or name, or else its place.
 
-
-async def read_intercom(handler: DeviceServiceHandler) -> dict[str, object]:
-    """Read what an intercom has, all its settings, its report and its readers.
-
-    The report and the readers are None when the device does not have them.
+    An item that lacks the ID or name that the others have is new, so it never gets
+    a password that belongs to another one.
     """
-    capabilities = (await handler.call("GetServiceCapabilities", once=False)).get(
-        "Capabilities"
-    )
-    configuration = await handler.call("GetConfiguration", once=False)
-    has_reader = isinstance(capabilities, dict) and capabilities.get("Reader")
-    readers = await _optional(handler, "GetCurrentReaders") if has_reader else None
-    return {
-        "capabilities": capabilities,
-        "configuration": configuration.get("Configuration"),
-        "report": await _optional(handler, "GetServerReport"),
-        "readers": None if readers is None else readers.get("Readers"),
-    }
+
+    def is_same(old: object, key: str) -> bool:
+        return (
+            isinstance(item, dict)
+            and isinstance(old, dict)
+            and key in item
+            and old.get(key) == item[key]
+        )
+
+    in_place = known[index : index + 1]
+    for key in ("Id", "Server", "name"):
+        if any(isinstance(old, dict) and key in old for old in known):
+            # Two servers can have the same name, so the one in its place is first.
+            return next((old for old in in_place + known if is_same(old, key)), None)
+    return next(iter(in_place), None)
 
 
-async def _optional(handler: DeviceServiceHandler, method: str) -> Arguments | None:
-    """Call a read that a device may refuse, and return None if it does."""
+async def read_service(
+    service: str, handler: DeviceServiceHandler
+) -> dict[str, object]:
+    """Read what a view of a service shows, by the names in its table.
+
+    A part that the device does not have, or refuses to tell, is None.
+    """
+    result: dict[str, object] = {}
+    for name, part in _entry(service).parts.items():
+        has = result.get("capabilities")
+        missing = part.needs and not (isinstance(has, dict) and has.get(part.needs))
+        result[name] = None if missing else await _read_part(handler, part)
+    return result
+
+
+async def _read_part(handler: DeviceServiceHandler, part: Part) -> object:
     try:
-        return await handler.call(method, once=False)
+        reply = await handler.call(part.method, once=False)
     except DeviceFault:
+        if part.required:
+            raise
         return None
+    return reply.get(part.name) if part.name else reply
 
 
 async def read_intercom_events(record: DeviceRecord) -> object:

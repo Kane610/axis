@@ -23,10 +23,13 @@ from axis.errors import (
     ServerError,
     Unauthorized,
 )
+from axis.interfaces.call_service import CallServiceHandler
+from axis.interfaces.device_service import DeviceServiceHandler
 from axis.interfaces.intercom import IntercomHandler
 from axis.models.event import Event
 from axis.models.intercom import CallNotification, EventNotification
 
+from tests.call_service_fixtures import CALL, SIP_ACCOUNT, SIP_CONFIGURATION
 from tests.intercom_fixtures import (
     CAPABILITIES,
     CONFIGURATION as SAMPLE,
@@ -54,27 +57,60 @@ CONFIGURATION = {
 }
 
 
-@pytest.fixture
-def intercom(record: DeviceRecord, device: MagicMock) -> MagicMock:
-    """Fake the Intercom service of the saved device."""
-    device.vapix.serial_number = record.serial
-    handler = device.vapix.intercom
+def _service(handler: MagicMock) -> MagicMock:
+    """Fake a service, which the app tells from other interfaces by its class."""
+    handler.__class__ = DeviceServiceHandler
     handler.call = AsyncMock(return_value={})
     return handler
 
 
-def test_the_table_has_every_method() -> None:
+@pytest.fixture
+def intercom(record: DeviceRecord, device: MagicMock) -> MagicMock:
+    """Fake the Intercom service of the saved device."""
+    device.vapix.serial_number = record.serial
+    return _service(device.vapix.intercom)
+
+
+@pytest.fixture
+def calls(record: DeviceRecord, device: MagicMock) -> MagicMock:
+    """Fake the Call service of the saved device."""
+    device.vapix.serial_number = record.serial
+    return _service(device.vapix.call_service)
+
+
+def _answer(handler: MagicMock, replies: dict[str, Any]) -> None:
+    """Answer reads by their method, or refuse them."""
+
+    async def call(method: str, *, once: bool) -> Any:
+        assert once is False
+        if isinstance(reply := replies[method], Exception):
+            raise reply
+        return reply
+
+    handler.call.side_effect = call
+
+
+@pytest.mark.parametrize(
+    ("service", "handler", "count"),
+    [("intercom", IntercomHandler, 21), ("call_service", CallServiceHandler, 42)],
+)
+def test_the_table_has_every_method(
+    service: str, handler: type[DeviceServiceHandler], count: int
+) -> None:
     """Each method of the library is read or changed, and none is both."""
-    entry = DEVICE_SERVICES["intercom"]
+    entry = DEVICE_SERVICES[service]
     names = entry.reads | set(entry.changes)
-    assert len(names) == len(entry.reads) + len(entry.changes) == 21
+    assert len(names) == len(entry.reads) + len(entry.changes) == count
     known = {
-        name.replace("_", "")
-        for name in vars(IntercomHandler)
+        name.replace("_", "").replace("makecall", "call")
+        for name in vars(handler)
         if not name.startswith("_")
     }
     assert {name.lower() for name in names} <= known
     assert set(entry.current) <= set(entry.changes)
+    assert {method for method, _ in entry.current.values()} <= entry.reads
+    assert {part.method for part in entry.parts.values()} <= entry.reads
+    assert next(iter(entry.parts)) == "capabilities"
 
 
 async def test_read_hides_only_passwords(
@@ -293,6 +329,15 @@ def test_items_of_a_list_are_found_by_id() -> None:
     }
     assert _restored(["[redacted]"], ["x"], "x", "") == ["x"]
     assert _restored(["[redacted]"], None, "x", "") == ["[redacted]"]
+    # Two logins at the same server are told apart by their place.
+    twice = [
+        {"Server": "turn", "Password": "one"},
+        {"Server": "turn", "Password": "two"},
+    ]
+    assert (
+        _restored([{**item, "Password": "[redacted]"} for item in twice], twice, "", "")
+        == twice
+    )
 
 
 @pytest.mark.parametrize(
@@ -340,14 +385,7 @@ async def test_read_interface(
         "GetCurrentReaders": {"Readers": [{"readerId": "Internal"}]},
         "GetServerReport": DeviceFault(400),
     }
-
-    async def call(method: str, *, once: bool) -> Any:
-        assert once is False
-        if isinstance(reply := replies[method], Exception):
-            raise reply
-        return reply
-
-    intercom.call.side_effect = call
+    _answer(intercom, replies)
     device.vapix.interfaces.return_value = {"intercom": intercom}
     result: Any = await operations.read_interface(record, "intercom")
     assert result["capabilities"] == {"Reader": reader}
@@ -361,6 +399,109 @@ async def test_read_interface(
         )
         == 12
     )
+    replies["GetConfiguration"] = DeviceFault(400, reason="Busy")
+    with pytest.raises(OperationError, match="refused to answer: Busy"):
+        await operations.read_interface(record, "intercom")
+
+
+@pytest.mark.parametrize("sip", [True, False])
+async def test_read_calls(
+    record: DeviceRecord, device: MagicMock, calls: MagicMock, sip: bool
+) -> None:
+    """A device with old firmware has fewer capabilities, and fewer parts."""
+    _answer(
+        calls,
+        {
+            "GetServiceCapabilities": {"Capabilities": {"SIP": sip, "DTMF": False}},
+            "GetCallStatuses": {"CallStatus": [CALL]},
+            "GetSIPConfiguration": {"SIPConfiguration": SIP_CONFIGURATION},
+            "GetSIPAccounts": {"SIPAccount": [SIP_ACCOUNT]},
+            "GetSIPAccountStatuses": DeviceFault(400),
+            "GetVMSCallConfiguration": {"VMSCallConfiguration": {"Enabled": True}},
+        },
+    )
+    device.vapix.interfaces.return_value = {"call_service": calls}
+    result: Any = await operations.read_interface(record, "call_service")
+    assert {
+        name: value for name, value in result.items() if value is not None
+    }.keys() == {
+        "capabilities",
+        "calls",
+        "vms_call_configuration",
+        *(["sip_configuration", "sip_accounts"] if sip else []),
+    }
+    assert result["calls"] == [CALL]
+    if sip:
+        (account,) = result["sip_accounts"]
+        assert account["Password"] == "[redacted]"
+        assert account["SIPProxies"][0]["Password"] == "[redacted]"
+        assert account["AuthenticationId"] == "door-6001"
+        (server,) = result["sip_configuration"]["TURNServers"]
+        assert server == {
+            **SIP_CONFIGURATION["TURNServers"][0],
+            "Password": "[redacted]",
+        }
+
+
+async def test_hidden_passwords_of_accounts(
+    record: DeviceRecord, calls: MagicMock
+) -> None:
+    """An account keeps its passwords, and a new one never gets those of another."""
+    other = {"Id": "other", "Password": "other-secret", "SIPProxies": None}
+    shown = {
+        **SIP_ACCOUNT,
+        "Password": "[redacted]",
+        "SIPProxies": [{**SIP_ACCOUNT["SIPProxies"][0], "Password": "[redacted]"}],
+        "CallerId": "Side door",
+    }
+    changed = {**SIP_ACCOUNT, "CallerId": "Side door"}
+
+    async def call(method: str, arguments: Any = None, *, once: bool = True) -> Any:
+        return {} if once else {"SIPAccount": [other, SIP_ACCOUNT]}
+
+    calls.call.side_effect = call
+    for method, sent, expected in (
+        ("SetSIPAccount", shown, changed),
+        ("SetSIPAccounts", [shown], [changed]),
+    ):
+        await operations.change_device_service(
+            record, "call_service", method, {"SIPAccount": sent}
+        )
+        assert calls.call.await_args.args == (method, {"SIPAccount": expected})
+    for new in ({"Password": "[redacted]"}, {"Id": "new", "Password": "[redacted]"}, 1):
+        calls.call.reset_mock()
+        arguments = {"SIPAccount": new, "Hidden": "[redacted]"}
+        with pytest.raises(OperationError, match="Write the hidden value again"):
+            await operations.change_device_service(
+                record, "call_service", "SetSIPAccount", arguments
+            )
+        calls.call.assert_awaited_once_with("GetSIPAccounts", once=False)
+
+
+async def test_hidden_password_of_a_server(
+    record: DeviceRecord, calls: MagicMock
+) -> None:
+    """The password of a TURN server is found by its address."""
+    servers = SIP_CONFIGURATION["TURNServers"]
+    calls.call.side_effect = [{"SIPConfiguration": SIP_CONFIGURATION}, {}]
+    await operations.change_device_service(
+        record,
+        "call_service",
+        "SetSIPConfiguration",
+        {
+            "SIPConfiguration": {
+                "TURNServers": [
+                    {"Server": "new", "Password": "typed"},
+                    {**servers[0], "Password": "[redacted]"},
+                ]
+            }
+        },
+    )
+    assert calls.call.await_args.args[1] == {
+        "SIPConfiguration": {
+            "TURNServers": [{"Server": "new", "Password": "typed"}, servers[0]]
+        }
+    }
 
 
 async def test_the_web_client_uses_the_same_methods_and_answers(
