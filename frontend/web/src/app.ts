@@ -229,8 +229,6 @@ class AxisApp extends LitElement {
       },
       broadcastCacheMessage: (message) => this.broadcastCacheMessage(message),
       loadDeviceCache: (serial) => this.deviceViewReads.loadCache(serial),
-      showDeviceView: (serial, view, refresh) =>
-        this.deviceViewReads.show(serial, view, refresh),
     });
   private readonly applicationsView = new ApplicationsView(this.applications, {
     root: () => this.renderRoot,
@@ -821,11 +819,6 @@ class AxisApp extends LitElement {
             event.preventDefault();
             if (!this.deviceSettings.settingsPending)
               void this.deviceSettings.closeSettings();
-            return;
-          }
-          if (this.applications.applicationsOpen) {
-            event.preventDefault();
-            this.applications.closeApplications();
             return;
           }
           this.dismissDevice(event);

@@ -1,6 +1,11 @@
 import { html, nothing } from "lit";
 import { type Application, type Device } from "../data/devices";
 import { sortByName } from "../components/axis-button-list";
+import { confirmation } from "../components/axis-confirmation";
+import { restoreFocus } from "../components/focus";
+import { message } from "../components/messages";
+import { joinFacts } from "../format";
+import { outcome } from "./device-views-renderers";
 import { ApplicationsController } from "./applications";
 import { AcapCandidatesView } from "./application-candidates-view";
 import { ApplicationInstallationView } from "./application-installation-view";
@@ -106,9 +111,7 @@ export class ApplicationsView {
         <h3>Installed applications</h3>
         ${
           this.applications.applicationSupportError
-            ? html`<p role="alert">
-                ${this.applications.applicationSupportError}
-              </p>`
+            ? message("error", this.applications.applicationSupportError)
             : this.applications.applicationSupported === false
               ? html`<p>Applications are not supported by this device.</p>`
               : html`<p role="status">Checking application support…</p>`
@@ -175,30 +178,29 @@ export class ApplicationsView {
           return html`
             <li>
               <axis-button
+                data-application=${app.name}
                 ?disabled=${controlsDisabled}
                 @click=${() => {
                   this.applications.applicationMessage = "";
                   this.applications.selectedApplication = app;
                 }}
               >
-                <span class="application-info">
+                <span class="row-text">
                   <span>${app.nice_name || app.name}</span>
-                  <span class="application-meta">
-                    ${app.status || "Unknown"} — Version
-                    ${app.version || "Unknown"} — Signature:
-                    ${app.signature_status || "Unknown"}
+                  <span class="meta">
+                    ${joinFacts(app.status || "Status unknown", `Version ${app.version || "unknown"}`, `Signature ${(app.signature_status || "unknown").toLowerCase()}`)}
                   </span>
                   ${
                     upgrade
                       ? html`<span
-                          class="application-meta ${incomplete ? "update-warning" : "application-update"}"
+                          class="meta ${incomplete ? "warning" : "success"}"
                           >${incomplete ? "Update candidate" : "Update available"}:
-                          ${upgrade.package.version}${incomplete ? " — verification incomplete" : ""}</span
+                          ${upgrade.package.version}${incomplete ? " · verification incomplete" : ""}</span
                         >`
                       : savedUpdate?.candidate_versions.length
-                        ? html`<span class="application-meta update-warning"
+                        ? html`<span class="meta warning"
                             >Saved update candidates:
-                            ${savedUpdate.candidate_versions.join(", ")} —
+                            ${savedUpdate.candidate_versions.join(", ")} ·
                             refresh to review</span
                           >`
                         : nothing
@@ -221,18 +223,16 @@ export class ApplicationsView {
           return html`
             <li>
               <axis-button disabled>
-                <span class="application-info">
+                <span class="row-text">
                   <span>${app.nice_name || app.name}</span>
-                  <span class="application-meta">
-                    ${app.status || "Unknown"} — Version
-                    ${app.version || "Unknown"} — Signature:
-                    ${app.signature_status || "Unknown"}
+                  <span class="meta">
+                    ${joinFacts(app.status || "Status unknown", `Version ${app.version || "unknown"}`, `Signature ${(app.signature_status || "unknown").toLowerCase()}`)}
                   </span>
                   ${
                     update?.candidate_versions.length
-                      ? html`<span class="application-meta update-warning"
+                      ? html`<span class="meta warning"
                           >Saved update candidates:
-                          ${update.candidate_versions.join(", ")} — refresh to
+                          ${update.candidate_versions.join(", ")} · refresh to
                           review</span
                         >`
                       : nothing
@@ -246,11 +246,7 @@ export class ApplicationsView {
       <axis-card>
         ${
           this.applications.applicationSupported !== true
-            ? html`<p
-                  role=${this.applications.applicationSupportError ? "alert" : "status"}
-                >
-                  ${this.applications.applicationSupportError || "Application support must be checked before making changes."}
-                </p>
+            ? html`${this.applications.applicationSupportError ? message("error", this.applications.applicationSupportError) : message("status", "Application support must be checked before making changes.")}
                 <axis-button
                   ?disabled=${!connected || this.applications.applicationSupportPending !== null}
                   @click=${() => this.applications.openApplications(device.serial, true)}
@@ -258,7 +254,7 @@ export class ApplicationsView {
                 >`
             : nothing
         }
-        <div class="application-heading">
+        <div class="split">
           <h3>Installed applications</h3>
           <div class="actions">
             <axis-button
@@ -291,11 +287,12 @@ export class ApplicationsView {
               </p>`
             : nothing
         }
-        <div>
-          <label class="policy-toggle">
+        <div class="stack">
+          <label>
             <input
               type="checkbox"
               role="switch"
+              data-confirms="policy"
               .checked=${this.applications.applicationPolicy === true}
               ?disabled=${controlsDisabled || this.applications.applicationPolicy === null || this.applications.applicationPolicyStale}
               @change=${(event: Event) => {
@@ -309,23 +306,27 @@ export class ApplicationsView {
           </label>
           ${
             this.applications.policyConfirmation !== null
-              ? html`
-                  <p>
-                    ${this.applications.policyConfirmation ? "Disallow unsigned applications on this device?" : "Allow unsigned applications on this device? This weakens application security."}
-                  </p>
-                  <div class="actions">
-                    <axis-button
-                      variant=${this.applications.policyConfirmation ? "brand" : "danger"}
-                      ?disabled=${!connected || this.applications.applicationsStale || this.applications.applicationPending || this.applications.applicationPolicy === null || this.applications.applicationPolicyStale}
-                      @click=${() => this.applications.applyPolicy(device)}
-                      >Confirm policy change</axis-button
-                    >
-                    <axis-button
-                      @click=${() => (this.applications.policyConfirmation = null)}
-                      >Cancel policy change</axis-button
-                    >
-                  </div>
-                `
+              ? confirmation({
+                  id: "policy",
+                  question: this.applications.policyConfirmation
+                    ? "Disallow unsigned applications on this device?"
+                    : "Allow unsigned applications on this device?",
+                  details: this.applications.policyConfirmation
+                    ? nothing
+                    : html`<p>This weakens application security.</p>`,
+                  confirm: "Confirm policy change",
+                  variant: this.applications.policyConfirmation
+                    ? "brand"
+                    : "danger",
+                  disabled:
+                    !connected ||
+                    this.applications.applicationsStale ||
+                    this.applications.applicationPending ||
+                    this.applications.applicationPolicy === null ||
+                    this.applications.applicationPolicyStale,
+                  onConfirm: () => void this.applications.applyPolicy(device),
+                  onCancel: () => (this.applications.policyConfirmation = null),
+                })
               : nothing
           }
           ${
@@ -345,31 +346,30 @@ export class ApplicationsView {
         </div>
         ${
           this.applications.applicationMessage
-            ? html`<p
-                  role=${this.applications.applicationFailed || this.applications.applicationListError ? "alert" : "status"}
-                >
-                  ${this.applications.applicationMessage}
-                  ${this.applications.applicationListError ? `Refresh failed: ${this.applications.applicationListError}` : nothing}
-                </p>
-                ${
-                  !this.applications.applicationFailed && stopped
-                    ? html`<axis-button
-                        .busy=${this.applications.applicationPending}
-                        ?disabled=${controlsDisabled}
-                        @click=${() => {
-                          this.applications.selectedApplication = stopped;
-                          void this.applications.applyApplicationAction(
-                            device,
-                            {
-                              app: stopped,
-                              action: "start",
-                            },
-                          );
-                        }}
-                        >Start ${stopped.nice_name || stopped.name}</axis-button
-                      >`
-                    : nothing
-                }`
+            ? html`${message(
+                this.applications.applicationFailed ||
+                  this.applications.applicationListError
+                  ? "error"
+                  : "status",
+                html`${this.applications.applicationMessage}
+                ${this.applications.applicationListError ? `Refresh failed: ${this.applications.applicationListError}` : nothing}`,
+              )}
+              ${
+                !this.applications.applicationFailed && stopped
+                  ? html`<axis-button
+                      .busy=${this.applications.applicationPending}
+                      ?disabled=${controlsDisabled}
+                      @click=${() => {
+                        this.applications.selectedApplication = stopped;
+                        void this.applications.applyApplicationAction(device, {
+                          app: stopped,
+                          action: "start",
+                        });
+                      }}
+                      >Start ${stopped.nice_name || stopped.name}</axis-button
+                    >`
+                  : nothing
+              }`
             : nothing
         }
         ${
@@ -377,7 +377,7 @@ export class ApplicationsView {
           this.applications.applicationListError ||
           (this.applications.applicationFailed &&
             this.applications.applications !== null)
-            ? html`${this.applications.applicationListError && !this.applications.applicationMessage ? html`<p role="alert">${this.applications.applicationListError}</p>` : nothing}
+            ? html`${this.applications.applicationListError && !this.applications.applicationMessage ? message("error", this.applications.applicationListError) : nothing}
                 ${this.applications.applicationsStale ? html`<p role="status">Application list may be out of date.</p>` : nothing}
                 <axis-button
                   ?disabled=${!connected || this.applications.applicationSupported !== true || this.applications.applicationLoading || this.applications.applicationPending || this.applications.updates.app !== null}
@@ -392,10 +392,10 @@ export class ApplicationsView {
           this.applications.applicationUpdatesStale
             ? html`${
                   this.applications.applicationUpdatesError
-                    ? html`<p role="alert">
-                        Update check failed:
-                        ${this.applications.applicationUpdatesError}
-                      </p>`
+                    ? message(
+                        "error",
+                        `Update check failed: ${this.applications.applicationUpdatesError}`,
+                      )
                     : html`<p role="status">
                         Update information may be out of date.
                       </p>`
@@ -420,13 +420,20 @@ export class ApplicationsView {
     event?.preventDefault();
     event?.stopPropagation();
     if (this.applications.applicationPending) return;
+    const name = this.applications.selectedApplication?.name;
     this.applications.selectedApplication = null;
     this.applications.applicationConfirmation = null;
+    restoreFocus(this.host.updateComplete(), () => this.host.root(), {
+      selector: "[data-application]",
+      attribute: "data-application",
+      value: name,
+    });
   }
 
   renderApplicationDialog(device: Device, connected: boolean) {
     const app = this.applications.selectedApplication;
-    const confirmation = this.applications.applicationConfirmation;
+    const pendingQuestion = this.applications.applicationConfirmation;
+    const asking = app && pendingQuestion?.app === app ? pendingQuestion : null;
     const update = this.applications.applicationUpdates.find(
       (item) =>
         item.name === app?.name &&
@@ -456,10 +463,13 @@ export class ApplicationsView {
           ${
             app
               ? html`
-                  <span class="application-status" data-status=${app.status}
-                    >${app.status}</span
+                  <p
+                    class="badge"
+                    data-kind=${app.status === "Running" ? "success" : "warning"}
                   >
-                  ${this.applications.applicationMessage ? html`<p role=${this.applications.applicationFailed ? "alert" : "status"}>${this.applications.applicationMessage}</p>` : nothing}
+                    ${app.status}
+                  </p>
+                  ${this.applications.applicationMessage ? html`${outcome(this.applications.applicationMessage, this.applications.applicationFailed)}` : nothing}
                   ${
                     this.applications.applicationsStale
                       ? html`<p role="status">
@@ -472,7 +482,7 @@ export class ApplicationsView {
                           >`
                       : nothing
                   }
-                  ${this.applications.applicationSupportError ? html`<p role="alert">${this.applications.applicationSupportError} Close this dialog to retry the support check.</p>` : this.applications.applicationSupported === false ? html`<p role="alert">Applications are not supported by this device. Close this dialog to retry the support check.</p>` : nothing}
+                  ${this.applications.applicationSupportError ? html`<p class="error" role="alert">${this.applications.applicationSupportError} Close this dialog to retry the support check.</p>` : this.applications.applicationSupported === false ? html`<p class="error" role="alert">Applications are not supported by this device. Close this dialog to retry the support check.</p>` : nothing}
                   <dl>
                     <dt>Package</dt>
                     <dd>${app.name}</dd>
@@ -523,111 +533,109 @@ export class ApplicationsView {
                         : nothing
                     }
                   </dl>
-                  ${
-                    update
-                      ? html`<axis-button
-                          ?disabled=${controlsDisabled || this.applications.applicationUpdatesLoading || this.applications.applicationUpdatesStale || !!this.applications.applicationUpdatesError}
-                          @click=${() => {
-                            this.applications.applicationMessage = "";
-                            this.applications.updates.app = app;
-                            this.applications.updates.expanded = false;
-                          }}
-                          >View versions
-                          (${update.candidates.length})</axis-button
-                        >`
-                      : nothing
-                  }
-                  ${
-                    confirmation?.app === app
-                      ? html` <p>
-                            ${
-                              confirmation.action === "remove"
-                                ? `Uninstall ${app.nice_name || app.name} and remove its data?`
-                                : `${confirmation.action === "start" ? "Start" : confirmation.action === "restart" ? "Restart" : "Stop"} ${app.nice_name || app.name}?`
-                            }
-                          </p>
-                          <div class="actions">
-                            <axis-button
-                              variant=${confirmation.action === "remove" ? "danger" : "brand"}
-                              .busy=${this.applications.applicationPending}
-                              ?disabled=${controlsDisabled}
-                              @click=${() => this.applications.applyApplicationAction(device)}
-                              >Confirm
-                              ${confirmation.action === "remove" ? "uninstall" : confirmation.action}</axis-button
-                            >
-                            <axis-button
-                              ?disabled=${this.applications.applicationPending}
-                              @click=${() => (this.applications.applicationConfirmation = null)}
-                              >Cancel</axis-button
-                            >
-                          </div>`
-                      : html` <div class="actions">
-                          ${
-                            app.status === "Running" || app.status === "Stopped"
-                              ? html`<axis-button
-                                  .busy=${this.applications.applicationPending}
-                                  ?disabled=${controlsDisabled}
-                                  @click=${() => {
-                                    this.applications.applicationMessage = "";
-                                    void this.applications.applyApplicationAction(
-                                      device,
-                                      {
-                                        app,
-                                        action:
-                                          app.status === "Running"
-                                            ? "stop"
-                                            : "start",
-                                      },
-                                    );
-                                  }}
-                                  >${app.status === "Running" ? "Stop" : "Start"}</axis-button
-                                >`
-                              : nothing
-                          }
-                          ${
-                            app.status === "Running"
-                              ? html`<axis-button
-                                  ?disabled=${controlsDisabled}
-                                  @click=${() => {
-                                    this.applications.applicationMessage = "";
-                                    this.applications.applicationConfirmation =
-                                      {
-                                        app,
-                                        action: "restart",
-                                      };
-                                  }}
-                                  >Restart</axis-button
-                                >`
-                              : nothing
-                          }
-                          ${
-                            url
-                              ? html`<axis-button
-                                  href=${canOpenConfiguration ? url : nothing}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  ?disabled=${!canOpenConfiguration}
-                                  >Open configuration</axis-button
-                                >`
-                              : app.configuration_page
-                                ? html`<span
-                                    >Configuration link unavailable</span
-                                  >`
-                                : nothing
-                          }
-                          <axis-button
-                            variant="danger"
-                            ?disabled=${controlsDisabled}
+                  <div class="actions">
+                    ${
+                      app.status === "Running" || app.status === "Stopped"
+                        ? html`<axis-button
+                            .busy=${this.applications.applicationPending && !asking}
+                            ?disabled=${controlsDisabled || asking !== null}
+                            @click=${() => {
+                              this.applications.applicationMessage = "";
+                              void this.applications.applyApplicationAction(
+                                device,
+                                {
+                                  app,
+                                  action:
+                                    app.status === "Running" ? "stop" : "start",
+                                },
+                              );
+                            }}
+                            >${app.status === "Running" ? "Stop" : "Start"}</axis-button
+                          >`
+                        : nothing
+                    }
+                    ${
+                      app.status === "Running"
+                        ? html`<axis-button
+                            data-confirms="application-restart"
+                            ?disabled=${controlsDisabled || asking !== null}
                             @click=${() => {
                               this.applications.applicationMessage = "";
                               this.applications.applicationConfirmation = {
                                 app,
-                                action: "remove",
+                                action: "restart",
                               };
                             }}
-                            >Uninstall</axis-button
-                          >
-                        </div>`
+                            >Restart</axis-button
+                          >`
+                        : nothing
+                    }
+                    ${
+                      url
+                        ? html`<axis-button
+                            href=${canOpenConfiguration ? url : nothing}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            ?disabled=${!canOpenConfiguration}
+                            >Open configuration</axis-button
+                          >`
+                        : app.configuration_page
+                          ? html`<span>Configuration link unavailable</span>`
+                          : nothing
+                    }
+                    ${
+                      update
+                        ? html`<axis-button
+                            class="versions-trigger"
+                            ?disabled=${controlsDisabled || asking !== null || this.applications.applicationUpdatesLoading || this.applications.applicationUpdatesStale || !!this.applications.applicationUpdatesError}
+                            @click=${() => {
+                              this.applications.applicationMessage = "";
+                              this.applications.updates.app = app;
+                              this.applications.updates.expanded = false;
+                            }}
+                            >View versions
+                            (${update.candidates.length})</axis-button
+                          >`
+                        : nothing
+                    }
+                    <axis-button
+                      data-confirms="application-remove"
+                      variant="danger"
+                      ?disabled=${controlsDisabled || asking !== null}
+                      @click=${() => {
+                        this.applications.applicationMessage = "";
+                        this.applications.applicationConfirmation = {
+                          app,
+                          action: "remove",
+                        };
+                      }}
+                      >Uninstall</axis-button
+                    >
+                  </div>
+                  ${
+                    asking
+                      ? confirmation({
+                          id: `application-${asking.action}`,
+                          question:
+                            asking.action === "remove"
+                              ? `Uninstall ${app.nice_name || app.name} and remove its data?`
+                              : `Restart ${app.nice_name || app.name}?`,
+                          confirm:
+                            asking.action === "remove"
+                              ? "Confirm uninstall"
+                              : "Confirm restart",
+                          variant:
+                            asking.action === "remove" ? "danger" : "brand",
+                          busy: this.applications.applicationPending,
+                          disabled: controlsDisabled,
+                          onConfirm: () =>
+                            void this.applications.applyApplicationAction(
+                              device,
+                            ),
+                          onCancel: () =>
+                            (this.applications.applicationConfirmation = null),
+                        })
+                      : nothing
                   }
                 `
               : nothing

@@ -5,6 +5,7 @@
 import { html, nothing } from "lit";
 import { type Device } from "../data/devices";
 import { ApplicationsController } from "./applications";
+import { joinFacts, signatureLabel } from "../format";
 import type { AcapCandidatesView } from "./application-candidates-view";
 import type { ApplicationsViewHost } from "./applications-view";
 
@@ -29,7 +30,8 @@ export class ApplicationUpdatesView {
       <axis-dialog
         .eventContext=${this.host.eventContext}
         .dialogClass=${"update-dialog"}
-        .heading=${`Application versions: ${app?.nice_name || app?.name || ""}`}
+        .heading=${"Application versions"}
+        .subheading=${joinFacts(app?.nice_name || app?.name, app?.version && `installed ${app.version}`)}
         .closeDisabled=${this.applications.applicationPending}
         @axis-close=${this.applications.updates.close.bind(this.applications.updates)}
         @axis-cancel=${(event: CustomEvent<Event>) => this.applications.updates.close(event.detail)}
@@ -37,7 +39,7 @@ export class ApplicationUpdatesView {
           ${
             recovery
               ? html`
-                  <p role="alert">${recovery.message}</p>
+                  <p class="error" role="alert">${recovery.message}</p>
                   <p>
                     Package: ${recovery.candidate.package.filename}
                     (${recovery.candidate.package.version || "unknown version"})
@@ -48,7 +50,7 @@ export class ApplicationUpdatesView {
                           Checking installed applications…
                         </p>`
                       : recovery.status === "unavailable"
-                        ? html`<p role="alert">
+                        ? html`<p class="error" role="alert">
                               Could not check installed
                               applications${recovery.refreshError ? `: ${recovery.refreshError}` : "."}
                             </p>
@@ -58,7 +60,7 @@ export class ApplicationUpdatesView {
                               >Check applications</axis-button
                             >`
                         : recovery.status === "changed"
-                          ? html`<p role="alert">
+                          ? html`<p class="error" role="alert">
                               The application changed. Close this dialog and
                               review its current state before continuing.
                             </p>`
@@ -115,7 +117,7 @@ export class ApplicationUpdatesView {
                       using ${selection.candidate.package.filename}? An
                       interrupted or failed upgrade can remove both versions.
                       Signature status:
-                      ${selection.candidate.package.signature === "present_unverified" ? "present, not verified" : selection.candidate.package.signature === "not_detected" ? "not detected" : "unknown"}.
+                      ${signatureLabel(selection.candidate.package.signature)}.
                       The device makes the final vendor ID and signature checks.
                     </p>
                     ${selection.candidate.warnings.length ? html`<p>Confirming acknowledges these findings; the device may still reject the package.</p>` : nothing}

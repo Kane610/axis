@@ -183,7 +183,7 @@ export class ApplicationInstallationController {
       file.size === 0 ||
       file.size > 1024 * 1024 * 1024
     ) {
-      this.error = "Choose a non-empty .eap file up to 1024 MB (1 GiB).";
+      this.error = "Choose a non-empty .eap file up to 1 GiB.";
       return;
     }
     this.file = file;

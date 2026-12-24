@@ -3,7 +3,9 @@
  * dialog opened from it.
  */
 import { html, nothing } from "lit";
+import { fileDrop } from "../components/file-drop";
 import { restoreFocus } from "../components/focus";
+import { joinFacts, signatureLabel } from "../format";
 import { type AcapCandidate, type Device } from "../data/devices";
 import { sortByName } from "../components/axis-button-list";
 import { ApplicationsController } from "./applications";
@@ -42,8 +44,8 @@ export class ApplicationInstallationView {
         @axis-cancel=${(event: CustomEvent<Event>) => this.applications.installation.close(event.detail)}
         .content=${html`
           <p>
-            Choose a server package or upload an .eap file up to 1024 MB (1
-            GiB). Administrator credentials are required.
+            Choose a server package or upload an .eap file up to 1 GiB.
+            Administrator credentials are required.
           </p>
           <details>
             <summary>Device requirements</summary>
@@ -76,7 +78,7 @@ export class ApplicationInstallationView {
               const friendly = candidate.package.friendly_name || name;
               const label = friendly === name ? name : `${friendly} (${name})`;
               return html`
-                <li>
+                <li class="stack">
                   <axis-button
                     ?disabled=${!connected || this.applications.applicationPending}
                     .expanded=${this.applications.installation.expandedApp === name}
@@ -88,15 +90,12 @@ export class ApplicationInstallationView {
                       this.applications.installation.candidatesExpanded = false;
                     }}
                   >
-                    <span class="application-info">
+                    <span class="row-text">
                       <span>${label}</span>
-                      <span class="application-meta">
-                        ${candidate.package.vendor || "Unknown vendor"} —
-                        Version ${candidate.package.version || "Unknown"} —
-                        Signature:
-                        ${candidate.package.signature === "present_unverified" ? "present, not verified" : candidate.package.signature === "not_detected" ? "not detected" : "unknown"}
+                      <span class="meta">
+                        ${joinFacts(candidate.package.vendor || "Unknown vendor", `Version ${candidate.package.version || "unknown"}`, `Signature ${signatureLabel(candidate.package.signature)}`)}
                       </span>
-                      <span class="application-meta">
+                      <span class="meta">
                         ${candidates.length}
                         ${candidates.length === 1 ? "version" : "versions"}
                         available
@@ -138,6 +137,7 @@ export class ApplicationInstallationView {
                   <div class="actions">
                     <axis-button
                       ?disabled=${!connected || this.applications.applicationPending}
+                      .expanded=${this.applications.installation.appsExpanded}
                       @click=${() => (this.applications.installation.appsExpanded = !this.applications.installation.appsExpanded)}
                       >${this.applications.installation.appsExpanded ? "Show fewer applications" : `Show ${apps.length - 5} more ${apps.length === 6 ? "application" : "applications"}`}</axis-button
                     >
@@ -146,72 +146,30 @@ export class ApplicationInstallationView {
               : nothing
           }
           <h3>Choose a package file</h3>
-          <div
-            class="installation-drop"
-            role="region"
-            aria-label="Application package drop area"
-            ?data-dragging=${this.applications.installation.dragging}
-            @dragover=${(event: DragEvent) => {
-              event.preventDefault();
-              if (!connected || this.applications.applicationPending) return;
-              if (event.dataTransfer?.types.includes("Files")) {
-                event.dataTransfer.dropEffect = "copy";
-                this.applications.installation.dragging = true;
-              }
-            }}
-            @dragleave=${(event: DragEvent) => {
-              if (
-                !(event.relatedTarget instanceof Node) ||
-                !(event.currentTarget as HTMLElement).contains(
-                  event.relatedTarget,
-                )
-              )
-                this.applications.installation.dragging = false;
-            }}
-            @drop=${(event: DragEvent) => {
-              event.preventDefault();
-              this.applications.installation.dragging = false;
-              if (!connected || this.applications.applicationPending) return;
-              if (!event.dataTransfer?.files.length) {
-                this.applications.installation.file = null;
-                this.applications.installation.candidate = null;
-                this.applications.installation.error =
-                  "Drop one application package.";
-                return;
-              }
-              this.applications.installation.selectFile(
-                event.dataTransfer.files,
-              );
-            }}
-          >
-            <p>Drag and drop an application package here</p>
-            <span>or</span>
-            <axis-button
-              class="choose-file"
-              ?disabled=${!connected || this.applications.applicationPending}
-              .expanded=${this.applications.installation.appsExpanded}
-              @click=${() =>
-                this.host
-                  .root()
-                  .querySelector<HTMLInputElement>(".installation-file")
-                  ?.click()}
-              >Choose file</axis-button
-            >
-            <input
-              class="installation-file"
-              type="file"
-              accept=".eap"
-              hidden
-              ?disabled=${!connected || this.applications.applicationPending}
-              @change=${(event: Event) => {
-                const input = event.target as HTMLInputElement;
-                this.applications.installation.selectFile(input.files);
-                input.value = "";
-              }}
-            />
-          </div>
+          ${fileDrop({
+            label: "Application package drop area",
+            title:
+              this.applications.installation.file?.name ??
+              "Upload an .eap file",
+            hint: "Drop a file here or choose one · up to 1 GiB",
+            accept: ".eap",
+            disabled: !connected || this.applications.applicationPending,
+            dragging: this.applications.installation.dragging,
+            selected: this.applications.installation.file !== null,
+            onDragging: (dragging) => {
+              this.applications.installation.dragging = dragging;
+            },
+            onFiles: (files) =>
+              this.applications.installation.selectFile(files),
+            onOther: () => {
+              this.applications.installation.file = null;
+              this.applications.installation.candidate = null;
+              this.applications.installation.error =
+                "Drop one application package.";
+            },
+          })}
           <section
-            class="installation-selection"
+            class="group installation-selection"
             aria-label="Selected application"
             tabindex="-1"
           >
@@ -247,29 +205,31 @@ export class ApplicationInstallationView {
                       ${this.applications.installation.candidate ? "Server catalog" : "Uploaded file"}
                     </p>
                     ${this.applications.installation.file ? html`<p>Package metadata and compatibility have not been checked locally. The device validates the uploaded package.</p>` : nothing}
-                    <axis-button
-                      ?disabled=${!connected || this.applications.applicationPending}
-                      @click=${() => {
-                        const filename =
-                          this.applications.installation.candidate?.package
-                            .filename;
-                        this.applications.installation.candidate = null;
-                        this.applications.installation.file = null;
-                        this.applications.installation.error = "";
-                        restoreFocus(
-                          this.host.updateComplete(),
-                          () => this.host.root(),
-                          {
-                            selector:
-                              ".installation-dialog axis-button[data-package-file]",
-                            attribute: "data-package-file",
-                            value: filename,
-                            fallback: ".installation-dialog .choose-file",
-                          },
-                        );
-                      }}
-                      >Change selection</axis-button
-                    >
+                    <div class="actions">
+                      <axis-button
+                        ?disabled=${!connected || this.applications.applicationPending}
+                        @click=${() => {
+                          const filename =
+                            this.applications.installation.candidate?.package
+                              .filename;
+                          this.applications.installation.candidate = null;
+                          this.applications.installation.file = null;
+                          this.applications.installation.error = "";
+                          restoreFocus(
+                            this.host.updateComplete(),
+                            () => this.host.root(),
+                            {
+                              selector:
+                                ".installation-dialog axis-button[data-package-file]",
+                              attribute: "data-package-file",
+                              value: filename,
+                              fallback: ".installation-dialog .choose-file",
+                            },
+                          );
+                        }}
+                        >Change selection</axis-button
+                      >
+                    </div>
                   `
                 : nothing
             }
@@ -278,7 +238,7 @@ export class ApplicationInstallationView {
                 ? html`
                     <p>
                       Signature:
-                      ${this.applications.installation.candidate.package.signature === "present_unverified" ? "present, not verified" : this.applications.installation.candidate.package.signature === "not_detected" ? "not detected" : "unknown"}.
+                      ${signatureLabel(this.applications.installation.candidate.package.signature)}.
                       The device makes the final vendor ID and signature checks.
                     </p>
                     ${this.candidates.renderAcapFindings(this.applications.installation.candidate)}
@@ -331,32 +291,35 @@ export class ApplicationInstallationView {
       .eventContext=${this.host.eventContext}
       class="package-detail"
       .dialogClass=${"package-dialog"}
-      .heading=${`${packageFile?.friendly_name || packageFile?.name || "Package"} — ${packageFile?.version || "Unknown version"}`}
+      .heading=${packageFile?.friendly_name || packageFile?.name || "Package"}
+      .subheading=${joinFacts("Package", packageFile?.version && `version ${packageFile.version}`)}
       @axis-close=${this.closeInstallDetail.bind(this)}
       @axis-cancel=${(event: CustomEvent<Event>) => this.closeInstallDetail(event.detail)}
       .content=${
         candidate && packageFile
           ? html`
               ${this.candidates.renderPackageDetails(candidate)}
-              <axis-button
-                variant="brand"
-                ?disabled=${!connected || this.applications.applicationPending || !this.applications.installation.candidates?.includes(candidate)}
-                @click=${() => {
-                  this.applications.installation.candidate = candidate;
-                  this.applications.installation.file = null;
-                  this.applications.installation.error = "";
-                  this.applications.installation.detail = null;
-                  void this.host
-                    .updateComplete()
-                    .then(() =>
-                      this.host
-                        .root()
-                        .querySelector<HTMLElement>(".installation-selection")
-                        ?.focus(),
-                    );
-                }}
-                >Select package</axis-button
-              >
+              <div class="actions">
+                <axis-button
+                  variant="brand"
+                  ?disabled=${!connected || this.applications.applicationPending || !this.applications.installation.candidates?.includes(candidate)}
+                  @click=${() => {
+                    this.applications.installation.candidate = candidate;
+                    this.applications.installation.file = null;
+                    this.applications.installation.error = "";
+                    this.applications.installation.detail = null;
+                    void this.host
+                      .updateComplete()
+                      .then(() =>
+                        this.host
+                          .root()
+                          .querySelector<HTMLElement>(".installation-selection")
+                          ?.focus(),
+                      );
+                  }}
+                  >Select package</axis-button
+                >
+              </div>
             `
           : nothing
       }

@@ -213,6 +213,11 @@ export class ApplicationUpdatesController {
     this.app = null;
     this.confirmation = null;
     this.expanded = false;
+    restoreFocus(
+      this.applications.host.updateComplete(),
+      () => this.applications.host.root(),
+      ".versions-trigger",
+    );
   }
 
   backToVersions(): void {

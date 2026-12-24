@@ -19,7 +19,6 @@ function controller(state: AppState, connection = {} as AxisConnection) {
     updateComplete: () => Promise.resolve(true),
     broadcastCacheMessage: vi.fn(),
     loadDeviceCache: vi.fn(() => Promise.resolve()),
-    showDeviceView: vi.fn(() => Promise.resolve()),
     clearRestartConfirmation: vi.fn(),
   };
   return new ApplicationsController(host);
