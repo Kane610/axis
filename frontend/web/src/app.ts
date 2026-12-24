@@ -795,7 +795,6 @@ class AxisApp extends LitElement {
         .covered=${this.deviceDialogCovered}
         .closeDisabled=${this.deviceSettings.saving || this.serverSettings.state.pending || this.deviceWritePending}
         .autofocusClose=${true}
-        .contentClass=${"panels"}
         @axis-close=${this.dismissDevice}
         @pointerdown=${(event: PointerEvent) => {
           const dialog = event.target;

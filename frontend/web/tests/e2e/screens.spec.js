@@ -15,13 +15,7 @@ const VARIANTS = [
 // Screens that break a rule today, and in which variants. The step that fixes
 // a screen removes it here; a listed screen that passes fails the run.
 const NOT_YET = {
-  "ACAP packages": "light dark phone",
   APIs: "light dark phone",
-  "Updates finished": "phone",
-  "Updates review": "phone",
-  "firmware images": "light dark phone",
-  "mDNS-SD scan results": "light dark phone",
-  "mDNS-SD settings": "light dark phone",
 };
 
 /** Buttons, fields and boxes that touch the one above them. */

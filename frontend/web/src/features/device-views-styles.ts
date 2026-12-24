@@ -2,10 +2,6 @@
 import { css } from "lit";
 
 export const deviceViewsStyles = css`
-  .device-actions {
-    display: block;
-    margin-block-start: var(--axis-space-4);
-  }
   .event-search,
   .configuration-search {
     display: grid;
@@ -88,45 +84,6 @@ export const deviceViewsStyles = css`
     align-items: center;
     gap: var(--axis-space-2);
   }
-  .port-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--axis-space-2);
-  }
-  .port-toggle input {
-    appearance: none;
-    box-sizing: border-box;
-    inline-size: 2.75rem;
-    block-size: 1.5rem;
-    border: 1px solid var(--axis-color-border);
-    border-radius: 1rem;
-    background: var(--axis-color-surface-muted);
-    cursor: pointer;
-  }
-  .port-toggle input::before {
-    content: "";
-    display: block;
-    inline-size: 1rem;
-    block-size: 1rem;
-    margin: 0.1875rem;
-    border-radius: 50%;
-    background: var(--axis-color-text);
-  }
-  .port-toggle input:checked {
-    background: var(--axis-color-primary);
-  }
-  .port-toggle input:checked::before {
-    transform: translateX(1.25rem);
-    background: var(--axis-color-on-primary);
-  }
-  .port-toggle input:focus-visible {
-    outline: var(--axis-focus-ring);
-    outline-offset: 2px;
-  }
-  .port-toggle input:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
   .pir-controls,
   .siren-start {
     display: grid;
@@ -136,12 +93,6 @@ export const deviceViewsStyles = css`
   .pir-controls p,
   .siren-start p {
     margin: 0;
-  }
-  .pir-controls label,
-  .siren-start label {
-    display: grid;
-    gap: var(--axis-space-1);
-    min-inline-size: 0;
   }
   .release-list,
   .release-older {
@@ -190,11 +141,6 @@ export const deviceViewsStyles = css`
   .release-progress progress {
     inline-size: 100%;
   }
-  .siren-start label.siren-check {
-    display: flex;
-    align-items: center;
-    gap: var(--axis-space-2);
-  }
   .pir-controls input:not([type="range"]),
   .pir-controls select,
   .siren-start input,
@@ -216,10 +162,6 @@ export const deviceViewsStyles = css`
     box-sizing: border-box;
     inline-size: min(100%, 10rem);
   }
-  .pir-controls input:focus-visible {
-    outline: var(--axis-focus-ring);
-    outline-offset: 2px;
-  }
   .pir-actions {
     display: flex;
     flex-wrap: wrap;
@@ -239,10 +181,5 @@ export const deviceViewsStyles = css`
     display: flex;
     flex-wrap: wrap;
     gap: var(--axis-space-3);
-  }
-  .api-source-filters label {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--axis-space-1);
   }
 `;

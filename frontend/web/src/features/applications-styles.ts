@@ -234,45 +234,6 @@ export const applicationsStyles = css`
     margin: 0;
     overflow-wrap: anywhere;
   }
-  .policy-toggle {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--axis-space-2);
-  }
-  .policy-toggle input {
-    appearance: none;
-    box-sizing: border-box;
-    inline-size: 2.75rem;
-    block-size: 1.5rem;
-    border: 1px solid var(--axis-color-border);
-    border-radius: 1rem;
-    background: var(--axis-color-surface-muted);
-    cursor: pointer;
-  }
-  .policy-toggle input::before {
-    content: "";
-    display: block;
-    inline-size: 1rem;
-    block-size: 1rem;
-    margin: 0.1875rem;
-    border-radius: 50%;
-    background: var(--axis-color-text);
-  }
-  .policy-toggle input:checked {
-    background: var(--axis-color-primary);
-  }
-  .policy-toggle input:checked::before {
-    transform: translateX(1.25rem);
-    background: var(--axis-color-on-primary);
-  }
-  .policy-toggle input:focus-visible {
-    outline: var(--axis-focus-ring);
-    outline-offset: 2px;
-  }
-  .policy-toggle input:disabled {
-    cursor: not-allowed;
-    opacity: 0.6;
-  }
   .application-status {
     font-weight: var(--axis-font-weight-medium);
     color: var(--axis-color-warning);

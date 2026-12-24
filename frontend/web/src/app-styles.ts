@@ -53,9 +53,6 @@ export const appStyles = css`
     gap: var(--axis-space-2);
     margin-block-end: var(--axis-space-4);
   }
-  .app-heading h1 {
-    margin-block-end: 0;
-  }
   .updates-label {
     display: inline-flex;
     align-items: center;
@@ -97,10 +94,6 @@ export const appStyles = css`
       animation: none;
     }
   }
-  .panels {
-    display: grid;
-    gap: var(--axis-space-4);
-  }
   dialog {
     box-sizing: border-box;
     inline-size: min(
@@ -125,15 +118,16 @@ export const appStyles = css`
   dialog::backdrop {
     background: var(--axis-color-backdrop);
   }
-  dialog.installation-dialog,
-  dialog.application-dialog,
-  dialog.update-dialog,
-  dialog.axis-dialog:not(.device-dialog),
-  dialog.license-dialog {
-    inline-size: min(36rem, calc(100% - var(--axis-space-4)));
+  /* A dialog over the device dialog is a surface of its own, like a card. */
+  dialog.axis-dialog:not(.device-dialog) {
+    inline-size: min(
+      var(--axis-dialog-width, 36rem),
+      calc(100% - var(--axis-space-4))
+    );
     inset: 0;
     margin: auto;
     max-block-size: calc(100dvh - var(--axis-space-4));
+    background: var(--axis-color-surface);
   }
   .folder-browser {
     margin-block: var(--axis-space-3);
@@ -179,11 +173,6 @@ export const appStyles = css`
     gap: var(--axis-space-2);
     margin-inline-start: auto;
   }
-  .server-interfaces label {
-    display: flex;
-    align-items: baseline;
-    gap: var(--axis-space-2);
-  }
   .server-interface-detail {
     font-size: var(--axis-font-size-small);
     font-weight: var(--axis-font-weight-normal);
@@ -214,62 +203,60 @@ export const appStyles = css`
     inset-block-start: 100%;
     inset-inline: 0;
   }
-  .settings-form input::placeholder {
-    color: color-mix(
-      in srgb,
-      var(--axis-color-text) 70%,
-      var(--axis-color-surface)
-    );
-    opacity: 1;
-  }
-  .settings-form fieldset + fieldset {
-    margin-block-start: var(--axis-space-4);
-  }
-  .settings-form legend {
-    font-weight: var(--axis-font-weight-medium);
-    margin-block-end: var(--axis-space-2);
-  }
   .dialog-content {
     overflow: auto;
     overscroll-behavior: contain;
     padding: var(--axis-space-4);
   }
+  .dialog-content > :where(:not(:first-child)) {
+    margin-block-start: var(--axis-space-4);
+  }
   dialog[data-covered] > .dialog-content {
     overflow: hidden;
-  }
-  .error {
-    color: var(--axis-color-danger);
   }
   .cache-warning {
     color: var(--axis-color-warning);
   }
   fieldset {
-    display: grid;
-    gap: var(--axis-space-3);
     border: 0;
     padding: 0;
-    margin: 0;
     min-inline-size: 0;
   }
+  legend {
+    padding: 0;
+  }
+  /* A field: its label above the control. */
   label {
     display: grid;
     gap: var(--axis-space-1);
     max-inline-size: 28rem;
   }
-  .certificate {
-    display: block;
+  /* A choice: the checkbox, radio button or switch before its label. */
+  label:where(:has(> input:is([type="checkbox"], [type="radio"]))) {
+    display: flex;
+    align-items: baseline;
+    gap: var(--axis-space-2);
   }
-  textarea {
-    padding-block: var(--axis-space-2);
-    resize: vertical;
+  /* A field and the button that acts on it, side by side. */
+  .field-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--axis-space-2);
+  }
+  .field-action > label {
+    flex: 1 1 12rem;
   }
   input,
   select,
   textarea {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    max-inline-size: 100%;
     font: inherit;
     color: inherit;
   }
-  input:not([type="checkbox"]),
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
   select,
   textarea {
     min-block-size: var(--axis-control-height);
@@ -277,6 +264,53 @@ export const appStyles = css`
     border: var(--axis-border-width) solid var(--axis-color-control-border);
     border-radius: var(--axis-radius-control);
     background: var(--axis-color-surface);
+  }
+  textarea {
+    padding-block: var(--axis-space-2);
+    resize: vertical;
+  }
+  ::placeholder {
+    color: color-mix(
+      in srgb,
+      var(--axis-color-text) 70%,
+      var(--axis-color-surface)
+    );
+    opacity: 1;
+  }
+  input:is([type="checkbox"], [type="radio"], [type="range"]) {
+    accent-color: var(--axis-color-primary);
+  }
+  input[role="switch"] {
+    appearance: none;
+    flex: none;
+    align-self: center;
+    inline-size: 2.75rem;
+    block-size: 1.5rem;
+    margin: 0;
+    border: var(--axis-border-width) solid var(--axis-color-control-border);
+    border-radius: 1rem;
+    background: var(--axis-color-surface-muted);
+    cursor: pointer;
+  }
+  input[role="switch"]::before {
+    content: "";
+    display: block;
+    inline-size: 1rem;
+    block-size: 1rem;
+    margin: 0.1875rem;
+    border-radius: 50%;
+    background: var(--axis-color-text);
+  }
+  input[role="switch"]:checked {
+    background: var(--axis-color-primary);
+  }
+  input[role="switch"]:checked::before {
+    transform: translateX(1.25rem);
+    background: var(--axis-color-on-primary);
+  }
+  input[role="switch"]:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
   }
   .form-status,
   .connection-status [role="status"] {
