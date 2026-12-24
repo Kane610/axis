@@ -287,7 +287,8 @@ Event instances lists readable topic names as buttons, with the ONVIF path below
 the Axis name when both are present and a friendly name when supplied. Search
 filters names and topics. Selecting one opens its definition in a separate
 modal with its facts, source and data items, the original topic, and
-serialized JSON. These are event definitions, not live event updates.
+serialized JSON. A value that the device gives a name shows both, such as
+"0 · Call button". These are event definitions, not live event updates.
 Firmware management reads current status and API versions in its interface
 dialog. Firmware writes require fresh reviewed status and explicit confirmation.
 Put status first: a card with the running version and its commit state, then

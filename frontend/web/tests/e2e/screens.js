@@ -235,7 +235,11 @@ const READS = {
       is_available: true,
       stateful: true,
       stateless: false,
-      source: { items: [item("sensor", false)] },
+      source: {
+        items: [
+          { ...item("sensor", false), value_names: { 0: "Main entrance" } },
+        ],
+      },
       data: { items: [item("active", true)] },
     },
   },
