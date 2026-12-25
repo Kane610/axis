@@ -49,7 +49,7 @@ Run from `frontend/web/` with Node.js 24 and the pnpm version pinned in `package
   `SCREENSHOTS=<folder> pnpm exec playwright test tests/e2e/screens.spec.js`
 - When a WebSocket command or response changes, update
   `frontend/web/tests/fixtures/websocket.json`; both Python and TypeScript tests check it.
-  `intercom.json` beside it has the methods of a device service and what it answers; a
-  Python test compares it with the server.
+  `intercom.json` and `call_service.json` beside it have the methods of a device service
+  and what it answers; a Python test compares them with the server.
 - Web-only needs (extra event fields, formatting, timestamps) belong in
   `frontend/app/web/` or `frontend/app/application/`, never in the device library.

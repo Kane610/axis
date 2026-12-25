@@ -6,10 +6,13 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** What an intercom answers, which the unit tests use as well. */
-export const intercom = JSON.parse(
-  readFileSync(new URL("../fixtures/intercom.json", import.meta.url), "utf8"),
-);
+/** What a device service answers, which the unit tests use as well. */
+const service = (name) =>
+  JSON.parse(
+    readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8"),
+  );
+export const intercom = service("intercom");
+export const calls = service("call_service");
 
 const device = (serial, alias, model, host) => ({
   serial,
@@ -249,6 +252,7 @@ const READS = {
       data: { items: [item("active", true)] },
     },
   },
+  call_service: calls["device/read"],
   intercom: intercom["device/read"],
   io_port_management: {
     1: {
@@ -565,6 +569,7 @@ const ANSWERS = {
       "device_configuration.siren_and_light",
       configured("siren-and-light"),
     ),
+    named("call_service", { api_id: "sip", api_version: "1.0" }),
     named("event_instances"),
     named("firmware_management", { api_id: "fwmgr", api_version: "1.4" }),
     named("intercom", { api_id: "intercom-api", api_version: "1.0" }),
@@ -725,12 +730,16 @@ const openInterface = async (page, name) => {
   await top(page).locator(`axis-button[data-interface="${name}"]`).click();
   await page.locator("axis-dialog.interface-details dialog[open]").waitFor();
 };
-/** Open a group of the Intercom service, such as Readers. */
-export const openIntercom = async (page, group) => {
-  await openInterface(page, "intercom");
+/** Open a group of a device service, such as Readers of the Intercom service. */
+const openService = async (page, name, group) => {
+  await openInterface(page, name);
   await row(page, group);
   await page.locator("axis-dialog.service-group dialog[open]").waitFor();
 };
+export const openIntercom = (page, group) =>
+  openService(page, "intercom", group);
+export const openCalls = (page, group) =>
+  openService(page, "call_service", group);
 const openSettings = async (page, group) => {
   await page.getByRole("button", { name: "Server settings" }).click();
   if (group) await press(page, group);
@@ -1044,6 +1053,49 @@ export const SCREENS = [
       await press(page, "Unregister door-app");
     },
   ],
+  ["calls", (page) => openInterface(page, "call_service")],
+  [
+    "calls, now",
+    async (page) => {
+      await openCalls(page, "Calls");
+      await press(page, "Call");
+      await top(page).getByRole("alert").waitFor();
+    },
+  ],
+  [
+    "calls, SIP",
+    async (page) => {
+      await openCalls(page, "SIP Who");
+      await top(page).getByLabel("Seconds before a call").fill("30");
+    },
+  ],
+  ["calls, accounts", (page) => openCalls(page, "SIP accounts")],
+  [
+    "calls, account",
+    async (page) => {
+      await openCalls(page, "SIP accounts");
+      await press(page, "Edit Front door");
+    },
+  ],
+  [
+    "calls, new account",
+    async (page) => {
+      await openCalls(page, "SIP accounts");
+      await press(page, "Add an account");
+    },
+  ],
+  ["calls, tones", (page) => openCalls(page, "Tones in calls")],
+  [
+    "calls, tones to remove",
+    async (page) => {
+      await openCalls(page, "Tones in calls");
+      await press(page, "Edit Guards");
+      await press(page, "Remove Open the door");
+    },
+  ],
+  ["calls, VMS", (page) => openCalls(page, "VMS calls")],
+  ["calls, codecs", (page) => openCalls(page, "Audio codecs")],
+  ["calls, JSON", (page) => openCalls(page, "JSON and methods")],
   ["event definitions", (page) => openInterface(page, "event_instances")],
   [
     "event definition",

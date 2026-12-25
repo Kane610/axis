@@ -170,3 +170,22 @@ SUPPORTED_AUDIO_CODECS: list[dict[str, Any]] = [
     *AUDIO_CODECS,
     {"Name": "PCMA", "SampleRate": 8000},
 ]
+
+REPLIES: dict[str, Any] = {
+    "GetServiceCapabilities": {"Capabilities": CAPABILITIES},
+    "GetCallStatuses": {"CallStatus": [CALL, ENDED_CALL]},
+    "GetSIPConfiguration": {"SIPConfiguration": SIP_CONFIGURATION},
+    "GetSupportedSIPConfigurationAttributes": {"AttributeInfo": SIP_ATTRIBUTES},
+    "GetSIPAccounts": {"SIPAccount": [SIP_ACCOUNT, PEER_TO_PEER]},
+    "GetSIPAccountStatuses": {"SIPAccountStatus": SIP_ACCOUNT_STATUSES},
+    "GetSupportedSIPAccountAttributes": {"AttributeInfo": SIP_ACCOUNT_ATTRIBUTES},
+    "GetSupportedMediaEncryptionModes": {"MediaEncryption": MEDIA_ENCRYPTION},
+    "GetDTMFEvents": {"DTMFEvent": [DTMF_EVENT]},
+    "GetDTMFTriggers": {"DTMFTrigger": [DTMF_TRIGGER]},
+    "GetDTMFConfigurations": {"DTMFConfiguration": [DTMF_CONFIGURATION]},
+    "GetVMSCallConfiguration": {"VMSCallConfiguration": VMS_CALL_CONFIGURATION},
+    "GetAudioCodecs": {"AudioCodec": AUDIO_CODECS},
+    "GetDefaultAudioCodecs": {"AudioCodec": AUDIO_CODECS},
+    "GetSupportedAudioCodecs": {"AudioCodec": SUPPORTED_AUDIO_CODECS},
+}
+"""What a view of the service reads, by the method."""

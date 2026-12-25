@@ -1,6 +1,8 @@
 """Test reading and changing an intercom through its device services."""
 
 from contextlib import asynccontextmanager
+import json
+from pathlib import Path
 import re
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock
@@ -29,6 +31,7 @@ from axis.interfaces.intercom import IntercomHandler
 from axis.models.event import Event
 from axis.models.intercom import CallNotification, EventNotification
 
+from tests import call_service_fixtures
 from tests.call_service_fixtures import CALL, SIP_ACCOUNT, SIP_CONFIGURATION
 from tests.intercom_fixtures import (
     CAPABILITIES,
@@ -504,29 +507,44 @@ async def test_hidden_password_of_a_server(
     }
 
 
+def _sample(service: str) -> dict[str, object]:
+    """Load what the tests of the web client take for the answers of a service."""
+    folder = Path(__file__).resolve().parents[4] / "frontend/web/tests/fixtures"
+    text = (folder / f"{service}.json").read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+@pytest.mark.parametrize("service", ["intercom", "call_service"])
 async def test_the_web_client_uses_the_same_methods_and_answers(
     record: DeviceRecord,
     device: MagicMock,
     intercom: MagicMock,
-    intercom_sample: dict[str, object],
+    calls: MagicMock,
+    service: str,
 ) -> None:
     """The web client has each method of the table, and is tested with real shapes."""
-    replies: dict[str, Any] = {
-        "GetServiceCapabilities": {"Capabilities": CAPABILITIES},
-        "GetConfiguration": {"Configuration": SAMPLE},
-        "GetCurrentReaders": {"Readers": READERS},
-        "GetServerReport": SERVER_REPORT,
-    }
-    intercom.call.side_effect = lambda method, *, once: replies[method]
-    device.vapix.interfaces.return_value = {"intercom": intercom}
-    entry = DEVICE_SERVICES["intercom"]
-    assert intercom_sample == {
-        "reads": sorted(entry.reads),
-        "changes": sorted(entry.changes),
-        "device/read": await operations.read_interface(record, "intercom"),
+    _answer(
+        intercom,
+        {
+            "GetServiceCapabilities": {"Capabilities": CAPABILITIES},
+            "GetConfiguration": {"Configuration": SAMPLE},
+            "GetCurrentReaders": {"Readers": READERS},
+            "GetServerReport": SERVER_REPORT,
+        },
+    )
+    _answer(calls, call_service_fixtures.REPLIES)
+    device.vapix.interfaces.return_value = {"intercom": intercom, "call_service": calls}
+    entry = DEVICE_SERVICES[service]
+    answers = {
         "door-probe": PROBE,
         "last-card": {"Tag": TAG},
         "last-keys": KEY_SEQUENCE,
+    }
+    assert _sample(service) == {
+        "reads": sorted(entry.reads),
+        "changes": sorted(entry.changes),
+        "device/read": await operations.read_interface(record, service),
+        **(answers if service == "intercom" else {}),
     }
 
 

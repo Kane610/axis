@@ -38,15 +38,19 @@ export type ServiceField = {
   hint?: string;
   /** Leave it out when the device does not have what it is for. */
   shown?: (data: JsonObject) => boolean;
-  /** A call is not sent without it. */
+  /** The form is not sent without it. */
   required?: boolean;
 } & (
   | { kind: "text"; suggestions?: (data: JsonObject) => string[] }
   | { kind: "number"; min?: number; max?: number }
   | { kind: "choice" | "set"; choices: (data: JsonObject) => Choice[] }
   | { kind: "json"; holds: "object" | "list" }
-  /** "names" is a list with one text on each line. */
-  | { kind: "switch" | "password" | "names" }
+  /**
+   * A list with one text on each line. With `of`, the device has an object for
+   * each, where this is the only name.
+   */
+  | { kind: "names"; of?: string }
+  | { kind: "switch" | "password" }
 );
 
 export type ServiceSection = {
@@ -87,9 +91,18 @@ export type ServiceAction = {
 export type ServiceList = {
   id: string;
   title: string;
-  items: { name: string; facts: string; actions: ServiceAction[] }[];
+  text?: string;
+  items: {
+    name: string;
+    facts: string;
+    /** Its settings, which an Edit button opens in its box. */
+    form?: ServiceBlock;
+    actions: ServiceAction[];
+  }[];
   /** What to say when there are none. */
   empty: string;
+  /** The settings of a new one, which a button under the list opens. */
+  add?: ServiceBlock;
 };
 
 /** What the device tells, by a readable name. */
@@ -102,10 +115,12 @@ export type ServiceBlock = {
   id: string;
   title?: string;
   text?: string;
+  /** Leave it out when the device does not have what it is for. */
+  shown?: (data: JsonObject) => boolean;
   /** The method that the values of the form are the arguments of. */
   method: string;
   /** The call to make instead, when the values decide more than its arguments. */
-  call?: (values: JsonObject) => ServiceCall;
+  call?: (values: JsonObject, data: JsonObject) => ServiceCall;
   sections: ServiceSection[];
   /**
    * The settings that the fields start from. Only what is changed is sent, or
@@ -115,10 +130,10 @@ export type ServiceBlock = {
     argument: string;
     from: (data: JsonObject) => unknown;
     whole?: boolean;
-    /** Other arguments of the method. */
-    extra?: JsonObject;
     /** It can be sent when nothing is changed, as it does something else than save. */
     unchanged?: boolean;
+    /** They are for something new, so what is not typed is not set. */
+    adds?: boolean;
   };
   /** The button. */
   action: string;
@@ -129,7 +144,7 @@ export type ServiceBlock = {
   done?: (reply: unknown) => string;
   /**
    * Read the settings again afterwards. A form with settings is then done, and
-   * goes back to the list of groups.
+   * closes: its group, or only the form when it belongs to a list.
    */
   rereads?: boolean;
   /** The part of an answer to show. */
@@ -146,7 +161,7 @@ export type ServiceGroup = {
   shown?: (data: JsonObject) => boolean;
   /** What the device has now, above the forms. */
   facts?: (data: JsonObject) => ServiceFacts;
-  list?: (data: JsonObject) => ServiceList;
+  lists?: (data: JsonObject) => ServiceList[];
   blocks: ServiceBlock[];
   /** Follow the service while the group is open. */
   follow?: boolean;
@@ -233,6 +248,10 @@ export function fieldText(field: ServiceField, source: unknown): string {
   if (value === undefined || value === null || field.kind === "password")
     return "";
   if (field.kind === "json") return JSON.stringify(value, null, 2);
+  if (field.kind === "names" && field.of !== undefined) {
+    const name = field.of;
+    return texts(objects(value).map((item) => item[name])).join("\n");
+  }
   if (field.kind === "set" || field.kind === "names")
     return texts(value).join("\n");
   return typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -272,8 +291,13 @@ export function fieldValue(
     case "switch":
       return text === "true";
     case "set":
-    case "names":
       return lines(text);
+    case "names": {
+      const { of } = field;
+      return of === undefined
+        ? lines(text)
+        : lines(text).map((line) => ({ [of]: line }));
+    }
     case "json": {
       let value: unknown;
       try {
@@ -341,13 +365,19 @@ export function callArguments(
   const { settings } = block;
   if (settings) {
     const source = settings.from(data);
+    for (const field of shownFields(block, data))
+      if (
+        field.required &&
+        !(draft[field.path] ?? fieldText(field, source)).trim()
+      )
+        throw new Error(`${field.label} is needed.`);
     const start: unknown = settings.whole ? structuredClone(source) : {};
     const changed = changedFields(block, data, draft).reduce(
       (target, field) =>
         withPath(target, source, field.path, value(field, draft[field.path])),
       start,
     );
-    return { [settings.argument]: changed, ...settings.extra };
+    return { [settings.argument]: changed };
   }
   let sent: unknown = {};
   for (const field of shownFields(block, data)) {
@@ -438,7 +468,14 @@ export const validatorLimits = (value: unknown) =>
 
 /** Choices that are named by their value. */
 export const plainChoices = (values: readonly string[]): Choice[] =>
-  values.map((value) => ({ value, label: value }));
+  labelledChoices(values, {});
+
+/** Choices with readable names, where they are known. */
+export const labelledChoices = (
+  values: readonly string[],
+  labels: Record<string, string>,
+): Choice[] =>
+  values.map((value) => ({ value, label: labels[value] ?? value }));
 
 /**
  * A field for each attribute that a device supports. Their values are text,
@@ -447,7 +484,11 @@ export const plainChoices = (values: readonly string[]): Choice[] =>
 export function attributeFields(path: string, info: unknown): ServiceField[] {
   return objects(info).flatMap((item): ServiceField[] => {
     if (typeof item.Name !== "string") return [];
-    const field = { path: `${path}.@${item.Name}.Value`, label: item.Name };
+    const field = {
+      path: `${path}.@${item.Name}.Value`,
+      label: item.Name,
+      ...(item.Default ? { hint: `${String(item.Default)} if not set` } : {}),
+    };
     return [
       item.Type === "bool"
         ? {

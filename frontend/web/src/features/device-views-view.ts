@@ -28,6 +28,7 @@ import {
 import { renderInterfaceItems } from "./interface-item-views";
 import type { OnlineFirmwareController } from "./firmware-online";
 import { DeviceFirmwareView } from "./device-firmware-view";
+import { CALL_SERVICE } from "./device-call-view";
 import { INTERCOM } from "./device-intercom-view";
 import { DeviceMdnsSdView } from "./device-mdnssd-view";
 import { DeviceServiceView } from "./device-service-view";
@@ -110,6 +111,7 @@ export class DeviceViewsView {
   private readonly siren = new DeviceSirenView(this.interfaces);
   private readonly sirenConfig = new DeviceSirenConfigView(this.interfaces);
   private readonly service = new DeviceServiceView(this.interfaces, this.host, [
+    CALL_SERVICE,
     INTERCOM,
   ]);
   private readonly firmware = new DeviceFirmwareView(
@@ -195,8 +197,27 @@ export class DeviceViewsView {
       this.renderItems(context, { ports: this.portControls(context) }),
   };
 
+  /** A device service, which shows its groups and opens them in a dialog. */
+  private serviceDefinition(
+    description: string,
+    opens: string,
+  ): InterfaceDefinition {
+    return {
+      description,
+      opens,
+      covered: () => this.interfaces.state.service.group !== "",
+      notices: () => outcome(this.interfaces.state.service.saved, false),
+      render: ({ device, connected, result }) =>
+        this.service.renderService(device, connected, result),
+    };
+  }
+
   /** Interfaces whose dialog differs from the read-only default. */
   private readonly definitions: Record<string, InterfaceDefinition> = {
+    call_service: this.serviceDefinition(
+      "Calls, SIP accounts, DTMF and audio codecs. The state of a call also comes in Events.",
+      "Opens calls and SIP settings",
+    ),
     device_configuration: {
       ...DEFAULT_INTERFACE,
       covered: () => this.interfaces.state.configurationApi !== null,
@@ -263,15 +284,10 @@ export class DeviceViewsView {
       render: ({ device, connected, result }) =>
         this.firmware.renderFirmware(device, connected, result),
     },
-    intercom: {
-      description:
-        "Settings, cards, keys and feedback of the intercom. Its events are also in Events.",
-      opens: "Opens intercom settings",
-      covered: () => this.interfaces.state.service.group !== "",
-      notices: () => outcome(this.interfaces.state.service.saved, false),
-      render: ({ device, connected, result }) =>
-        this.service.renderService(device, connected, result),
-    },
+    intercom: this.serviceDefinition(
+      "Settings, cards, keys and feedback of the intercom. Its events are also in Events.",
+      "Opens intercom settings",
+    ),
     io_port_management: this.portDefinition,
     pir_sensor_configuration: {
       description: "View and configure PIR sensor sensitivity.",

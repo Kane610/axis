@@ -3,7 +3,7 @@
  * of settings and functions, and the forms of the open group in a dialog of
  * its own.
  */
-import { html, nothing } from "lit";
+import { html, nothing, type TemplateResult } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { sortByName } from "../components/axis-button-list";
 import { confirmation } from "../components/axis-confirmation";
@@ -24,6 +24,7 @@ import {
   readPath,
   sectionFields,
   type JsonObject,
+  type ServiceAction,
   type ServiceBlock,
   type ServiceDefinition,
   type ServiceFacts,
@@ -54,6 +55,16 @@ const facts = (items: ServiceFacts) =>
           <dd>${value}</dd>`,
     )}
   </dl>`;
+
+/** A heading one level below what it stands in. */
+const heading = (level: 3 | 4 | 5, text: string | undefined) =>
+  !text
+    ? nothing
+    : level === 3
+      ? html`<h3>${text}</h3>`
+      : level === 4
+        ? html`<h4>${text}</h4>`
+        : html`<h5>${text}</h5>`;
 
 export class DeviceServiceView {
   constructor(
@@ -117,12 +128,31 @@ export class DeviceServiceView {
       .heading=${group?.title ?? "Settings and functions"}
       .subheading=${group && definition ? joinFacts(definition.title, group.text) : ""}
       .closeDisabled=${this.state.writing}
+      .extraControls=${definition && group && !group.follow ? this.refresh(definition, device, connected) : nothing}
       @axis-close=${this.service.close}
       @axis-cancel=${() => {
         if (!this.state.writing) this.service.close();
       }}
       .content=${definition && group ? this.group(group, definition, device, connected) : nothing}
     ></axis-dialog>`;
+  }
+
+  /** Read what the group shows again, such as whether a call was answered. */
+  private refresh(
+    { name }: ServiceDefinition,
+    device: Device,
+    connected: boolean,
+  ) {
+    const reading = this.interfaces.views.pending(
+      device.serial,
+      this.interfaces.readKey(name),
+    );
+    return html`<axis-button
+      .busy=${reading}
+      ?disabled=${!connected || reading || this.state.writing}
+      @click=${() => void this.interfaces.show(device.serial, name, true)}
+      >Refresh</axis-button
+    >`;
   }
 
   private definition(): ServiceDefinition | undefined {
@@ -158,36 +188,52 @@ export class DeviceServiceView {
         onRetry: () => void this.interfaces.show(serial, name, true),
       })}
       ${group.facts ? facts(group.facts(context.data)) : nothing}
-      ${group.list ? this.list(group.list(context.data), context) : nothing}
-      ${group.blocks.map((block) =>
-        block.settings
-          ? this.settings(block, context)
-          : this.call(block, context),
-      )}
+      ${group.lists?.(context.data).map((list) => this.list(list, context)) ?? nothing}
+      ${group.blocks
+        .filter((block) => block.shown?.(context.data) ?? true)
+        .map((block) =>
+          block.settings
+            ? this.settings(block, context)
+            : this.call(block, context),
+        )}
       ${group.follow ? this.activity(context) : nothing}
     `;
   }
 
-  /** A form with settings: what the device has, and Save for what is changed. */
-  private settings(block: ServiceBlock, context: GroupContext) {
+  /**
+   * A form with settings: what the device has, and Save for what is changed. The
+   * form of a thing in a list closes by itself, and others with their group.
+   */
+  private settings(
+    block: ServiceBlock,
+    context: GroupContext,
+    list?: string,
+  ): TemplateResult {
     const { device, definition, enabled, data } = context;
     const changed = changedFields(
       block,
       data,
       this.state.drafts[block.id] ?? {},
     );
+    const submit = (confirmed: boolean) =>
+      this.service.submit(device.serial, definition, block, {
+        confirmed,
+        list,
+      });
     return html`<form
       novalidate
+      ?data-service-form=${list !== undefined}
       aria-label=${block.title ?? nothing}
       @submit=${(event: SubmitEvent) => {
         event.preventDefault();
-        void this.service.submit(device.serial, definition, block);
+        void submit(false);
       }}
       @keydown=${submitOnEnter}
     >
-      ${block.title ? html`<h3>${block.title}</h3>` : nothing}
+      ${heading(list ? 4 : 3, block.title)}
       ${block.text ? html`<p>${block.text}</p>` : nothing}
-      ${this.fields(block, context)} ${this.outcome(block.id)}
+      ${this.fields(block, context, list ? 5 : block.title ? 4 : 3)}
+      ${this.outcome(block.id)}
       <div class="actions">
         <axis-button
           type="submit"
@@ -199,11 +245,11 @@ export class DeviceServiceView {
         >
         <axis-button
           ?disabled=${this.state.writing}
-          @click=${this.service.close}
+          @click=${() => (list ? this.service.edit(block.id) : this.service.close())}
           >Cancel</axis-button
         >
       </div>
-      ${this.question(block.id, context, () => this.service.submit(device.serial, definition, block, true))}
+      ${this.question(block.id, context, () => submit(true))}
       ${this.reply(block, context)}
     </form>`;
   }
@@ -214,7 +260,7 @@ export class DeviceServiceView {
     const send = () =>
       void this.service.submit(device.serial, definition, block);
     const body = html`
-      ${this.fields(block, context)} ${this.outcome(block.id)}
+      ${this.fields(block, context, 4)} ${this.outcome(block.id)}
       <div class="actions">
         <axis-button
           type=${block.changes ? "button" : "submit"}
@@ -226,11 +272,11 @@ export class DeviceServiceView {
           >${block.action}</axis-button
         >
       </div>
-      ${this.question(block.id, context, () => this.service.submit(device.serial, definition, block, true))}
+      ${this.question(block.id, context, () => this.service.submit(device.serial, definition, block, { confirmed: true }))}
       ${this.reply(block, context)}
     `;
     return html`<section>
-      <h3>${block.title}</h3>
+      ${heading(3, block.title)}
       ${block.text ? html`<p>${block.text}</p>` : nothing}
       ${
         // Enter does not start something on the device.
@@ -258,7 +304,7 @@ export class DeviceServiceView {
   }
 
   /** The fields of a form, where those that belong together share a box. */
-  private fields(block: ServiceBlock, context: GroupContext) {
+  private fields(block: ServiceBlock, context: GroupContext, level: 3 | 4 | 5) {
     const sections = block.sections
       .filter((section) => section.shown?.(context.data) ?? true)
       .map((section) => ({
@@ -273,8 +319,7 @@ export class DeviceServiceView {
         ${fields.map((field) => this.field(block, field, context))}`;
         if (!title) return content;
         return html`<section class="group" aria-label=${title}>
-          ${block.title ? html`<h4>${title}</h4>` : html`<h3>${title}</h3>`}
-          ${content}
+          ${heading(level, title)} ${content}
         </section>`;
       })}
     </fieldset>`;
@@ -286,6 +331,7 @@ export class DeviceServiceView {
     { data, editable, definition }: GroupContext,
   ) {
     const source = block.settings?.from(data);
+    const isNew = !block.settings || block.settings.adds;
     const text =
       this.state.drafts[block.id]?.[field.path] ?? fieldText(field, source);
     const type = (value: string) =>
@@ -302,23 +348,25 @@ export class DeviceServiceView {
             @change=${(event: Event) => type(String((event.currentTarget as HTMLInputElement).checked))}
           />${label}</label
         >`;
-      case "choice":
+      case "choice": {
+        const choices = field.choices(data);
+        const optional =
+          isNew &&
+          !field.required &&
+          !choices.some((choice) => choice.value === "");
         return html`<label
           >${label}
           ${selector({
             value: text,
-            placeholder:
-              text || (source === undefined ? "Not set" : "Not reported"),
-            options: [
-              ...(source === undefined && !field.required
-                ? [{ value: "", label: "Not set" }]
-                : []),
-              ...field.choices(data),
-            ],
+            placeholder: text || (isNew ? "Not set" : "Not reported"),
+            options: optional
+              ? [{ value: "", label: "Not set" }, ...choices]
+              : choices,
             disabled: !editable,
             onChange: type,
           })}
         </label>`;
+      }
       case "set":
         return this.set(field, text, data, type);
       case "names":
@@ -455,60 +503,83 @@ export class DeviceServiceView {
     `;
   }
 
-  /** Things of the device, each in a box with its own buttons. */
+  /** Things of the device, each in a box with its own buttons and settings. */
   private list(list: ServiceList, context: GroupContext, inForm = false) {
-    const { device, definition, enabled } = context;
-    const { pending, question } = this.state;
+    const { add } = list;
+    const adds = add !== undefined && this.state.editing === add.id;
     return html`<section>
-      ${inForm ? html`<h4>${list.title}</h4>` : html`<h3>${list.title}</h3>`}
+      ${heading(inForm ? 4 : 3, list.title)}
+      ${list.text ? html`<p>${list.text}</p>` : nothing}
       ${this.outcome(list.id)}
       ${
         list.items.length
           ? html`<ul class="group-list" role="list" aria-label=${list.title}>
-              ${list.items.map(
-                ({ name, facts, actions }) =>
-                  html`<li class="group">
-                    <div class="split">
-                      <span class="row-text">
-                        <span>${name}</span>
-                        <span class="meta">${facts}</span>
-                      </span>
-                      <div class="actions">
-                        ${actions.map(
-                          (action) =>
-                            html`<axis-button
-                              aria-label=${action.name}
-                              data-confirms=${action.id}
-                              variant=${action.variant ?? "neutral"}
-                              .busy=${pending === action.id}
-                              ?disabled=${!enabled || question?.id === action.id}
-                              @click=${() => void this.service.act(device.serial, definition.name, list, action)}
-                              >${action.label}</axis-button
-                            >`,
-                        )}
-                      </div>
-                    </div>
-                    ${actions.map((action) =>
-                      this.question(
-                        action.id,
-                        context,
-                        () =>
-                          this.service.act(
-                            device.serial,
-                            definition.name,
-                            list,
-                            action,
-                            true,
-                          ),
-                        action.variant,
-                      ),
-                    )}
-                  </li>`,
-              )}
+              ${list.items.map((item) => this.item(item, list, context))}
             </ul>`
           : html`<p>${list.empty}</p>`
       }
+      ${
+        add
+          ? html`<div class="actions">
+                ${this.opens(add, add.title ?? "", "", context)}
+              </div>
+              ${adds ? html`<div class="group">${this.settings(add, context, list.id)}</div>` : nothing}`
+          : nothing
+      }
     </section>`;
+  }
+
+  private item(
+    { name, facts, form, actions }: ServiceList["items"][number],
+    list: ServiceList,
+    context: GroupContext,
+  ) {
+    const { device, definition, enabled } = context;
+    const { editing, pending, question } = this.state;
+    const act = (action: ServiceAction, confirmed = false) =>
+      this.service.act(device.serial, definition.name, list, action, confirmed);
+    return html`<li class="group">
+      <div class="split">
+        <span class="row-text">
+          <span>${name}</span>
+          <span class="meta">${facts}</span>
+        </span>
+        <div class="actions">
+          ${form ? this.opens(form, "Edit", name, context) : nothing}
+          ${actions.map(
+            (action) =>
+              html`<axis-button
+                aria-label=${action.name}
+                data-confirms=${action.id}
+                variant=${action.variant ?? "neutral"}
+                .busy=${pending === action.id}
+                ?disabled=${!enabled || question?.id === action.id}
+                @click=${() => void act(action)}
+                >${action.label}</axis-button
+              >`,
+          )}
+        </div>
+      </div>
+      ${actions.map((action) => this.question(action.id, context, () => act(action, true), action.variant))}
+      ${form && editing === form.id ? this.settings(form, context, list.id) : nothing}
+    </li>`;
+  }
+
+  /** The button that opens and closes a form of a list. */
+  private opens(
+    form: ServiceBlock,
+    label: string,
+    name: string,
+    { enabled }: GroupContext,
+  ) {
+    return html`<axis-button
+      aria-label=${`${label} ${name}`.trim()}
+      data-opens=${form.id}
+      .expanded=${this.state.editing === form.id}
+      ?disabled=${!enabled}
+      @click=${() => this.service.edit(form.id)}
+      >${label}</axis-button
+    >`;
   }
 
   /** What happens in the service, newest first. */

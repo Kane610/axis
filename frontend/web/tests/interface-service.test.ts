@@ -5,10 +5,15 @@ import {
   AxisConnection,
   type EventStreamHandlers,
 } from "../src/data/connection";
+import { CALL_SERVICE } from "../src/features/device-call-view";
 import { INTERCOM } from "../src/features/device-intercom-view";
 import { SERVICE_LOG_LIMIT } from "../src/features/interface-service";
 import { InterfacesController } from "../src/features/interfaces";
-import type { JsonObject } from "../src/features/service-forms";
+import type {
+  JsonObject,
+  ServiceDefinition,
+} from "../src/features/service-forms";
+import calls from "./fixtures/call_service.json";
 import sample from "./fixtures/intercom.json";
 
 const read = sample["device/read"] as JsonObject;
@@ -18,11 +23,15 @@ const block = (id: string) =>
     .flatMap((item) => item.blocks)
     .find((item) => item.id === id)!;
 
-/** The details of an intercom that has been read, with a group open. */
-async function setup(open: string) {
+/** The details of a service that has been read, with a group open. */
+async function setup(
+  open: string,
+  service: ServiceDefinition = INTERCOM,
+  data: object = read,
+) {
   const views = new DeviceViews(vi.fn());
   const connection = new AxisConnection(vi.fn());
-  const request = vi.spyOn(connection, "callWS").mockResolvedValue(read);
+  const request = vi.spyOn(connection, "callWS").mockResolvedValue(data);
   const host = {
     state: new AppState(vi.fn()),
     exists: () => true,
@@ -38,23 +47,25 @@ async function setup(open: string) {
     invalidate: vi.fn(),
   };
   const interfaces = new InterfacesController(connection, views, host);
-  await interfaces.show("A", "intercom");
-  const { service } = interfaces;
+  await interfaces.show("A", service.name);
   const start = vi
     .spyOn(connection, "startEvents")
     .mockImplementation(() => undefined);
   const stop = vi.spyOn(connection, "stopEvents");
-  service.open("A", group(open));
+  interfaces.service.open(
+    "A",
+    service.groups.find((item) => item.id === open)!,
+  );
   request.mockReset();
   return {
     interfaces,
-    service,
+    service: interfaces.service,
     views,
     request,
     start,
     stop,
     submit: (id: string, confirmed = false) =>
-      service.submit("A", INTERCOM, block(id), confirmed),
+      interfaces.service.submit("A", INTERCOM, block(id), { confirmed }),
     get state() {
       return interfaces.state.service;
     },
@@ -220,7 +231,7 @@ test.each(["answer", "error"])(
 
 test("a button in a list makes its change, and its list says what it led to", async () => {
   const app = await setup("readers");
-  const list = group("readers").list!(read);
+  const [list] = group("readers").lists!(read);
   const reader = list.items.find((item) => item.name === "door-app")!;
   const [keep, unregister] = reader.actions;
   app.request.mockResolvedValueOnce({});
@@ -249,6 +260,65 @@ test("a button in a list makes its change, and its list says what it led to", as
   expect(app.state).toMatchObject({
     group: "readers",
     outcomes: { readers: { text: "Unregistered door-app.", failed: false } },
+  });
+});
+
+test("a thing in a list is edited in its box, and its list says when it is saved", async () => {
+  const data = calls["device/read"];
+  const app = await setup("accounts", CALL_SERVICE, data);
+  const [list] = CALL_SERVICE.groups.find((item) => item.id === "accounts")!
+    .lists!(data as JsonObject);
+  const form = list.items[0].form!;
+  const save = () =>
+    app.service.submit("A", CALL_SERVICE, form, { list: list.id });
+
+  app.service.edit(form.id);
+  app.service.type(form.id, "CallerId", "Side door");
+  // Another one takes its place, and what was typed is forgotten.
+  app.service.edit(list.add!.id);
+  expect(app.state).toMatchObject({ editing: list.add!.id, drafts: {} });
+  app.service.edit(form.id);
+  app.service.edit(form.id);
+  expect(app.state.editing).toBe("");
+
+  app.service.edit(form.id);
+  app.service.type(form.id, "CallerId", "Side door");
+  app.request
+    .mockRejectedValueOnce(new Error("The device refused to save the account."))
+    .mockResolvedValueOnce(data as never);
+  await save();
+  expect(app.state).toMatchObject({
+    editing: form.id,
+    drafts: { [form.id]: { CallerId: "Side door" } },
+    outcomes: { [form.id]: { failed: true } },
+  });
+
+  app.request.mockReset();
+  app.request
+    .mockResolvedValueOnce({ SIPAccountId: "sip_account_0" })
+    .mockResolvedValueOnce(data as never);
+  await save();
+  expect(app.request.mock.calls).toEqual([
+    [
+      "device/service-change",
+      {
+        device: "A",
+        service: "call_service",
+        method: "SetSIPAccount",
+        arguments: {
+          SIPAccount: { ...data.sip_accounts[0], CallerId: "Side door" },
+        },
+        confirmed: true,
+      },
+    ],
+    ["device/read", { device: "A", name: "call_service" }],
+  ]);
+  expect(app.state).toMatchObject({
+    group: "accounts",
+    editing: "",
+    drafts: {},
+    pending: "",
+    outcomes: { SIPAccount: { text: "The account is saved.", failed: false } },
   });
 });
 

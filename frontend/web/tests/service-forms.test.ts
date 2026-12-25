@@ -4,7 +4,6 @@ import {
   callArguments,
   changedFields,
   fieldText,
-  isObject,
   readPath,
   shownFields,
   withPath,
@@ -22,7 +21,7 @@ const sent = (id: string, draft: Record<string, string>, from = data) =>
   callArguments(INTERCOM, block(id), from, draft);
 /** The call that a form makes, for those that choose their method. */
 const call = (id: string, draft: Record<string, string>) =>
-  block(id).call!(sent(id, draft));
+  block(id).call!(sent(id, draft), data);
 
 test("a value is read and replaced by its path, in a copy", () => {
   const source = {
@@ -253,71 +252,6 @@ test("what can do more than it seems to asks first", () => {
   expect(
     asks("cards", { [`${reader}.SensitivePINEventEnabled`]: "false" }),
   ).toBeUndefined();
-});
-
-test("the table has every method, and calls each for what it does", () => {
-  expect([...INTERCOM.reads]).toEqual(sample.reads);
-  expect([...INTERCOM.changes]).toEqual(sample.changes);
-  const actions = [
-    ...INTERCOM.groups.flatMap((group) => group.list?.(data).items ?? []),
-    ...block("ProbeIPAccessConfiguration").offers!(sample["door-probe"]).items,
-  ].flatMap((item) => item.actions);
-  const changes = [...blocks.filter((item) => item.changes), ...actions].map(
-    (item) => item.method,
-  );
-  const reads = blocks
-    .filter((item) => !item.changes)
-    .map((item) => item.method);
-  // The JSON forms choose their method, so it is empty.
-  expect(new Set(changes)).toEqual(new Set([...sample.changes, ""]));
-  for (const method of reads) expect([...sample.reads, ""]).toContain(method);
-  const ids = [...blocks, ...actions].map((item) => item.id);
-  expect(new Set(ids).size).toBe(ids.length);
-});
-
-test("every setting of an intercom has a field", () => {
-  const fields = blocks
-    .filter((item) => item.settings && item.id !== "json")
-    .flatMap((item) =>
-      shownFields(item, data).map((field) =>
-        item.method === "ProbeIPAccessConfiguration"
-          ? `CardReaderConfiguration.IPAccessConfiguration.${field.path}`
-          : field.path,
-      ),
-    );
-  const settings = (value: unknown, path: string): string[] =>
-    fields.includes(path)
-      ? []
-      : isObject(value)
-        ? Object.entries(value).flatMap(([name, item]) =>
-            settings(item, path ? `${path}.${name}` : name),
-          )
-        : Array.isArray(value)
-          ? value.flatMap((item, index) =>
-              settings(
-                item,
-                isObject(item) && item.Name
-                  ? `${path}.@${String(item.Name)}`
-                  : `${path}.${index}`,
-              ),
-            )
-          : [path];
-  const access = "CardReaderConfiguration.IPAccessConfiguration";
-  // The version is not a setting, and choosing a door sets the rest.
-  expect(settings(data.configuration, "")).toEqual([
-    "Version",
-    `${access}.IPProtocol`,
-    ...[
-      "Name",
-      "Id",
-      "Address",
-      "AccessControllerToken",
-      "SourceToken",
-      "TargetToken",
-      "AccessPointToken",
-    ].map((name) => `${access}.RequestAccessConfiguration.${name}`),
-    "CardReaderConfiguration.CompatibilityConfiguration.CompatibilityConfigs.@ByteReversal.Name",
-  ]);
 });
 
 test("a device without a part has no fields for it, and documented values", () => {

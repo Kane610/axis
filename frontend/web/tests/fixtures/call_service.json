@@ -1,0 +1,279 @@
+{
+  "reads": [
+    "GetAudioCodecs",
+    "GetCallStatus",
+    "GetCallStatuses",
+    "GetDTMFConfiguration",
+    "GetDTMFConfigurations",
+    "GetDTMFEvent",
+    "GetDTMFEvents",
+    "GetDTMFTrigger",
+    "GetDTMFTriggers",
+    "GetDefaultAudioCodecs",
+    "GetSIPAccount",
+    "GetSIPAccountStatus",
+    "GetSIPAccountStatuses",
+    "GetSIPAccounts",
+    "GetSIPConfiguration",
+    "GetServiceCapabilities",
+    "GetSupportedAudioCodecs",
+    "GetSupportedMediaEncryptionModes",
+    "GetSupportedSIPAccountAttributes",
+    "GetSupportedSIPConfigurationAttributes",
+    "GetVMSCallConfiguration"
+  ],
+  "changes": [
+    "Call",
+    "RemoveDTMFConfiguration",
+    "RemoveDTMFConfigurations",
+    "RemoveDTMFEvent",
+    "RemoveDTMFEvents",
+    "RemoveDTMFTrigger",
+    "RemoveDTMFTriggers",
+    "RemoveSIPAccount",
+    "RemoveSIPAccounts",
+    "SetAudioCodecs",
+    "SetDTMFConfiguration",
+    "SetDTMFConfigurations",
+    "SetDTMFEvent",
+    "SetDTMFEvents",
+    "SetDTMFTrigger",
+    "SetDTMFTriggers",
+    "SetSIPAccount",
+    "SetSIPAccounts",
+    "SetSIPConfiguration",
+    "SetVMSCallConfiguration",
+    "TerminateCall"
+  ],
+  "device/read": {
+    "capabilities": {
+      "SIP": true,
+      "DTMF": true,
+      "AudioCodec": true,
+      "MediaEncryption": true,
+      "Certificate": true,
+      "Attribute": true
+    },
+    "calls": [
+      {
+        "CallId": "Out-0-1401964712.117694-gIRuBDTzh7BDKXw-5mDFKF",
+        "Source": "DoorStation",
+        "CallState": "Active",
+        "CallStateReason": "AcceptedByRemote",
+        "StartTime": "2026-12-24T11:30:08Z",
+        "Direction": "Outgoing",
+        "DeviceURI": "sip:6001@example.com",
+        "RemoteURI": "sip:6002@example.com",
+        "CallType": "SIP",
+        "SIPAccountId": "sip_account_0"
+      },
+      {
+        "CallId": "In-1-1401964713",
+        "Source": "DoorStation",
+        "CallState": "Terminated",
+        "CallStateReason": "Terminated",
+        "StartTime": "2026-12-24T11:30:08Z",
+        "Direction": "Incoming",
+        "DeviceURI": "sip:6001@example.com",
+        "RemoteURI": "sip:6002@example.com",
+        "CallType": "SIP",
+        "SIPAccountId": "sip_account_0",
+        "StopTime": "2026-12-24T11:31:08Z",
+        "AudioCodec": "opus",
+        "VideoCodec": "H.264"
+      }
+    ],
+    "sip_configuration": {
+      "SIPEnabled": true,
+      "SIPPort": 5060,
+      "SIPTLSPort": 5061,
+      "STUNEnabled": true,
+      "STUNServers": [
+        {
+          "Server": "stun.example.com"
+        }
+      ],
+      "TURNEnabled": true,
+      "TURNServers": [
+        {
+          "Server": "turn.example.com",
+          "Username": "door",
+          "Password": "[redacted]"
+        }
+      ],
+      "ICEEnabled": false,
+      "AllowIncomingCalls": true,
+      "ApplyUserAuthentication": false,
+      "AllowedUsers": [
+        {
+          "Name": "future"
+        }
+      ],
+      "ApplyAllowedURIs": false,
+      "AllowedURIs": ["sip:old@example.com"],
+      "Attribute": [
+        {
+          "Name": "MaxIncomingCalls",
+          "Value": "2"
+        }
+      ],
+      "RTPStartPort": 4000,
+      "CallingTimeout": 60,
+      "ApplyAccessList": true,
+      "AccessList": ["sip:6002@example.com"],
+      "AccessListPolicy": "Allow"
+    },
+    "sip_attributes": [
+      {
+        "Name": "MaxIncomingCalls",
+        "Type": "int",
+        "Default": "1"
+      }
+    ],
+    "sip_accounts": [
+      {
+        "UserId": "6001",
+        "Password": "[redacted]",
+        "Registrar": "192.0.2.1",
+        "PublicDomain": "example.com",
+        "SIPProxies": [
+          {
+            "Server": "proxy.example.com",
+            "Username": "door",
+            "Password": "[redacted]"
+          }
+        ],
+        "Attribute": [
+          {
+            "Name": "MaxCallDuration",
+            "Value": "120"
+          }
+        ],
+        "Id": "sip_account_0",
+        "Enabled": true,
+        "Name": "Front door",
+        "CallerId": "Front door",
+        "AuthenticationId": "door-6001",
+        "SecondaryRegistrar": "192.0.2.2",
+        "SecondaryPublicDomain": "backup.example.com",
+        "IsDefault": true,
+        "SIPSEnabled": true,
+        "Transport": "tls",
+        "PrioritizeIPv6": false,
+        "StreamParameters": "resolution=640x480&fps=25",
+        "AllowMWI": false,
+        "DTMFConfigurationId": "dtmf_configuration_0",
+        "MediaEncryption": "SRTPBestEffort",
+        "Certificate": "Axis default (802.1AR) ECC-P256",
+        "EncryptionProtocols": "TLSv12,TLSv13",
+        "VerifyServerCertificate": true
+      },
+      {
+        "UserId": "peer-to-peer",
+        "Id": "sip_account_1",
+        "Transport": "udp"
+      }
+    ],
+    "sip_account_statuses": [
+      {
+        "SIPAccountId": "sip_account_0",
+        "SIPURI": "sip:6001@example.com",
+        "IsDefault": true,
+        "RegURI": "192.0.2.1",
+        "Status": 200,
+        "StatusText": "OK"
+      },
+      {
+        "SIPAccountId": "sip_account_1",
+        "SIPURI": "sip:192.0.2.90",
+        "IsDefault": false,
+        "RegURI": "",
+        "Status": 0,
+        "StatusText": "Does not register"
+      }
+    ],
+    "sip_account_attributes": [
+      {
+        "Name": "DisableTCPSwitch",
+        "Type": "bool",
+        "Default": "false"
+      },
+      {
+        "Name": "MaxCallDuration",
+        "Type": "int",
+        "Default": "0"
+      },
+      {
+        "Name": "RegistrationInterval",
+        "Type": "int"
+      }
+    ],
+    "media_encryption": ["None", "SRTPBestEffort", "SRTPMandatory"],
+    "dtmf_events": [
+      {
+        "Name": "Open the door",
+        "Id": "dtmf_event_0"
+      }
+    ],
+    "dtmf_triggers": [
+      {
+        "Id": "dtmf_trigger_0",
+        "DTMFSequence": "#1234#",
+        "DTMFEventId": "dtmf_event_0"
+      }
+    ],
+    "dtmf_configurations": [
+      {
+        "Name": "Guards",
+        "DTMFTriggerId": ["dtmf_trigger_0"],
+        "Id": "dtmf_configuration_0",
+        "RFC2833": true,
+        "RFC2976": false
+      }
+    ],
+    "vms_call_configuration": {
+      "Enabled": true,
+      "AudioFromDeviceToNetworkStreams": 0,
+      "AudioFromNetworkToDeviceStreams": 1,
+      "VideoFromDeviceToNetworkStreams": 0,
+      "Timeout": 30
+    },
+    "audio_codecs": [
+      {
+        "Name": "opus",
+        "Options": "useinbandfec=1",
+        "SampleRate": 48000
+      },
+      {
+        "Name": "PCMU",
+        "SampleRate": 8000
+      }
+    ],
+    "default_audio_codecs": [
+      {
+        "Name": "opus",
+        "Options": "useinbandfec=1",
+        "SampleRate": 48000
+      },
+      {
+        "Name": "PCMU",
+        "SampleRate": 8000
+      }
+    ],
+    "supported_audio_codecs": [
+      {
+        "Name": "opus",
+        "Options": "useinbandfec=1",
+        "SampleRate": 48000
+      },
+      {
+        "Name": "PCMU",
+        "SampleRate": 8000
+      },
+      {
+        "Name": "PCMA",
+        "SampleRate": 8000
+      }
+    ]
+  }
+}

@@ -37,6 +37,8 @@ export type ServiceOutcome = { text: string; failed: boolean };
 export type ServiceState = {
   /** The open group, or "" for none. */
   group: string;
+  /** The open form of a thing in a list, or "". */
+  editing: string;
   /** What was typed, by form and field. A field that is not here is unchanged. */
   drafts: Record<string, Draft>;
   /** What is asked before a change, and the form or button that asks it. */
@@ -59,6 +61,7 @@ export type ServiceState = {
 
 export const EMPTY_SERVICE: ServiceState = {
   group: "",
+  editing: "",
   drafts: {},
   question: null,
   pending: "",
@@ -84,8 +87,10 @@ type Call = ServiceCall & {
   place: string;
   changes: boolean;
   rereads?: boolean;
-  /** The form has settings, so it is done when they are saved. */
+  /** The form has settings, so it closes when they are saved. */
   saves?: boolean;
+  /** The list that the form belongs to, which then says that they are. */
+  list?: string;
   done: (reply: unknown) => string;
 };
 
@@ -132,6 +137,25 @@ export class ServiceController {
     this.focus("interface-details", "data-service-group", group);
   };
 
+  /** Open or close the form of a thing in a list, with what the device has. */
+  edit = (form: string): void => {
+    const { editing, drafts } = this.state;
+    const opens = editing !== form;
+    this.set({
+      editing: opens ? form : "",
+      drafts: without(without(drafts, editing), form),
+      outcomes: {},
+      question: null,
+    });
+    if (opens)
+      restoreFocus(
+        this.context.host.updateComplete(),
+        () => this.context.host.root(),
+        "[data-service-form] :is(input, select, textarea)",
+      );
+    else this.focus("service-group", "data-opens", form);
+  };
+
   /** Keep what is typed. A question about what it was before goes away. */
   type(block: string, path: string, text: string): void {
     this.set({
@@ -149,14 +173,15 @@ export class ServiceController {
     serial: string,
     definition: ServiceDefinition,
     block: ServiceBlock,
-    confirmed = false,
+    { confirmed = false, list }: { confirmed?: boolean; list?: string } = {},
   ): Promise<void> => {
+    const data = this.data(serial, definition.name);
     let sent: JsonObject;
     try {
       sent = callArguments(
         definition,
         block,
-        this.data(serial, definition.name),
+        data,
         this.state.drafts[block.id] ?? {},
       );
     } catch (error) {
@@ -169,12 +194,16 @@ export class ServiceController {
       return;
     }
     await this.send(serial, definition.name, {
-      ...(block.call?.(sent) ?? { method: block.method, arguments: sent }),
+      ...(block.call?.(sent, data) ?? {
+        method: block.method,
+        arguments: sent,
+      }),
       id: block.id,
       place: block.id,
       changes: block.changes,
       rereads: block.rereads,
       saves: Boolean(block.settings && block.rereads),
+      list,
       done: block.done ?? (() => (block.changes ? "Done." : "")),
     });
   };
@@ -241,7 +270,13 @@ export class ServiceController {
     }
     if (!current()) return;
     if (failure) this.settle(call.place, failure.message, true);
-    else if (call.saves) {
+    else if (call.saves && call.list) {
+      this.set({
+        editing: "",
+        drafts: without(this.state.drafts, call.id),
+      });
+      this.settle(call.list, call.done(reply), false);
+    } else if (call.saves) {
       this.close();
       this.set({ saved: call.done(reply) });
     } else {
@@ -255,7 +290,13 @@ export class ServiceController {
     }
     if (!current()) return;
     this.set({ pending: "", writing: false });
-    this.focus("service-group", "data-confirms", call.id, true);
+    const closed = call.list && !failure;
+    this.focus(
+      "service-group",
+      closed ? "data-opens" : "data-confirms",
+      call.id,
+      true,
+    );
   }
 
   /** Give focus back to a button, or to its dialog when the button is gone. */

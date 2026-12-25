@@ -6,6 +6,7 @@
 import { joinFacts } from "../format";
 import {
   attributeFields,
+  labelledChoices,
   methodBlocks,
   objects,
   plainChoices,
@@ -49,13 +50,7 @@ const supportedChoices =
 const namedChoices =
   (name: string, labels: Record<string, string>) =>
   (data: JsonObject): Choice[] =>
-    supported(
-      name,
-      Object.keys(labels),
-    )(data).map((value) => ({
-      value,
-      label: labels[value] ?? value,
-    }));
+    labelledChoices(supported(name, Object.keys(labels))(data), labels);
 
 const has = (name: string) => (data: JsonObject) =>
   readPath(data.capabilities, name) === true;
@@ -1014,49 +1009,51 @@ export const INTERCOM: ServiceDefinition = {
       title: "Readers",
       text: "Applications that act as readers, and which may send cards",
       shown: has("Reader"),
-      list: ({ readers }) => ({
-        id: "readers",
-        title: "Readers now",
-        empty: "The device does not list its readers.",
-        items: objects(readers).map((reader) => {
-          const id = String(reader.readerId);
-          return {
-            name: id,
-            facts: reader.isMasked
-              ? "Masked: its cards are not sent"
-              : "Its cards are sent",
-            actions:
-              id === "Internal"
-                ? []
-                : [
-                    {
-                      id: `keep:${id}`,
-                      label: "Keep alive",
-                      name: `Keep alive ${id}`,
-                      method: "KeepAliveReader",
-                      arguments: { ReaderId: id },
-                      done: `${id} is kept alive.`,
-                    },
-                    {
-                      id: `unregister:${id}`,
-                      label: "Unregister",
-                      name: `Unregister ${id}`,
-                      variant: "danger",
-                      method: "UnregisterReader",
-                      arguments: { ReaderId: id },
-                      question: {
-                        question: `Unregister ${id}?`,
-                        details:
-                          "Its cards are no longer used. The list then shows which readers are still masked.",
-                        confirm: "Confirm unregistration",
+      lists: ({ readers }) => [
+        {
+          id: "readers",
+          title: "Readers now",
+          empty: "The device does not list its readers.",
+          items: objects(readers).map((reader) => {
+            const id = String(reader.readerId);
+            return {
+              name: id,
+              facts: reader.isMasked
+                ? "Masked: its cards are not sent"
+                : "Its cards are sent",
+              actions:
+                id === "Internal"
+                  ? []
+                  : [
+                      {
+                        id: `keep:${id}`,
+                        label: "Keep alive",
+                        name: `Keep alive ${id}`,
+                        method: "KeepAliveReader",
+                        arguments: { ReaderId: id },
+                        done: `${id} is kept alive.`,
                       },
-                      done: `Unregistered ${id}.`,
-                      rereads: true,
-                    },
-                  ],
-          };
-        }),
-      }),
+                      {
+                        id: `unregister:${id}`,
+                        label: "Unregister",
+                        name: `Unregister ${id}`,
+                        variant: "danger",
+                        method: "UnregisterReader",
+                        arguments: { ReaderId: id },
+                        question: {
+                          question: `Unregister ${id}?`,
+                          details:
+                            "Its cards are no longer used. The list then shows which readers are still masked.",
+                          confirm: "Confirm unregistration",
+                        },
+                        done: `Unregistered ${id}.`,
+                        rereads: true,
+                      },
+                    ],
+            };
+          }),
+        },
+      ],
       blocks: [
         {
           id: "RegisterReader",

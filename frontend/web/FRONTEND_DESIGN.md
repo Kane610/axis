@@ -280,7 +280,7 @@ the lists is changed by choosing a value and pressing its Change button, which
 is enabled only for a value other than the one last read; that read forgets the
 choice and any open removal, and a form is cleared only when the device accepts
 it.
-The Intercom interface is a [device service](#device-services).
+The interfaces `intercom` and `call_service` are [device services](#device-services).
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.
@@ -522,10 +522,10 @@ section, and Python APIs, including the older-device identity fallback.
 
 ### Device services
 
-A device service, such as the Intercom service, has more settings and methods than
-fit in one view. Its interface dialog shows what the device tells about itself,
-then a list of groups that each open a child dialog, then the raw data. Keep the
-groups fewer than ten, so the list needs no search field.
+A device service, such as the Intercom service or the Call service, has more
+settings and methods than fit in one view. Its interface dialog shows what the
+device tells about itself, then a list of groups that each open a child dialog, then
+the raw data. Keep the groups fewer than ten, so the list needs no search field.
 
 - A group with settings shows what the device has. Save sends only what was
   changed, except that a list is sent whole, since the service replaces it. Then it
@@ -537,13 +537,18 @@ groups fewer than ten, so the list needs no search field.
   the device or makes it do something is sent only with its button.
 - A value that cannot be right is not sent. The dialog says what is wrong with it,
   instead of the browser, so its forms have `novalidate`.
-- Ask before a call that can do more than it seems to: open a door, make a call,
-  keep cards from reaching the access control system, tell more in events than
-  before, or write all settings at once.
+- Ask before a call that can do more than it seems to, such as pressing keys, which
+  can open a door or make a call, masking a reader, telling more in events than
+  before, letting others call the device, or writing all settings at once. A button
+  that says what happens, such as Call, does not ask.
 - A password is never read. Its field is empty, says that the device keeps the one
   it has, and sends a password only when one is typed.
-- Things that the device lists, such as its readers, each have their buttons in
-  their own box. A message above the list says what a button led to.
+- Things that the device lists, such as its readers and accounts, each have their
+  buttons in their own box. Edit opens the settings of one in its box, and a button
+  under the list a form for a new one, one form at a time. Saving or cancelling
+  closes only that form and gives focus back to its button. A message above the list
+  says what a button or a form led to. Say in the question before a removal what
+  uses the thing.
 - JSON and methods has all settings as JSON, and calls any method with JSON data.
   Nothing in a service is out of reach, whether or not it has a form.
 - Activity follows the service while it is open: its events, and the calls that
@@ -552,16 +557,18 @@ groups fewer than ten, so the list needs no search field.
   uses the connection's one event stream, as Events does in its own view.
 
 Only one call runs at a time. A change needs a fresh read, is sent once, and holds
-its dialog open until it is answered; a read does not.
+its dialog open until it is answered; a read does not. Refresh in a group reads the
+service again, as in its interface dialog, and keeps what is typed.
 
-A service is described by a table, such as
-[device-intercom-view.ts](src/features/device-intercom-view.ts). Add a setting or
-a method there, by the name that Axis documents, and do not write a view for it.
+A service is described by a table: [device-intercom-view.ts](src/features/device-intercom-view.ts)
+and [device-call-view.ts](src/features/device-call-view.ts). Add a setting or a
+method there, by the name that Axis documents, and do not write a view for it.
 The table holds data only. [service-forms.ts](src/features/service-forms.ts) says
 what it can hold, and makes the JSON data that a method takes from what is typed.
 Take choices and limits from the device's capabilities when it tells them, and
-the documented ones otherwise. Tests fail for a method that the table lacks, and
-for a setting without a field.
+the documented ones otherwise. When Axis does not document what happens with a
+setting that is left out, write all of them. Tests fail for a method that the table
+lacks, and for a setting without a field.
 
 ### Data status lines
 
@@ -1228,7 +1235,7 @@ once a frame instead of on each assignment.
 | [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |
 | [Device-view renderers](src/features/device-views-renderers.ts)                 | Event, configuration API, and temperature presentation that needs no view state, and write outcome messages                                                                                                                                         |
 | [Device services controller](src/features/interface-service.ts)                 | What is typed in the groups of a device service, one call at a time with its question and answer, reading again after a change, and following the service                                                                                           |
-| [Device services view](src/features/device-service-view.ts)                     | The groups, forms, lists and activity of any device service, from the table of [the Intercom service](src/features/device-intercom-view.ts)                                                                                                         |
+| [Device services view](src/features/device-service-view.ts)                     | The groups, forms, lists and activity of any device service, from the tables of [the Intercom service](src/features/device-intercom-view.ts) and [the Call service](src/features/device-call-view.ts)                                               |
 | [mDNS-SD view](src/features/device-mdnssd-view.ts)                              | mDNS-SD settings with scan, save, and cancel controls inside the interface details dialog                                                                                                                                                           |
 | [Firmware view](src/features/device-firmware-view.ts)                           | Firmware status, firmware actions, and the firmware upgrade dialog                                                                                                                                                                                  |
 | [Events view](src/features/events-view.ts)                                      | Live events panel and the event log dialog                                                                                                                                                                                                          |

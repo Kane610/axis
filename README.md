@@ -933,6 +933,10 @@ the calls that others make to the service, while it is open. What can open a doo
 or make a call asks first. **JSON and methods** has all settings as JSON, and calls any
 method with the names that Axis documents. A password is never shown, and the
 device keeps the one it has unless you type another.
+The `call_service` modal has the [Call service](#call-service) in the same way: make
+and end calls and see their state, add, change and remove SIP accounts and what
+tones in a call do, and change the SIP settings, VMS calls and audio codecs. Its
+state is from the last read; use **Refresh** to see whether a call was answered.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and
