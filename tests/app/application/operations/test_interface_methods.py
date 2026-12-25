@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 import inspect
+import re
 from typing import TYPE_CHECKING, Any
 
 import orjson
@@ -107,14 +108,19 @@ def test_a_method_is_described_by_the_library() -> None:
 async def test_values_are_read_as_their_type(
     record: DeviceRecord, intercom: MagicMock
 ) -> None:
-    """Texts become the library's types. The end of a name is enough."""
+    """Texts become the library's types. The end of a name is enough.
+
+    A single value is put in the whole object, whatever the order.
+    """
     await operations.call_interface_method(
         record,
         "intercom",
         "update_configuration",
         {
-            "configuration": '{"id": "0", "feedback_gain": null, "other": {"New": 1}}',
             "presence_timeout": "20",
+            "card_reader_configuration": '{"protocol": "None"}',
+            "configuration": '{"presence_timeout": 5, "id": "0", "feedback_gain": null,'
+            ' "other": {"New": 1}}',
             "call_triggers_enabled": "false",
             "pin_length": "6",
             "configuration.card_reader_configuration.card_types": "MIFARE, BLE,",
@@ -126,6 +132,7 @@ async def test_values_are_read_as_their_type(
             presence_timeout=20,
             call_triggers_enabled=False,
             card_reader_configuration=CardReaderConfiguration(
+                protocol="None",
                 card_types=["MIFARE", "BLE"],
                 pin_configuration=PinConfiguration(pin_length=6),
             ),
@@ -262,16 +269,25 @@ async def test_what_was_read_can_be_sent_back(
 async def test_a_hidden_password_is_never_sent(
     record: DeviceRecord, intercom: MagicMock
 ) -> None:
-    """A door controller would get the mark instead of the password."""
-    with pytest.raises(OperationError, match="Write the hidden password again"):
-        await operations.call_interface_method(
-            record,
-            "intercom",
+    """The device would get the mark instead, and it cannot keep a part of a list."""
+    attributes = '[{"name": "Password", "value": "[redacted]"}]'
+    for method, values, message in (
+        (
             "probe_ip_access_configuration",
             {"configuration.address": "controller", "password": "[redacted]"},
-            confirmed=True,
-        )
-    intercom.probe_ip_access_configuration.assert_not_called()
+            "configuration.password has a hidden password. Write it again.",
+        ),
+        (
+            "update_configuration",
+            {"compatibility_configs": attributes},
+            "compatibility_configuration.compatibility_configs out.",
+        ),
+    ):
+        with pytest.raises(OperationError, match=f"{re.escape(message)}$"):
+            await operations.call_interface_method(
+                record, "intercom", method, values, confirmed=True
+            )
+    assert intercom.mock_calls == []
 
 
 async def test_a_change_is_sent_to_the_saved_device_only(
