@@ -479,6 +479,58 @@ export const readInterface = (
   name: string,
 ) => connection.callWS("device/read", { device, name });
 
+/** A value that a method of an interface takes, named by where it belongs. */
+export type MethodValue = {
+  name: string;
+  /** How its text is read. Several texts are separated by commas. */
+  kind: "flag" | "json" | "number" | "password" | "text" | "texts";
+  /** The documented values. A device can have others, except for a flag. */
+  choices: string[];
+  description: string;
+};
+
+/** A method of an interface, as the device library describes it. */
+export type InterfaceMethod = {
+  name: string;
+  kind: "read" | "change" | "follow";
+  /** Paragraphs with an empty line between them. */
+  description: string;
+  /** The method that reads what this one changes. */
+  current: string | null;
+  required: string[];
+  values: MethodValue[];
+  /** What each object is that holds some of the values. */
+  objects: Record<string, string>;
+};
+
+/** Values are texts, and the server reads each one as its kind. */
+export type MethodCall = {
+  interface: string;
+  method: string;
+  values: Record<string, string>;
+};
+
+/** Describe the methods of an interface that can be called, without a device. */
+export const describeInterfaceMethods = (
+  connection: AxisConnection,
+  name: string,
+) => connection.callWS("interface/methods", { interface: name });
+
+/** Call a method. One that changes the device needs a confirmation first. */
+export const callInterfaceMethod = (
+  connection: AxisConnection,
+  device: string,
+  call: MethodCall,
+  confirmed: boolean,
+) =>
+  confirmed
+    ? connection.callWS("device/method-change", {
+        device,
+        ...call,
+        confirmed: true,
+      })
+    : connection.callWS("device/method-read", { device, ...call });
+
 /** Send one read (a get… method) to a VAPIX JSON API; resolves to the reply. */
 export const probeJsonApi = (
   connection: AxisConnection,

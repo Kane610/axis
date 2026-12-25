@@ -901,6 +901,13 @@ mode; and the stored profiles with Start and Stop, their functions'
 intensity and beam shape, and forms that add a profile or a function to one.
 Removing a profile or one of its functions asks first. Every change reads the
 configuration again.
+The intercom modal lists the methods of the [Intercom service](#intercom-service).
+Choose one to see what it does and each value that it takes, by the library's names.
+A method that changes settings starts from what the device has, sends only what you
+change, and asks first, with the values before and after. The result shows as the
+library returns it. `subscribe_websocket` shows events, and the calls that others make
+to the service, while its dialog is open. A password is never shown, and the device
+keeps the one it has unless you type another.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and

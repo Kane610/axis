@@ -58,9 +58,10 @@ class MethodValue:
     name: str
     """Where it belongs, as in ``configuration.pin_configuration.pin_length``."""
     kind: str
-    """How its text is read: ``flag``, ``json``, ``number``, ``text`` or ``texts``.
+    """How its text is read.
 
-    Several texts are separated by commas, or a JSON list.
+    ``flag``, ``number``, ``text``, ``password``, which is not shown when it is read,
+    ``texts``, which are separated by commas or a JSON list, or ``json``.
     """
     choices: list[str]
     """The documented values. A device can have others, except for a flag."""
@@ -192,6 +193,8 @@ def _add_values(
         kind, choices = "flag", ["true", "false"]
     elif expected.kind is int:
         kind = "number"
+    elif _names_password(name.rpartition(".")[2]):
+        kind = "password"
     method.values.append(MethodValue(name, kind, choices, note))
 
 
@@ -272,7 +275,7 @@ def _without_hidden(data: dict[str, Any]) -> dict[str, Any]:
 
 def _read_text(name: str, kind: str, text: str) -> Any:
     """Read a text as its kind says; a wrong type is found with the other ones."""
-    if kind == "text":
+    if kind in ("text", "password"):
         return text
     if kind == "texts" and not text.startswith("["):
         return [item.strip() for item in text.split(",") if item.strip()]

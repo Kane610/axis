@@ -522,9 +522,9 @@ device initialization. When adding an API:
 An interface with many methods, such as the Intercom service, needs no commands and
 no view of its own. `app.application.operations.interface_methods` describes the
 methods from the library's types and docstrings, and both frontends call them with
-the library's names: `axis api call`, and Call a method… in the web client. Write
-commands and a view for an interface only when the work with it needs more than one
-call at a time, or a layout that shows what a list of values cannot.
+the library's names: `axis api call`, and the interface's dialog in the web client.
+Write commands and a view for an interface only when the work with it needs more
+than one call at a time, or a layout that shows what a list of values cannot.
 
 - Add the handler to `INTERFACES` in that module. Reading the interface then hides
   only passwords, since its other fields are there to be read and changed.

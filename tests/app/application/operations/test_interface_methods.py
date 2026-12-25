@@ -87,6 +87,11 @@ def test_a_method_is_described_by_the_library() -> None:
         "number",
         "Digits, at most 32. With 0 there is no PIN.",
     )
+    login = f"{reader}.ip_access_configuration"
+    assert (values[f"{login}.password"].kind, values[f"{login}.username"].kind) == (
+        "password",
+        "text",
+    )
     data = values[f"{reader}.card_data_configs"]
     assert data.kind == "json"
     assert " A JSON list of objects with name, card_type, " in data.description

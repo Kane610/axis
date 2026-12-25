@@ -172,6 +172,21 @@ def _probe(message: Message) -> tuple[str, str, str, str]:
     return path, method, api_version, json.dumps(params, sort_keys=True)
 
 
+def _method_call(message: Message) -> tuple[str, str, str]:
+    """Take a call of an interface's method; the operation checks what it contains."""
+    interface, method = message.get("interface"), message.get("method")
+    values = message.get("values")
+    if (
+        not isinstance(interface, str)
+        or not isinstance(method, str)
+        or not isinstance(values, dict)
+        or not all(isinstance(text, str) for text in values.values())
+    ):
+        raise ValueError
+    # Values travel as sorted JSON so identical calls share one read.
+    return interface, method, json.dumps(values, sort_keys=True)
+
+
 def _configuration_resource(message: Message) -> tuple[str, str, str]:
     api_id, version, resource = (
         message.get("api_id"),
@@ -416,6 +431,18 @@ async def _siren_config(record: DeviceRecord, message: Message) -> object:
     return await getattr(operations, name)(record, **fields)
 
 
+async def _change_with_method(record: DeviceRecord, message: Message) -> object:
+    """Call a method that changes a device; the operation checks the confirmation."""
+    interface, method, values = _method_call(message)
+    return await operations.call_interface_method(
+        record,
+        interface,
+        method,
+        json.loads(values),
+        confirmed=message.get("confirmed") is True,
+    )
+
+
 async def _set_managed_port(record: DeviceRecord, message: Message) -> None:
     port_id, previous, settings = (
         message.get("port_id"),
@@ -502,6 +529,12 @@ DEVICE_COMMANDS = {
         lambda record, field: operations.read_mdnssd_property(record, field),
         arguments=_mdnssd_property,
     ),
+    "device/method-read": _read(
+        lambda record, interface, method, values: operations.call_interface_method(
+            record, interface, method, json.loads(values)
+        ),
+        arguments=_method_call,
+    ),
     "device/port-states": _read(lambda record: operations.read_port_states(record)),
     "device/probe": _read(
         lambda record, path, method, api_version, params: operations.probe_json_api(
@@ -544,6 +577,10 @@ DEVICE_COMMANDS = {
         _set_mdnssd_setting,
         "mDNS-SD change outcome is unknown. Refresh before trying again.",
         exclusive=True,
+    ),
+    "device/method-change": _change(
+        _change_with_method,
+        "The outcome of the change is unknown. Refresh before trying again.",
     ),
     "device/pir-sensitivity-set": _change(
         _set_pir_sensitivity,

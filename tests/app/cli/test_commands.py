@@ -490,6 +490,26 @@ def test_call_prints_what_a_method_returns(
     assert call.await_args.kwargs == {"confirmed": False}
 
 
+def test_a_password_in_the_command_gives_a_warning(
+    runtime: Runtime, tmp_path: Path
+) -> None:
+    """It is sent, but the shell can keep it. A file or an empty one is quiet."""
+    secret = tmp_path / "password.txt"
+    secret.write_text("secret")
+    call = [*CALL, "probe_ip_access_configuration", *HERE, "--yes", "--json"]
+    with patch.object(
+        operations, "call_interface_method", new=AsyncMock(return_value=None)
+    ) as sent:
+        result = invoke(runtime, [*call, "password=secret"])
+        assert result.stderr == (
+            "The shell can keep this password in its history. Use password=@FILE.\n"
+        )
+        assert sent.await_args.args[3] == {"password": "secret"}
+        assert invoke(runtime, [*call, f"password=@{secret}"]).stderr == ""
+        assert sent.await_args.args[3] == {"password": "secret"}
+        assert invoke(runtime, [*call, "password="]).stderr == ""
+
+
 def test_call_shows_every_column_of_a_list(runtime: Runtime) -> None:
     """What is not set is left out of a result, so the rows can differ."""
     with patch.object(

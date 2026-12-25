@@ -779,6 +779,7 @@ VALUE_KINDS = {
     "flag": "true|false",
     "json": "JSON",
     "number": "NUMBER",
+    "password": "TEXT",
     "text": "TEXT",
     "texts": "TEXT,TEXT...",
 }
@@ -850,6 +851,11 @@ def _named_value(text: str) -> tuple[str, str]:
         except (OSError, UnicodeError) as exc:
             msg = f"Unable to read {value[1:]}."
             raise click.BadParameter(msg) from exc
+    elif "password" in name.lower() and value:
+        click.echo(
+            f"The shell can keep this password in its history. Use {name}=@FILE.",
+            err=True,
+        )
     return name, value
 
 
