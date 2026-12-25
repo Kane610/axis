@@ -173,7 +173,7 @@ def _probe(message: Message) -> tuple[str, str, str, str]:
 
 
 def _service_call(message: Message) -> tuple[str, str, str]:
-    """Take a call to a device service; the operation knows its methods."""
+    """Take a call to a VAPIX service; the operation knows its methods."""
     service, method = message.get("service"), message.get("method")
     arguments = message.get("arguments")
     if (
@@ -440,7 +440,7 @@ async def _change_service(record: DeviceRecord, message: Message) -> object:
     ):
         msg = "A change needs a service, a method and confirmation."
         raise OperationError(msg, kind=ErrorKind.VALIDATION)
-    return await operations.change_device_service(
+    return await operations.change_vapix_service(
         record, service, method, message.get("arguments")
     )
 
@@ -543,7 +543,7 @@ DEVICE_COMMANDS = {
         arguments=_interface_name,
     ),
     "device/service-read": _read(
-        lambda record, service, method, arguments: operations.read_device_service(
+        lambda record, service, method, arguments: operations.read_vapix_service(
             record, service, method, json.loads(arguments)
         ),
         arguments=_service_call,

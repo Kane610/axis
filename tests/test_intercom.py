@@ -12,7 +12,6 @@ import pytest
 from axis.errors import ApiError, ResponseError
 from axis.models import intercom as models
 from axis.models.api_discovery import ApiId
-from axis.models.device_service import Attribute, ServiceType
 from axis.models.intercom import (
     CardData,
     CardDataConfig,
@@ -29,6 +28,7 @@ from axis.models.intercom import (
     UiGraphicFeedback,
     UiLedFeedback,
 )
+from axis.models.vapix_service import Attribute, ServiceType
 
 from .intercom_fixtures import (
     CAPABILITIES,

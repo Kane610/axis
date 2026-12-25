@@ -44,7 +44,7 @@ for (const [way, leave] of Object.entries(LEAVE)) {
       await closes(page, leave);
     });
 
-  test(`device service: ${way} works while a method is read`, async ({
+  test(`VAPIX service: ${way} works while a method is read`, async ({
     page,
   }) => {
     await openSample(page, { "device/service-read": noAnswer });

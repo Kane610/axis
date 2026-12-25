@@ -716,14 +716,14 @@ async def test_siren_stop_command(
     await socket.close()
 
 
-async def test_device_service_commands(
+async def test_vapix_service_commands(
     client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, object]
 ) -> None:
     """A read and a confirmed change reach the service by its own names."""
     read = AsyncMock(return_value=wire_results["device/service-read"])
     change = AsyncMock(return_value=wire_results["device/service-change"])
-    monkeypatch.setattr(operations, "read_device_service", read)
-    monkeypatch.setattr(operations, "change_device_service", change)
+    monkeypatch.setattr(operations, "read_vapix_service", read)
+    monkeypatch.setattr(operations, "change_vapix_service", change)
     socket = await connect(client)
     call = {"device": "SERIAL", "service": "intercom"}
     result = await command(
@@ -792,7 +792,7 @@ async def test_device_service_commands(
         ),
     ],
 )
-async def test_device_service_commands_refuse_unclear_requests(
+async def test_vapix_service_commands_refuse_unclear_requests(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     fields: dict[str, object],
@@ -800,8 +800,8 @@ async def test_device_service_commands_refuse_unclear_requests(
 ) -> None:
     """Nothing is sent without a method, valid arguments, and confirmation."""
     call = AsyncMock()
-    monkeypatch.setattr(operations, "read_device_service", call)
-    monkeypatch.setattr(operations, "change_device_service", call)
+    monkeypatch.setattr(operations, "read_vapix_service", call)
+    monkeypatch.setattr(operations, "change_vapix_service", call)
     socket = await connect(client)
     result = await command(socket, device="SERIAL", **fields)
     assert result["error"]["code"] == code

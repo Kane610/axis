@@ -1,4 +1,4 @@
-"""Share what the commands of a device service need: fields, files, reads and changes.
+"""Share what the commands of a VAPIX service need: fields, files, reads and changes.
 
 A command takes settings as ``FIELD=VALUE`` with the names that Axis documents,
 where a dot goes into a group, as in ``PinConfiguration.pinLength=6``. The
@@ -18,7 +18,7 @@ from click.shell_completion import CompletionItem
 from app.application import operations
 from app.cli import interactive
 from app.cli.runtime import Runtime, confirm
-from axis.models.device_service import ServiceType
+from axis.models.vapix_service import ServiceType
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -150,7 +150,7 @@ def _value(path: str, text: str, part: tuple[type, bool] | None) -> Any:
 
 
 class ServiceCommands:
-    """Call one device service from commands, by the service's own names."""
+    """Call one VAPIX service from commands, by the service's own names."""
 
     def __init__(self, service: str) -> None:
         """Name the service, as its handler in the library is named."""
@@ -166,7 +166,7 @@ class ServiceCommands:
         """Call a method that only reads."""
         record = runtime.device(device)
         reply = runtime.run(
-            operations.read_device_service(record, self.service, method, arguments)
+            operations.read_vapix_service(record, self.service, method, arguments)
         )
         return reply if isinstance(reply, dict) else {}
 
@@ -187,9 +187,7 @@ class ServiceCommands:
         confirm(runtime, yes, f"{question} on {record.serial} ({record.config.host})?")
         try:
             reply = runtime.run(
-                operations.change_device_service(
-                    record, self.service, method, arguments
-                )
+                operations.change_vapix_service(record, self.service, method, arguments)
             )
         except (KeyboardInterrupt, click.Abort) as exc:
             msg = (

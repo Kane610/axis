@@ -1,13 +1,15 @@
-"""Share what the calls to a device service have in common: Intercom and Call.
+"""Convert what Axis' VAPIX services take and send: the Intercom service and its like.
 
 These services do not use the envelope of the other VAPIX JSON APIs. A call is a
 JSON object with the method as its only field, ``{"GetConfiguration": {}}``, and
 the answer is the result itself. A refused call is answered with HTTP 400 and a
-fault that says why.
+fault that says why, which becomes an ``ApiError``.
 
-A type of a service is a ``ServiceType``: a dataclass whose fields are declared
-with the names that the device uses. What the library does not know is kept, so a
-configuration can be read, changed and sent back to any device.
+As ``param_cgi`` does for the parameter groups, this module converts for all of
+them, and each service has its own types. A type is a ``ServiceType``: a dataclass
+whose fields are declared with the names that the device uses. What the library
+does not know is kept, so a configuration can be read, changed and sent back to
+any device.
 
 https://developer.axis.com/vapix/intercom/intercom-service/
 https://developer.axis.com/vapix/intercom/call-service-api/
@@ -24,7 +26,7 @@ from .api import ApiRequest, ApiResponse
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-INVALID_RESPONSE = "Invalid device service response"
+INVALID_RESPONSE = "Invalid VAPIX service response"
 
 
 def named[T](name: str, kind: type[T]) -> T | None:
@@ -69,7 +71,7 @@ def encode(value: object) -> Any:
 
 @dataclass
 class ServiceType:
-    """A type of a device service, which is read and written without losing anything."""
+    """A type of a VAPIX service, which is read and written without losing anything."""
 
     other: dict[str, Any] = field(default_factory=dict, kw_only=True)
     """Fields that the library does not know, or that have an unexpected type."""
@@ -124,7 +126,7 @@ class ServiceResponse(ApiResponse[dict[str, Any]]):
 
 @dataclass
 class ServiceRequest(ApiRequest[ServiceResponse]):
-    """Call one method of a device service."""
+    """Call one method of a VAPIX service."""
 
     path: str
     call: str

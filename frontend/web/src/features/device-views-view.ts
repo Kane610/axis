@@ -30,7 +30,7 @@ import type { OnlineFirmwareController } from "./firmware-online";
 import { DeviceFirmwareView } from "./device-firmware-view";
 import { INTERCOM } from "./device-intercom-view";
 import { DeviceMdnsSdView } from "./device-mdnssd-view";
-import { DeviceServiceView } from "./device-service-view";
+import { DeviceVapixServiceView } from "./device-vapix-service-view";
 import { DeviceSirenConfigView } from "./device-siren-config-view";
 import { DeviceSirenView } from "./device-siren-view";
 import {
@@ -109,9 +109,11 @@ export class DeviceViewsView {
   );
   private readonly siren = new DeviceSirenView(this.interfaces);
   private readonly sirenConfig = new DeviceSirenConfigView(this.interfaces);
-  private readonly service = new DeviceServiceView(this.interfaces, this.host, [
-    INTERCOM,
-  ]);
+  private readonly service = new DeviceVapixServiceView(
+    this.interfaces,
+    this.host,
+    [INTERCOM],
+  );
   private readonly firmware = new DeviceFirmwareView(
     this.views,
     this.interfaces,

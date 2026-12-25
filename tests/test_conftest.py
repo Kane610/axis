@@ -45,7 +45,7 @@ from axis.models.device_configuration.siren_and_light import (
     _RemoveRequest,
     _SetPropertyRequest,
 )
-from axis.models.device_service import ServiceRequest
+from axis.models.vapix_service import ServiceRequest
 
 from tests.conftest import (
     MOCK_API_REQUEST_DIRECT_CONTENT_TYPES,

@@ -1,4 +1,4 @@
-"""Test reading and changing an intercom through its device services."""
+"""Test reading and changing an intercom through its VAPIX services."""
 
 from contextlib import asynccontextmanager
 import re
@@ -9,9 +9,9 @@ import pytest
 
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError
-from app.application.operations.device_services import (
-    DEVICE_SERVICES,
+from app.application.operations.vapix_services import (
     INTERCOM_TOPICS,
+    VAPIX_SERVICES,
     _restored,
 )
 from axis.errors import (
@@ -66,7 +66,7 @@ def intercom(record: DeviceRecord, device: MagicMock) -> MagicMock:
 
 def test_the_table_has_every_method() -> None:
     """Each method of the library is read or changed, and none is both."""
-    entry = DEVICE_SERVICES["intercom"]
+    entry = VAPIX_SERVICES["intercom"]
     names = entry.reads | set(entry.changes)
     assert len(names) == len(entry.reads) + len(entry.changes) == 21
     known = {
@@ -90,7 +90,7 @@ async def test_read_hides_only_passwords(
             "EmptyPassword": "",
         }
     }
-    result = await operations.read_device_service(
+    result = await operations.read_vapix_service(
         record, "intercom", "GetConfiguration", {"includeImageFile": True}
     )
     assert result == {
@@ -123,8 +123,8 @@ async def test_a_login_that_changes_meanwhile_is_still_hidden(
     intercom.get_supported_events = AsyncMock(side_effect=answer)
     hidden = {"Note": "uses [redacted]"}
     for operation, *arguments in (
-        (operations.read_device_service, "intercom", "GetLastTag"),
-        (operations.change_device_service, "intercom", "KeepAliveReader"),
+        (operations.read_vapix_service, "intercom", "GetLastTag"),
+        (operations.change_vapix_service, "intercom", "KeepAliveReader"),
         (operations.read_intercom_events,),
     ):
         record.config.password = LOGIN
@@ -134,11 +134,11 @@ async def test_a_login_that_changes_meanwhile_is_still_hidden(
 @pytest.mark.parametrize(
     ("operation", "service", "method", "arguments", "message"),
     [
-        ("read_device_service", "other", "GetTag", None, "Unknown device service"),
-        ("read_device_service", "intercom", "InjectTag", None, "only reads"),
-        ("read_device_service", "intercom", "GetTag", [], "must be a JSON object"),
-        ("change_device_service", "intercom", "GetTag", None, "changes the device"),
-        ("change_device_service", "intercom", "Unknown", None, "changes the device"),
+        ("read_vapix_service", "other", "GetTag", None, "Unknown VAPIX service"),
+        ("read_vapix_service", "intercom", "InjectTag", None, "only reads"),
+        ("read_vapix_service", "intercom", "GetTag", [], "must be a JSON object"),
+        ("change_vapix_service", "intercom", "GetTag", None, "changes the device"),
+        ("change_vapix_service", "intercom", "Unknown", None, "changes the device"),
     ],
 )
 async def test_unknown_calls_are_not_sent(
@@ -187,7 +187,7 @@ async def test_refused_read(
     """The device's own reason is shown, without the login."""
     intercom.call.side_effect = fault
     with pytest.raises(OperationError, match=re.escape(message)) as raised:
-        await operations.read_device_service(record, "intercom", "GetTag")
+        await operations.read_vapix_service(record, "intercom", "GetTag")
     assert (raised.value.kind, raised.value.device_code) == (kind, None)
 
 
@@ -195,7 +195,7 @@ async def test_change_is_sent_once(record: DeviceRecord, intercom: MagicMock) ->
     """A change without hidden values goes as it is, and the reply comes back."""
     intercom.call.return_value = {"Timeout": 60}
     arguments = {"ReaderId": "app", "MaskedReaderIds": ["Internal"]}
-    result = await operations.change_device_service(
+    result = await operations.change_vapix_service(
         record, "intercom", "RegisterReader", arguments
     )
     assert result == {"Timeout": 60}
@@ -208,7 +208,7 @@ async def test_change_of_another_device(
     """Nothing is sent when another device answers at the saved address."""
     device.vapix.serial_number = "OTHER"
     with pytest.raises(OperationError, match="identity differs") as raised:
-        await operations.change_device_service(record, "intercom", "InjectTag", {})
+        await operations.change_vapix_service(record, "intercom", "InjectTag", {})
     assert raised.value.kind == ErrorKind.CONFLICT
     intercom.call.assert_not_awaited()
 
@@ -224,11 +224,11 @@ async def test_hidden_password_is_put_back(
         {"Configuration": current},
         {},
     ]
-    shown: Any = await operations.read_device_service(
+    shown: Any = await operations.read_vapix_service(
         record, "intercom", "GetConfiguration"
     )
     shown["Configuration"]["PresenceTimeout"] = 20
-    await operations.change_device_service(record, "intercom", method, shown)
+    await operations.change_vapix_service(record, "intercom", method, shown)
     assert intercom.call.await_args.args == (
         method,
         {"Configuration": {**current, "PresenceTimeout": 20}},
@@ -262,7 +262,7 @@ async def test_hidden_password_of_the_door_controller(
     """
     configuration = {"CardReaderConfiguration": {"IPAccessConfiguration": known}}
     intercom.call.side_effect = [{"Configuration": configuration}, {"Status": "OK"}]
-    change = operations.change_device_service(
+    change = operations.change_vapix_service(
         record,
         "intercom",
         "ProbeIPAccessConfiguration",
@@ -306,7 +306,7 @@ async def test_hidden_value_that_the_device_lacks(
     with pytest.raises(
         OperationError, match="Write the hidden password again"
     ) as raised:
-        await operations.change_device_service(
+        await operations.change_vapix_service(
             record, "intercom", "ProbeIPAccessConfiguration", arguments
         )
     assert raised.value.kind == ErrorKind.VALIDATION
@@ -318,7 +318,7 @@ async def test_hidden_value_where_none_is_expected(
 ) -> None:
     """A method that takes no password never gets a mark for a hidden value."""
     with pytest.raises(OperationError, match="Write the hidden password again"):
-        await operations.change_device_service(
+        await operations.change_vapix_service(
             record, "intercom", "InjectKeySequence", {"KeySequence": ["[redacted]"]}
         )
     intercom.call.assert_not_awaited()
@@ -397,7 +397,7 @@ async def test_failed_change(
     """A refusal is certain, and a lost answer says that the outcome is unknown."""
     intercom.call.side_effect = error
     with pytest.raises(OperationError, match=re.escape(message)) as raised:
-        await operations.change_device_service(record, "intercom", "InjectTag", {})
+        await operations.change_vapix_service(record, "intercom", "InjectTag", {})
     assert (raised.value.kind, raised.value.outcome_unknown) == (kind, unknown)
     intercom.call.assert_awaited_once()
 
@@ -451,7 +451,7 @@ async def test_the_web_client_uses_the_same_methods_and_answers(
     }
     intercom.call.side_effect = lambda method, *, once: replies[method]
     device.vapix.interfaces.return_value = {"intercom": intercom}
-    entry = DEVICE_SERVICES["intercom"]
+    entry = VAPIX_SERVICES["intercom"]
     assert intercom_sample == {
         "reads": sorted(entry.reads),
         "changes": sorted(entry.changes),
@@ -511,7 +511,7 @@ async def test_follow(record: DeviceRecord, intercom: MagicMock) -> None:
     assert asked == [
         {
             "topics": INTERCOM_TOPICS,
-            "functions": sorted(DEVICE_SERVICES["intercom"].changes),
+            "functions": sorted(VAPIX_SERVICES["intercom"].changes),
         },
         {"topics": ["a"], "functions": ["b"]},
     ]

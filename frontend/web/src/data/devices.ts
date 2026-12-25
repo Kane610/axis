@@ -632,7 +632,7 @@ export const changeSirenConfig = (
     confirmed: true,
   });
 
-/** Call a method of a device service that only reads, by the service's names. */
+/** Call a method of a VAPIX service that only reads, by the service's names. */
 export const readService = (
   connection: AxisConnection,
   device: string,
@@ -647,7 +647,7 @@ export const readService = (
     arguments: args,
   });
 
-/** Call a method of a device service that changes the device, once. */
+/** Call a method of a VAPIX service that changes the device, once. */
 export const changeService = (
   connection: AxisConnection,
   device: string,

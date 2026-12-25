@@ -34,8 +34,8 @@ from app.application.operations.connection import (
     _unavailable,
     normalize_payload,
 )
-from app.application.operations.device_services import read_intercom
 from app.application.operations.siren_and_light import read_siren_and_light
+from app.application.operations.vapix_services import read_intercom
 from app.application.redaction import _redact_text, hide_passwords
 
 

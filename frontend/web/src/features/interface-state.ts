@@ -1,6 +1,6 @@
 /**
  * State and context shared by the interfaces controller and the editors in its
- * details dialog (mDNS-SD, PIR sensors, I/O ports, sirens, device services and
+ * details dialog (mDNS-SD, PIR sensors, I/O ports, sirens, VAPIX services and
  * firmware). Each editor
  * keeps its fields in the one interfaces state, so the dialog renders from one
  * object, and reads results through the controller's cache.

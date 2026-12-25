@@ -193,8 +193,8 @@ lint.ignore = [
 [tool.ruff.lint.flake8-bugbear]
 # These declare a dataclass field, as dataclasses.field does.
 extend-immutable-calls = [
-    "axis.models.device_service.named",
-    "axis.models.device_service.named_list",
+    "axis.models.vapix_service.named",
+    "axis.models.vapix_service.named_list",
 ]
 
 [tool.ruff.lint.flake8-pytest-style]

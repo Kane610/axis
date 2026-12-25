@@ -26,13 +26,6 @@ from typing import Any, Self
 import orjson
 
 from ..errors import ApiError, ResponseError
-from .device_service import (
-    INVALID_RESPONSE,
-    Attribute,
-    ServiceType,
-    named,
-    named_list,
-)
 from .events.event import (
     DEFAULT_STATE_ITEM,
     EVENT_SOURCE,
@@ -46,6 +39,13 @@ from .events.event import (
     Event,
     extract_name_value,
     extract_values,
+)
+from .vapix_service import (
+    INVALID_RESPONSE,
+    Attribute,
+    ServiceType,
+    named,
+    named_list,
 )
 
 LOGGER = logging.getLogger(__name__)

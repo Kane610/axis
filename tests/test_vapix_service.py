@@ -1,6 +1,6 @@
 """Test the base that the Intercom service and the Call service share.
 
-pytest --cov-report term-missing --cov=axis.models.device_service tests/test_device_service.py
+pytest --cov-report term-missing --cov=axis.models.vapix_service tests/test_vapix_service.py
 """
 
 from dataclasses import dataclass
@@ -18,8 +18,8 @@ from axis.errors import (
     ServerError,
     Unauthorized,
 )
-from axis.interfaces.device_service import DeviceServiceHandler
-from axis.models.device_service import (
+from axis.interfaces.vapix_service import VapixServiceHandler
+from axis.models.vapix_service import (
     ServiceType,
     named,
     named_list,
@@ -58,7 +58,7 @@ class Whole(ServiceType):
     parts: list[Part] | None = named_list("Parts", Part)
 
 
-class Service(DeviceServiceHandler):
+class Service(VapixServiceHandler):
     """A service with a prefix, as the Call service has."""
 
     service_path = "/vapix/test"

@@ -1,8 +1,8 @@
-"""Read and change an intercom through its device services.
+"""Read and change an intercom through its VAPIX services.
 
-A device service has many methods that work alike, so they stand in a table
-instead of having an operation each: ``read_device_service`` calls the methods
-that only read, and ``change_device_service`` those that change the device or
+A VAPIX service has many methods that work alike, so they stand in a table
+instead of having an operation each: ``read_vapix_service`` calls the methods
+that only read, and ``change_vapix_service`` those that change the device or
 make it do something. Both use the service's own names and JSON data as Axis
 documents it, so what is read can be edited and sent back.
 
@@ -40,14 +40,14 @@ if TYPE_CHECKING:
 
     from app.application.records import DeviceRecord
     from axis.device import AxisDevice
-    from axis.interfaces.device_service import DeviceServiceHandler
+    from axis.interfaces.vapix_service import VapixServiceHandler
     from axis.models.intercom import IntercomNotification
 
 type Arguments = dict[str, Any]
 
 
 @dataclass(frozen=True)
-class DeviceService:
+class VapixService:
     """The methods of one service, and what the changes do."""
 
     title: str
@@ -67,8 +67,8 @@ def _access(reply: Arguments) -> Arguments:
     return {"IPAccessConfiguration": reader.get("IPAccessConfiguration")}
 
 
-DEVICE_SERVICES: dict[str, DeviceService] = {
-    "intercom": DeviceService(
+VAPIX_SERVICES: dict[str, VapixService] = {
+    "intercom": VapixService(
         title="Intercom service",
         reads=frozenset(
             {
@@ -123,9 +123,9 @@ def _invalid(message: str) -> OperationError:
     return OperationError(message, kind=ErrorKind.VALIDATION)
 
 
-def _entry(service: str) -> DeviceService:
-    if (entry := DEVICE_SERVICES.get(service)) is None:
-        msg = "Unknown device service."
+def _entry(service: str) -> VapixService:
+    if (entry := VAPIX_SERVICES.get(service)) is None:
+        msg = "Unknown VAPIX service."
         raise _invalid(msg)
     return entry
 
@@ -140,12 +140,12 @@ def _arguments(arguments: object) -> Arguments:
     return {str(name): value for name, value in arguments.items()}
 
 
-def _handler(device: AxisDevice, service: str) -> DeviceServiceHandler:
-    handler: DeviceServiceHandler = getattr(device.vapix, service)
+def _handler(device: AxisDevice, service: str) -> VapixServiceHandler:
+    handler: VapixServiceHandler = getattr(device.vapix, service)
     return handler
 
 
-async def read_device_service(
+async def read_vapix_service(
     record: DeviceRecord, service: str, method: str, arguments: object = None
 ) -> object:
     """Call a method that only reads, and return the reply with passwords hidden."""
@@ -158,7 +158,7 @@ async def read_device_service(
         return hide_passwords(reply, device.config.password)
 
 
-async def change_device_service(
+async def change_vapix_service(
     record: DeviceRecord, service: str, method: str, arguments: object = None
 ) -> object:
     """Call a method that changes the saved device or makes it do something, once.
@@ -277,7 +277,7 @@ def _counterpart(item: object, index: int, known: list[Any]) -> object:
     return known[index] if index < len(known) else None
 
 
-async def read_intercom(handler: DeviceServiceHandler) -> dict[str, object]:
+async def read_intercom(handler: VapixServiceHandler) -> dict[str, object]:
     """Read what an intercom has, all its settings, its report and its readers.
 
     The report and the readers are None when the device does not have them.
@@ -296,7 +296,7 @@ async def read_intercom(handler: DeviceServiceHandler) -> dict[str, object]:
     }
 
 
-async def _optional(handler: DeviceServiceHandler, method: str) -> Arguments | None:
+async def _optional(handler: VapixServiceHandler, method: str) -> Arguments | None:
     """Call a read that a device may refuse, and return None if it does."""
     try:
         return await handler.call(method, once=False)
@@ -330,7 +330,7 @@ async def follow_intercom(
         _device(record.config) as device,
         device.vapix.intercom.subscribe_websocket(
             topics=topics or INTERCOM_TOPICS,
-            functions=functions or sorted(DEVICE_SERVICES["intercom"].changes),
+            functions=functions or sorted(VAPIX_SERVICES["intercom"].changes),
         ) as notifications,
     ):
         if on_ready is not None:

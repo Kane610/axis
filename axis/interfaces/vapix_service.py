@@ -1,4 +1,4 @@
-"""Call a device service that takes JSON objects: the base of Intercom and Call.
+"""Call a VAPIX service that takes JSON objects: the base of the Intercom service.
 
 A service is not read when the device is initialized. Each method contacts the
 device when it is called, and nothing is kept between the calls.
@@ -7,14 +7,14 @@ device when it is called, and nothing is kept between the calls.
 from typing import TYPE_CHECKING, Any
 
 from ..errors import HttpError
-from ..models.device_service import ServiceRequest, read_fault
+from ..models.vapix_service import ServiceRequest, read_fault
 from .api_handler import ApiHandler
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-class DeviceServiceHandler(ApiHandler[Any]):
+class VapixServiceHandler(ApiHandler[Any]):
     """Send the calls of one service, and raise ApiError when one is refused."""
 
     service_path: str
