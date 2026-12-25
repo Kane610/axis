@@ -118,24 +118,17 @@ def call_status(
 
     With the ID of one or more calls, only those are shown.
     """
-    render(_read_some(runtime, device, "CallStatus", "es", "CallId", call_ids), as_json)
+    render(_read_status(runtime, device, "CallStatus", "CallId", call_ids), as_json)
 
 
-def _read_some(
-    runtime: Runtime,
-    device: str | None,
-    name: str,
-    plural: str,
-    key: str,
-    ids: tuple[str, ...],
+def _read_status(
+    runtime: Runtime, device: str | None, name: str, key: str, ids: tuple[str, ...]
 ) -> Any:
-    """Read one thing, which the device has to have, or several, or all of them."""
+    """Read the status of one thing, which has to be there, or of several or all."""
     if len(ids) == 1:
         reply = SERVICE.read(runtime, device, f"Get{name}", {key: ids[0]})
     else:
-        reply = SERVICE.read(
-            runtime, device, f"Get{name}{plural}", {key: list(ids) or None}
-        )
+        reply = SERVICE.read(runtime, device, f"Get{name}es", {key: list(ids) or None})
     return reply.get(name)
 
 
@@ -361,7 +354,7 @@ def account_status(
 ) -> None:
     """Show whether the accounts are registered at their servers."""
     render(
-        _read_some(runtime, device, "SIPAccountStatus", "es", "SIPAccountId", ids),
+        _read_status(runtime, device, "SIPAccountStatus", "SIPAccountId", ids),
         as_json,
     )
 

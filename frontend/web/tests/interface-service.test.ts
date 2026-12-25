@@ -435,6 +435,20 @@ test("calls that change take the place of those that were read", async () => {
     audio_codecs: [],
     calls: [{ CallId: "1", CallState: "Active" }],
   });
+  // What another device tells meanwhile is not about this one.
+  const slow = later<unknown>();
+  app.request.mockReturnValueOnce(slow.promise as Promise<never>);
+  const late = app.service.refresh("A", "call_service");
+  app.service.open(
+    "B",
+    "call_service",
+    CALL_SERVICE.groups.find((item) => item.id === "calls")!,
+  );
+  const other = app.start.mock.calls.at(-1)![1] as EventStreamHandlers;
+  other.onEvent({ calls: [{ CallId: "2" }] });
+  slow.resolve(data);
+  await late;
+  expect(shown()).toEqual(data);
   // What was told before the next read is not.
   app.request.mockResolvedValueOnce(data as never);
   await app.service.refresh("A", "call_service");

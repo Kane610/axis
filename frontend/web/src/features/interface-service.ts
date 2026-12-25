@@ -106,7 +106,7 @@ export class ServiceController {
   private readonly calls = new LatestRequest();
   private sequence = 0;
   private followed: Followed | null = null;
-  /** What the stream has told since the last read started. */
+  /** Collects what the stream tells while the service is read. */
   private told: JsonObject = {};
 
   constructor(private readonly context: InterfaceContext) {}
@@ -142,10 +142,11 @@ export class ServiceController {
 
   /** Read the service again, for the reader or after a change. */
   refresh = async (serial: string, service: string): Promise<void> => {
-    this.told = {};
+    const told: JsonObject = {};
+    this.told = told;
     await this.context.read(serial, service);
     // What came meanwhile is newer than what was read.
-    this.keep(serial, service, this.told);
+    this.keep(serial, service, told);
   };
 
   /** Put new data in the place of what was read. */
@@ -351,6 +352,7 @@ export class ServiceController {
   private follow(followed: Followed): void {
     const { serial, service, as } = followed;
     this.followed = followed;
+    this.told = {};
     this.set({ following: "connecting", followError: "" });
     this.context.connection.startEvents(
       serial,
@@ -359,7 +361,7 @@ export class ServiceController {
         onEvent: (event) => {
           if (!isObject(event)) return;
           if (as === "log") return this.add(event);
-          this.told = { ...this.told, ...event };
+          Object.assign(this.told, event);
           this.keep(serial, service, event);
         },
         onError: (message) =>
