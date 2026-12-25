@@ -65,7 +65,7 @@ def _plain_topic(topic: str) -> str:
 class IntercomHandler(DeviceServiceHandler):
     """Settings, card reader, keypad and feedback of an intercom.
 
-    A call that the device refuses raises ``DeviceFault`` with its reason. A
+    A call that the device refuses raises ``ApiError`` with its reason. A
     method that changes the device, or makes it do something, is sent once.
     """
 

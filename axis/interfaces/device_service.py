@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 class DeviceServiceHandler(ApiHandler[Any]):
-    """Send the calls of one service, and raise DeviceFault when one is refused."""
+    """Send the calls of one service, and raise ApiError when one is refused."""
 
     service_path: str
     prefix = ""

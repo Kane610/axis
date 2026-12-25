@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, Self
 
 import orjson
 
-from ..errors import DeviceFault, Forbidden, HttpError, ResponseError, Unauthorized
+from ..errors import ApiError, Forbidden, HttpError, ResponseError, Unauthorized
 from .api import ApiRequest, ApiResponse
 
 if TYPE_CHECKING:
@@ -151,34 +151,30 @@ class ServiceRequest(ApiRequest[ServiceResponse]):
         )
 
 
-def read_fault(error: HttpError) -> DeviceFault | None:
+def read_fault(error: HttpError) -> ApiError | None:
     """Return why a service refused a call, or None when the answer does not say.
 
-    A refused login or a missing permission stays what it is, whatever the
-    answer says, as callers ask for other credentials after those.
+    A fault has codes that go from what kind it is to exactly what was wrong, and
+    the most exact one is kept. A refused login or a missing permission stays what
+    it is, whatever the answer says, as callers ask for other credentials then.
     """
-    if error.status is None or isinstance(error, (Unauthorized, Forbidden)):
+    if isinstance(error, (Unauthorized, Forbidden)):
         return None
     try:
         data = orjson.loads(error.body)
     except orjson.JSONDecodeError:
         return None
-    if not isinstance(data, dict) or "Fault" not in data:
+    if not isinstance(data, dict):
         return None
 
-    def text(name: str) -> str:
-        return value if isinstance(value := data.get(name), str) else ""
+    def first(*names: str) -> str:
+        """Return the first of some fields that the device has filled in."""
+        texts = (value for name in names if isinstance(value := data.get(name), str))
+        return next(filter(None, texts), "")
 
-    fault = DeviceFault(
-        error.status,
-        fault=text("Fault"),
-        code=text("FaultCode"),
-        sub_code=text("FaultSubCode"),
-        reason=text("FaultReason"),
-        message=text("FaultMsg"),
-    )
-    fault.body = error.body
-    return fault
+    if not (code := first("FaultSubCode", "FaultCode", "Fault")):
+        return None
+    return ApiError(code, first("FaultMsg", "FaultReason"))
 
 
 def read_value[T](data: Mapping[str, Any], name: str, kind: type[T]) -> T:

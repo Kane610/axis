@@ -965,7 +965,11 @@ export const SCREENS = [
   [
     "intercom, failed read",
     (page) => openInterface(page, "intercom"),
-    { "device/read": fail("The device refused to answer: Busy.") },
+    {
+      "device/read": fail(
+        "The device reported an error: Busy (code ter:Action).",
+      ),
+    },
   ],
   ["intercom activity", (page) => openIntercom(page, "Activity")],
   [

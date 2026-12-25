@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from axis.errors import DeviceFault, ResponseError
+from axis.errors import ApiError, ResponseError
 from axis.models import intercom as models
 from axis.models.api_discovery import ApiId
 from axis.models.device_service import Attribute, ServiceType
@@ -415,7 +415,7 @@ async def test_refused_and_unexpected(
             "FaultMsg": "",
         },
     )
-    with pytest.raises(DeviceFault, match=r"Not found \(ter:InvalidArgVal/ter:NotFou"):
+    with pytest.raises(ApiError, match="Device reported error ter:NotFound: Not found"):
         await intercom.get_last_tag()
     route.respond(json={})
     with pytest.raises(ResponseError):

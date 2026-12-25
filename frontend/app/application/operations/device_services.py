@@ -21,7 +21,7 @@ from app.application.errors import (
     ErrorKind,
     OperationError,
     _failure,
-    _refused_call,
+    _reported,
 )
 from app.application.operations.connection import (
     RESTART_PREFLIGHT_TIMEOUT,
@@ -31,7 +31,7 @@ from app.application.operations.connection import (
 )
 from app.application.operations.events import _live_event_payload
 from app.application.redaction import REDACTED, hide_passwords
-from axis.errors import DeviceFault, Forbidden, HttpError
+from axis.errors import ApiError, Forbidden, HttpError
 from axis.models.event import EventTopic
 from axis.models.intercom import EventNotification
 
@@ -197,8 +197,8 @@ async def change_device_service(
 
 def _change_failure(exc: Exception, action: str, password: str) -> OperationError:
     """Describe a failed change, saying when its outcome is unknown."""
-    if isinstance(exc, DeviceFault):
-        return _refused_call(exc, password, action)
+    if isinstance(exc, ApiError):
+        return _reported(exc, password, f"The device refused to {action}")
     if isinstance(exc, Forbidden):
         msg = f"This account may not {action}."
         return OperationError(msg, kind=ErrorKind.PERMISSION, http_status=exc.status)
@@ -300,7 +300,7 @@ async def _optional(handler: DeviceServiceHandler, method: str) -> Arguments | N
     """Call a read that a device may refuse, and return None if it does."""
     try:
         return await handler.call(method, once=False)
-    except DeviceFault:
+    except ApiError:
         return None
 
 

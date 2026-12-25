@@ -122,7 +122,9 @@ test("a refused save keeps what was typed, and reads the settings again", async 
   app.service.type("calls", "BeeperGain", "0");
   const reading = later<unknown>();
   app.request
-    .mockRejectedValueOnce(new Error("The device refused to answer: No."))
+    .mockRejectedValueOnce(
+      new Error("The device reported an error: No (code ter:Action)."),
+    )
     .mockReturnValueOnce(reading.promise as Promise<never>);
   const saving = app.submit("calls");
   await vi.waitFor(() => expect(app.request).toHaveBeenCalledTimes(2));
@@ -137,7 +139,10 @@ test("a refused save keeps what was typed, and reads the settings again", async 
     writing: false,
     saved: "",
     outcomes: {
-      calls: { text: "The device refused to answer: No.", failed: true },
+      calls: {
+        text: "The device reported an error: No (code ter:Action).",
+        failed: true,
+      },
     },
   });
   app.service.type("calls", "BeeperGain", "-1");

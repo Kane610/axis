@@ -15,7 +15,7 @@ from app.application.operations.device_services import (
     _restored,
 )
 from axis.errors import (
-    DeviceFault,
+    ApiError,
     Forbidden,
     HttpError,
     RequestError,
@@ -161,18 +161,18 @@ async def test_unknown_calls_are_not_sent(
     ("fault", "message", "kind"),
     [
         (
-            DeviceFault(400, code="ter:InvalidArgVal", message=f"No\n {LOGIN}."),
-            "The device refused to answer: No [redacted] (ter:InvalidArgVal).",
+            ApiError("ter:InvalidArgVal", f"No\n {LOGIN}."),
+            "reported an error: No [redacted] (code ter:InvalidArgVal).",
             ErrorKind.OPERATION,
         ),
         (
-            DeviceFault(400, sub_code="ter:NotSupported", reason="Not supported"),
-            "The device refused to answer: Not supported (ter:NotSupported).",
+            ApiError("ter:NotSupported", "Not supported"),
+            "reported an error: Not supported (code ter:NotSupported).",
             ErrorKind.UNSUPPORTED,
         ),
         (
-            DeviceFault(400),
-            "The device refused to answer: no reason given.",
+            ApiError("env:Sender", ""),
+            "reported an error: no reason given (code env:Sender).",
             ErrorKind.OPERATION,
         ),
     ],
@@ -180,7 +180,7 @@ async def test_unknown_calls_are_not_sent(
 async def test_refused_read(
     record: DeviceRecord,
     intercom: MagicMock,
-    fault: DeviceFault,
+    fault: ApiError,
     message: str,
     kind: ErrorKind,
 ) -> None:
@@ -188,7 +188,7 @@ async def test_refused_read(
     intercom.call.side_effect = fault
     with pytest.raises(OperationError, match=re.escape(message)) as raised:
         await operations.read_device_service(record, "intercom", "GetTag")
-    assert (raised.value.kind, raised.value.http_status) == (kind, 400)
+    assert (raised.value.kind, raised.value.device_code) == (kind, None)
 
 
 async def test_change_is_sent_once(record: DeviceRecord, intercom: MagicMock) -> None:
@@ -372,10 +372,10 @@ def test_logins_at_the_same_server_are_told_apart() -> None:
     ("error", "kind", "unknown", "message"),
     [
         (
-            DeviceFault(400, code="ter:InvalidArgs", message="Missing"),
+            ApiError("ter:InvalidArgs", "Missing"),
             ErrorKind.OPERATION,
             False,
-            "refused to show the card: Missing (ter:InvalidArgs).",
+            "refused to show the card: Missing (code ter:InvalidArgs).",
         ),
         (Forbidden(403), ErrorKind.PERMISSION, False, "may not show the card"),
         (Unauthorized(401), ErrorKind.AUTHENTICATION, False, "HTTP 401"),
@@ -411,7 +411,7 @@ async def test_read_interface(
         "GetServiceCapabilities": {"Capabilities": {"Reader": reader}},
         "GetConfiguration": {"Configuration": CONFIGURATION},
         "GetCurrentReaders": {"Readers": [{"readerId": "Internal"}]},
-        "GetServerReport": DeviceFault(400),
+        "GetServerReport": ApiError("ter:Action", ""),
     }
 
     async def call(method: str, *, once: bool) -> Any:

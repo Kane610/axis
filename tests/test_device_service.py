@@ -10,14 +10,13 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from axis.errors import (
-    DeviceFault,
+    ApiError,
     Forbidden,
     HttpError,
     PathNotFound,
     ResponseError,
     ServerError,
     Unauthorized,
-    raise_error,
 )
 from axis.interfaces.device_service import DeviceServiceHandler
 from axis.models.device_service import (
@@ -164,23 +163,15 @@ async def test_reply_must_be_an_object(
 async def test_fault(http_route_mock, service: Service, status: int) -> None:
     """A refused call says why, whatever HTTP status it has."""
     http_route_mock.post("/vapix/test").respond(json=FAULT, status_code=status)
-    with pytest.raises(DeviceFault) as raised:
+    with pytest.raises(ApiError) as raised:
         await service._send("Do")
-    fault = raised.value
-    assert (fault.status, fault.fault, fault.code) == (
-        status,
-        "env:Sender",
+    fault, answer = raised.value, raised.value.__cause__
+    assert (fault.code, fault.message) == (
         "ter:InvalidArgVal",
-    )
-    assert (fault.sub_code, fault.reason, fault.message) == (
-        "",
-        "Invalid argument",
         "BeeperVolume should be <= 100",
     )
-    assert json.loads(fault.body) == FAULT
-    assert str(fault) == (
-        "Device refused the call: BeeperVolume should be <= 100 (ter:InvalidArgVal)"
-    )
+    assert isinstance(answer, HttpError)
+    assert (answer.status, json.loads(answer.body)) == (status, FAULT)
 
 
 @pytest.mark.parametrize(("status", "error"), [(401, Unauthorized), (403, Forbidden)])
@@ -217,15 +208,29 @@ async def test_other_errors_stay_what_they_are(
     assert (raised.value.status, raised.value.body) == (status, body)
 
 
-def test_fault_without_details() -> None:
-    """A fault can lack its codes and texts, and an error can lack its status."""
-    with pytest.raises(HttpError) as raised:
-        raise_error(400, b'{"Fault": "env:Receiver", "FaultSubCode": "ter:Failure"}')
-    fault = read_fault(raised.value)
+@pytest.mark.parametrize(
+    ("body", "code", "message"),
+    [
+        (
+            {
+                "Fault": "env:Sender",
+                "FaultCode": "ter:Action",
+                "FaultSubCode": "ter:No",
+            },
+            "ter:No",
+            "",
+        ),
+        ({"Fault": "env:Receiver", "FaultCode": 1}, "env:Receiver", ""),
+        ({**FAULT, "FaultMsg": ""}, "ter:InvalidArgVal", "Invalid argument"),
+    ],
+)
+def test_fault_without_details(body: object, code: str, message: str) -> None:
+    """The most exact code and text that the device filled in are used."""
+    error = HttpError(400)
+    error.body = json.dumps(body).encode()
+    fault = read_fault(error)
     assert fault is not None
-    assert str(fault) == "Device refused the call: no reason given (ter:Failure)"
-    assert str(DeviceFault(400, reason="Busy")) == "Device refused the call: Busy"
-    assert read_fault(HttpError("No status")) is None
+    assert (fault.code, fault.message) == (code, message)
 
 
 def test_required_parts_of_a_reply() -> None:
