@@ -12,6 +12,7 @@ import aiohttp
 import orjson
 
 from ..errors import (
+    ERRORS,
     ApiError,
     AxisException,
     Forbidden,
@@ -23,7 +24,7 @@ from ..errors import (
     Unauthorized,
     raise_error,
 )
-from ..models.api import raise_reported_error
+from ..models.api import raise_reported_error, raise_reported_fault
 from ..models.configuration import AuthScheme
 from ..models.pwdgrp_cgi import SecondaryGroup
 from .api_discovery import ApiDiscoveryHandler
@@ -36,7 +37,6 @@ from .applications.motion_guard import MotionGuardHandler
 from .applications.object_analytics import ObjectAnalyticsHandler
 from .applications.vmd4 import Vmd4Handler
 from .basic_device_info import BasicDeviceInfoHandler
-from .call_service import CallServiceHandler
 from .device_configuration.device_configuration import DeviceConfiguration
 from .device_configuration.device_configuration_handler import (
     DeviceConfigurationHandler,
@@ -277,7 +277,6 @@ class Vapix:
         self.params: Params = Params(self)
 
         self.basic_device_info = BasicDeviceInfoHandler(self)
-        self.call_service = CallServiceHandler(self)
         self.firmware_management = FirmwareManagementHandler(self)
         self.intercom = IntercomHandler(self)
         self.io_port_management = IoPortManagement(self)
@@ -844,7 +843,10 @@ class Vapix:
                 )
 
             LOGGER.debug("status=%s headers=%s", status_code, response_headers)
-            raise_error(status_code, response_content)
+            # Callers act on the statuses that have an error of their own.
+            if status_code not in ERRORS:
+                raise_reported_fault(response_content)
+            raise_error(status_code)
 
         if not allow_redirects and status_code >= 300:
             msg = "Unexpected device redirect."

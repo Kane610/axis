@@ -7,9 +7,7 @@ from typing import Never
 
 from aiohttp import ClientConnectionError, ClientPayloadError
 
-from app.application.redaction import _redact_text
 from axis.errors import (
-    ApiError,
     Forbidden,
     HttpError,
     LoginRequired,
@@ -58,7 +56,7 @@ class OperationError(Exception):
         *,
         kind: ErrorKind | str = ErrorKind.OPERATION,
         outcome_unknown: bool = False,
-        device_code: int | None = None,
+        device_code: int | str | None = None,
         http_status: int | None = None,
     ) -> None:
         """Store the failure category and whether a device write may have completed.
@@ -163,19 +161,3 @@ def _failure(
     if status is not None:
         msg += f" The device answered HTTP {status}."
     return OperationError(msg, kind=kind, outcome_unknown=uncertain, http_status=status)
-
-
-def _reported(
-    exc: ApiError, password: str, what: str = "The device reported an error"
-) -> OperationError:
-    """Give the device's own reason for an error that it reported, without the login."""
-    text = "".join(char for char in exc.message if char.isprintable())
-    reason = _redact_text(text, password).strip()[:300].rstrip(".")
-    unsupported = "NotSupported" in str(exc.code)
-    answer = exc.__cause__
-    return OperationError(
-        f"{what}: {reason or 'no reason given'} (code {exc.code}).",
-        kind=ErrorKind.UNSUPPORTED if unsupported else ErrorKind.OPERATION,
-        device_code=exc.code if isinstance(exc.code, int) else None,
-        http_status=answer.status if isinstance(answer, HttpError) else None,
-    )

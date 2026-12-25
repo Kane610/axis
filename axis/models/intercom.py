@@ -8,9 +8,9 @@ Every field that Axis documents has its own type and can be None, which means
 that the device did not send it, or that it is left out of a call. In a change,
 a field that is left out keeps its value.
 
-Fields hold the text that the device sends. The enumerations name the values
-that Axis documents, for comparing and for writing. Axis says that most of these
-lists can grow, and the capabilities tell which values a device supports.
+Texts are as the device writes them. The enumerations name the values that Axis
+documents, for comparing and for writing. Axis says that most of these lists can
+grow, and the capabilities tell which values a device supports.
 
 The states of the events ``EventTopic.INTERCOM_MAIN_STATE`` and
 ``EventTopic.INTERCOM_KEYPAD_STATE`` are here too.
@@ -18,7 +18,7 @@ The states of the events ``EventTopic.INTERCOM_MAIN_STATE`` and
 https://developer.axis.com/vapix/intercom/intercom-service/
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import enum
 import logging
 from typing import Any, Self
@@ -26,6 +26,7 @@ from typing import Any, Self
 import orjson
 
 from ..errors import ApiError, ResponseError
+from .api import ApiItem, ApiRequest, JsonObject, JsonResponse, json_field, to_json
 from .events.event import (
     DEFAULT_STATE_ITEM,
     EVENT_SOURCE,
@@ -37,17 +38,14 @@ from .events.event import (
     TOPIC_TO_SOURCE_ITEM,
     TOPIC_TO_STATE_ITEM,
     Event,
+    EventTopic,
     extract_name_value,
     extract_values,
 )
-from .vapix_service import (
-    INVALID_RESPONSE,
-    Attribute,
-    ServiceType,
-    named,
-)
 
 LOGGER = logging.getLogger(__name__)
+
+INVALID_MESSAGE = "Invalid message from the intercom"
 
 
 class KeypadState(enum.StrEnum):
@@ -408,423 +406,470 @@ class UIHighLevelFeedback(enum.StrEnum):
 
 
 @dataclass
-class AttributeInfo(ServiceType):
+class IntercomRequest(ApiRequest[JsonResponse]):
+    """Call a method of the service, which is the only field of a JSON object."""
+
+    method = "post"
+    path = "/vapix/intercom"
+    content_type = "application/json"
+    response_type = JsonResponse
+    # The service reads arguments from the address too, and refuses unknown ones.
+    supports_companion_param = False
+
+    call: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def content(self) -> bytes:
+        """Return the call, without the arguments that are None."""
+        return orjson.dumps({self.call: to_json(self.arguments)})
+
+
+@dataclass(frozen=True)
+class Attribute(JsonObject):
+    """A name and a value, for settings that have no field of their own."""
+
+    name: str | None = json_field("Name")
+    value: str | None = json_field("Value")
+
+
+@dataclass(frozen=True)
+class AttributeInfo(JsonObject):
     """An attribute that a device supports, with its value and type."""
 
-    name: str | None = named("Name")
-    value: str | None = named("Value")
-    type: str | None = named("Type")
+    name: str | None = json_field("Name")
+    value: str | None = json_field("Value")
+    type: str | None = json_field("Type")
     """``string``, ``int`` or ``bool``."""
 
 
 # Card reader
 
 
-@dataclass
-class CardType(ServiceType):
+@dataclass(frozen=True)
+class CardType(JsonObject):
     """A type of card that the reader can read."""
 
-    name: str | None = named("Name")
-    """How the type is written in a configuration; see ``CardTypeName``."""
-    display_name: str | None = named("DisplayName")
-    category: str | None = named("Category")
-    data_sources: list[str] | None = named("DataSources")
+    name: CardTypeName | str | None = json_field("Name")
+    """How the type is written in a configuration."""
+    display_name: str | None = json_field("DisplayName")
+    category: CardTypeCategory | str | None = json_field("Category")
+    data_sources: list[CardDataSource | str] | None = json_field("DataSources")
 
 
-@dataclass
-class CustomOutputFormatConfiguration(ServiceType):
+@dataclass(frozen=True)
+class CustomOutputFormatConfiguration(JsonObject):
     """The bits of a card, when no other output format fits."""
 
-    facility_code_size: int | None = named("facilityCodeSize")
-    card_number_size: int | None = named("cardNumberSize")
-    start_parity: str | None = named("startParity")
-    start_parity_bits: int | None = named("startParityBits")
+    facility_code_size: int | None = json_field("facilityCodeSize")
+    card_number_size: int | None = json_field("cardNumberSize")
+    start_parity: ParityType | str | None = json_field("startParity")
+    start_parity_bits: int | None = json_field("startParityBits")
     """How many data bits the start parity covers, from the first one."""
-    stop_parity: str | None = named("stopParity")
-    stop_parity_bits: int | None = named("stopParityBits")
+    stop_parity: ParityType | str | None = json_field("stopParity")
+    stop_parity_bits: int | None = json_field("stopParityBits")
     """How many data bits the stop parity covers, back from the last one."""
 
 
-@dataclass
-class OutputFormatConfiguration(ServiceType):
+@dataclass(frozen=True)
+class OutputFormatConfiguration(JsonObject):
     """How a card is written to the access control system."""
 
-    card_format: str | None = named("cardFormat")
+    card_format: CardOutputFormat | str | None = json_field("cardFormat")
     """With ``Raw``, the default, the other fields are not used."""
-    card_facility_code_override_mode: str | None = named("cardFacilityCodeOverrideMode")
-    card_facility_code: int | None = named("cardFacilityCode")
+    card_facility_code_override_mode: FacilityCodeOverrideMode | str | None = (
+        json_field("cardFacilityCodeOverrideMode")
+    )
+    card_facility_code: int | None = json_field("cardFacilityCode")
     """At most 255 for Wiegand 26, and 65535 for the formats with 16 bits."""
-    custom: CustomOutputFormatConfiguration | None = named("Custom")
+    custom: CustomOutputFormatConfiguration | None = json_field("Custom")
 
 
-@dataclass
-class WiegandConfiguration(ServiceType):
+@dataclass(frozen=True)
+class WiegandConfiguration(JsonObject):
     """The wires, colors and timing of a Wiegand connection."""
 
-    nbr_of_led_pins: int | None = named("nbrOfLEDPins")
+    nbr_of_led_pins: int | None = json_field("nbrOfLEDPins")
     """How many wires control the light: 0, 1 or 2."""
-    beeper: bool | None = named("beeper")
-    beeper_pin: str | None = named("beeperPin")
-    led1_pin: str | None = named("LED1Pin")
-    led2_pin: str | None = named("LED2Pin")
-    pulse_width: int | None = named("pulseWidth")
+    beeper: bool | None = json_field("beeper")
+    beeper_pin: IOPinName | str | None = json_field("beeperPin")
+    led1_pin: IOPinName | str | None = json_field("LED1Pin")
+    led2_pin: IOPinName | str | None = json_field("LED2Pin")
+    pulse_width: int | None = json_field("pulseWidth")
     """In microseconds, 20 to 100."""
-    pulse_interval: int | None = named("pulseInterval")
+    pulse_interval: int | None = json_field("pulseInterval")
     """In microseconds, 200 to 20000."""
-    frame_interval: int | None = named("frameInterval")
+    frame_interval: int | None = json_field("frameInterval")
     """In microseconds, 20000 to 1000000."""
-    led_color_default: str | None = named("LEDColorDefault")
+    led_color_default: ColorName | str | None = json_field("LEDColorDefault")
     """The color without wires. The others are for the state of one or two wires."""
-    led_color_0: str | None = named("LEDColor0")
-    led_color_1: str | None = named("LEDColor1")
-    led_color_00: str | None = named("LEDColor00")
-    led_color_01: str | None = named("LEDColor01")
-    led_color_10: str | None = named("LEDColor10")
-    led_color_11: str | None = named("LEDColor11")
-    keypress_format: str | None = named("keypressFormat")
-    keypress_facility_code: int | None = named("keypressFacilityCode")
+    led_color_0: ColorName | str | None = json_field("LEDColor0")
+    led_color_1: ColorName | str | None = json_field("LEDColor1")
+    led_color_00: ColorName | str | None = json_field("LEDColor00")
+    led_color_01: ColorName | str | None = json_field("LEDColor01")
+    led_color_10: ColorName | str | None = json_field("LEDColor10")
+    led_color_11: ColorName | str | None = json_field("LEDColor11")
+    keypress_format: KeypressOutputFormat | str | None = json_field("keypressFormat")
+    keypress_facility_code: int | None = json_field("keypressFacilityCode")
 
 
-@dataclass
-class OSDPConfiguration(ServiceType):
+@dataclass(frozen=True)
+class OSDPConfiguration(JsonObject):
     """The intercom's address on an OSDP connection."""
 
-    osdp_address: int | None = named("OSDPAddress")
+    osdp_address: int | None = json_field("OSDPAddress")
     """0 to 126."""
 
 
-@dataclass
-class PinConfiguration(ServiceType):
+@dataclass(frozen=True)
+class PinConfiguration(JsonObject):
     """How a PIN is entered, which has to match the access control system."""
 
-    pin_length: int | None = named("pinLength")
+    pin_length: int | None = json_field("pinLength")
     """Digits, at most 32. With 0 there is no PIN."""
-    pin_timeout: int | None = named("pinTimeout")
+    pin_timeout: int | None = json_field("pinTimeout")
     """Seconds to wait for the PIN, 1 to 60."""
 
 
-@dataclass
-class RequestAccessConfiguration(ServiceType):
+@dataclass(frozen=True)
+class RequestAccessConfiguration(JsonObject):
     """Which door and reader of a door controller the intercom belongs to."""
 
-    name: str | None = named("Name")
-    id: str | None = named("Id")
-    address: str | None = named("Address")
-    access_controller_token: str | None = named("AccessControllerToken")
+    name: str | None = json_field("Name")
+    id: str | None = json_field("Id")
+    address: str | None = json_field("Address")
+    access_controller_token: str | None = json_field("AccessControllerToken")
     """This and the other tokens name things in the controller. They are not secret."""
-    source_token: str | None = named("SourceToken")
+    source_token: str | None = json_field("SourceToken")
     """The reader."""
-    target_token: str | None = named("TargetToken")
+    target_token: str | None = json_field("TargetToken")
     """The door."""
-    access_point_token: str | None = named("AccessPointToken")
+    access_point_token: str | None = json_field("AccessPointToken")
 
 
-@dataclass
-class IPAccessConfiguration(ServiceType):
+@dataclass(frozen=True)
+class IPAccessConfiguration(JsonObject):
     """How the intercom signs in to a door controller on the network."""
 
-    scheme: str | None = named("Scheme")
-    address: str | None = named("Address")
+    scheme: IPAccessScheme | str | None = json_field("Scheme")
+    address: str | None = json_field("Address")
     """A host name, with a port if it is not the usual one."""
-    username: str | None = named("Username")
-    password: str | None = named("Password")
-    verify_certificate: bool | None = named("VerifyCertificate")
-    ip_protocol: str | None = named("IPProtocol")
-    request_access_configuration: RequestAccessConfiguration | None = named(
+    username: str | None = json_field("Username")
+    password: str | None = json_field("Password")
+    verify_certificate: bool | None = json_field("VerifyCertificate")
+    ip_protocol: IPIntegrationProtocol | str | None = json_field("IPProtocol")
+    request_access_configuration: RequestAccessConfiguration | None = json_field(
         "RequestAccessConfiguration"
     )
 
 
-@dataclass
-class CompatibilityConfiguration(ServiceType):
+@dataclass(frozen=True)
+class CompatibilityConfiguration(JsonObject):
     """Settings for access control systems that read cards in their own way."""
 
-    compatibility_configs: list[Attribute] | None = named("CompatibilityConfigs")
+    compatibility_configs: list[Attribute] | None = json_field("CompatibilityConfigs")
     """See ``CompatibilityFlag`` for the names."""
 
 
-@dataclass
-class DESFireEncryption(ServiceType):
+@dataclass(frozen=True)
+class DESFireEncryption(JsonObject):
     """The key and the file of a MIFARE DESFire card."""
 
-    aid: str | None = named("AID")
+    aid: str | None = json_field("AID")
     """The application on the card, in hexadecimal with the lowest byte first."""
-    key_format: str | None = named("keyFormat")
-    key: str | None = named("key")
+    key_format: KeyFormat | str | None = json_field("keyFormat")
+    key: str | None = json_field("key")
     """In hexadecimal: 16 bytes for 3DES and AES, 24 bytes for 3K3DES."""
-    key_type: str | None = named("keyType")
-    comm_mode: str | None = named("commMode")
-    key_nbr: int | None = named("keyNbr")
+    key_type: DESFireKeyType | str | None = json_field("keyType")
+    comm_mode: DESFireCommMode | str | None = json_field("commMode")
+    key_nbr: int | None = json_field("keyNbr")
     """0 to 13, where 0 is the main key."""
-    file_nbr: int | None = named("fileNbr")
+    file_nbr: int | None = json_field("fileNbr")
     """0 to 31."""
 
 
-@dataclass
-class MifareClassicEncryption(ServiceType):
+@dataclass(frozen=True)
+class MifareClassicEncryption(JsonObject):
     """The keys and the place on a MIFARE Classic card."""
 
-    key_a_format: str | None = named("keyAFormat")
-    key_a: str | None = named("keyA")
+    key_a_format: KeyFormat | str | None = json_field("keyAFormat")
+    key_a: str | None = json_field("keyA")
     """6 bytes in hexadecimal, as ``key_b``."""
-    key_b_format: str | None = named("keyBFormat")
-    key_b: str | None = named("keyB")
-    start_sector: int | None = named("startSector")
+    key_b_format: KeyFormat | str | None = json_field("keyBFormat")
+    key_b: str | None = json_field("keyB")
+    start_sector: int | None = json_field("startSector")
     """0 to 39. Sectors from 32 have 16 blocks, the others 4, of 16 bytes each."""
-    start_block: int | None = named("startBlock")
-    skip_last_block_in_sector: bool | None = named("skipLastBlockInSector")
+    start_block: int | None = json_field("startBlock")
+    skip_last_block_in_sector: bool | None = json_field("skipLastBlockInSector")
 
 
-@dataclass
-class MifareULEncryption(ServiceType):
+@dataclass(frozen=True)
+class MifareULEncryption(JsonObject):
     """The key of a MIFARE Ultralight C card."""
 
-    key_format: str | None = named("keyFormat")
-    key: str | None = named("key")
+    key_format: KeyFormat | str | None = json_field("keyFormat")
+    key: str | None = json_field("key")
     """16 bytes in hexadecimal."""
 
 
-@dataclass
-class CardDataConfig(ServiceType):
+@dataclass(frozen=True)
+class CardDataConfig(JsonObject):
     """How to read a piece of data from a card: where it is, and the keys to it."""
 
-    name: str | None = named("name")
+    name: str | None = json_field("name")
     """Names the data, such as an employee number. ``CardData`` has the same name."""
-    card_type: str | None = named("cardType")
-    data_source: str | None = named("dataSource")
-    enabled: bool | None = named("enabled")
-    required: bool | None = named("required")
+    card_type: CardTypeName | str | None = json_field("cardType")
+    data_source: CardDataSource | str | None = json_field("dataSource")
+    enabled: bool | None = json_field("enabled")
+    required: bool | None = json_field("required")
     """Whether a card without the data is ignored."""
-    use_as_uid: bool | None = named("useAsUid")
+    use_as_uid: bool | None = json_field("useAsUid")
     """Whether the data replaces the card's own ID. Several are put together."""
-    offset_byte: int | None = named("offsetByte")
-    length_in_bytes: int | None = named("lengthInBytes")
+    offset_byte: int | None = json_field("offsetByte")
+    length_in_bytes: int | None = json_field("lengthInBytes")
     """0 reads everything. The lengths in bytes and in bits are added."""
-    offset_bits: int | None = named("offsetBits")
-    length_in_bits: int | None = named("lengthInBits")
-    attributes: list[Attribute] | None = named("attributes")
-    desfire_encryption: DESFireEncryption | None = named("DESFireEncryption")
-    mifare_classic_encryption: MifareClassicEncryption | None = named(
+    offset_bits: int | None = json_field("offsetBits")
+    length_in_bits: int | None = json_field("lengthInBits")
+    attributes: list[Attribute] | None = json_field("attributes")
+    desfire_encryption: DESFireEncryption | None = json_field("DESFireEncryption")
+    mifare_classic_encryption: MifareClassicEncryption | None = json_field(
         "MifareClassicEncryption"
     )
-    mifare_ul_encryption: MifareULEncryption | None = named("MifareULEncryption")
+    mifare_ul_encryption: MifareULEncryption | None = json_field("MifareULEncryption")
 
 
-@dataclass
-class RegisteredReaderConfiguration(ServiceType):
+@dataclass(frozen=True)
+class RegisteredReaderConfiguration(JsonObject):
     """Which readers may send cards to the access control system."""
 
-    reader_ids: list[str] | None = named("ReaderIds")
+    reader_ids: list[ReaderId | str] | None = json_field("ReaderIds")
     """Used with the policy ``Fixed``."""
-    policy: str | None = named("Policy")
+    policy: RegisteredReaderPolicy | str | None = json_field("Policy")
 
 
-@dataclass
-class CardReaderConfiguration(ServiceType):
+@dataclass(frozen=True)
+class CardReaderConfiguration(JsonObject):
     """What cards are read, and how cards and codes reach the access control system."""
 
-    protocol: str | None = named("Protocol")
-    card_types: list[str] | None = named("CardTypes")
+    protocol: AccessControlIntegrationProtocol | str | None = json_field("Protocol")
+    card_types: list[CardTypeName | str] | None = json_field("CardTypes")
     """The types that are read. Types that are not used should be left out."""
-    wiegand_configuration: WiegandConfiguration | None = named("WiegandConfiguration")
-    osdp_configuration: OSDPConfiguration | None = named("OSDPConfiguration")
-    pin_configuration: PinConfiguration | None = named("PinConfiguration")
-    ip_access_configuration: IPAccessConfiguration | None = named(
+    wiegand_configuration: WiegandConfiguration | None = json_field(
+        "WiegandConfiguration"
+    )
+    osdp_configuration: OSDPConfiguration | None = json_field("OSDPConfiguration")
+    pin_configuration: PinConfiguration | None = json_field("PinConfiguration")
+    ip_access_configuration: IPAccessConfiguration | None = json_field(
         "IPAccessConfiguration"
     )
-    compatibility_configuration: CompatibilityConfiguration | None = named(
+    compatibility_configuration: CompatibilityConfiguration | None = json_field(
         "CompatibilityConfiguration"
     )
-    card_data_configs: list[CardDataConfig] | None = named("CardDataConfigs")
-    registered_reader_configuration: RegisteredReaderConfiguration | None = named(
+    card_data_configs: list[CardDataConfig] | None = json_field("CardDataConfigs")
+    registered_reader_configuration: RegisteredReaderConfiguration | None = json_field(
         "RegisteredReaderConfiguration"
     )
-    output_format: OutputFormatConfiguration | None = named("OutputFormat")
-    sensitive_rfid_event_enabled: bool | None = named("SensitiveRFIDEventEnabled")
+    output_format: OutputFormatConfiguration | None = json_field("OutputFormat")
+    sensitive_rfid_event_enabled: bool | None = json_field("SensitiveRFIDEventEnabled")
     """Whether card events have the card's ID and number, which are empty otherwise."""
-    sensitive_pin_event_enabled: bool | None = named("SensitivePINEventEnabled")
+    sensitive_pin_event_enabled: bool | None = json_field("SensitivePINEventEnabled")
     """Whether key events have the PIN, which is empty otherwise."""
 
 
-@dataclass
-class ReaderIdWithMask(ServiceType):
+@dataclass(frozen=True)
+class ReaderIdWithMask(JsonObject):
     """A reader, and whether its cards are kept from the access control system."""
 
-    reader_id: str | None = named("readerId")
-    is_masked: bool | None = named("isMasked")
+    reader_id: str | None = json_field("readerId")
+    is_masked: bool | None = json_field("isMasked")
 
 
-@dataclass
-class TagPresentedInfo(ServiceType):
+@dataclass(frozen=True)
+class TagPresentedInfo(JsonObject):
     """A card that was shown to a reader, or that is simulated."""
 
-    tag_uid: str | None = named("TagUid")
+    tag_uid: str | None = json_field("TagUid")
     """At most 32 bytes in hexadecimal."""
-    bit_count: int | None = named("BitCount")
-    tag_type: str | None = named("TagType")
-    reader_id: str | None = named("ReaderId")
-    age: int | None = named("Age")
+    bit_count: int | None = json_field("BitCount")
+    tag_type: CardTypeName | str | None = json_field("TagType")
+    reader_id: ReaderId | str | None = json_field("ReaderId")
+    age: int | None = json_field("Age")
     """Seconds since the card was shown."""
-    facility_code: str | None = named("FacilityCode")
-    card_number: str | None = named("CardNumber")
-    format: str | None = named("Format")
-    masked: bool | None = named("Masked")
+    facility_code: str | None = json_field("FacilityCode")
+    card_number: str | None = json_field("CardNumber")
+    format: CardOutputFormat | str | None = json_field("Format")
+    masked: bool | None = json_field("Masked")
 
 
-@dataclass
-class CardData(ServiceType):
+@dataclass(frozen=True)
+class CardData(JsonObject):
     """A piece of data from a card, as a ``CardDataConfig`` describes it."""
 
-    name: str | None = named("name")
-    bit_count: int | None = named("bitCount")
+    name: str | None = json_field("name")
+    bit_count: int | None = json_field("bitCount")
     """How many of the bits count, from the left."""
-    byte_count: int | None = named("byteCount")
-    data: str | None = named("data")
+    byte_count: int | None = json_field("byteCount")
+    data: str | None = json_field("data")
     """In hexadecimal."""
 
 
 # Configuration and report
 
 
-@dataclass
-class CallButtonConfiguration(ServiceType):
+@dataclass(frozen=True)
+class CallButtonConfiguration(JsonObject):
     """What the call button does during a call."""
 
-    call_button_key_trigger: str | None = named("callButtonKeyTrigger")
+    call_button_key_trigger: str | None = json_field("callButtonKeyTrigger")
     """The button, which is ``C`` in this service."""
-    suppression_timeout: int | None = named("suppressionTimeout")
+    suppression_timeout: int | None = json_field("suppressionTimeout")
     """Seconds before the button can end the call."""
-    suppression_mode: str | None = named("suppressionMode")
+    suppression_mode: SuppressionMode | str | None = json_field("suppressionMode")
 
 
-@dataclass
-class Configuration(ServiceType):
+@dataclass(frozen=True)
+class Configuration(JsonObject, ApiItem):
     """All settings of the service. Gains are in decibels."""
 
-    version: str | None = named("Version")
-    call_triggers_enabled: bool | None = named("CallTriggersEnabled")
-    call_by_numbers_enabled: bool | None = named("CallByNumbersEnabled")
+    id: str = "0"
+    version: str | None = json_field("Version")
+    call_triggers_enabled: bool | None = json_field("CallTriggersEnabled")
+    call_by_numbers_enabled: bool | None = json_field("CallByNumbersEnabled")
     """Whether a number that is not in the phone book can be called."""
-    default_contact_sorting: str | None = named("DefaultContactSorting")
-    default_name_format: str | None = named("DefaultNameFormat")
-    audioclip_volume: int | None = named("AudioclipVolume")
+    default_contact_sorting: DefaultContactSorting | str | None = json_field(
+        "DefaultContactSorting"
+    )
+    default_name_format: DefaultNameFormat | str | None = json_field(
+        "DefaultNameFormat"
+    )
+    audioclip_volume: int | None = json_field("AudioclipVolume")
     """Replaced by the gains, and only written; it changes all of them."""
-    beeper_volume: int | None = named("BeeperVolume")
+    beeper_volume: int | None = json_field("BeeperVolume")
     """Replaced by ``beeper_gain``, and only written."""
-    feedback_enabled: bool | None = named("FeedbackEnabled")
-    feedback_gain: int | None = named("FeedbackGain")
+    feedback_enabled: bool | None = json_field("FeedbackEnabled")
+    feedback_gain: int | None = json_field("FeedbackGain")
     """The sound of keys and cards, -20 to 10."""
-    outgoing_ringtone_enabled: bool | None = named("OutgoingRingtoneEnabled")
-    outgoing_ringtone_gain: int | None = named("OutgoingRingtoneGain")
+    outgoing_ringtone_enabled: bool | None = json_field("OutgoingRingtoneEnabled")
+    outgoing_ringtone_gain: int | None = json_field("OutgoingRingtoneGain")
     """-20 to 10."""
-    outgoing_ringtone: str | None = named("OutgoingRingtone")
+    outgoing_ringtone: str | None = json_field("OutgoingRingtone")
     """The path of an audio clip on the device."""
-    incoming_ringtone_enabled: bool | None = named("IncomingRingtoneEnabled")
-    incoming_ringtone_gain: int | None = named("IncomingRingtoneGain")
+    incoming_ringtone_enabled: bool | None = json_field("IncomingRingtoneEnabled")
+    incoming_ringtone_gain: int | None = json_field("IncomingRingtoneGain")
     """-20 to 10."""
-    incoming_ringtone: str | None = named("IncomingRingtone")
+    incoming_ringtone: str | None = json_field("IncomingRingtone")
     """The path of an audio clip on the device."""
-    beeper_enabled: bool | None = named("BeeperEnabled")
-    beeper_gain: int | None = named("BeeperGain")
+    beeper_enabled: bool | None = json_field("BeeperEnabled")
+    beeper_gain: int | None = json_field("BeeperGain")
     """The sound that Wiegand and OSDP control, -20 to 0."""
-    presence_timeout: int | None = named("PresenceTimeout")
+    presence_timeout: int | None = json_field("PresenceTimeout")
     """Seconds without a sign of a visitor before nobody is there, 2 to 86400."""
-    card_reader_configuration: CardReaderConfiguration | None = named(
+    card_reader_configuration: CardReaderConfiguration | None = json_field(
         "CardReaderConfiguration"
     )
-    call_button_configurations: list[CallButtonConfiguration] | None = named(
+    call_button_configurations: list[CallButtonConfiguration] | None = json_field(
         "CallButtonConfigurations"
     )
-    call_button_idle_behavior: str | None = named("CallButtonIdleBehavior")
+    call_button_idle_behavior: CallButtonIdleBehavior | str | None = json_field(
+        "CallButtonIdleBehavior"
+    )
 
 
-@dataclass
-class CallButtonInformation(ServiceType):
+@dataclass(frozen=True)
+class CallButtonInformation(JsonObject):
     """Who the call button calls."""
 
-    vms_call_enabled: bool | None = named("VMSCallEnabled")
+    vms_call_enabled: bool | None = json_field("VMSCallEnabled")
     """Whether it makes a call that a video management system can answer."""
-    number_of_recipients: int | None = named("NumberOfRecipients")
+    number_of_recipients: int | None = json_field("NumberOfRecipients")
 
 
-@dataclass
-class ContactsInformation(ServiceType):
+@dataclass(frozen=True)
+class ContactsInformation(JsonObject):
     """How large the phone book is."""
 
-    number_of_contacts: int | None = named("NumberOfContacts")
-    number_of_organizations: int | None = named("NumberOfOrganizations")
+    number_of_contacts: int | None = json_field("NumberOfContacts")
+    number_of_organizations: int | None = json_field("NumberOfOrganizations")
 
 
-@dataclass
-class ServerReport(ServiceType):
+@dataclass(frozen=True)
+class ServerReport(JsonObject):
     """The configuration without what is secret, and a summary of the call button."""
 
-    configuration: Configuration | None = named("Configuration")
-    discarded_fields: list[str] | None = named("DiscardedFields")
+    configuration: Configuration | None = json_field("Configuration")
+    discarded_fields: list[str] | None = json_field("DiscardedFields")
     """The fields that the device left out, as they are secret."""
-    call_button_information: CallButtonInformation | None = named(
+    call_button_information: CallButtonInformation | None = json_field(
         "CallButtonInformation"
     )
-    contacts_information: ContactsInformation | None = named("ContactsInformation")
+    contacts_information: ContactsInformation | None = json_field("ContactsInformation")
 
 
 # Capabilities
 
 
-@dataclass
-class IntegerValidator(ServiceType):
+@dataclass(frozen=True)
+class IntegerValidator(JsonObject):
     """The lowest and highest value of a number in the configuration."""
 
-    name: str | None = named("Name")
-    min: int | None = named("Min")
-    max: int | None = named("Max")
+    name: str | None = json_field("Name")
+    min: int | None = json_field("Min")
+    max: int | None = json_field("Max")
 
 
-@dataclass
-class UiLed(ServiceType):
+@dataclass(frozen=True)
+class UiLed(JsonObject):
     """A light that the device has, and what it can show."""
 
-    led_id: str | None = named("ledId")
-    led_type: str | None = named("ledType")
+    led_id: TargetLedType | str | None = json_field("ledId")
+    led_type: LedControlType | str | None = json_field("ledType")
 
 
-@dataclass
-class ServiceCapabilities(ServiceType):
+@dataclass(frozen=True)
+class ServiceCapabilities(JsonObject):
     """What the device has, and which values its configuration can take."""
 
-    version: str | None = named("Version")
-    call: bool | None = named("Call")
-    dtmf_event: bool | None = named("DTMFEvent")
-    call_button: bool | None = named("CallButton")
-    call_keypad: bool | None = named("CallKeypad")
+    version: str | None = json_field("Version")
+    call: bool | None = json_field("Call")
+    dtmf_event: bool | None = json_field("DTMFEvent")
+    call_button: bool | None = json_field("CallButton")
+    call_keypad: bool | None = json_field("CallKeypad")
     """Whether a number can be called from the keypad."""
-    pin_keypad: bool | None = named("PinKeypad")
+    pin_keypad: bool | None = json_field("PinKeypad")
     """Whether a PIN can be entered on the keypad."""
-    reader: bool | None = named("Reader")
-    ui_leds: list[UiLed] | None = named("uiLeds")
-    access_control_integration_protocols: list[str] | None = named(
-        "AccesscontrolIntegrationProtocols"
+    reader: bool | None = json_field("Reader")
+    ui_leds: list[UiLed] | None = json_field("uiLeds")
+    access_control_integration_protocols: (
+        list[AccessControlIntegrationProtocol | str] | None
+    ) = json_field("AccesscontrolIntegrationProtocols")
+    supported_cards: list[CardType] | None = json_field("SupportedCards")
+    supported_io_pins: list[IOPinName | str] | None = json_field("SupportedIOPins")
+    supported_color_names: list[ColorName | str] | None = json_field(
+        "SupportedColorNames"
     )
-    supported_cards: list[CardType] | None = named("SupportedCards")
-    supported_io_pins: list[str] | None = named("SupportedIOPins")
-    supported_color_names: list[str] | None = named("SupportedColorNames")
-    integer_validators: list[IntegerValidator] | None = named("IntegerValidators")
-    compatibility_configs: list[AttributeInfo] | None = named("CompatibilityConfigs")
-    supported_keypress_output_format_wiegand: list[str] | None = named(
-        "SupportedKeypressOutputFormatWiegand"
+    integer_validators: list[IntegerValidator] | None = json_field("IntegerValidators")
+    compatibility_configs: list[AttributeInfo] | None = json_field(
+        "CompatibilityConfigs"
     )
-    supported_card_output_format: list[str] | None = named("SupportedCardOutputFormat")
-    supported_facility_code_override_mode: list[str] | None = named(
-        "SupportedFacilityCodeOverrideMode"
+    supported_keypress_output_format_wiegand: (
+        list[KeypressOutputFormat | str] | None
+    ) = json_field("SupportedKeypressOutputFormatWiegand")
+    supported_card_output_format: list[CardOutputFormat | str] | None = json_field(
+        "SupportedCardOutputFormat"
     )
-    supported_parity_type: list[str] | None = named("SupportedParityType")
-    supported_call_button_idle_behavior: list[str] | None = named(
-        "SupportedCallButtonIdleBehavior"
+    supported_facility_code_override_mode: (
+        list[FacilityCodeOverrideMode | str] | None
+    ) = json_field("SupportedFacilityCodeOverrideMode")
+    supported_parity_type: list[ParityType | str] | None = json_field(
+        "SupportedParityType"
     )
-    supported_default_contact_sorting: list[str] | None = named(
-        "SupportedDefaultContactSorting"
+    supported_call_button_idle_behavior: list[CallButtonIdleBehavior | str] | None = (
+        json_field("SupportedCallButtonIdleBehavior")
     )
-    supported_default_name_format: list[str] | None = named(
+    supported_default_contact_sorting: list[DefaultContactSorting | str] | None = (
+        json_field("SupportedDefaultContactSorting")
+    )
+    supported_default_name_format: list[DefaultNameFormat | str] | None = json_field(
         "SupportedDefaultNameFormat"
     )
 
@@ -832,78 +877,77 @@ class ServiceCapabilities(ServiceType):
 # Door controller
 
 
-@dataclass
-class IPAccessOption(ServiceType):
+@dataclass(frozen=True)
+class IPAccessOption(JsonObject):
     """A door of a controller that the intercom can belong to."""
 
-    name: str | None = named("Name")
-    id: str | None = named("Id")
-    ip_protocol: str | None = named("IPProtocol")
+    name: str | None = json_field("Name")
+    id: str | None = json_field("Id")
+    ip_protocol: IPIntegrationProtocol | str | None = json_field("IPProtocol")
 
 
-@dataclass
-class IPAccessProbe(ServiceType):
+@dataclass(frozen=True)
+class IPAccessProbe(JsonObject):
     """What the intercom found when it connected to a door controller."""
 
-    status: str | None = named("Status")
-    """See ``ProbeIPAccessStatus``."""
-    status_text: str | None = named("StatusText")
-    ip_access_options: list[IPAccessOption] | None = named("IPAccessOptions")
-    suggested_id: str | None = named("SuggestedId")
+    status: ProbeIPAccessStatus | str | None = json_field("Status")
+    status_text: str | None = json_field("StatusText")
+    ip_access_options: list[IPAccessOption] | None = json_field("IPAccessOptions")
+    suggested_id: str | None = json_field("SuggestedId")
     """The option that is used now, if it was found."""
-    current_name: str | None = named("CurrentName")
+    current_name: str | None = json_field("CurrentName")
 
 
 # Keys
 
 
-@dataclass
-class KeySequence(ServiceType):
+@dataclass(frozen=True)
+class KeySequence(JsonObject):
     """Keys that were pressed. ``C`` is the call button, and # ends a PIN."""
 
-    key_sequence: str | None = named("KeySequence")
-    source: str | None = named("Source")
-    timestamp: str | None = named("timestamp")
+    key_sequence: str | None = json_field("KeySequence")
+    source: PinSourceType | str | None = json_field("Source")
+    timestamp: str | None = json_field("timestamp")
 
 
 # Lights, sounds and pictures
 
 
-@dataclass
-class UiLedFeedback(ServiceType):
+@dataclass(frozen=True)
+class UiLedFeedback(JsonObject):
     """Blink a light, or keep it on."""
 
-    led: str | None = named("led")
-    run_style: str | None = named("runStyle")
-    duration_on_millisec: int | None = named("durationOnMillisec")
-    duration_off_millisec: int | None = named("durationOffMillisec")
-    value_on: str | None = named("valueOn")
+    led: TargetLedType | str | None = json_field("led")
+    run_style: RunStyleType | str | None = json_field("runStyle")
+    duration_on_millisec: int | None = json_field("durationOnMillisec")
+    duration_off_millisec: int | None = json_field("durationOffMillisec")
+    value_on: ColorName | str | None = json_field("valueOn")
     """A color name or #RRGGBB, where the last byte is the level of a light without color."""
-    value_off: str | None = named("valueOff")
-    loops: int | None = named("loops")
-    handled: bool | None = named("handled")
+    value_off: ColorName | str | None = json_field("valueOff")
+    loops: int | None = json_field("loops")
+    handled: bool | None = json_field("handled")
     """Set by the device when the feedback has been shown."""
 
 
-@dataclass
-class UiAudioFeedback(ServiceType):
+@dataclass(frozen=True)
+class UiAudioFeedback(JsonObject):
     """Beep, or play an audio file."""
 
-    duration_on_millisec: int | None = named("durationOnMillisec")
-    duration_off_millisec: int | None = named("durationOffMillisec")
-    loops: int | None = named("loops")
-    handled: bool | None = named("handled")
+    duration_on_millisec: int | None = json_field("durationOnMillisec")
+    duration_off_millisec: int | None = json_field("durationOffMillisec")
+    loops: int | None = json_field("loops")
+    handled: bool | None = json_field("handled")
     """Set by the device when the feedback has been played."""
-    file: str | None = named("file")
+    file: str | None = json_field("file")
 
 
-@dataclass
-class UiGraphicFeedback(ServiceType):
+@dataclass(frozen=True)
+class UiGraphicFeedback(JsonObject):
     """Show a picture for a while."""
 
-    image: str | None = named("image")
+    image: str | None = json_field("image")
     """A path on the device, or a data URL with the picture in base64."""
-    duration_millisec: int | None = named("durationMillisec")
+    duration_millisec: int | None = json_field("durationMillisec")
 
 
 # WebSocket
@@ -912,6 +956,23 @@ NOTIFY = "axev:notify"
 """The method of a message with events, which a subscription asks for."""
 CALL_PREFIX = "axdsapi:"
 """Stands before the service's methods in a subscription and its messages."""
+INTERCOM_CHANGES = (
+    "InjectKeySequence",
+    "InjectTag",
+    "KeepAliveReader",
+    "ProbeIPAccessConfiguration",
+    "RegisterReader",
+    "SetConfiguration",
+    "SetUiFeedback",
+    "UnregisterReader",
+    "UpdateConfiguration",
+    "UpdateIPAccessConfiguration",
+)
+"""The methods that change the intercom, or make it do something."""
+INTERCOM_TOPICS = tuple(
+    topic.value for topic in EventTopic if "/tnsaxis:Intercom/" in topic
+)
+"""The topics of all events that only an intercom has."""
 
 
 def _items(part: object) -> dict[str, Any]:
@@ -982,9 +1043,9 @@ def decode_message(data: str) -> dict[str, Any]:
     try:
         message = orjson.loads(data)
     except orjson.JSONDecodeError as err:
-        raise ResponseError(INVALID_RESPONSE) from err
+        raise ResponseError(INVALID_MESSAGE) from err
     if not isinstance(message, dict):
-        raise ResponseError(INVALID_RESPONSE)
+        raise ResponseError(INVALID_MESSAGE)
     if isinstance(error := message.get("error"), dict):
         code, text = error.get("code"), error.get("message")
         raise ApiError(

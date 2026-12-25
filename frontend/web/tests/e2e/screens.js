@@ -6,13 +6,18 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** What a VAPIX service answers, which the unit tests use as well. */
-const service = (name) =>
-  JSON.parse(
-    readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8"),
-  );
-export const intercom = service("intercom");
-export const calls = service("call_service");
+/** The examples of answers that the unit tests and the server's tests use. */
+const wire = JSON.parse(
+  readFileSync(new URL("../fixtures/websocket.json", import.meta.url), "utf8"),
+);
+/** More methods than fit on one screen. */
+const methods = [
+  ...wire["interface/methods"],
+  ...Array.from({ length: 9 }, (_, index) => ({
+    ...wire["interface/methods"][0],
+    name: `get_sample_${index}`,
+  })),
+];
 
 const device = (serial, alias, model, host) => ({
   serial,
@@ -252,8 +257,7 @@ const READS = {
       data: { items: [item("active", true)] },
     },
   },
-  call_service: calls["device/read"],
-  intercom: intercom["device/read"],
+  intercom: { 0: wire["device/method-read"] },
   io_port_management: {
     1: {
       id: "1",
@@ -569,7 +573,6 @@ const ANSWERS = {
       "device_configuration.siren_and_light",
       configured("siren-and-light"),
     ),
-    named("call_service", { api_id: "sip", api_version: "1.0" }),
     named("event_instances"),
     named("firmware_management", { api_id: "fwmgr", api_version: "1.4" }),
     named("intercom", { api_id: "intercom-api", api_version: "1.0" }),
@@ -591,13 +594,11 @@ const ANSWERS = {
       device_services: [{ name: "_http._tcp", port: 80, txt: "" }],
     },
   ],
+  "device/method-change": 60,
+  "device/method-read": wire["device/method-read"],
   "device/probe": { data: { apiVersions: ["1.0"] } },
   "device/read": (message) => READS[message.name],
   "device/requests": [request, { ...request, status: 503, response: "" }],
-  "device/service-change": ({ method }) =>
-    method === "ProbeIPAccessConfiguration" ? intercom["door-probe"] : {},
-  "device/service-read": ({ method }) =>
-    method === "GetLastTag" ? intercom["last-card"] : intercom["last-keys"],
   "device/settings": { device: devices[0], username: "root" },
   "devices/discover": [
     { host: "192.0.2.40", macaddress: "B8A44F0000AA", name: "New camera" },
@@ -616,6 +617,8 @@ const ANSWERS = {
     })),
     error: "",
   },
+  "interface/methods": (message) =>
+    message.interface === "intercom" ? methods : [],
   "updates/progress": batch(),
   "server/browse-folders": {
     path: "/srv",
@@ -645,14 +648,8 @@ export const noAnswer = {};
 
 const STATIC = new URL("../../../app/web/static/", import.meta.url);
 
-/**
- * Open the client against the sample server; ``answers`` replace some. Returns
- * the sockets that the client opens, for a test that closes one, and what sends
- * new data to a client that follows the calls of a device.
- */
+/** Open the client against the sample server; ``answers`` replace some. */
 export async function openSample(page, answers = {}) {
-  const sockets = [];
-  const following = [];
   await page.route("http://axis.test/**", (route) => {
     const script = new URL(route.request().url()).pathname === "/app.js";
     return route.fulfill({
@@ -662,42 +659,23 @@ export async function openSample(page, answers = {}) {
   });
   await page.routeWebSocket("ws://axis.test/api/websocket", (socket) => {
     const send = (message) => socket.send(JSON.stringify(message));
-    sockets.push(socket);
     socket.onMessage((raw) => {
       const message = JSON.parse(raw);
       if ("token" in message)
         return send({ type: "ready", version: 1, build: "sample" });
       const { id, type } = message;
-      if (
-        message.service === "call_service" &&
-        type === "device/events-start"
-      ) {
-        send({ id, type: "events/ready" });
-        const { calls } = ANSWERS["device/read"]({ name: "call_service" });
-        send({ id, type: "events/event", result: { calls } });
-        following.push((result) => send({ id, type: "events/event", result }));
-        return;
-      }
-      if (message.service === "intercom" && type === "device/events-start") {
-        answers[type]?.(message);
-        send({ id, type: "events/ready" });
-        for (const result of [
-          {
-            ...event("Internal", "1234", "supported"),
-            topic: "tns1:Device/tnsaxis:Intercom/KeyPin",
-          },
-          { method: "SetUiFeedback", arguments: { text: "Welcome" } },
-        ])
-          send({ id, type: "events/event", result });
-        return;
-      }
       if (type === "device/events-start") {
         send({ id, type: "events/ready" });
-        for (const result of [
-          event("0", "1", "supported"),
-          event("1", "0", "unsupported"),
-          event("0", "0", "supported"),
-        ])
+        for (const result of message.method
+          ? [
+              { event: event("Internal", "1234", "supported"), timestamp: "" },
+              { method: "SetUiFeedback", arguments: { text: "Welcome" } },
+            ]
+          : [
+              event("0", "1", "supported"),
+              event("1", "0", "unsupported"),
+              event("0", "0", "supported"),
+            ])
           send({ id, type: "events/event", result });
         return;
       }
@@ -713,7 +691,6 @@ export async function openSample(page, answers = {}) {
   await page.getByRole("button", { name: /^Front door/ }).click({
     trial: true,
   });
-  return { sockets, tell: (result) => following.at(-1)(result) };
 }
 
 /** The topmost open dialog. */
@@ -742,16 +719,12 @@ const openInterface = async (page, name) => {
   await top(page).locator(`axis-button[data-interface="${name}"]`).click();
   await page.locator("axis-dialog.interface-details dialog[open]").waitFor();
 };
-/** Open a group of a VAPIX service, such as Readers of the Intercom service. */
-const openService = async (page, name, group) => {
-  await openInterface(page, name);
-  await row(page, group);
-  await page.locator("axis-dialog.service-group dialog[open]").waitFor();
+/** Open one of the intercom's methods. */
+export const openMethod = async (page, name) => {
+  await openInterface(page, "intercom");
+  await row(page, name);
+  await page.locator("axis-dialog.interface-method dialog[open]").waitFor();
 };
-export const openIntercom = (page, group) =>
-  openService(page, "intercom", group);
-export const openCalls = (page, group) =>
-  openService(page, "call_service", group);
 const openSettings = async (page, group) => {
   await page.getByRole("button", { name: "Server settings" }).click();
   if (group) await press(page, group);
@@ -904,6 +877,49 @@ export const SCREENS = [
     (page) => openInterface(page, "light_control"),
     { "device/read": fail("Cannot reach the device.") },
   ],
+  ["interface with methods", (page) => openInterface(page, "intercom")],
+  [
+    "method that changes what the device has",
+    (page) => openMethod(page, "update_configuration"),
+  ],
+  [
+    "method, failed read",
+    (page) => openMethod(page, "update_configuration"),
+    { "device/method-read": fail("Cannot reach the device.") },
+  ],
+  [
+    "method confirmation",
+    async (page) => {
+      await openMethod(page, "update_configuration");
+      await top(page).getByLabel("presence_timeout").fill("20");
+      for (const group of await top(page).locator("summary").all())
+        if (!(await group.innerText()).startsWith("configuration"))
+          await group.click();
+      await top(page).getByLabel("password").fill("secret");
+      await press(page, "Call method");
+    },
+  ],
+  [
+    "method with a result",
+    async (page) => {
+      await openMethod(page, "register_reader");
+      await top(page)
+        .getByLabel("reader_id", { exact: false })
+        .first()
+        .fill("app");
+      await press(page, "Call method");
+      await press(page, "Confirm call");
+      await top(page).getByRole("heading", { name: "Result" }).waitFor();
+    },
+  ],
+  [
+    "method that is followed",
+    async (page) => {
+      await openMethod(page, "subscribe_websocket");
+      await press(page, "Follow");
+      await top(page).locator(".log summary").first().click();
+    },
+  ],
   ["temperatures", (page) => openInterface(page, "temperature_control")],
   [
     "PIR sensitivity editor",
@@ -982,146 +998,6 @@ export const SCREENS = [
       await press(page, "Show 1 older 12.10 release");
     },
   ],
-  ["intercom", (page) => openInterface(page, "intercom")],
-  [
-    "intercom, failed read",
-    (page) => openInterface(page, "intercom"),
-    {
-      "device/read": fail(
-        "The device reported an error: Busy (code ter:Action).",
-      ),
-    },
-  ],
-  ["intercom activity", (page) => openIntercom(page, "Activity")],
-  [
-    "intercom calls and sounds",
-    async (page) => {
-      await openIntercom(page, "Calls and sounds");
-      await top(page).getByLabel("Seconds before a visitor").fill("20");
-    },
-  ],
-  [
-    "intercom, saved",
-    async (page) => {
-      await openIntercom(page, "Calls and sounds");
-      await top(page).getByLabel("Seconds before a visitor").fill("20");
-      await press(page, "Save");
-      await top(page).getByText("Settings saved.").waitFor();
-    },
-  ],
-  [
-    "intercom card types",
-    async (page) => {
-      await openIntercom(page, "Card types and card data");
-      await top(page).getByLabel("Card data").last().fill("[");
-      await press(page, "Save");
-      await top(page).getByRole("alert").waitFor();
-    },
-  ],
-  [
-    "intercom card types that are not reported",
-    (page) => openIntercom(page, "Card types and card data"),
-    {
-      "device/read": {
-        ...intercom["device/read"],
-        configuration: intercom["settings-of-a-real-intercom"],
-      },
-    },
-  ],
-  [
-    "intercom cards and keys",
-    async (page) => {
-      await openIntercom(page, "Cards and keys");
-      await press(page, "Read last card");
-      await top(page).getByText("CA4DDA7A").waitFor();
-      await top(page).getByRole("textbox", { name: /^Keys/ }).fill("1234#");
-      await press(page, "Press keys");
-    },
-  ],
-  [
-    "intercom connection",
-    (page) => openIntercom(page, "Connection to access control"),
-  ],
-  [
-    "intercom door controller",
-    async (page) => {
-      await openIntercom(page, "Door controller");
-      await press(page, "Connect");
-      await top(page).getByText("used now").waitFor();
-    },
-  ],
-  [
-    "intercom JSON and methods",
-    async (page) => {
-      await openIntercom(page, "JSON and methods");
-      await top(page).getByRole("combobox").first().selectOption("GetLastTag");
-      await press(page, "Read");
-      await top(page).getByText("CA4DDA7A").waitFor();
-    },
-  ],
-  [
-    "intercom feedback",
-    (page) => openIntercom(page, "Lights, sounds and pictures"),
-  ],
-  [
-    "intercom readers",
-    async (page) => {
-      await openIntercom(page, "Readers");
-      await top(page).getByLabel("Name of the reader").fill("door-app");
-      await top(page).getByLabel("Mask the intercom").check();
-      await press(page, "Register");
-    },
-  ],
-  [
-    "intercom reader to unregister",
-    async (page) => {
-      await openIntercom(page, "Readers");
-      await press(page, "Unregister door-app");
-    },
-  ],
-  ["calls", (page) => openInterface(page, "call_service")],
-  [
-    "calls, now",
-    async (page) => {
-      await openCalls(page, "Calls");
-      await press(page, "Call");
-      await top(page).getByRole("alert").waitFor();
-    },
-  ],
-  [
-    "calls, SIP",
-    async (page) => {
-      await openCalls(page, "SIP Who");
-      await top(page).getByLabel("Seconds before a call").fill("30");
-    },
-  ],
-  ["calls, accounts", (page) => openCalls(page, "SIP accounts")],
-  [
-    "calls, account",
-    async (page) => {
-      await openCalls(page, "SIP accounts");
-      await press(page, "Edit Front door");
-    },
-  ],
-  [
-    "calls, new account",
-    async (page) => {
-      await openCalls(page, "SIP accounts");
-      await press(page, "Add an account");
-    },
-  ],
-  ["calls, tones", (page) => openCalls(page, "Tones in calls")],
-  [
-    "calls, tones to remove",
-    async (page) => {
-      await openCalls(page, "Tones in calls");
-      await press(page, "Edit Guards");
-      await press(page, "Remove Open the door");
-    },
-  ],
-  ["calls, VMS", (page) => openCalls(page, "VMS calls")],
-  ["calls, codecs", (page) => openCalls(page, "Audio codecs")],
-  ["calls, JSON", (page) => openCalls(page, "JSON and methods")],
   ["event definitions", (page) => openInterface(page, "event_instances")],
   [
     "event definition",

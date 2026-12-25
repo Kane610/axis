@@ -1,7 +1,6 @@
 /**
  * State and context shared by the interfaces controller and the editors in its
- * details dialog (mDNS-SD, PIR sensors, I/O ports, sirens, VAPIX services and
- * firmware). Each editor
+ * details dialog (mDNS-SD, PIR sensors, I/O ports, sirens and firmware). Each editor
  * keeps its fields in the one interfaces state, so the dialog renders from one
  * object, and reads results through the controller's cache.
  */
@@ -16,7 +15,6 @@ import type {
   ConfigurationResource,
 } from "../data/devices";
 import type { PortEdit } from "./interface-ports";
-import type { ServiceState } from "./interface-service";
 import type { SirenDraft } from "./interface-siren";
 import type {
   SirenConfigDraft,
@@ -90,7 +88,6 @@ export type InterfacesState = {
   sirenConfigPending: boolean;
   sirenConfigMessage: string;
   sirenConfigFailed: boolean;
-  service: ServiceState;
   firmwarePending: boolean;
   firmwareConfirm: FirmwareAction | "upgrade" | null;
   firmwareMessage: string;

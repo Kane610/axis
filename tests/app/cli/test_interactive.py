@@ -16,8 +16,7 @@ from app.application import operations
 from app.application.errors import StorageError
 from app.application.records import ConnectionSettings, DeviceRecord, DiscoverySnapshot
 from app.cli import commands, interactive
-from app.cli.commands import cli
-from app.cli.runtime import Runtime
+from app.cli.commands import Runtime, cli
 from app.web import server as web_server
 from app.web.server.access import WebAccess
 
@@ -221,21 +220,6 @@ def test_guided_arguments_that_take_several_values(
     ):
         assert interactive.guided_arguments(runtime, command) == values
     assert prompt.call_args_list[0] == call("Names", default="")
-
-
-def test_guided_settings_keep_their_lists(
-    runtime: Runtime, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A comma separates settings, but not the values of a list in one of them."""
-    runtime.selected = "SERIAL"
-    command = cli.commands["intercom"].commands["config"].commands["update"]
-    answer = 'CardReader.CardTypes=["A", "B"], PresenceTimeout=20,'
-    with patch.object(click, "prompt", side_effect=[answer, ""]):
-        assert interactive.guided_arguments(runtime, command) == [
-            'CardReader.CardTypes=["A", "B"]',
-            "PresenceTimeout=20",
-        ]
-    assert "as FIELD=VALUE, and a list as JSON" in capsys.readouterr().out
 
 
 def test_guided_unknown_parameter_is_ignored(runtime: Runtime) -> None:
@@ -1089,6 +1073,29 @@ def test_guided_siren_profile_choices(runtime: Runtime) -> None:
         assert interactive.guided_arguments(runtime, command) == ["Typed"]
         with pytest.raises(click.Abort):
             interactive.guided_arguments(runtime, command)
+
+
+def test_guided_call_offers_the_methods(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The library's methods are choices, and the interfaces are only those that have some."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["api"].commands["call"]
+    with patch.object(
+        click,
+        "prompt",
+        side_effect=["intercom", "10", "reader_id=app", "intercom", "b"],
+    ):
+        assert interactive.guided_arguments(runtime, command) == [
+            "intercom",
+            "register_reader",
+            "reader_id=app",
+        ]
+        with pytest.raises(click.Abort):
+            interactive.guided_arguments(runtime, command)
+    output = capsys.readouterr().out
+    assert "Allowed values: intercom" in output
+    assert "10. register_reader  |  Register an application as a reader" in output
 
 
 def test_guided_siren_without_choices(

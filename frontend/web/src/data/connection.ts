@@ -30,7 +30,9 @@ import type {
   SaveDevice,
   ServerSettings,
   ConfigurationResource,
+  InterfaceMethod,
   MdnsSdDiscoveredDevice,
+  MethodCall,
   SirenConfigAction,
   SirenConfigResult,
   SirenStart,
@@ -53,6 +55,10 @@ type Commands = {
   "devices/discover": {
     args: { stream: true };
     result: DiscoveredDevice[];
+  };
+  "interface/methods": {
+    args: { interface: string };
+    result: InterfaceMethod[];
   };
   "server/settings": { args: Record<string, never>; result: ServerSettings };
   "server/cache-clear": {
@@ -243,26 +249,15 @@ type Commands = {
     };
     result: null;
   };
+  "device/method-change": {
+    args: { device: string; confirmed: true } & MethodCall;
+    result: unknown;
+  };
+  "device/method-read": {
+    args: { device: string } & MethodCall;
+    result: unknown;
+  };
   "device/restart": { args: { device: string; confirmed: true }; result: null };
-  "device/service-read": {
-    args: {
-      device: string;
-      service: string;
-      method: string;
-      arguments: Record<string, unknown>;
-    };
-    result: unknown;
-  };
-  "device/service-change": {
-    args: {
-      device: string;
-      service: string;
-      method: string;
-      arguments: Record<string, unknown>;
-      confirmed: true;
-    };
-    result: unknown;
-  };
   "device/siren-start": {
     args: { device: string; confirmed: true } & SirenStart;
     result: SirenStarted;
@@ -352,9 +347,6 @@ type Pending = {
 };
 
 export type EventTransport = "websocket" | "rtsp";
-
-/** The VAPIX services, by the names of their interfaces. */
-export type ServiceName = "call_service" | "intercom";
 
 export type EventStreamHandlers = {
   onEvent: (event: unknown) => void;
@@ -532,11 +524,11 @@ export class AxisConnection {
     this.pending.clear();
   }
 
-  /** Follow a device's events, or what happens in one of its services. */
+  /** Follow a device's events, or what a method of an interface follows. */
   startEvents(
     device: string,
     handlers: EventStreamHandlers,
-    service?: ServiceName,
+    call?: MethodCall,
   ): void {
     this.stopEvents();
     const socket = this.socket;
@@ -547,12 +539,7 @@ export class AxisConnection {
     const id = ++this.nextId;
     this.eventStream = { ...handlers, id };
     socket.send(
-      JSON.stringify({
-        id,
-        type: "device/events-start",
-        device,
-        ...(service ? { service } : {}),
-      }),
+      JSON.stringify({ id, type: "device/events-start", device, ...call }),
     );
   }
 
@@ -818,7 +805,7 @@ export class AxisConnection {
                                 ? "Stop outcome is unknown. Refresh the siren status before trying again."
                                 : type === "device/siren-config"
                                   ? "Siren and light change outcome is unknown. Refresh the configuration before trying again."
-                                  : type === "device/service-change"
+                                  : type === "device/method-change"
                                     ? "The outcome of the change is unknown. Refresh before trying again."
                                     : undefined;
     return new Promise((resolve, reject) => {

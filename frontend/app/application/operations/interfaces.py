@@ -19,7 +19,6 @@ from axis.interfaces.device_configuration.device_configuration_handler import (
 from axis.interfaces.mqtt import MqttClientHandler
 from axis.interfaces.siren_and_light import SirenAndLightHandler
 from axis.interfaces.vapix import InterfaceInspectionError
-from axis.interfaces.vapix_service import VapixServiceHandler
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -34,9 +33,9 @@ from app.application.operations.connection import (
     _unavailable,
     normalize_payload,
 )
+from app.application.operations.interface_methods import INTERFACES, shown
 from app.application.operations.siren_and_light import read_siren_and_light
-from app.application.operations.vapix_services import read_service
-from app.application.redaction import _redact_text, hide_passwords
+from app.application.redaction import _redact_text
 
 
 def _api_rows(device: AxisDevice) -> list[dict[str, object]]:
@@ -232,11 +231,6 @@ async def read_interface(
             msg = "Unknown device interface."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         items: dict[str, object]
-        if isinstance(handler, VapixServiceHandler):
-            # Its fields are there to be read, also those that look like a login.
-            parts = await read_service(name, handler)
-            payload = hide_passwords(parts, device.config.password)
-            return _traverse(payload, path) if path else payload
         if isinstance(
             handler,
             (DeviceConfigurationHandler, MqttClientHandler, SirenAndLightHandler),
@@ -256,7 +250,8 @@ async def read_interface(
             items = dict(handler.items())
         else:
             raise await _unavailable(device, "Device interface is unavailable.")
-        payload = normalize_payload(items, device.config.password)
+        show = shown if name in INTERFACES else normalize_payload
+        payload = show(items, device.config.password)
         return _traverse(payload, path) if path else payload
 
 

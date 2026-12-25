@@ -86,37 +86,48 @@ async def test_live_events_stop_and_disconnect(
     await asyncio.wait_for(stopped.wait(), 1)
 
 
-@pytest.mark.parametrize(
-    ("service", "operation"),
-    [("intercom", "follow_intercom"), ("call_service", "follow_calls")],
-)
-async def test_follow_a_service(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch, service: str, operation: str
+async def test_a_method_is_followed_as_events_are(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The same stream can have what happens in a service of the device."""
+    """The same stream has what a method follows, until the client stops it."""
+    stopped = asyncio.Event()
 
     async def follow(
         record: DeviceRecord,
+        interface: str,
+        method: str,
+        values: dict[str, str],
         emit: Callable[[object], None],
         *,
         on_ready: Callable[[], None],
     ) -> None:
-        assert record.serial == "SERIAL"
+        assert (record.serial, interface, method) == ("SERIAL", "intercom", "subscribe")
         on_ready()
-        emit({"method": "SetUiFeedback"})
-        await asyncio.Event().wait()
+        emit(values)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
 
-    monkeypatch.setattr(operations, operation, follow)
+    monkeypatch.setattr(operations, "follow_interface_method", follow)
     socket = await connect(client)
-    start = {"type": "device/events-start", "device": "SERIAL"}
-    await socket.send_json({"id": 1, "service": service, **start})
+    start = {
+        "type": "device/events-start",
+        "device": "SERIAL",
+        "interface": "intercom",
+        "method": "subscribe",
+    }
+    await socket.send_json({**start, "id": 10, "values": {"topics": "a"}})
     assert (await socket.receive_json())["type"] == "events/ready"
     assert await socket.receive_json() == {
-        "id": 1,
+        "id": 10,
         "type": "events/event",
-        "result": {"method": "SetUiFeedback"},
+        "result": {"topics": "a"},
     }
-    await socket.send_json({"id": 2, "service": "other", **start})
+    await socket.send_json({"id": 11, "type": "device/events-stop", "stream": 10})
+    assert await socket.receive_json() == {"id": 11, "result": None}
+    assert stopped.is_set()
+    await socket.send_json({**start, "id": 12})
     assert "invalid event stream" in (await socket.receive_json())["error"]["message"]
     await socket.close()
 

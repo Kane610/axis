@@ -11,12 +11,7 @@ from typing import TYPE_CHECKING
 from aiohttp import ClientSession, TCPConnector
 
 from app.application.diagnostics import request_trace_configs
-from app.application.errors import (
-    ErrorKind,
-    OperationError,
-    _failure,
-    _reported,
-)
+from app.application.errors import ErrorKind, OperationError, _failure
 from app.application.redaction import _redact_text, _sensitive_key
 from app.application.sessions import shared_session
 from axis.device import AxisDevice
@@ -69,7 +64,15 @@ async def _device(settings: ConnectionSettings) -> AsyncGenerator[AxisDevice]:
     except OperationError:
         raise
     except ApiError as exc:
-        raise _reported(exc, settings.password) from None
+        text = "".join(char for char in exc.message if char.isprintable())
+        reason = _redact_text(text, settings.password).strip()[:200].rstrip(".")
+        msg = (
+            f"The device reported an error: {reason or 'no reason given'} "
+            f"(code {exc.code})."
+        )
+        raise OperationError(
+            msg, kind=ErrorKind.OPERATION, device_code=exc.code
+        ) from None
     except Exception as exc:  # noqa: BLE001 - safe application boundary
         raise _failure(exc) from None
 

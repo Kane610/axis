@@ -3,6 +3,7 @@
 pytest --cov-report term-missing --cov=axis.interfaces.intercom tests/test_intercom.py
 """
 
+from dataclasses import fields
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -10,8 +11,10 @@ import pytest
 
 from axis.errors import ApiError, ResponseError
 from axis.models import intercom as models
+from axis.models.api import JsonObject
 from axis.models.api_discovery import ApiId
 from axis.models.intercom import (
+    Attribute,
     CardData,
     CardDataConfig,
     CardReaderConfiguration,
@@ -27,7 +30,6 @@ from axis.models.intercom import (
     UiGraphicFeedback,
     UiLedFeedback,
 )
-from axis.models.vapix_service import Attribute
 
 from .intercom_fixtures import (
     CAPABILITIES,
@@ -42,7 +44,6 @@ from .intercom_fixtures import (
     SERVER_REPORT,
     TAG,
 )
-from .vapix_service_checks import as_json, missing, unread
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -309,20 +310,53 @@ async def test_methods(
     route = http_route_mock.post("/vapix/intercom").respond(json=reply)
     answer = await call(intercom)
     assert json.loads(route.calls.last.request.content) == {method: arguments}
-    assert as_json(answer) == result
+    if isinstance(answer, JsonObject):
+        answer = answer.to_dict()
+    elif isinstance(answer, list):
+        answer = [i.to_dict() if isinstance(i, JsonObject) else i for i in answer]
+    assert answer == result
+
+
+def _unread(value: object) -> list[str]:
+    """Name the fields that ended up beside the known ones, at any depth."""
+    if isinstance(value, list):
+        return [name for item in value for name in _unread(item)]
+    if not isinstance(value, JsonObject):
+        return []
+    return [f"{type(value).__name__}.{name}" for name in value.other] + [
+        name for item in fields(value) for name in _unread(getattr(value, item.name))
+    ]
+
+
+def _missing(value: object) -> list[str]:
+    """Name the fields that the sample lacks, at any depth."""
+    if isinstance(value, list):
+        return [name for item in value for name in _missing(item)]
+    if not isinstance(value, JsonObject):
+        return []
+    return [
+        name
+        for item in fields(value)
+        if item.metadata
+        for name in (
+            [f"{type(value).__name__}.{item.name}"]
+            if getattr(value, item.name) is None
+            else _missing(getattr(value, item.name))
+        )
+    ]
 
 
 def test_every_documented_field_has_a_type() -> None:
     """The samples have every field, and the library reads all of them."""
     configuration = Configuration.decode(CONFIGURATION)
     capabilities = ServiceCapabilities.decode(CAPABILITIES)
-    assert unread(configuration) == unread(capabilities) == []
+    assert _unread(configuration) == _unread(capabilities) == []
     # These are only written, and replaced by the gains.
-    assert missing(configuration) == [
+    assert _missing(configuration) == [
         "Configuration.audioclip_volume",
         "Configuration.beeper_volume",
     ]
-    assert missing(capabilities) == []
+    assert _missing(capabilities) == []
     reader = configuration.card_reader_configuration
     assert reader is not None
     assert reader.protocol == models.AccessControlIntegrationProtocol.WIEGAND
@@ -332,7 +366,7 @@ def test_every_documented_field_has_a_type() -> None:
 def test_settings_of_a_real_intercom() -> None:
     """An intercom has settings that Axis does not document, and gets them all back."""
     configuration = Configuration.decode(REAL_CONFIGURATION)
-    assert unread(configuration) == [
+    assert _unread(configuration) == [
         "Configuration.ExternalOSDPConfiguration",
         "CardReaderConfiguration.EntryListConfiguration",
         "PinConfiguration.automaticPinMode",
@@ -365,6 +399,18 @@ async def test_typed_replies(
     assert await intercom.get_last_key_sequence() == KeySequence(
         key_sequence="12", source="Internal"
     )
+
+
+async def test_settings_are_an_item(
+    http_route_mock: HttpRouteMock, intercom: IntercomHandler
+) -> None:
+    """Updating the handler keeps the settings, as for other interfaces."""
+    route = http_route_mock.post("/vapix/intercom")
+    route.respond(json={"Configuration": CONFIGURATION})
+    assert await intercom.update()
+    assert intercom["0"] == Configuration.decode(CONFIGURATION)
+    assert intercom["0"].id == "0"
+    assert intercom["0"].presence_timeout == 12
 
 
 async def test_refused_and_unexpected(

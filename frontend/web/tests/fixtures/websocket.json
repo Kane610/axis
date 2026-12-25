@@ -321,6 +321,209 @@
   "device/read": {
     "state": "on"
   },
+  "interface/methods": [
+    {
+      "name": "get_configuration",
+      "kind": "read",
+      "description": "Read all settings, with the image files if they are asked for.",
+      "current": null,
+      "required": [],
+      "values": [
+        {
+          "name": "include_image_file",
+          "kind": "flag",
+          "choices": ["true", "false"],
+          "description": ""
+        }
+      ],
+      "objects": {}
+    },
+    {
+      "name": "update_configuration",
+      "kind": "change",
+      "description": "Change the settings that are set, and leave the others as they are.",
+      "current": "get_configuration",
+      "required": ["configuration"],
+      "values": [
+        {
+          "name": "configuration.default_name_format",
+          "kind": "text",
+          "choices": ["FirstNameFirst", "LastNameFirst"],
+          "description": ""
+        },
+        {
+          "name": "configuration.feedback_enabled",
+          "kind": "flag",
+          "choices": ["true", "false"],
+          "description": ""
+        },
+        {
+          "name": "configuration.outgoing_ringtone",
+          "kind": "text",
+          "choices": [],
+          "description": "The path of an audio clip on the device."
+        },
+        {
+          "name": "configuration.presence_timeout",
+          "kind": "number",
+          "choices": [],
+          "description": "Seconds without a sign of a visitor before nobody is there, 2 to 86400."
+        },
+        {
+          "name": "configuration.card_reader_configuration.pin_configuration.pin_length",
+          "kind": "number",
+          "choices": [],
+          "description": "Digits, at most 32. With 0 there is no PIN."
+        },
+        {
+          "name": "configuration.card_reader_configuration.ip_access_configuration.address",
+          "kind": "text",
+          "choices": [],
+          "description": "A host name, with a port if it is not the usual one."
+        },
+        {
+          "name": "configuration.card_reader_configuration.ip_access_configuration.username",
+          "kind": "text",
+          "choices": [],
+          "description": ""
+        },
+        {
+          "name": "configuration.card_reader_configuration.ip_access_configuration.password",
+          "kind": "password",
+          "choices": [],
+          "description": ""
+        },
+        {
+          "name": "configuration.card_reader_configuration.registered_reader_configuration.reader_ids",
+          "kind": "texts",
+          "choices": ["Internal"],
+          "description": "Used with the policy Fixed."
+        },
+        {
+          "name": "configuration.call_button_configurations",
+          "kind": "json",
+          "choices": [],
+          "description": "What the call button does during a call. A JSON list of objects with call_button_key_trigger, suppression_timeout, suppression_mode."
+        }
+      ],
+      "objects": {
+        "configuration": "All settings of the service. Gains are in decibels.",
+        "configuration.card_reader_configuration.pin_configuration": "How a PIN is entered, which has to match the access control system.",
+        "configuration.card_reader_configuration.ip_access_configuration": "How the intercom signs in to a door controller on the network.",
+        "configuration.card_reader_configuration.registered_reader_configuration": "Which readers may send cards to the access control system."
+      }
+    },
+    {
+      "name": "register_reader",
+      "kind": "change",
+      "description": "Register an application as a reader, and return the seconds it lasts.\n\nCards from a masked reader are not sent to the access control system, so the application can check them first and send its own with inject_tag. Call keep_alive_reader before the time is out. unmask_if_lost makes the masked readers work again if it is not.",
+      "current": null,
+      "required": ["reader_id"],
+      "values": [
+        {
+          "name": "reader_id",
+          "kind": "text",
+          "choices": [],
+          "description": ""
+        },
+        {
+          "name": "disable_internal_reader",
+          "kind": "flag",
+          "choices": ["true", "false"],
+          "description": ""
+        },
+        {
+          "name": "masked_reader_ids",
+          "kind": "texts",
+          "choices": ["Internal"],
+          "description": ""
+        },
+        {
+          "name": "unmask_if_lost",
+          "kind": "flag",
+          "choices": ["true", "false"],
+          "description": ""
+        }
+      ],
+      "objects": {}
+    },
+    {
+      "name": "get_last_tag",
+      "kind": "read",
+      "description": "Read the last card, from any reader or from one of them.",
+      "current": null,
+      "required": [],
+      "values": [
+        {
+          "name": "reader_id",
+          "kind": "text",
+          "choices": ["Internal"],
+          "description": ""
+        }
+      ],
+      "objects": {}
+    },
+    {
+      "name": "inject_key_sequence",
+      "kind": "change",
+      "description": "Act as if keys were pressed. It can open a door or make a call.\n\nEnd with # for a PIN and with C, the call button, for a call. While the keypad waits for a PIN, KeypadState.PIN_MODE, no end is needed.",
+      "current": null,
+      "required": ["key_sequence"],
+      "values": [
+        {
+          "name": "key_sequence",
+          "kind": "text",
+          "choices": [],
+          "description": ""
+        },
+        {
+          "name": "source",
+          "kind": "text",
+          "choices": ["Internal", "Unknown"],
+          "description": ""
+        }
+      ],
+      "objects": {}
+    },
+    {
+      "name": "subscribe_websocket",
+      "kind": "follow",
+      "description": "Follow events, and the calls that others make to the service.\n\ntopics are those of EventTopic, and functions are methods of the service by Axis' names, such as SetUiFeedback. Without them it is all events of the intercom, and all calls that change it or make it do something. The calls are only told here, not in the ordinary event stream.\n\nIterate over the result while the context is open. A lost connection raises RequestError, and a subscription that the device refuses ApiError.",
+      "current": null,
+      "required": [],
+      "values": [
+        { "name": "topics", "kind": "texts", "choices": [], "description": "" },
+        {
+          "name": "functions",
+          "kind": "texts",
+          "choices": [],
+          "description": ""
+        }
+      ],
+      "objects": {}
+    }
+  ],
+  "device/method-read": {
+    "id": "0",
+    "feedback_enabled": true,
+    "presence_timeout": 12,
+    "default_name_format": "FirstNameFirst",
+    "call_button_configurations": [
+      { "call_button_key_trigger": "C", "suppression_timeout": 2 }
+    ],
+    "card_reader_configuration": {
+      "pin_configuration": { "pin_length": 4 },
+      "ip_access_configuration": {
+        "address": "controller.local",
+        "username": "intercom",
+        "password": "[redacted]"
+      },
+      "registered_reader_configuration": {
+        "reader_ids": ["Internal", "door-app"]
+      }
+    }
+  },
+  "device/method-change": null,
   "device/mdnssd-setting": null,
   "cache/changed": {
     "type": "device-changed",
@@ -328,10 +531,6 @@
   },
   "device/siren-start": { "light_id": null, "siren_id": 1 },
   "device/siren-config": { "task_id": "7" },
-  "device/service-read": {
-    "Tag": { "TagUid": "CA4DDA7A", "BitCount": 32, "ReaderId": "Internal" }
-  },
-  "device/service-change": { "Timeout": 60 },
   "device/requests": [
     {
       "started_at": 1766500000.123,

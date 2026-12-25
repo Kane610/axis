@@ -25,9 +25,9 @@ import type {
   InterfacesState,
 } from "./interface-state";
 import { FirmwareController } from "./interface-firmware";
+import { InterfaceMethodsController } from "./interface-methods";
 import { MdnsSdController } from "./interface-mdnssd";
 import { PirController } from "./interface-pir";
-import { EMPTY_SERVICE, ServiceController } from "./interface-service";
 import { EMPTY_SIREN_DRAFT, SirenController } from "./interface-siren";
 import {
   EMPTY_SIREN_CONFIG_DRAFT,
@@ -179,8 +179,8 @@ export class InterfacesController implements InterfaceContext {
   readonly ports: PortController;
   readonly siren: SirenController;
   readonly sirenConfig: SirenConfigController;
-  readonly service: ServiceController;
   readonly firmware: FirmwareController;
+  readonly methods: InterfaceMethodsController;
 
   /** Replaced, never changed in place, so assigning it re-renders. */
   state: InterfacesState = {
@@ -231,7 +231,6 @@ export class InterfacesController implements InterfaceContext {
     sirenConfigPending: false,
     sirenConfigMessage: "",
     sirenConfigFailed: false,
-    service: EMPTY_SERVICE,
     firmwarePending: false,
     firmwareConfirm: null,
     firmwareMessage: "",
@@ -260,8 +259,8 @@ export class InterfacesController implements InterfaceContext {
     this.ports = new PortController(this);
     this.siren = new SirenController(this);
     this.sirenConfig = new SirenConfigController(this);
-    this.service = new ServiceController(this);
     this.firmware = new FirmwareController(this);
+    this.methods = new InterfaceMethodsController(this);
   }
 
   update(patch: Partial<InterfacesState>): void {
@@ -271,6 +270,8 @@ export class InterfacesController implements InterfaceContext {
       ("selected" in patch && patch.selected !== this.state.selected)
     ) {
       this.configurationResourceRequest.cancel();
+      this.methods.reset();
+      this.methods.search = "";
       reset = {
         eventTopic: null,
         eventSearch: "",
@@ -283,7 +284,6 @@ export class InterfacesController implements InterfaceContext {
         ...this.ports.discard(),
         ...this.siren.discard(),
         ...this.sirenConfig.discard(),
-        ...this.service.discard(),
         ...this.firmware.discard(),
       };
     }
@@ -327,6 +327,12 @@ export class InterfacesController implements InterfaceContext {
     this.host
       .root()
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.interface-method",
+      )
+      ?.syncOpen(active && this.methods.method !== null);
+    this.host
+      .root()
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
         "axis-dialog.event-instance-details",
       )
       ?.syncOpen(
@@ -358,12 +364,6 @@ export class InterfacesController implements InterfaceContext {
           this.state.selected === "firmware_management" &&
           this.state.firmwareUpgradeOpen,
       );
-    this.host
-      .root()
-      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
-        "axis-dialog.service-group",
-      )
-      ?.syncOpen(active && this.state.service.group !== "");
   }
 
   openEvent = (topic: string): void => {
@@ -473,6 +473,7 @@ export class InterfacesController implements InterfaceContext {
     this.host.state.deviceView =
       this.host.state.deviceView === "APIs" ? "APIs" : "Interfaces";
     this.update({ selected: name, detailsOpen: true });
+    void this.methods.describe(name);
     const key = this.readKey(name);
     if (!refresh && this.views.pending(serial, key)) return;
     if (

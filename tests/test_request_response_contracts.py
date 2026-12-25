@@ -4,7 +4,7 @@ from typing import get_args, get_origin
 
 import pytest
 
-from axis.models.api import ApiRequest, ApiResponse, BytesResponse
+from axis.models.api import ApiRequest, ApiResponse, BytesResponse, JsonResponse
 from axis.models.api_discovery import (
     GetAllApisResponse,
     GetSupportedVersionsRequest as ApiDiscoveryGetSupportedVersionsRequest,
@@ -63,6 +63,7 @@ from axis.models.firmware_management import (
     SupportedVersionsRequest,
     SupportedVersionsResponse,
 )
+from axis.models.intercom import IntercomRequest
 from axis.models.light_control import (
     GetCurrentAngleOfIlluminationRequest,
     GetCurrentAngleOfIlluminationResponse,
@@ -139,7 +140,6 @@ from axis.models.stream_profile import (
 )
 from axis.models.temperature_control import GetStatusAllRequest, GetStatusAllResponse
 from axis.models.user_group import GetUserGroupRequest, GetUserGroupResponse
-from axis.models.vapix_service import ServiceRequest, ServiceResponse
 from axis.models.view_area import (
     GetSupportedVersionsRequest as ViewAreaGetSupportedVersionsRequest,
     GetSupportedVersionsResponse as ViewAreaGetSupportedVersionsResponse,
@@ -168,7 +168,7 @@ from axis.models.virtual_input import (
             BasicDeviceInfoGetSupportedVersionsRequest,
             BasicDeviceInfoGetSupportedVersionsResponse,
         ),
-        (ServiceRequest, ServiceResponse),
+        (IntercomRequest, JsonResponse),
         (ListEventInstancesRequest, ListEventInstancesResponse),
         (ListApplicationsRequest, ListApplicationsResponse),
         (FenceGuardGetConfigurationRequest, FenceGuardGetConfigurationResponse),

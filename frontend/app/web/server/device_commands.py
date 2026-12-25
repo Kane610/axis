@@ -172,18 +172,19 @@ def _probe(message: Message) -> tuple[str, str, str, str]:
     return path, method, api_version, json.dumps(params, sort_keys=True)
 
 
-def _service_call(message: Message) -> tuple[str, str, str]:
-    """Take a call to a VAPIX service; the operation knows its methods."""
-    service, method = message.get("service"), message.get("method")
-    arguments = message.get("arguments")
+def _method_call(message: Message) -> tuple[str, str, str]:
+    """Take a call of an interface's method; the operation checks what it contains."""
+    interface, method = message.get("interface"), message.get("method")
+    values = message.get("values")
     if (
-        not isinstance(service, str)
+        not isinstance(interface, str)
         or not isinstance(method, str)
-        or (arguments is not None and not isinstance(arguments, dict))
+        or not isinstance(values, dict)
+        or not all(isinstance(text, str) for text in values.values())
     ):
         raise ValueError
-    # Arguments travel as sorted JSON so identical calls share one read.
-    return service, method, json.dumps(arguments, sort_keys=True)
+    # Values travel as sorted JSON so identical calls share one read.
+    return interface, method, json.dumps(values, sort_keys=True)
 
 
 def _configuration_resource(message: Message) -> tuple[str, str, str]:
@@ -430,18 +431,15 @@ async def _siren_config(record: DeviceRecord, message: Message) -> object:
     return await getattr(operations, name)(record, **fields)
 
 
-async def _change_service(record: DeviceRecord, message: Message) -> object:
-    """Send one confirmed call that changes a device through one of its services."""
-    service, method = message.get("service"), message.get("method")
-    if (
-        not isinstance(service, str)
-        or not isinstance(method, str)
-        or message.get("confirmed") is not True
-    ):
-        msg = "A change needs a service, a method and confirmation."
-        raise OperationError(msg, kind=ErrorKind.VALIDATION)
-    return await operations.change_vapix_service(
-        record, service, method, message.get("arguments")
+async def _change_with_method(record: DeviceRecord, message: Message) -> object:
+    """Call a method that changes a device; the operation checks the confirmation."""
+    interface, method, values = _method_call(message)
+    return await operations.call_interface_method(
+        record,
+        interface,
+        method,
+        json.loads(values),
+        confirmed=message.get("confirmed") is True,
     )
 
 
@@ -531,6 +529,12 @@ DEVICE_COMMANDS = {
         lambda record, field: operations.read_mdnssd_property(record, field),
         arguments=_mdnssd_property,
     ),
+    "device/method-read": _read(
+        lambda record, interface, method, values: operations.call_interface_method(
+            record, interface, method, json.loads(values)
+        ),
+        arguments=_method_call,
+    ),
     "device/port-states": _read(lambda record: operations.read_port_states(record)),
     "device/probe": _read(
         lambda record, path, method, api_version, params: operations.probe_json_api(
@@ -541,12 +545,6 @@ DEVICE_COMMANDS = {
     "device/read": _read(
         lambda record, name: operations.read_interface(record, name),
         arguments=_interface_name,
-    ),
-    "device/service-read": _read(
-        lambda record, service, method, arguments: operations.read_vapix_service(
-            record, service, method, json.loads(arguments)
-        ),
-        arguments=_service_call,
     ),
     "device/application-action": _change(
         _application_action,
@@ -580,6 +578,10 @@ DEVICE_COMMANDS = {
         "mDNS-SD change outcome is unknown. Refresh before trying again.",
         exclusive=True,
     ),
+    "device/method-change": _change(
+        _change_with_method,
+        "The outcome of the change is unknown. Refresh before trying again.",
+    ),
     "device/pir-sensitivity-set": _change(
         _set_pir_sensitivity,
         "PIR sensitivity change outcome is unknown. Refresh before trying again.",
@@ -591,10 +593,6 @@ DEVICE_COMMANDS = {
     "device/port-state-set": _change(
         _set_port_state,
         "Output change outcome is unknown. Refresh before trying again.",
-    ),
-    "device/service-change": _change(
-        _change_service,
-        "The outcome of the change is unknown. Refresh before trying again.",
     ),
     "device/siren-start": _change(
         _start_siren_and_light,

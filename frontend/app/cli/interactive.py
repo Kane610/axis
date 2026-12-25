@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from prompt_toolkit.document import Document
 
     from app.application.records import DeviceRecord
-    from app.cli.runtime import Runtime
+    from app.cli.commands import Runtime
 
 
 CLI_REQUEST_LOG = "run the command again with axis --trace"
@@ -451,8 +451,17 @@ def _argument_value(
     ``previous`` holds the arguments already given, so a pattern choice can
     follow the chosen function.
     """
-    if parameter.name == "interface":
+    methods = operations.interface_methods(previous[-1]) if previous else {}
+    if parameter.name == "interface" and not isinstance(parameter.type, click.Choice):
         value = _choose_interface(runtime, runtime.device(None))
+        if value is None:
+            raise click.Abort
+    elif parameter.name == "method" and methods:
+        value = _choose_listed(
+            "method",
+            list(methods),
+            [method.description.partition("\n")[0] for method in methods.values()],
+        )
         if value is None:
             raise click.Abort
     elif _is_siren_config(command) and parameter.name in {
@@ -497,13 +506,8 @@ def _several_values(parameter: click.Argument | click.Option) -> list[str]:
     name = parameter.name or "values"
     # Only options carry a help text; an argument has its name.
     label = getattr(parameter, "help", None) or name.capitalize()
-    separator = ","
-    if "FIELD=VALUE" in (parameter.metavar or ""):
-        click.echo("Write each one as FIELD=VALUE, and a list as JSON.")
-        # A comma in a list does not end the setting.
-        separator = r",(?=\s*[\w.]+=)"
-    items = re.split(separator, click.prompt(label, default=""))
-    return [value for item in items if (value := item.strip(" ,"))]
+    answer = click.prompt(label, default="")
+    return [item.strip() for item in answer.split(",") if item.strip()]
 
 
 def guided_arguments(
@@ -723,8 +727,6 @@ def launch(runtime: Runtime, command: click.Group) -> None:
         "accounts": "Accounts",
         "siren": "Sirens",
         "siren-config": "Siren config",
-        "intercom": "Intercom",
-        "call": "Calls",
         "applications": "Applications",
         "firmware": "Firmware",
     }

@@ -5,8 +5,10 @@ pytest --cov-report term-missing --cov=axis.interfaces.intercom tests/test_inter
 
 import asyncio
 from hashlib import md5
+import inspect
 import json
 import re
+import sys
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
@@ -188,9 +190,31 @@ async def test_leaving_closes_the_connection(
 ) -> None:
     """The device can forget a subscription that nobody listens to."""
     server.keep_open = True
-    async with intercom.subscribe_websocket():
+    async with intercom.subscribe_websocket(topics=[], functions=[]):
         await server.asked.wait()
-    assert server.received[0]["params"]["topics"] == []
+    params = server.received[0]["params"]
+    assert (params["topics"], params["functions"]) == ([], ["axev:notify"])
+
+
+async def test_everything_is_followed_unless_something_is_chosen(
+    server: Server, intercom: IntercomHandler
+) -> None:
+    """That is all events of an intercom, and all calls that are not only reads."""
+    async with intercom.subscribe_websocket():
+        pass
+    params = server.received[0]["params"]
+    assert "Configuration/Intercom/Changed" in params["topics"]
+    assert "Device/Intercom/RFID" in params["topics"]
+    assert "Call/State" not in params["topics"]
+    calls = {name.removeprefix("axdsapi:") for name in params["functions"][1:]}
+    source = inspect.getsource(sys.modules[type(intercom).__module__])
+    assert calls == {
+        name
+        for once, name in re.findall(
+            r'api_request(_once)?\(\s*IntercomRequest\(\s*"(\w+)"', source
+        )
+        if once
+    }
 
 
 async def test_supported_events(server: Server, intercom: IntercomHandler) -> None:
@@ -217,8 +241,8 @@ async def test_supported_events(server: Server, intercom: IntercomHandler) -> No
         ),
         ('{"error": {"code": "ter:NotSupported"}}', ApiError("ter:NotSupported", "")),
         ('{"error": {}}', ApiError(0, "")),
-        ("text", ResponseError("Invalid VAPIX service response")),
-        ("[]", ResponseError("Invalid VAPIX service response")),
+        ("text", ResponseError("Invalid message from the intercom")),
+        ("[]", ResponseError("Invalid message from the intercom")),
     ],
 )
 async def test_refused_subscription(
