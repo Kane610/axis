@@ -251,6 +251,28 @@ def test_messages_without_content() -> None:
     assert empty == text == group
 
 
+@pytest.mark.parametrize("items", [None, "text", [None, "text", []], {"Value": "x"}])
+async def test_odd_items_do_not_end_the_subscription(
+    server: Server, intercom: IntercomHandler, items: object
+) -> None:
+    """An event without readable values is told as it is, and the next one comes."""
+    odd = {
+        "topic": "tns1:Device/tnsaxis:Intercom/RFID",
+        "data": {"Source": {"SimpleItem": items}, "Data": {"SimpleItem": items}},
+    }
+    server.send = [
+        json.dumps({"method": "axev:notify", "params": {"notifications": [odd]}}),
+        json.dumps(NOTIFY),
+    ]
+    async with intercom.subscribe_websocket() as notifications:
+        first, second = await anext(notifications), await anext(notifications)
+    assert isinstance(first, EventNotification)
+    assert first.event.topic_base is EventTopic.INTERCOM_RFID
+    assert first.event.source == ""
+    assert isinstance(second, EventNotification)
+    assert second.event.state == "C0DE1234"
+
+
 async def test_digest_login(
     server: Server, intercom: IntercomHandler, axis_device: AxisDevice
 ) -> None:

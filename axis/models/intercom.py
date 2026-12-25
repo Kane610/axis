@@ -944,9 +944,11 @@ CALL_PREFIX = "axdsapi:"
 """Stands before the service's methods in a subscription and its messages."""
 
 
-def _object(value: object) -> dict[str, Any]:
-    """Return a part of a message, which is empty when it is missing or not an object."""
-    return value if isinstance(value, dict) else {}
+def _items(part: object) -> dict[str, Any]:
+    """Return a part of an event with its values, without anything that is not one."""
+    items = part.get("SimpleItem") if isinstance(part, dict) else None
+    found = items if isinstance(items, list) else [items]
+    return {"SimpleItem": [item for item in found if isinstance(item, dict)]}
 
 
 @dataclass(frozen=True)
@@ -961,11 +963,13 @@ class EventNotification:
     def decode(cls, data: dict[str, Any]) -> Self:
         """Read one notification, with the same state as in the event stream."""
         topic = str(data.get("topic") or "")
-        message = _object(data.get("data"))
+        message = data.get("data")
+        if not isinstance(message, dict):
+            message = {}
         source, source_id = extract_name_value(
-            _object(message.get("Source")), TOPIC_TO_SOURCE_ITEM.get(topic)
+            _items(message.get("Source")), TOPIC_TO_SOURCE_ITEM.get(topic)
         )
-        content = _object(message.get("Data"))
+        content = _items(message.get("Data"))
         name, value = extract_name_value(
             content, TOPIC_TO_STATE_ITEM.get(topic, DEFAULT_STATE_ITEM)
         )

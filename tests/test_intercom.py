@@ -428,8 +428,12 @@ async def test_support(http_route_mock: HttpRouteMock, axis_device: AxisDevice) 
     await vapix.params.property_handler.update()
     assert vapix.intercom.supported
     vapix.params.property_handler._items.clear()
-    vapix.api_discovery._items[ApiId.INTERCOM] = object()
-    assert vapix.intercom.supported
+    # The second is listed for the card reader of the same service.
+    for api_id in (ApiId.INTERCOM, ApiId.INTERCOM_READER):
+        assert not vapix.intercom.supported
+        vapix.api_discovery._items = {api_id: object()}
+        assert vapix.intercom.supported
+        vapix.api_discovery._items = {}
 
 
 def test_nothing_is_read_at_startup(axis_device: AxisDevice) -> None:

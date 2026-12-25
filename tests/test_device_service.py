@@ -177,6 +177,7 @@ async def test_fault(http_route_mock, service: Service, status: int) -> None:
         "Invalid argument",
         "BeeperVolume should be <= 100",
     )
+    assert json.loads(fault.body) == FAULT
     assert str(fault) == (
         "Device refused the call: BeeperVolume should be <= 100 (ter:InvalidArgVal)"
     )
