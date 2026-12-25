@@ -422,6 +422,10 @@ The view keeps the latest 1,000 events in memory, not in the saved device cache.
 Select **View all events** or a topic button to inspect that history. Topic
 buttons remain available while the view is open even if their events age out of
 the history. Unrecognized topic bases are listed by their full topic.
+**Download events**, above the log and in each topic, saves what the view holds
+as a JSON file with one event on each line, for example to attach to an issue
+about a topic that the library does not support. For more than the view keeps,
+use `axis events listen --all --json`.
 The status line shows whether events arrive over WebSocket or RTSP, including
 when the view fell back to RTSP. Events missed during a disconnection cannot be
 recovered. If events arrive faster than the browser receives them, the oldest
@@ -1183,6 +1187,15 @@ axis api documentation mdnssd v2 --device front-door --json
 axis api probe /axis-cgi/siren_and_light.cgi getCapabilities --device front-door
 axis events listen --device front-door --stream-mode auto --json
 axis --config /private/devices.toml devices list
+```
+
+`events listen` receives the topics that the library supports, as an integration
+does. `--all` adds the others, and says how the library reads each event and when
+it came. To record what a device sends, let it run while things happen on the
+device:
+
+```bash
+axis events listen --device front-door --all --json > events.txt
 ```
 
 `api documentation` fetches the selected Device Configuration API's advertised

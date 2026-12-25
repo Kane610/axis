@@ -255,7 +255,8 @@ def _inactive_state(topic: str, item: EventInstanceSimpleItem | None) -> str:
     topic_base = EventTopic(topic)
     if item is not None:
         for value in item.values:
-            if value and not is_tripped(value, topic_base, item.name):
+            # Read it as the event does, which is made without the item's name.
+            if value and not is_tripped(value, topic_base, ""):
                 return value
     return TOPIC_TO_INACTIVE_STATE.get(topic_base, "0")
 
