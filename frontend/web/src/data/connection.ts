@@ -353,6 +353,9 @@ type Pending = {
 
 export type EventTransport = "websocket" | "rtsp";
 
+/** The device services, by the names of their interfaces. */
+export type ServiceName = "call_service" | "intercom";
+
 export type EventStreamHandlers = {
   onEvent: (event: unknown) => void;
   onReady: () => void;
@@ -529,11 +532,11 @@ export class AxisConnection {
     this.pending.clear();
   }
 
-  /** Follow a device's events, or what happens in its Intercom service. */
+  /** Follow a device's events, or what happens in one of its services. */
   startEvents(
     device: string,
     handlers: EventStreamHandlers,
-    service?: "intercom",
+    service?: ServiceName,
   ): void {
     this.stopEvents();
     const socket = this.socket;

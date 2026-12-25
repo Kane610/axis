@@ -5,6 +5,8 @@
  * Axis documents. The table only holds data; the service view renders it.
  */
 
+import type { ServiceName } from "../data/connection";
+
 export type JsonObject = Record<string, unknown>;
 
 export const isObject = (value: unknown): value is JsonObject =>
@@ -163,13 +165,16 @@ export type ServiceGroup = {
   facts?: (data: JsonObject) => ServiceFacts;
   lists?: (data: JsonObject) => ServiceList[];
   blocks: ServiceBlock[];
-  /** Follow the service while the group is open. */
-  follow?: boolean;
+  /**
+   * Follow the service while the group is open. What happens is either shown as a
+   * log, or it is new data that takes the place of what was read.
+   */
+  follow?: "log" | "data";
 };
 
 export type ServiceDefinition = {
   /** The name of the interface, which the server also uses for the service. */
-  name: string;
+  name: ServiceName;
   /** Every method that only reads, and every one that changes something. */
   reads: readonly string[];
   changes: readonly string[];
@@ -365,9 +370,11 @@ export function callArguments(
   const { settings } = block;
   if (settings) {
     const source = settings.from(data);
+    // What the device does not report stays as it is, unless it is for a new thing.
     for (const field of shownFields(block, data))
       if (
         field.required &&
+        (settings.adds || draft[field.path] !== undefined) &&
         !(draft[field.path] ?? fieldText(field, source)).trim()
       )
         throw new Error(`${field.label} is needed.`);

@@ -1,10 +1,11 @@
 /**
  * Calls a device service from its interface dialog: keeps what is typed in its
  * forms, sends one call at a time, shows what each of them led to, and follows
- * what happens in the service while its Activity is open.
+ * what happens in the service while a group that shows it is open.
  */
 import { restoreFocus } from "../components/focus";
 import { LatestRequest } from "../controllers/latest-request";
+import type { ServiceName } from "../data/connection";
 import { changeService, readService } from "../data/devices";
 import type { InterfaceContext, InterfacesState } from "./interface-state";
 import {
@@ -94,11 +95,19 @@ type Call = ServiceCall & {
   done: (reply: unknown) => string;
 };
 
+/** The device and the service that the stream is about, and what comes of it. */
+type Followed = {
+  serial: string;
+  service: ServiceName;
+  as: "log" | "data";
+};
+
 export class ServiceController {
   private readonly calls = new LatestRequest();
   private sequence = 0;
-  /** The device that is followed, or "". */
-  private followed = "";
+  private followed: Followed | null = null;
+  /** What the stream has told since the last read started. */
+  private told: JsonObject = {};
 
   constructor(private readonly context: InterfaceContext) {}
 
@@ -125,10 +134,30 @@ export class ServiceController {
     return isObject(value) ? value : {};
   }
 
-  open(serial: string, group: ServiceGroup): void {
+  open(serial: string, service: ServiceName, group: ServiceGroup): void {
     this.context.update(this.discard());
     this.set({ group: group.id });
-    if (group.follow) this.follow(serial);
+    if (group.follow) this.follow({ serial, service, as: group.follow });
+  }
+
+  /** Read the service again, for the reader or after a change. */
+  refresh = async (serial: string, service: string): Promise<void> => {
+    this.told = {};
+    await this.context.read(serial, service);
+    // What came meanwhile is newer than what was read.
+    this.keep(serial, service, this.told);
+  };
+
+  /** Put new data in the place of what was read. */
+  private keep(serial: string, service: string, parts: JsonObject): void {
+    const { views } = this.context;
+    const data = views.data(serial);
+    if (!data.interfaceResults?.has(service)) return;
+    const result = { ...this.data(serial, service), ...parts };
+    views.setData(serial, {
+      ...data,
+      interfaceResults: new Map(data.interfaceResults).set(service, result),
+    });
   }
 
   close = (): void => {
@@ -286,7 +315,7 @@ export class ServiceController {
     if (call.rereads) {
       // After a failure too: a lost answer does not tell what the device has.
       this.context.views.invalidateResult(serial, service);
-      await this.context.read(serial, service);
+      await this.refresh(serial, service);
     }
     if (!current()) return;
     this.set({ pending: "", writing: false });
@@ -319,37 +348,42 @@ export class ServiceController {
     );
   }
 
-  private follow(serial: string): void {
-    this.followed = serial;
+  private follow(followed: Followed): void {
+    const { serial, service, as } = followed;
+    this.followed = followed;
     this.set({ following: "connecting", followError: "" });
     this.context.connection.startEvents(
       serial,
       {
         onReady: () => this.set({ following: "live" }),
         onEvent: (event) => {
-          if (isObject(event)) this.add(event);
+          if (!isObject(event)) return;
+          if (as === "log") return this.add(event);
+          this.told = { ...this.told, ...event };
+          this.keep(serial, service, event);
         },
-        onError: (message) => {
-          this.followed = "";
-          this.set({ following: "error", followError: message });
-        },
+        onError: (message) =>
+          this.set({ following: "error", followError: message }),
       },
-      "intercom",
+      service,
     );
   }
 
   /** Follow again after a failure, keeping what has been seen. */
-  retry = (serial: string): void => this.follow(serial);
+  retry = (): void => {
+    if (this.followed) this.follow(this.followed);
+  };
 
-  /** Follow again when the server is back. */
+  /** Follow again when the server is back, but not after a failure. */
   connectionChanged(connected: boolean): void {
-    if (this.followed && connected) this.follow(this.followed);
-    else if (this.followed) this.set({ following: "connecting" });
+    if (!this.followed || this.state.following === "error") return;
+    if (connected) this.follow(this.followed);
+    else this.set({ following: "connecting" });
   }
 
   private unfollow(): void {
     if (!this.followed) return;
-    this.followed = "";
+    this.followed = null;
     this.context.connection.stopEvents();
   }
 

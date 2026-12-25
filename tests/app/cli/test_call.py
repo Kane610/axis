@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
     from click.testing import Result
 
+    from app.application.records import DeviceRecord
     from app.cli.runtime import Runtime
 
 QUESTION = "on SERIAL (camera.local)?"
@@ -317,6 +318,27 @@ def test_the_rest_is_written_back(
     record = reads.await_args.args[0]
     assert reads.await_args == call(record, "call_service", *read)
     changes.assert_awaited_once_with(record, "call_service", *change)
+
+
+def test_listen(runtime: Runtime) -> None:
+    """The calls are printed each time that one changes."""
+
+    async def follow(
+        record: DeviceRecord,
+        emit: Callable[[dict[str, object]], None],
+        *,
+        on_ready: Callable[[], None],
+    ) -> None:
+        assert record.serial == "SERIAL"
+        on_ready()
+        emit({"calls": []})
+        emit({"calls": [{"CallId": "1"}]})
+
+    with patch.object(operations, "follow_calls", follow):
+        result = invoke(runtime, "listen", "--json")
+    assert result.exit_code == 0, result.output
+    assert result.stdout.splitlines() == ["[]", '[{"CallId": "1"}]']
+    assert "Listening on SERIAL" in result.stderr
 
 
 def test_files(runtime: Runtime, files: Callable[[str, object], str]) -> None:

@@ -1,16 +1,18 @@
 """Test reading and changing an intercom through its device services."""
 
+import asyncio
 from contextlib import asynccontextmanager
 import json
 from pathlib import Path
 import re
 from typing import TYPE_CHECKING, Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError
+from app.application.operations import device_services
 from app.application.operations.device_services import (
     DEVICE_SERVICES,
     INTERCOM_TOPICS,
@@ -44,8 +46,7 @@ from tests.intercom_fixtures import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncGenerator, AsyncIterator
-    from unittest.mock import MagicMock
+    from collections.abc import AsyncGenerator, AsyncIterator, Callable
 
     from app.application.records import DeviceRecord
 
@@ -600,6 +601,74 @@ async def test_follow(record: DeviceRecord, intercom: MagicMock) -> None:
         },
         {"topics": ["a"], "functions": ["b"]},
     ]
+
+
+async def _follow_calls(
+    record: DeviceRecord, calls: MagicMock, *, topics: list[str], ready: MagicMock
+) -> tuple[list[object], asyncio.Task[None]]:
+    """Follow calls with an event stream that has these topics, and does not end."""
+    shown: list[object] = []
+
+    async def listen(
+        _: DeviceRecord,
+        emit: Callable[[object], None],
+        on_ready: Callable[[], None],
+    ) -> None:
+        on_ready()
+        for topic in topics:
+            await asyncio.sleep(0.01)
+            emit({"topic": topic})
+        await asyncio.Event().wait()
+
+    with patch.object(device_services, "listen_live", listen):
+        task = asyncio.create_task(
+            operations.follow_calls(record, shown.append, on_ready=ready)
+        )
+        await asyncio.sleep(0.05)
+    return shown, task
+
+
+async def test_follow_calls(record: DeviceRecord, calls: MagicMock) -> None:
+    """The calls are read at once, and again when an event is about a call."""
+    calls.call.side_effect = [
+        {"CallStatus": []},
+        {"CallStatus": []},
+        {"CallStatus": [{**CALL, "Password": "hidden"}]},
+    ]
+    ready = MagicMock()
+    shown, task = await _follow_calls(
+        record,
+        calls,
+        topics=[
+            "tns1:Device/Trigger",
+            "tnsaxis:Call/State",
+            "tnsaxis:Call/StateChange",
+        ],
+        ready=ready,
+    )
+    assert shown == [{"calls": []}, {"calls": [{**CALL, "Password": "[redacted]"}]}]
+    ready.assert_called_once_with()
+    calls.call.assert_awaited_with("GetCallStatuses", {}, once=False)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+
+async def test_following_calls_ends_with_an_error(
+    record: DeviceRecord, calls: MagicMock
+) -> None:
+    """A read that fails, or events that are lost, do not leave it standing."""
+    calls.call.side_effect = RequestError("off")
+    _, task = await _follow_calls(record, calls, topics=[], ready=MagicMock())
+    with pytest.raises(OperationError) as raised:
+        await task
+    assert raised.value.kind == ErrorKind.CONNECTION
+    lost = OperationError("Event stream connection failed.", kind=ErrorKind.CONNECTION)
+    with (
+        patch.object(device_services, "listen_live", AsyncMock(side_effect=lost)),
+        pytest.raises(OperationError, match="Event stream connection failed"),
+    ):
+        await operations.follow_calls(record, MagicMock())
 
 
 async def test_supported_events(record: DeviceRecord, intercom: MagicMock) -> None:

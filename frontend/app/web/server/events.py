@@ -1,4 +1,4 @@
-"""Stream a device's live events, or its Intercom service, to one WebSocket client."""
+"""Stream a device's live events, or one of its services, to one WebSocket client."""
 
 import asyncio
 from collections import deque
@@ -10,8 +10,11 @@ from app.application.errors import ErrorKind, OperationError
 from app.web.server.errors import with_next_step
 
 if TYPE_CHECKING:
+    from collections.abc import Coroutine
+
     from aiohttp import web
 
+    from app.application.records import DeviceRecord
     from app.application.storage import DeviceRegistry
 
 
@@ -60,6 +63,32 @@ class _EventBuffer:
         return item
 
 
+def _follow(
+    record: DeviceRecord, service: object, buffer: _EventBuffer
+) -> Coroutine[Any, Any, None]:
+    """Follow all live events of a device, or what happens in one of its services."""
+
+    def emit(event: object) -> None:
+        buffer.put("event", event)
+
+    def ready() -> None:
+        buffer.put("ready")
+
+    if service == "call_service":
+        return operations.follow_calls(record, emit, on_ready=ready)
+    if service == "intercom":
+        return operations.follow_intercom(record, emit, on_ready=ready)
+    if service is not None:
+        raise ValueError
+    return operations.listen_live(
+        record,
+        emit,
+        ready,
+        lambda: buffer.put("reconnecting"),
+        lambda transport: buffer.put("transport", transport),
+    )
+
+
 async def _stream_events(
     socket: web.WebSocketResponse,
     registry: DeviceRegistry,
@@ -67,8 +96,9 @@ async def _stream_events(
 ) -> None:
     """Forward a bounded stream until the browser cancels it or it fails.
 
-    It has all live events of the device, or, with ``service`` as ``intercom``,
-    the events of its Intercom service and the calls that others make to it. When
+    It has all live events of the device, unless ``service`` names a service to
+    follow: ``intercom`` for its events and the calls that others make to it, and
+    ``call_service`` for the calls of the device each time that one changes. When
     the browser falls behind, the oldest pending events are dropped and an
     ``events/dropped`` message reports the running total.
     """
@@ -87,24 +117,8 @@ async def _stream_events(
         identifier = message.get("device")
         if not isinstance(identifier, str) or not identifier:
             raise ValueError
-        if (service := message.get("service")) not in (None, "intercom"):
-            raise ValueError
         record = registry.resolve(identifier)
-        listener = asyncio.create_task(
-            operations.follow_intercom(
-                record,
-                lambda event: buffer.put("event", event),
-                on_ready=lambda: buffer.put("ready"),
-            )
-            if service
-            else operations.listen_live(
-                record,
-                lambda event: buffer.put("event", event),
-                lambda: buffer.put("ready"),
-                lambda: buffer.put("reconnecting"),
-                lambda transport: buffer.put("transport", transport),
-            )
-        )
+        listener = asyncio.create_task(_follow(record, message.get("service"), buffer))
         while True:
             if receive is None:
                 receive = asyncio.create_task(buffer.get())

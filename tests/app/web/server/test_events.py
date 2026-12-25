@@ -86,10 +86,14 @@ async def test_live_events_stop_and_disconnect(
     await asyncio.wait_for(stopped.wait(), 1)
 
 
-async def test_follow_the_intercom_service(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize(
+    ("service", "operation"),
+    [("intercom", "follow_intercom"), ("call_service", "follow_calls")],
+)
+async def test_follow_a_service(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, service: str, operation: str
 ) -> None:
-    """The same stream can have what happens in the Intercom service."""
+    """The same stream can have what happens in a service of the device."""
 
     async def follow(
         record: DeviceRecord,
@@ -102,10 +106,10 @@ async def test_follow_the_intercom_service(
         emit({"method": "SetUiFeedback"})
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(operations, "follow_intercom", follow)
+    monkeypatch.setattr(operations, operation, follow)
     socket = await connect(client)
     start = {"type": "device/events-start", "device": "SERIAL"}
-    await socket.send_json({"id": 1, "service": "intercom", **start})
+    await socket.send_json({"id": 1, "service": service, **start})
     assert (await socket.receive_json())["type"] == "events/ready"
     assert await socket.receive_json() == {
         "id": 1,

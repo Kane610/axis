@@ -296,7 +296,7 @@ adding a feature to either of them:
 | Execute an approved account change | `app.application.operations` | `apply_account_change` |
 | Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
 | Start, stop and configure sirens and lights (Siren and light configuration API) | `app.application.operations` | `start_siren_light_pattern`, `start_siren_light_profile`, `stop_siren_light_tasks`, `change_siren_light_task`, `set_siren_light_default_beam_shape`, `check_siren_light_health`, `set_siren_light_maintenance_mode`, `add_siren_light_profile`, `remove_siren_light_profile`, `add_siren_light_profile_function`, `remove_siren_light_profile_function`, `change_siren_light_profile_function` |
-| Read and change a device through its Intercom and Call services by the services' own names, and follow an intercom | `app.application.operations` | `read_device_service`, `change_device_service`, `follow_intercom`, `read_intercom_events` |
+| Read and change a device through its Intercom and Call services by the services' own names, and follow what happens in them | `app.application.operations` | `read_device_service`, `change_device_service`, `follow_calls`, `follow_intercom`, `read_intercom_events` |
 | Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
 | Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError`, `next_step` |
 

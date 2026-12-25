@@ -551,10 +551,12 @@ the raw data. Keep the groups fewer than ten, so the list needs no search field.
   uses the thing.
 - JSON and methods has all settings as JSON, and calls any method with JSON data.
   Nothing in a service is out of reach, whether or not it has a form.
-- Activity follows the service while it is open: its events, and the calls that
-  others make to it, newest first and at most 200 of them. It goes on after a
-  reconnect, waits for Retry after a failure, and stops when the group closes. It
-  uses the connection's one event stream, as Events does in its own view.
+- A group can follow the service while it is open. Activity is a log of the events
+  of an intercom and the calls that others make to its service, newest first and at
+  most 200 of them. Calls gets new data instead, which takes the place of what was
+  read. The group says whether it follows, goes on after a reconnect, waits for
+  Retry after a failure, and stops when it closes. It uses the connection's one
+  event stream, as Events does in its own view.
 
 Only one call runs at a time. A change needs a fresh read, is sent once, and holds
 its dialog open until it is answered; a read does not. Refresh in a group reads the

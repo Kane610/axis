@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import click
 
+from app.application import operations
 from app.cli.device_services import (
     ServiceCommands,
     fields_argument,
@@ -136,6 +137,28 @@ def _read_some(
             runtime, device, f"Get{name}{plural}", {key: list(ids) or None}
         )
     return reply.get(name)
+
+
+@call_commands.command("listen")
+@device_option
+@json_option
+@click.pass_obj
+def call_listen(runtime: Runtime, device: str | None, as_json: bool) -> None:
+    """Show the calls each time that one changes.
+
+    It starts with the calls now, and goes on until Ctrl-C. 'axis events listen' has
+    the events themselves.
+    """
+    record = runtime.device(device)
+    runtime.run(
+        operations.follow_calls(
+            record,
+            lambda found: render(found["calls"], as_json),
+            on_ready=lambda: click.echo(
+                f"Listening on {record.serial}; Ctrl-C stops.", err=True
+            ),
+        )
+    )
 
 
 # SIP

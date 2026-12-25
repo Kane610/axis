@@ -4,7 +4,7 @@ import { calls, fail, openCalls, openSample } from "./screens.js";
 /** Open a group of the Call service, and keep what is sent to the service. */
 async function open(page, group, change = () => ({}), read) {
   const sent = [];
-  await openSample(page, {
+  const { tell } = await openSample(page, {
     "device/service-change": (message) => {
       sent.push(message);
       return change(message);
@@ -12,10 +12,10 @@ async function open(page, group, change = () => ({}), read) {
     ...(read ? { "device/read": read } : {}),
   });
   await openCalls(page, group);
-  return { sent, dialog: page.locator("dialog[open]").last() };
+  return { sent, tell, dialog: page.locator("dialog[open]").last() };
 }
 
-test("a call is made, and Refresh shows what became of it", async ({
+test("a call is made, and the list follows what becomes of it", async ({
   page,
 }) => {
   const answer = calls["device/read"];
@@ -26,33 +26,31 @@ test("a call is made, and Refresh shows what became of it", async ({
     CallStateReason: "Initiated",
     RemoteURI: "VMS_CALL",
   };
-  let reads = 0;
-  const { sent, dialog } = await open(
+  let made = false;
+  const { sent, dialog, tell } = await open(
     page,
     "Calls",
-    () => ({ CallId: "new" }),
     () => {
-      const state = ["", "Calling", "Active"][reads++];
-      return {
-        ...answer,
-        calls: state ? [{ ...call, CallState: state }] : [],
-      };
+      made = true;
+      return { CallId: "new" };
     },
+    () => ({ ...answer, calls: made ? [call] : [] }),
   );
-  const list = dialog.getByRole("list", { name: "Calls when they were read" });
+  const list = dialog.getByRole("list", { name: "Now and recently" });
+  await expect(dialog.getByText("Following the service")).toBeVisible();
+  tell({ calls: [] });
   await expect(dialog.getByText("There are no calls.")).toBeVisible();
   await dialog.getByLabel("Address").fill("VMS_CALL");
   await dialog.getByRole("button", { name: "Call", exact: true }).click();
-  await expect(list).toContainText("Calling");
-  await expect(dialog.getByRole("status")).toHaveText(
-    "Calling. Refresh shows whether somebody has answered.",
-  );
+  await expect(list).toContainText("Calling · Initiated");
+  await expect(dialog.getByText("Calling.", { exact: true })).toBeVisible();
   expect(sent[0]).toMatchObject({
     service: "call_service",
     method: "Call",
     arguments: { To: "VMS_CALL" },
   });
-  await dialog.getByRole("button", { name: "Refresh" }).click();
+  // Somebody answers, which the device tells by itself.
+  tell({ calls: [{ ...call, CallState: "Active" }] });
   await expect(list).toContainText("Active");
   await list.getByRole("button", { name: "End call with VMS_CALL" }).click();
   await expect(dialog.getByText("Ended the call with VMS_CALL.")).toBeVisible();

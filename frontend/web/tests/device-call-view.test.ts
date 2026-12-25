@@ -40,6 +40,13 @@ test("an account is written whole, and a new one with what was typed", () => {
   expect(() => sent(first.form!, { UserId: " " })).toThrow(
     "User ID is needed.",
   );
+  // A device can have another name for a field, which is no reason to refuse.
+  const older = { sip_accounts: [{ Id: "a", Username: "6001" }] };
+  const [account] = lists("accounts", older)[0].items;
+  expect(account.name).toBe("6001");
+  expect(sent(account.form!, { Name: "Gate" }, older)).toEqual({
+    SIPAccount: { Enabled: true, Id: "a", Username: "6001", Name: "Gate" },
+  });
   const draft = { "Attribute.@RegistrationInterval.Value": "300" };
   expect(sent(first.form!, draft)).toMatchObject({
     SIPAccount: {
@@ -140,6 +147,19 @@ test("codecs are lines of names, and are sent as the device wrote them", () => {
   expect(call("speex/8000", rates)).toEqual([
     { Name: "speex", SampleRate: 8000 },
   ]);
+});
+
+test("a list that the device does not tell is not an empty one", () => {
+  const facts = (from: JsonObject) =>
+    Object.fromEntries(CALL_SERVICE.overview(from));
+  expect(facts(data)).toMatchObject({ "Calls now": 1, Accounts: 2 });
+  expect(facts({ calls: [], sip_accounts: null })).toMatchObject({
+    "Calls now": 0,
+    Accounts: "Not reported",
+  });
+  const empty = (from: JsonObject) => lists("accounts", from)[0].empty;
+  expect(empty({ sip_accounts: [] })).toBe("There are no accounts.");
+  expect(empty({ sip_accounts: null })).toBe("The device did not tell.");
 });
 
 test("the settings for VMS calls are written whole", () => {

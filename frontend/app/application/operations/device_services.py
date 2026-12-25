@@ -27,7 +27,7 @@ from app.application.operations.connection import (
     _device,
     _identity,
 )
-from app.application.operations.events import _live_event_payload
+from app.application.operations.events import _live_event_payload, listen_live
 from app.application.redaction import REDACTED, hide_passwords
 from axis.errors import DeviceFault, Forbidden, HttpError
 from axis.models.event import EventTopic
@@ -234,6 +234,9 @@ DEVICE_SERVICES: dict[str, DeviceService] = {
     ),
 }
 """The services by the name of their handler in the library."""
+
+CALL_TOPICS = (EventTopic.CALL_STATE, EventTopic.CALL_STATE_CHANGE)
+"""The events that tell that a call has changed."""
 
 INTERCOM_TOPICS = tuple(
     topic for topic in EventTopic if topic.name.startswith("INTERCOM_")
@@ -444,6 +447,54 @@ async def follow_intercom(
             on_ready()
         async for notification in notifications:
             emit(_notification(notification, password))
+
+
+async def follow_calls(
+    record: DeviceRecord,
+    emit: Callable[[dict[str, object]], None],
+    *,
+    on_ready: Callable[[], None] | None = None,
+) -> None:
+    """Send the calls of a device to a callback: now, and each time that one changes.
+
+    An event says that a call has changed, but not everything about it, so the calls
+    are read then. They come by the name that they have in ``read_interface``. It goes
+    on until it is cancelled or the events are lost, which raises an error.
+    """
+    changed = asyncio.Event()
+
+    def ready() -> None:
+        changed.set()
+        if on_ready is not None:
+            on_ready()
+
+    def on_event(event: object) -> None:
+        if isinstance(event, dict) and event.get("topic") in CALL_TOPICS:
+            changed.set()
+
+    async def read() -> None:
+        part = DEVICE_SERVICES["call_service"].parts["calls"]
+        calls: object = Ellipsis
+        while True:
+            await changed.wait()
+            changed.clear()
+            reply: Any = await read_device_service(record, "call_service", part.method)
+            if (now := reply.get(part.name)) != calls:
+                calls = now
+                emit({"calls": calls})
+
+    tasks = [
+        asyncio.create_task(listen_live(record, on_event, ready)),
+        asyncio.create_task(read()),
+    ]
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            await task
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def _notification(

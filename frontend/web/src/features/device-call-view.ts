@@ -75,6 +75,12 @@ const has = (name: string) => (data: JsonObject) =>
 const onOff = (value: unknown) =>
   value === true ? "On" : value === false ? "Off" : "Not reported";
 
+/** What to say about an empty list: a device can refuse to tell what it has. */
+const without = (found: unknown, none: string) =>
+  Array.isArray(found) ? none : "The device did not tell.";
+const count = (found: unknown, counts: (item: JsonObject) => boolean) =>
+  Array.isArray(found) ? objects(found).filter(counts).length : "Not reported";
+
 const SAVE: Pick<ServiceBlock, "action" | "changes" | "rereads" | "done"> = {
   action: "Save",
   changes: true,
@@ -139,10 +145,11 @@ const things = (
   kind: Kind,
   found: unknown,
   about: (thing: JsonObject) => { facts: string; warning?: string },
-  rest: Pick<ServiceList, "title" | "text" | "empty">,
+  rest: Pick<ServiceList, "title" | "text">,
 ): ServiceList => ({
   id: kind.name,
   ...rest,
+  empty: without(found, `There are no ${kind.what}s.`),
   items: objects(found).map((thing) => {
     const { facts, warning } = about(thing);
     return {
@@ -239,10 +246,12 @@ const ACCOUNT: Kind = {
   name: "SIPAccount",
   what: "account",
   defaults: { Enabled: true },
+  // Axis writes Username instead of UserId in some of its examples.
   title: (account) =>
     text(account.Name) ||
     text(account.CallerId) ||
     text(account.UserId) ||
+    text(account.Username) ||
     String(account.Id),
   sections: [
     {
@@ -449,7 +458,6 @@ export const CALL_SERVICE: ServiceDefinition = {
   reads: READS,
   changes: CHANGES,
   overview: (data) => {
-    const accounts = objects(data.sip_accounts);
     const used = objects(data.sip_account_statuses).find(
       (status) => status.IsDefault === true,
     );
@@ -460,8 +468,8 @@ export const CALL_SERVICE: ServiceDefinition = {
         onOff(readPath(data.sip_configuration, "AllowIncomingCalls")),
       ],
       ["VMS calls", onOff(readPath(data.vms_call_configuration, "Enabled"))],
-      ["Calls now", objects(data.calls).filter(goesOn).length],
-      ["Accounts", accounts.length],
+      ["Calls now", count(data.calls, goesOn)],
+      ["Accounts", count(data.sip_accounts, () => true)],
       [
         "Default account",
         used
@@ -475,11 +483,12 @@ export const CALL_SERVICE: ServiceDefinition = {
       id: "calls",
       title: "Calls",
       text: "Make and end calls, and see those that go on or ended recently",
+      follow: "data",
       lists: ({ calls }) => [
         {
           id: "calls",
-          title: "Calls when they were read",
-          empty: "There are no calls.",
+          title: "Now and recently",
+          empty: without(calls, "There are no calls."),
           items: objects(calls).map((call) => {
             const name = text(call.RemoteURI) || String(call.CallId);
             return {
@@ -539,7 +548,7 @@ export const CALL_SERVICE: ServiceDefinition = {
               ],
             },
           ],
-          done: () => "Calling. Refresh shows whether somebody has answered.",
+          done: () => "Calling.",
         },
       ],
     },
@@ -718,7 +727,6 @@ export const CALL_SERVICE: ServiceDefinition = {
           },
           {
             title: "Accounts",
-            empty: "There are no accounts.",
           },
         ),
       ],
@@ -747,7 +755,6 @@ export const CALL_SERVICE: ServiceDefinition = {
           {
             title: "Events",
             text: "A rule in the device, or an application, does something when the event comes, such as opening a door.",
-            empty: "There are no events.",
           },
         ),
         things(
@@ -773,7 +780,6 @@ export const CALL_SERVICE: ServiceDefinition = {
           {
             title: "Triggers",
             text: "The tones that send an event.",
-            empty: "There are no triggers.",
           },
         ),
         things(
@@ -801,7 +807,6 @@ export const CALL_SERVICE: ServiceDefinition = {
           {
             title: "Configurations",
             text: "The triggers that work in the calls of an account. Choose one in the settings of the account.",
-            empty: "There are no configurations.",
           },
         ),
       ],

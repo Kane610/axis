@@ -220,7 +220,7 @@ export const INTERCOM: ServiceDefinition = {
       id: "activity",
       title: "Activity",
       text: "Events, and calls that others make to the service",
-      follow: true,
+      follow: "log",
       blocks: [],
     },
     {

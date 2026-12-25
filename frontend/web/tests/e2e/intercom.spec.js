@@ -225,7 +225,7 @@ test("activity shows events and calls, newest first, while it is open", async ({
 }) => {
   const stream = [];
   const note = ({ type }) => void stream.push(type);
-  const sockets = await openSample(page, {
+  const { sockets } = await openSample(page, {
     "device/events-start": note,
     "device/events-stop": note,
   });

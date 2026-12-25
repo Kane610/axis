@@ -934,9 +934,8 @@ or make a call asks first. **JSON and methods** has all settings as JSON, and ca
 method with the names that Axis documents. A password is never shown, and the
 device keeps the one it has unless you type another.
 The `call_service` modal has the [Call service](#call-service) in the same way: make
-and end calls and see their state, add, change and remove SIP accounts and what
-tones in a call do, and change the SIP settings, VMS calls and audio codecs. Its
-state is from the last read; use **Refresh** to see whether a call was answered.
+and end calls and follow what becomes of them, add, change and remove SIP accounts
+and what tones in a call do, and change the SIP settings, VMS calls and audio codecs.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and
@@ -1546,6 +1545,7 @@ with the names and values that Axis documents:
 | Command | Does |
 | --- | --- |
 | `start`, `stop`, `status` | Makes a call to a SIP address or `VMS_CALL`, ends it, and shows calls |
+| `listen` | Shows the calls each time that one changes |
 | `sip show\|set\|attributes` | The SIP settings that all accounts share |
 | `account list\|show\|set\|remove\|status\|options` | The accounts to call from, and whether they are registered |
 | `dtmf event\|trigger\|config list\|show\|set\|remove` | What tones that somebody enters in a call do |

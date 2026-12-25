@@ -101,7 +101,7 @@ export class DeviceServiceView {
               <axis-button
                 data-service-group=${group.id}
                 ?disabled=${!connected}
-                @click=${() => this.service.open(device.serial, group)}
+                @click=${() => this.service.open(device.serial, definition.name, group)}
                 ><span class="row-text">
                   <span>${group.title}</span>
                   <span class="meta">${group.text}</span>
@@ -128,7 +128,7 @@ export class DeviceServiceView {
       .heading=${group?.title ?? "Settings and functions"}
       .subheading=${group && definition ? joinFacts(definition.title, group.text) : ""}
       .closeDisabled=${this.state.writing}
-      .extraControls=${definition && group && !group.follow ? this.refresh(definition, device, connected) : nothing}
+      .extraControls=${definition && group && group.follow !== "log" ? this.refresh(definition, device, connected) : nothing}
       @axis-close=${this.service.close}
       @axis-cancel=${() => {
         if (!this.state.writing) this.service.close();
@@ -137,7 +137,7 @@ export class DeviceServiceView {
     ></axis-dialog>`;
   }
 
-  /** Read what the group shows again, such as whether a call was answered. */
+  /** Read what the group shows again. A log has nothing to read. */
   private refresh(
     { name }: ServiceDefinition,
     device: Device,
@@ -150,7 +150,7 @@ export class DeviceServiceView {
     return html`<axis-button
       .busy=${reading}
       ?disabled=${!connected || reading || this.state.writing}
-      @click=${() => void this.interfaces.show(device.serial, name, true)}
+      @click=${() => void this.service.refresh(device.serial, name)}
       >Refresh</axis-button
     >`;
   }
@@ -185,8 +185,9 @@ export class DeviceServiceView {
         error: views.resultRefresh(serial, name)?.error,
         retry: `Retry ${name}`,
         disabled: !connected || reading,
-        onRetry: () => void this.interfaces.show(serial, name, true),
+        onRetry: () => void this.service.refresh(serial, name),
       })}
+      ${group.follow ? this.following() : nothing}
       ${group.facts ? facts(group.facts(context.data)) : nothing}
       ${group.lists?.(context.data).map((list) => this.list(list, context)) ?? nothing}
       ${group.blocks
@@ -196,7 +197,7 @@ export class DeviceServiceView {
             ? this.settings(block, context)
             : this.call(block, context),
         )}
-      ${group.follow ? this.activity(context) : nothing}
+      ${group.follow === "log" ? this.log() : nothing}
     `;
   }
 
@@ -582,23 +583,26 @@ export class DeviceServiceView {
     >`;
   }
 
-  /** What happens in the service, newest first. */
-  private activity({ device }: GroupContext) {
-    const { following, followError, log } = this.state;
+  /** Whether the group follows the service now. */
+  private following() {
+    const { following, followError } = this.state;
+    return following === "error"
+      ? failedRead({
+          error: followError,
+          retry: "Retry following",
+          disabled: false,
+          onRetry: this.service.retry,
+        })
+      : message(
+          "status",
+          following === "live" ? "Following the service" : "Connecting…",
+        );
+  }
+
+  /** What has happened in the service, newest first. */
+  private log() {
+    const { log } = this.state;
     return html`
-      ${
-        following === "error"
-          ? failedRead({
-              error: followError,
-              retry: "Retry activity",
-              disabled: false,
-              onRetry: () => this.service.retry(device.serial),
-            })
-          : message(
-              "status",
-              following === "live" ? "Following the service" : "Connecting…",
-            )
-      }
       ${log.length ? nothing : html`<p>Nothing has happened yet.</p>`}
       <ol class="log">
         ${repeat(

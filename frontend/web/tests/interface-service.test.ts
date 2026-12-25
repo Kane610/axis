@@ -54,6 +54,7 @@ async function setup(
   const stop = vi.spyOn(connection, "stopEvents");
   interfaces.service.open(
     "A",
+    service.name,
     service.groups.find((item) => item.id === open)!,
   );
   request.mockReset();
@@ -124,7 +125,7 @@ test("a saved group closes, says so, and the settings are read again", async () 
   await saving;
   expect(app.views.resultStatus("A", "intercom")).toBe("fresh");
   // The next group starts without what the last one left.
-  app.service.open("A", group("cards"));
+  app.service.open("A", "intercom", group("cards"));
   expect(app.state).toMatchObject({ group: "cards", saved: "" });
 });
 
@@ -221,7 +222,7 @@ test.each(["answer", "error"])(
     app.request.mockReturnValueOnce(answer.promise as Promise<never>);
     const reading = app.submit("GetTag");
     app.service.close();
-    app.service.open("A", group("tags"));
+    app.service.open("A", "intercom", group("tags"));
     if (kind === "answer") answer.resolve(sample["last-card"]);
     else answer.reject(new Error("Too late"));
     await reading;
@@ -386,7 +387,7 @@ test("the service is followed while its activity is open", async () => {
   // After a failure it waits for the reader, also when the server is back.
   app.service.connectionChanged(true);
   expect(app.start).toHaveBeenCalledOnce();
-  app.service.retry("A");
+  app.service.retry();
   expect(app.start).toHaveBeenCalledTimes(2);
   expect(app.state).toMatchObject({ following: "connecting", followError: "" });
   expect(app.state.log).toHaveLength(SERVICE_LOG_LIMIT);
@@ -402,6 +403,46 @@ test("the service is followed while its activity is open", async () => {
   expect(app.state).toMatchObject({ group: "", following: "", log: [] });
   app.service.connectionChanged(true);
   expect(app.start).toHaveBeenCalledTimes(3);
+});
+
+test("calls that change take the place of those that were read", async () => {
+  const data = calls["device/read"];
+  const app = await setup("calls", CALL_SERVICE, data);
+  expect(app.start).toHaveBeenCalledExactlyOnceWith(
+    "A",
+    expect.any(Object),
+    "call_service",
+  );
+  const handlers = app.start.mock.calls[0][1] as EventStreamHandlers;
+  handlers.onReady();
+  const shown = () => app.service.data("A", "call_service");
+  handlers.onEvent({ calls: [{ CallId: "1", CallState: "Calling" }] });
+  expect(shown()).toEqual({
+    ...data,
+    calls: [{ CallId: "1", CallState: "Calling" }],
+  });
+  expect(app.state.log).toEqual([]);
+
+  // A read takes a while, so what is told meanwhile is newer than its answer.
+  const reading = later<unknown>();
+  app.request.mockReturnValueOnce(reading.promise as Promise<never>);
+  const refreshing = app.service.refresh("A", "call_service");
+  handlers.onEvent({ calls: [{ CallId: "1", CallState: "Active" }] });
+  reading.resolve({ ...data, audio_codecs: [] });
+  await refreshing;
+  expect(shown()).toEqual({
+    ...data,
+    audio_codecs: [],
+    calls: [{ CallId: "1", CallState: "Active" }],
+  });
+  // What was told before the next read is not.
+  app.request.mockResolvedValueOnce(data as never);
+  await app.service.refresh("A", "call_service");
+  expect(shown()).toEqual(data);
+
+  app.stop.mockClear();
+  app.service.close();
+  expect(app.stop).toHaveBeenCalledOnce();
 });
 
 test("an event without a time was received now", async () => {

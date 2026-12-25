@@ -193,6 +193,7 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["call", "start"],
         ["call", "stop"],
         ["call", "status"],
+        ["call", "listen"],
         ["call", "sip", "show"],
         ["call", "sip", "set"],
         ["call", "sip", "attributes"],

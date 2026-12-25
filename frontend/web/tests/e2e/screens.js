@@ -647,10 +647,12 @@ const STATIC = new URL("../../../app/web/static/", import.meta.url);
 
 /**
  * Open the client against the sample server; ``answers`` replace some. Returns
- * the sockets that the client opens, for a test that closes one.
+ * the sockets that the client opens, for a test that closes one, and what sends
+ * new data to a client that follows the calls of a device.
  */
 export async function openSample(page, answers = {}) {
   const sockets = [];
+  const following = [];
   await page.route("http://axis.test/**", (route) => {
     const script = new URL(route.request().url()).pathname === "/app.js";
     return route.fulfill({
@@ -666,6 +668,16 @@ export async function openSample(page, answers = {}) {
       if ("token" in message)
         return send({ type: "ready", version: 1, build: "sample" });
       const { id, type } = message;
+      if (
+        message.service === "call_service" &&
+        type === "device/events-start"
+      ) {
+        send({ id, type: "events/ready" });
+        const { calls } = ANSWERS["device/read"]({ name: "call_service" });
+        send({ id, type: "events/event", result: { calls } });
+        following.push((result) => send({ id, type: "events/event", result }));
+        return;
+      }
       if (message.service === "intercom" && type === "device/events-start") {
         answers[type]?.(message);
         send({ id, type: "events/ready" });
@@ -701,7 +713,7 @@ export async function openSample(page, answers = {}) {
   await page.getByRole("button", { name: /^Front door/ }).click({
     trial: true,
   });
-  return sockets;
+  return { sockets, tell: (result) => following.at(-1)(result) };
 }
 
 /** The topmost open dialog. */
