@@ -223,6 +223,21 @@ def test_guided_arguments_that_take_several_values(
     assert prompt.call_args_list[0] == call("Names", default="")
 
 
+def test_guided_settings_keep_their_lists(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A comma separates settings, but not the values of a list in one of them."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["intercom"].commands["config"].commands["update"]
+    answer = 'CardReader.CardTypes=["A", "B"], PresenceTimeout=20,'
+    with patch.object(click, "prompt", side_effect=[answer, ""]):
+        assert interactive.guided_arguments(runtime, command) == [
+            'CardReader.CardTypes=["A", "B"]',
+            "PresenceTimeout=20",
+        ]
+    assert "as FIELD=VALUE, and a list as JSON" in capsys.readouterr().out
+
+
 def test_guided_unknown_parameter_is_ignored(runtime: Runtime) -> None:
     """Non-input Click parameters are not turned into invented prompts."""
     command = click.Command("test", params=[MagicMock(spec=click.Parameter)])

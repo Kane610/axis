@@ -497,8 +497,13 @@ def _several_values(parameter: click.Argument | click.Option) -> list[str]:
     name = parameter.name or "values"
     # Only options carry a help text; an argument has its name.
     label = getattr(parameter, "help", None) or name.capitalize()
-    answer = click.prompt(label, default="")
-    return [item.strip() for item in answer.split(",") if item.strip()]
+    separator = ","
+    if "FIELD=VALUE" in (parameter.metavar or ""):
+        click.echo("Write each one as FIELD=VALUE, and a list as JSON.")
+        # A comma in a list does not end the setting.
+        separator = r",(?=\s*[\w.]+=)"
+    items = re.split(separator, click.prompt(label, default=""))
+    return [value for item in items if (value := item.strip(" ,"))]
 
 
 def guided_arguments(
