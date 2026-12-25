@@ -261,8 +261,10 @@ def _arguments(
 ) -> dict[str, Any]:
     """Make the arguments of a method from texts, which have names or parts of names."""
     data: dict[str, Any] = {}
-    for given, text in texts.items():
-        name, kind = _find_value(method, given)
+    found = [(*_find_value(method, given), text) for given, text in texts.items()]
+    # Whole objects first, so that a single value is put in one, whatever the order.
+    found.sort(key=lambda item: (item[0] not in method.objects, item[0].count(".")))
+    for name, kind, text in found:
         *path, last = name.split(".")
         place = data
         for part in path:
@@ -277,10 +279,9 @@ def _arguments(
     if method.current is not None:
         # What is left out keeps its value, so what was read can be sent back.
         data = _without_hidden(data)
-    if REDACTED in orjson.dumps(data).decode():
-        msg = (
-            "Write the hidden password again. The device has no other one to use here."
-        )
+    if hidden := _hidden_in(data):
+        msg = f"{hidden} has a hidden password. Write it again"
+        msg += f", or leave {hidden} out." if method.current else "."
         raise _invalid(msg)
     types = _arguments_of(INTERFACES[interface], method.name)
     return {name: _typed(name, types[name], value) for name, value in data.items()}
@@ -293,6 +294,17 @@ def _without_hidden(data: dict[str, Any]) -> dict[str, Any]:
         for name, value in data.items()
         if not (isinstance(value, str) and REDACTED in value)
     }
+
+
+def _hidden_in(data: object, name: str = "") -> str:
+    """Name the value that has a hidden password, or return an empty text."""
+    if isinstance(data, dict):
+        places = (
+            _hidden_in(value, f"{name}.{key}".lstrip("."))
+            for key, value in data.items()
+        )
+        return next(filter(None, places), "")
+    return name if REDACTED in orjson.dumps(data).decode() else ""
 
 
 def _read_text(name: str, kind: str, text: str) -> Any:

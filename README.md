@@ -949,6 +949,9 @@ change, and asks first, with the values before and after. The result shows as th
 library returns it. `subscribe_websocket` shows events, and the calls that others make
 to the service, while its dialog is open. A password is never shown, and the device
 keeps the one it has unless you type another.
+The `call_service` modal has the methods of the [Call service](#call-service) in the
+same way: make and end calls, and set up SIP, its accounts, what tones in a call do, VMS
+calls and the audio codecs. Start from chooses the account that you change.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and
@@ -1519,9 +1522,10 @@ axis siren-config stop --all --device strobe
 ### Methods of an interface
 
 `axis api call` calls a method that the library has, with the library's own names.
-So far the interfaces are `intercom`, the [Intercom service](#intercom-service).
-`axis api methods` lists what can be called, and describes what a method does and
-each value that it takes, without contacting a device:
+So far the interfaces are `intercom`, the [Intercom service](#intercom-service), and
+`call_service`, the [Call service](#call-service). `axis api methods` lists what can be
+called, and describes what a method does and each value that it takes, without
+contacting a device:
 
 ```bash
 axis api methods intercom
@@ -1534,6 +1538,13 @@ axis api call intercom probe_ip_access_configuration configuration.address=contr
 axis api call intercom set_ui_feedback highlevel_feedbacks=AccessGranted text=Welcome \
   'led_feedbacks=[{"led": "stripe", "value_on": "green"}]' --device front-door
 axis api call intercom subscribe_websocket --device front-door
+
+axis api call call_service make_call to=sip:6002@example.com --device front-door
+axis api call call_service get_call_statuses --device front-door
+axis api call call_service set_sip_account id=sip_account_0 caller_id="Front door" \
+  --device front-door
+axis api call call_service set_audio_codecs 'codecs=[{"name": "opus"}, {"name": "PCMU"}]' \
+  --device front-door
 ```
 
 - A value is `NAME=VALUE`. The last part of a name is enough when only one value has
@@ -1544,9 +1555,13 @@ axis api call intercom subscribe_websocket --device front-door
   `subscribe_` prints what it follows until Ctrl-C. Any other one asks first, or needs
   `--yes` in scripts, and is sent once to the saved device. If its answer is lost, the
   outcome is reported as unknown: read the device before trying again.
+- A method that starts with `set_` or `update_` keeps what is left out. When Axis does
+  not document that the device does, as for accounts, tones and VMS calls, what the
+  device has is read first and sent along.
 - Only passwords are hidden in what is shown, as `[redacted]`. Settings that were
   read with `--json` can be edited and written again: a hidden password is left out,
-  so the device keeps the one that it has.
+  so the device keeps the one that it has. A list is always written whole, so a
+  password in it has to be written again, or the list left out.
 - The device decides what it accepts, and its reason for refusing is shown.
 - `inject_tag` and `inject_key_sequence` can open a door or make a call.
 

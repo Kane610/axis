@@ -531,9 +531,13 @@ than one call at a time, or a layout that shows what a list of values cannot.
 - The name of a method says what it does. `get_` only reads the device, `subscribe_`
   follows it, and any other one changes it or makes it do something, and is sent with
   `api_request_once`. A test compares the names with how the methods are sent.
-- A method that starts with `set_` or `update_` and takes an object belongs to the
-  `get_` method that returns the same type: it reads the current values. What is left
-  out of the object has to keep its value on the device.
+- A method that starts with `set_` or `update_` belongs to the `get_` method with the
+  rest of its name: it reads the current values. When that one needs an ID, the one in
+  plural that returns all of them by their ID is used, and `id` says which one.
+- What is left out of an object keeps its value. An `update_` method sends only what
+  is given, as the device does the rest. For a `set_` method the object is read first,
+  and what is given is put on top of it, unless Axis documents that the device keeps
+  what is left out. Then name it in `_KEEP_THE_REST` in that module.
 - Explain a method, an object and a field where they are declared in the library. That
   is the help that both frontends show.
 
