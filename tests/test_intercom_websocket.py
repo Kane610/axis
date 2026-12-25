@@ -211,21 +211,25 @@ async def test_supported_events(server: Server, intercom: IntercomHandler) -> No
 @pytest.mark.parametrize(
     ("message", "error"),
     [
-        ('{"error": {"code": -32700, "message": "Unknown topic"}}', ApiError),
-        ('{"error": {}}', ApiError),
-        ("text", ResponseError),
-        ("[]", ResponseError),
+        (
+            '{"error": {"code": -32700, "message": "Unknown topic"}}',
+            ApiError(-32700, "Unknown topic"),
+        ),
+        ('{"error": {"code": "ter:NotSupported"}}', ApiError("ter:NotSupported", "")),
+        ('{"error": {}}', ApiError(0, "")),
+        ("text", ResponseError("Invalid VAPIX service response")),
+        ("[]", ResponseError("Invalid VAPIX service response")),
     ],
 )
 async def test_refused_subscription(
-    server: Server, intercom: IntercomHandler, message: str, error: type[Exception]
+    server: Server, intercom: IntercomHandler, message: str, error: Exception
 ) -> None:
     """A subscription that the device refuses says why."""
     server.send = [message]
     async with intercom.subscribe_websocket() as notifications:
-        with pytest.raises(error) as raised:
+        with pytest.raises(type(error)) as raised:
             await anext(notifications)
-    assert type(raised.value) is error
+    assert repr(raised.value) == repr(error)
 
 
 def test_messages_without_content() -> None:

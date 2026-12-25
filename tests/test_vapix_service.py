@@ -109,6 +109,21 @@ def test_type_keeps_what_it_does_not_know() -> None:
     }
 
 
+def test_field_that_is_declared_wrong() -> None:
+    """A field that cannot be None would be converted as something else."""
+
+    @dataclass
+    class Wrong(ServiceType):
+        """A type with a list that has to be there."""
+
+        names: list[str] = named("Names")
+
+    with pytest.raises(
+        TypeError, match="names has to be declared as something or None"
+    ):
+        Wrong.decode({"Names": ["a"]})
+
+
 async def test_call(http_route_mock, service: Service) -> None:
     """The method is the only field, and arguments that are None are left out."""
     route = http_route_mock.post("/vapix/test").respond(json={"Done": True})
@@ -224,10 +239,12 @@ async def test_other_errors_stay_what_they_are(
         ),
         ({"Fault": "env:Receiver", "FaultCode": 1}, "env:Receiver", ""),
         ({**FAULT, "FaultMsg": ""}, "ter:InvalidArgVal", "Invalid argument"),
+        ({"Fault": "", "FaultMsg": "Too loud"}, 400, "Too loud"),
+        ({"Fault": None}, 400, ""),
     ],
 )
-def test_fault_without_details(body: object, code: str, message: str) -> None:
-    """The most exact code and text that the device filled in are used."""
+def test_fault_without_details(body: object, code: str | int, message: str) -> None:
+    """The most exact code and text are used, and the HTTP status without a code."""
     error = HttpError(400)
     error.body = json.dumps(body).encode()
     fault = read_fault(error)
