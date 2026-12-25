@@ -246,6 +246,47 @@ test("summarises each source's latest event beyond the rolling history", () => {
   expect(controller.selection).toBeNull();
 });
 
+test("makes a file of what the view has, oldest first, one event on each line", () => {
+  const connection = new AxisConnection(vi.fn());
+  const start = vi
+    .spyOn(connection, "startEvents")
+    .mockImplementation(() => {});
+  const controller = new EventsController(connection, vi.fn(), () => {});
+  controller.show("A");
+  const { onEvent: event } = start.mock.calls[0][1];
+  const rare = { topic: "rare/1", topic_base: "rare", state: "1" };
+  const other = { topic: "rare/2", topic_base: "rare", data: { note: "a\nb" } };
+  event({ topic: "rare/1", topic_base: "rare", state: "0" });
+  event(rare);
+  event(other);
+  event({ topic: "often/0" });
+  expect(controller.file("rare")).toBe(
+    [
+      "[",
+      `${JSON.stringify({ topic: "rare/1", topic_base: "rare", state: "0" })},`,
+      `${JSON.stringify(rare)},`,
+      JSON.stringify(other),
+      "]",
+      "",
+    ].join("\n"),
+  );
+  expect(JSON.parse(controller.file(null))).toHaveLength(4);
+  // The latest event from each source stays when others fill the log.
+  for (let index = 0; index < 1000; index++)
+    event({ topic: "often/0", state: String(index) });
+  expect(controller.newestFirst("rare")).toEqual([]);
+  expect(JSON.parse(controller.file("rare"))).toEqual([rare, other]);
+  const all = JSON.parse(controller.file(null));
+  expect(all).toHaveLength(1002);
+  expect(all.slice(0, 3)).toEqual([
+    rare,
+    other,
+    { topic: "often/0", state: "0" },
+  ]);
+  expect(all.at(-1)).toEqual({ topic: "often/0", state: "999" });
+  expect(JSON.parse(controller.file("unseen"))).toEqual([]);
+});
+
 test("names sources and describes the library's reading", () => {
   expect(eventSourceLabel({ source: "port", id: "1" })).toBe("Port 1");
   expect(eventSourceLabel({ id: "2" })).toBe("Source 2");

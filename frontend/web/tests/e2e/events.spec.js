@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { openApp, select, viewStatus } from "./helpers.js";
 
@@ -22,6 +23,7 @@ test("shows live events only while the Events view is open and resumes on reconn
   await dialog.getByRole("button", { name: "View all events" }).click();
   const log = page.getByRole("dialog", { name: "All events" });
   await expect(log.getByText("No events received yet.")).toBeVisible();
+  await expect(log.getByRole("button", { name: "Download" })).toHaveCount(0);
   await log.getByRole("button", { name: "Close" }).click();
   stream.socket.send(JSON.stringify({ id: stream.id, type: "events/ready" }));
   await expect(dialog.getByText("Live events")).toBeVisible();
@@ -226,4 +228,57 @@ test("groups live events by topic base and opens updating event histories", asyn
   await expect(
     list.getByRole("button", { name: "View all events" }),
   ).toBeFocused();
+});
+
+test("saves the event log, and one topic's events, as a file", async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 24, 22, 54, 10));
+  const { requests } = await openApp(page);
+  await select(page, "A", requests, 1);
+  const dialog = page.getByRole("dialog", { name: "Camera A" });
+  await dialog.getByRole("button", { name: "Events", exact: true }).click();
+  await expect.poll(() => requests.length).toBe(2);
+  const stream = requests[1];
+  const send = (result) =>
+    stream.socket.send(
+      JSON.stringify({ id: stream.id, type: "events/event", result }),
+    );
+  stream.socket.send(JSON.stringify({ id: stream.id, type: "events/ready" }));
+  const port = {
+    topic_base: "tns1:Device/tnsaxis:IO/Port",
+    topic: "tns1:Device/tnsaxis:IO/Port",
+    state: "1",
+  };
+  const pin = {
+    topic_base: "unknown",
+    topic: "tns1:Device/tnsaxis:Intercom/KeyPin",
+    data: { values: { KeyPin: "åäö <1>" } },
+  };
+  send(port);
+  send(pin);
+  const save = async (log) => {
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      log.getByRole("button", { name: "Download events" }).click(),
+    ]);
+    const text = await readFile(await download.path(), "utf8");
+    return { name: download.suggestedFilename(), events: JSON.parse(text) };
+  };
+  await dialog.getByRole("button", { name: "View all events" }).click();
+  const all = page.getByRole("dialog", { name: "All events" });
+  await expect(all.locator(".log li")).toHaveCount(2);
+  expect(await save(all)).toEqual({
+    name: "camera-a-events-2026-12-24T22-54-10.json",
+    events: [port, pin],
+  });
+  await all.getByRole("button", { name: "Close" }).click();
+  await dialog.getByRole("button", { name: "Intercom Key Pin" }).click();
+  expect(
+    await save(page.getByRole("dialog", { name: "Intercom Key Pin" })),
+  ).toEqual({
+    name: "camera-a-intercom-key-pin-events-2026-12-24T22-54-10.json",
+    events: [pin],
+  });
+  expect(requests).toHaveLength(2);
 });
