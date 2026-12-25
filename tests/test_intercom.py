@@ -39,6 +39,7 @@ from .intercom_fixtures import (
     FEEDBACK,
     KEY_SEQUENCE,
     PROBE,
+    REAL_CONFIGURATION,
     SERVER_REPORT,
     TAG,
 )
@@ -326,6 +327,20 @@ def test_every_documented_field_has_a_type() -> None:
     assert reader is not None
     assert reader.protocol == models.AccessControlIntegrationProtocol.WIEGAND
     assert reader.sensitive_pin_event_enabled is True
+
+
+def test_settings_of_a_real_intercom() -> None:
+    """An intercom has settings that Axis does not document, and gets them all back."""
+    configuration = Configuration.decode(REAL_CONFIGURATION)
+    assert unread(configuration) == [
+        "Configuration.ExternalOSDPConfiguration",
+        "CardReaderConfiguration.EntryListConfiguration",
+        "PinConfiguration.automaticPinMode",
+        "CallButtonConfiguration.name",
+        "CallButtonConfiguration.niceName",
+        "CallButtonConfiguration.callButtonIdleBehavior",
+    ]
+    assert configuration.encode() == REAL_CONFIGURATION
 
 
 async def test_typed_replies(

@@ -106,6 +106,41 @@ test("settings that cannot be read again are not changed until they are", async 
   await expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
 });
 
+test("a setting that the intercom does not report says so", async ({
+  page,
+}) => {
+  // The answer of a real one. Without a word, these would look empty or turned off.
+  const configuration = intercom["settings-of-a-real-intercom"];
+  await openSample(page, {
+    "device/read": { ...intercom["device/read"], configuration },
+  });
+  await openIntercom(page, "Calls and sounds");
+  const calls = page.getByRole("dialog", { name: "Calls and sounds" });
+  const clip = calls.getByLabel("Audio clip").first();
+  await expect(clip).toHaveValue("");
+  await expect(clip).toHaveAttribute("placeholder", "Not reported");
+  await expect(
+    calls.getByRole("checkbox", { name: /Not reported/ }),
+  ).toHaveCount(0);
+  await calls.getByRole("button", { name: "Cancel" }).click();
+
+  const list = page.getByRole("dialog", { name: "intercom", exact: true });
+  await list.getByRole("button", { name: /^Card types/ }).click();
+  const cards = page.getByRole("dialog", { name: "Card types and card data" });
+  await expect(
+    cards.getByRole("checkbox", {
+      name: "Include card IDs and numbers in events · Not reported",
+    }),
+  ).not.toBeChecked();
+  await expect(
+    cards.getByRole("group", { name: "Card types that are read" }),
+  ).toContainText("Not reported");
+  await expect(cards.getByLabel("Card data").last()).toHaveAttribute(
+    "placeholder",
+    "Not reported",
+  );
+});
+
 test("a running change keeps its dialog open", async ({ page }) => {
   const { sent, dialog } = await open(
     page,

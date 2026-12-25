@@ -100,6 +100,23 @@ test("settings send only what was changed, and a list whole", () => {
   });
 });
 
+test("a change keeps what a real intercom has and Axis does not document", () => {
+  const configuration = sample["settings-of-a-real-intercom"];
+  const [button] = configuration.CallButtonConfigurations;
+  expect(button.niceName).toBe("CallButton");
+  expect(
+    sent(
+      "calls",
+      { "CallButtonConfigurations.0.suppressionMode": "NeverHangUp" },
+      { ...data, configuration },
+    ),
+  ).toEqual({
+    Configuration: {
+      CallButtonConfigurations: [{ ...button, suppressionMode: "NeverHangUp" }],
+    },
+  });
+});
+
 test("a number has to be whole and within the limits, the device's before ours", () => {
   const path = "CardReaderConfiguration.PinConfiguration.pinLength";
   expect(() => sent("wiring", { [path]: "33" })).toThrow(

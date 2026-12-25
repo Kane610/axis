@@ -124,14 +124,15 @@ them, such as the other party of a call:
 | `CALL_DTMF` | The call in which a code was entered; `event.id` is the DTMF event |
 | `CALL_NETWORK_QUALITY` | The device's `WarningLevel` for a call |
 | `CALL_INCOMING_VIDEO`, `INTERCOM_INCOMING_VIDEO` | The device's `VideoRelay` for a call |
-| `INTERCOM_CALL_STATE`, `INTERCOM_CALL_SESSION` | The state of a call, with the contact in `event.values` |
-| `INTERCOM_MAIN_STATE` | A `MainState`: idle, keying, or in conversation, with `Presence` in `event.values` |
+| `INTERCOM_CALL_STATE`, `INTERCOM_CALL_SESSION` | A `CallState`, with the contact and the reason in `event.values`. The first also has `TriggerSource`, which is `Button` for the call button |
+| `INTERCOM_MAIN_STATE` | A `MainState`: idle, keying, or in conversation, which starts when a call is made, with `Presence` in `event.values` |
 | `INTERCOM_KEYPAD_STATE` | A `KeypadState`: what the keypad waits for |
 | `INTERCOM_KEY_PIN` | The code that was entered |
 | `INTERCOM_RFID`, `INTERCOM_RFID_LONG` | The ID of a card, and of a card that is held longer, with its number and type in `event.values` |
 | `INTERCOM_ENTRY_LIST_GRANTED`, `_DENIED`, `_CUSTOM` | The ID of the credential in the entry list |
 | `INTERCOM_DOOR_STATE` | `0` or `1` |
-| `INTERCOM_CONFIGURATION_CHANGED`, `INTERCOM_RFID_UART` | None; the event itself is the message |
+| `INTERCOM_RFID_UART` | The device's `UARTbusy`, `0` when it is not |
+| `INTERCOM_CONFIGURATION_CHANGED` | None; the event itself is the message |
 
 The device leaves codes, card IDs and card numbers empty in its events, unless
 `SensitivePINEventEnabled` and `SensitiveRFIDEventEnabled` are on in its intercom
@@ -162,7 +163,9 @@ No call comes if the button is turned off or has nobody to call. The topics and
 their values come from the event declarations of a real intercom and from the
 [Call service](https://developer.axis.com/vapix/intercom/call-service-api/) and
 [Intercom service](https://developer.axis.com/vapix/intercom/intercom-service/)
-documentation. No call has been followed on a real device yet.
+documentation. A call from the button of a real intercom gave the states calling,
+active and idle in `INTERCOM_CALL_STATE` and `INTERCOM_CALL_SESSION`. The other
+events of a call have not been followed on a real device yet.
 
 ### Intercom service
 
@@ -198,7 +201,8 @@ await intercom.set_ui_feedback(highlevel_feedbacks=[UIHighLevelFeedback.ACCESS_G
 - Nothing is read when the device is initialized. Each method contacts the device,
   and `intercom.supported` tells whether the device lists the service.
 - A field that is `None` was not sent by the device, or is left out of a call. A
-  field that the library does not know is in `other`, and is sent back.
+  field that the library does not know is in `other`, and is sent back. A real
+  intercom has some that Axis does not document, such as `EntryListConfiguration`.
 - Fields hold the device's own text. The enumerations in `axis.models.intercom`
   name the values that Axis documents, and `get_service_capabilities()` tells
   which of them the device supports.
@@ -221,9 +225,10 @@ async with intercom.subscribe_websocket(
         print(notification)
 ```
 
-The implementation follows the documentation and has not been tested on a real
-device yet. The documentation does not say how the WebSocket is signed in to. The
-library uses the same login as for the device's other addresses.
+Reading the settings and following events have been tried on a real intercom. The
+other methods follow the documentation only. It does not say how the WebSocket is
+signed in to: the library uses the same login as for the device's other addresses,
+which that intercom accepted.
 
 ### Call service
 

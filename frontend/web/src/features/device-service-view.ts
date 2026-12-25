@@ -337,8 +337,16 @@ export class DeviceServiceView {
       this.state.drafts[block.id]?.[field.path] ?? fieldText(field, source);
     const type = (value: string) =>
       this.service.type(block.id, field.path, value);
+    // Left out by the device, which is something else than empty or turned off.
+    const missing = !isNew && (readPath(source, field.path) ?? null) === null;
+    const placeholder = missing ? "Not reported" : nothing;
+    // A box has no room for it, so it stands after the label.
+    const hint = joinFacts(
+      field.hint,
+      missing && field.kind === "switch" && "Not reported",
+    );
     const label = html`<span
-      >${field.label}${field.hint ? html` <span class="meta">· ${field.hint}</span>` : nothing}</span
+      >${field.label}${hint ? html` <span class="meta">· ${hint}</span>` : nothing}</span
     >`;
     switch (field.kind) {
       case "switch":
@@ -369,7 +377,7 @@ export class DeviceServiceView {
         </label>`;
       }
       case "set":
-        return this.set(field, text, data, type);
+        return this.set(field, text, data, missing, type);
       case "names":
       case "json":
         return html`<label
@@ -377,6 +385,7 @@ export class DeviceServiceView {
           <textarea
             rows=${Math.min(20, Math.max(3, text.split("\n").length))}
             spellcheck="false"
+            placeholder=${placeholder}
             .value=${text}
             @input=${(event: Event) => type(inputText(event))}
           ></textarea>
@@ -391,6 +400,7 @@ export class DeviceServiceView {
             step="1"
             min=${limits?.min ?? field.min ?? nothing}
             max=${limits?.max ?? field.max ?? nothing}
+            placeholder=${placeholder}
             .value=${text}
             @input=${(event: Event) => type(inputText(event))}
           />
@@ -416,6 +426,7 @@ export class DeviceServiceView {
             type="text"
             autocomplete="off"
             list=${suggestions.length ? list : nothing}
+            placeholder=${placeholder}
             .value=${text}
             @input=${(event: Event) => type(inputText(event))}
           />
@@ -436,6 +447,7 @@ export class DeviceServiceView {
     field: ServiceField & { kind: "set" | "choice" },
     text: string,
     data: JsonObject,
+    missing: boolean,
     type: (value: string) => void,
   ) {
     const chosen = text.split("\n").filter(Boolean);
@@ -446,6 +458,7 @@ export class DeviceServiceView {
     return html`<fieldset>
       <legend>${field.label}</legend>
       ${field.hint ? html`<p class="meta">${field.hint}</p>` : nothing}
+      ${missing ? html`<p class="meta">Not reported</p>` : nothing}
       ${[...known, ...other].map(
         ({ value, label }) =>
           html`<label

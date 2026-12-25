@@ -48,7 +48,7 @@ class AttributeType(enum.StrEnum):
 
 
 class CallDirection(enum.StrEnum):
-    """Who made a call."""
+    """Who made a call. ``EventTopic.INTERCOM_CALL_SESSION`` has ``Out`` instead."""
 
     INCOMING = "Incoming"
     OUTGOING = "Outgoing"

@@ -41,6 +41,7 @@ from tests.intercom_fixtures import (
     KEY_SEQUENCE,
     PROBE,
     READERS,
+    REAL_CONFIGURATION,
     SERVER_REPORT,
     TAG,
 )
@@ -636,6 +637,7 @@ async def test_the_web_client_uses_the_same_methods_and_answers(
         "door-probe": PROBE,
         "last-card": {"Tag": TAG},
         "last-keys": KEY_SEQUENCE,
+        "settings-of-a-real-intercom": REAL_CONFIGURATION,
     }
     assert _sample(service) == {
         "reads": sorted(entry.reads),

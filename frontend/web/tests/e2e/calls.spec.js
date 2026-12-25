@@ -116,6 +116,7 @@ test("an account is added, and a refused one can be corrected", async ({
   await expect(form.getByLabel("Use the account")).toBeChecked();
   // Nothing is reported about an account that does not exist yet.
   await expect(form.getByText("Not reported")).toHaveCount(0);
+  await expect(form.getByPlaceholder("Not reported")).toHaveCount(0);
   await form.getByLabel("Set up calls with").selectOption("TCP");
   await form.getByLabel("Set up calls with").selectOption("Not set");
   await form.getByLabel(/^User ID/).fill("1");

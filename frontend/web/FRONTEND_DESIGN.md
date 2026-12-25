@@ -533,11 +533,14 @@ settings and methods than fit in one view. Its interface dialog shows what the
 device tells about itself, then a list of groups that each open a child dialog, then
 the raw data. Keep the groups fewer than ten, so the list needs no search field.
 
-- A group with settings shows what the device has. Save sends only what was
-  changed, except that a list is sent whole, since the service replaces it. Then it
-  goes back to the list of groups, which says that the settings are saved, and
-  reads them again. When the device refuses, or its answer is lost, the group stays
-  open with what was typed, and the settings are read again as well.
+- A group with settings shows what the device has. A setting that the device leaves
+  out says "Not reported", in its field or after the label of a box, instead of
+  looking empty or turned off. A form for something new does not say it.
+- Save sends only what was changed, except that a list is sent whole, since the
+  service replaces it. Then the dialog goes back to the list of groups, which says
+  that the settings are saved, and reads them again. When the device refuses, or
+  its answer is lost, the group stays open with what was typed, and the settings
+  are read again as well.
 - A group can also call methods, each in a form of its own, and shows what the
   device answered under it. Enter sends a form that only reads. One that changes
   the device or makes it do something is sent only with its button.

@@ -1015,6 +1015,16 @@ export const SCREENS = [
     },
   ],
   [
+    "intercom card types that are not reported",
+    (page) => openIntercom(page, "Card types and card data"),
+    {
+      "device/read": {
+        ...intercom["device/read"],
+        configuration: intercom["settings-of-a-real-intercom"],
+      },
+    },
+  ],
+  [
     "intercom cards and keys",
     async (page) => {
       await openIntercom(page, "Cards and keys");
