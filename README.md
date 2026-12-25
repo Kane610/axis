@@ -1535,6 +1535,10 @@ library raises one of these classes with a message instead of a status.
 
 `EventInstance.source` and `EventInstance.data` are typed containers (`EventInstanceSource` and `EventInstanceData`) built from `SimpleItemInstance` payloads.
 
+Each item lists the values that an event can have. A device can give a value a name, such as "Call button" for input port 0: `values` then has `"0"`, and `value_names` has `{"0": "Call button"}`.
+
+`event_instances.get_expected_events_per_topic()` makes one event for each declared source, with the ID that its real events have. They are all inactive, as a declaration says what can be sent and not what the state is.
+
 For compatibility with integrations that still need the historical raw payload shape, `EventInstance` also exposes:
 
 - `raw_source`: returns `{}` or a dict or a list of dicts.

@@ -1356,6 +1356,7 @@ test("event instance buttons open a separate definition modal", async ({
             nice_name: "Sensor",
             value_type: "xsd:int",
             values: ["0", "1"],
+            value_names: { 0: "Call button" },
             is_property_state: false,
           },
           {
@@ -1427,7 +1428,10 @@ test("event instance buttons open a separate definition modal", async ({
     .filter({ has: page.getByRole("heading", { name: "Sources" }) });
   await expect(sources).toContainText("Sensor");
   await expect(sources).toContainText("xsd:int");
-  await expect(sources.locator("dd ul li")).toHaveText(["0", "1"]);
+  await expect(sources.locator("dd ul li")).toHaveText([
+    "0 · Call button",
+    "1",
+  ]);
   await expect(sources).toContainText("channel");
   await expect(
     eventDialog

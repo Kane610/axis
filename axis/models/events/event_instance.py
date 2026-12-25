@@ -1,6 +1,6 @@
 """Models for the VAPIX Event Service GetEventInstances SOAP operation."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import enum
 from typing import Any, Self
 
@@ -13,9 +13,11 @@ from .event import (
     EVENT_SOURCE_IDX,
     EVENT_TOPIC,
     EVENT_VALUE,
+    TOPIC_TO_INACTIVE_STATE,
     Event,
     EventOperation,
     EventTopic,
+    is_tripped,
     traverse,
 )
 
@@ -77,6 +79,17 @@ def _as_dict(data: object) -> dict[str, Any]:
     return {}
 
 
+def _value_and_name(raw: object) -> tuple[str, str]:
+    """Read a declared value and its display name, or "" when it has none.
+
+    ``<Value NiceName="Call button">0</Value>`` is parsed into a dictionary, and
+    a value without a name into its text.
+    """
+    if isinstance(raw, dict):
+        return str(raw.get("#text", "")), str(raw.get("@NiceName", ""))
+    return "" if raw is None else str(raw), ""
+
+
 @dataclass(frozen=True)
 class EventInstanceSimpleItem:
     """Name, display name, value type, and values of one event simple item."""
@@ -86,25 +99,25 @@ class EventInstanceSimpleItem:
     value_type: str = ""
     values: tuple[str, ...] = ()
     is_property_state: bool = False
+    value_names: dict[str, str] = field(default_factory=dict, hash=False)
+    """Display names of the values that have one, such as {"0": "Call button"}."""
 
     @classmethod
     def from_raw(cls, data: object) -> Self:
         """Decode a raw simple-item payload into a typed item."""
         item = _as_dict(data)
         raw_values = item.get("Value", "")
-        if isinstance(raw_values, list):
-            values = tuple(str(value) for value in raw_values)
-        elif raw_values in (None, ""):
-            values = ()
-        else:
-            values = (str(raw_values),)
+        if not isinstance(raw_values, list):
+            raw_values = [] if raw_values in (None, "") else [raw_values]
+        values = [_value_and_name(value) for value in raw_values]
 
         return cls(
             name=str(item.get("@Name", "")),
             nice_name=str(item.get("@NiceName", "")),
             value_type=str(item.get("@Type", "")),
-            values=values,
+            values=tuple(value for value, _ in values),
             is_property_state=item.get("@isPropertyState") == "true",
+            value_names={value: name for value, name in values if name},
         )
 
     @property
@@ -120,9 +133,13 @@ class EventInstanceSimpleItem:
             "@Type": self.value_type,
         }
         if self.values:
-            data["Value"] = (
-                self.values[0] if len(self.values) == 1 else list(self.values)
-            )
+            values = [
+                {"@NiceName": self.value_names[value], "#text": value}
+                if value in self.value_names
+                else value
+                for value in self.values
+            ]
+            data["Value"] = values[0] if len(values) == 1 else values
         if self.is_property_state:
             data["@isPropertyState"] = "true"
         return {key: value for key, value in data.items() if value != ""}
@@ -225,18 +242,20 @@ def _extract_source_values(source: EventInstanceSource) -> tuple[str, list[str]]
     return source.name, list(source.values)
 
 
-def _extract_data_value(data: EventInstanceData) -> str:
-    """Extract a representative state value from data definition.
+def _inactive_state(topic: str, item: EventInstanceSimpleItem | None) -> str:
+    """Return the state of an event for which nothing has happened yet.
 
-    Prefer the "active" item when available to align with Event._decode_from_bytes().
+    A declaration lists the values that can be sent, not the current one, so
+    this is the first of them that reads as inactive. Without such a value it is
+    the topic's inactive state, or "0".
     """
-    return data.state_value
-
-
-TOPIC_TO_INACTIVE_STATE = {
-    EventTopic.LIGHT_STATUS.value: "OFF",
-    EventTopic.RELAY.value: "inactive",
-}
+    topic_base = EventTopic(topic)
+    if item is not None:
+        for value in item.values:
+            # Read it as the event does, which is made without the item's name.
+            if value and not is_tripped(value, topic_base, ""):
+                return value
+    return TOPIC_TO_INACTIVE_STATE.get(topic_base, "0")
 
 
 class EventProtocol(enum.StrEnum):
@@ -245,11 +264,6 @@ class EventProtocol(enum.StrEnum):
     METADATA_STREAM = "metadata_stream"
     WEBSOCKET = "websocket"
     MQTT = "mqtt"
-
-
-def _default_inactive_state(topic: str) -> str:
-    """Return a default inactive state for expected event synthesis."""
-    return TOPIC_TO_INACTIVE_STATE.get(topic, "0")
 
 
 @dataclass(frozen=True)
@@ -339,13 +353,10 @@ class EventInstance(ApiItem):
     def to_events(self) -> list[Event]:
         """Create initial normalized events for the sources declared by this topic.
 
-        Topics are preserved exactly as declared, and an empty data value is replaced
-        by the topic's default inactive state.
+        Topics are preserved exactly as declared, and every event starts inactive.
         """
         source_name, source_values = _extract_source_values(self.source)
-        state_value = _extract_data_value(self.data)
-        if state_value == "":
-            state_value = _default_inactive_state(self.topic)
+        state_value = _inactive_state(self.topic, self.data.state_item)
 
         return [
             Event.decode(
