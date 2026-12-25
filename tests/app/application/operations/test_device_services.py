@@ -109,6 +109,27 @@ async def test_read_hides_only_passwords(
     )
 
 
+async def test_a_login_that_changes_meanwhile_is_still_hidden(
+    record: DeviceRecord, intercom: MagicMock
+) -> None:
+    """The answer has the login that was used, not the one that is saved now."""
+
+    async def answer(*_: object, **__: object) -> dict[str, object]:
+        record.config.password = "saved-meanwhile"
+        return {"Note": f"uses {LOGIN}"}
+
+    intercom.call.side_effect = answer
+    intercom.get_supported_events = AsyncMock(side_effect=answer)
+    hidden = {"Note": "uses [redacted]"}
+    for operation, *arguments in (
+        (operations.read_device_service, "intercom", "GetLastTag"),
+        (operations.change_device_service, "intercom", "KeepAliveReader"),
+        (operations.read_intercom_events,),
+    ):
+        record.config.password = LOGIN
+        assert await operation(record, *arguments) == hidden
+
+
 @pytest.mark.parametrize(
     ("operation", "service", "method", "arguments", "message"),
     [
@@ -213,18 +234,48 @@ async def test_hidden_password_is_put_back(
     )
 
 
+@pytest.mark.parametrize(
+    ("known", "sent", "kept"),
+    [
+        (ACCESS, ACCESS, True),
+        (ACCESS, {"VerifyCertificate": True}, True),
+        ({**ACCESS, "Scheme": None}, {**ACCESS, "Scheme": ""}, True),
+        ({**ACCESS, "VerifyCertificate": False}, {"VerifyCertificate": False}, True),
+        (ACCESS, {**ACCESS, "Address": "other"}, False),
+        (ACCESS, {**ACCESS, "Username": "other"}, False),
+        ({**ACCESS, "Scheme": "https"}, {**ACCESS, "Scheme": "http"}, False),
+        ({**ACCESS, "VerifyCertificate": True}, {"VerifyCertificate": False}, False),
+    ],
+)
 async def test_hidden_password_of_the_door_controller(
-    record: DeviceRecord, intercom: MagicMock
+    record: DeviceRecord,
+    intercom: MagicMock,
+    known: dict[str, Any],
+    sent: dict[str, Any],
+    kept: bool,
 ) -> None:
-    """The connection can be tried again without writing the password."""
-    intercom.call.side_effect = [{"Configuration": CONFIGURATION}, {"Status": "OK"}]
-    await operations.change_device_service(
+    """A connection can be tried again without the password, if it is the same one.
+
+    It has to be written again when it would go to another address or user, or could
+    go to anybody, as for the login of the device itself.
+    """
+    configuration = {"CardReaderConfiguration": {"IPAccessConfiguration": known}}
+    intercom.call.side_effect = [{"Configuration": configuration}, {"Status": "OK"}]
+    change = operations.change_device_service(
         record,
         "intercom",
         "ProbeIPAccessConfiguration",
-        {"IPAccessConfiguration": {**ACCESS, "Password": "[redacted]"}},
+        {"IPAccessConfiguration": {**sent, "Password": "[redacted]"}},
     )
-    assert intercom.call.await_args.args[1] == {"IPAccessConfiguration": ACCESS}
+    if kept:
+        await change
+        assert intercom.call.await_args.args[1] == {
+            "IPAccessConfiguration": {**sent, "Password": "door-secret"}
+        }
+    else:
+        with pytest.raises(OperationError, match="Write the hidden password again"):
+            await change
+        intercom.call.assert_awaited_once_with("GetConfiguration", once=False)
 
 
 @pytest.mark.parametrize(
@@ -251,7 +302,9 @@ async def test_hidden_value_that_the_device_lacks(
 ) -> None:
     """A mark for a hidden value is never written to a device."""
     intercom.call.return_value = {"Configuration": configuration}
-    with pytest.raises(OperationError, match="Write the hidden value again") as raised:
+    with pytest.raises(
+        OperationError, match="Write the hidden password again"
+    ) as raised:
         await operations.change_device_service(
             record, "intercom", "ProbeIPAccessConfiguration", arguments
         )
@@ -263,7 +316,7 @@ async def test_hidden_value_where_none_is_expected(
     record: DeviceRecord, intercom: MagicMock
 ) -> None:
     """A method that takes no password never gets a mark for a hidden value."""
-    with pytest.raises(OperationError, match="Write the hidden value again"):
+    with pytest.raises(OperationError, match="Write the hidden password again"):
         await operations.change_device_service(
             record, "intercom", "InjectKeySequence", {"KeySequence": ["[redacted]"]}
         )
@@ -293,6 +346,25 @@ def test_items_of_a_list_are_found_by_id() -> None:
     }
     assert _restored(["[redacted]"], ["x"], "x", "") == ["x"]
     assert _restored(["[redacted]"], None, "x", "") == ["[redacted]"]
+
+
+def test_logins_at_the_same_server_are_told_apart() -> None:
+    """A password belongs to a user at a server, wherever it stands in the list."""
+
+    def login(user: str, hidden: str = "[redacted]") -> dict[str, str]:
+        return {"Server": "turn", "Username": user, "Password": hidden}
+
+    def restored(new: list[dict[str, str]], *known: dict[str, str]) -> list[str]:
+        items = _restored(new, list(known), "", "")
+        return [item["Password"] for item in items]
+
+    known = login("a", "one"), login("b", "two")
+    assert restored([login("b"), login("a")], *known) == ["two", "one"]
+    assert restored([login("c"), login("b")], *known) == ["[redacted]", "two"]
+    # Nothing tells which of these is meant, unless they are the same.
+    twice = login("a", "one"), login("a", "two")
+    assert restored([login("a")], *twice) == ["[redacted]"]
+    assert restored([login("a")], twice[0], twice[0]) == ["one"]
 
 
 @pytest.mark.parametrize(

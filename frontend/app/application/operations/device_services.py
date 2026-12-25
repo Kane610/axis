@@ -8,7 +8,9 @@ documents it, so what is read can be edited and sent back.
 
 Only passwords are hidden, since the other fields are there to be read and
 changed. A hidden password that is sent back is replaced with what the device
-has at that moment, so it is never lost or written wrong.
+has at that moment, so it is never lost or written wrong. It has to be written
+again when it would go to another address or user, or could go to anybody, as for
+the login of the device itself.
 """
 
 import asyncio
@@ -110,6 +112,13 @@ INTERCOM_TOPICS = tuple(
 """The events that following an intercom asks for, unless others are chosen."""
 
 
+_LOGIN = ("Address", "Scheme", "Server", "Username")
+"""The fields that tell where a password goes, and for whom."""
+
+_IDENTITIES = (("Id",), ("Server", "Username"), ("name",))
+"""The fields that tell the items of a list apart."""
+
+
 def _invalid(message: str) -> OperationError:
     return OperationError(message, kind=ErrorKind.VALIDATION)
 
@@ -146,7 +155,7 @@ async def read_device_service(
         raise _invalid(msg)
     async with _device(record.config) as device:
         reply = await _handler(device, service).call(method, values, once=False)
-        return hide_passwords(reply, record.config.password)
+        return hide_passwords(reply, device.config.password)
 
 
 async def change_device_service(
@@ -161,9 +170,8 @@ async def change_device_service(
     if (action := entry.changes.get(method)) is None:
         msg = f"The {entry.title} has no method {method} that changes the device."
         raise _invalid(msg)
-    password = record.config.password
     async with _device(record.config) as device:
-        handler = _handler(device, service)
+        handler, password = _handler(device, service), device.config.password
         async with asyncio.timeout(RESTART_PREFLIGHT_TIMEOUT):
             await _identity(device)
             if device.vapix.serial_number.strip() != record.serial:
@@ -174,7 +182,10 @@ async def change_device_service(
                 current = place(await handler.call(read, once=False))
                 values = _restored(values, current, password, "")
         if _has_hidden(values):
-            msg = "Write the hidden value again; the device has none to keep."
+            msg = (
+                "Write the hidden password again. It is only kept for the same address "
+                "and user, and not when the check of a certificate is turned off."
+            )
             raise _invalid(msg)
         try:
             async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
@@ -216,6 +227,8 @@ def _restored(new: Any, current: object, password: str, name: str) -> Any:
     """Put back what the device has where a value is still hidden."""
     if isinstance(new, dict):
         old = current if isinstance(current, dict) else {}
+        if _is_another_login(new, old):
+            old = {key: item for key, item in old.items() if not isinstance(item, str)}
         return {
             key: _restored(item, old.get(key), password, key)
             for key, item in new.items()
@@ -231,19 +244,36 @@ def _restored(new: Any, current: object, password: str, name: str) -> Any:
     return new
 
 
+def _is_another_login(new: Arguments, old: Arguments) -> bool:
+    """Return whether a password would go to another address or user, or to anybody.
+
+    A field that is left out keeps its value on the device.
+    """
+    return any(
+        name in new and (new[name] or "") != (old.get(name) or "") for name in _LOGIN
+    ) or (
+        new.get("VerifyCertificate") is False and old.get("VerifyCertificate") is True
+    )
+
+
 def _counterpart(item: object, index: int, known: list[Any]) -> object:
-    """Find an item of a list on the device: by its ID or name, or else its place."""
-    if isinstance(item, dict):
-        for key in ("Id", "Server", "name"):
-            if key in item:
-                return next(
-                    (
-                        old
-                        for old in known
-                        if isinstance(old, dict) and old.get(key) == item[key]
-                    ),
-                    None,
-                )
+    """Find an item of a list on the device: by what tells it apart, or its place.
+
+    An item without a match is new or has another login, so it never gets a password
+    that belongs to another one.
+    """
+    for names in _IDENTITIES:
+        if any(isinstance(old, dict) and names[0] in old for old in known):
+            wanted = item if isinstance(item, dict) else {}
+            same = [
+                old
+                for old in known
+                if isinstance(old, dict)
+                and names[0] in wanted
+                and all(old.get(name) == wanted.get(name) for name in names)
+            ]
+            # Nothing tells two apart that only differ in what is hidden.
+            return same[0] if same and same.count(same[0]) == len(same) else None
     return known[index] if index < len(known) else None
 
 
@@ -278,7 +308,7 @@ async def read_intercom_events(record: DeviceRecord) -> object:
     """Read which events the Intercom service's WebSocket can send."""
     async with _device(record.config) as device:
         return hide_passwords(
-            await device.vapix.intercom.get_supported_events(), record.config.password
+            await device.vapix.intercom.get_supported_events(), device.config.password
         )
 
 
@@ -296,7 +326,6 @@ async def follow_intercom(
     every method that changes something. It goes on until it is cancelled or the
     connection is lost, which raises an error.
     """
-    password = record.config.password
     async with (
         _device(record.config) as device,
         device.vapix.intercom.subscribe_websocket(
@@ -307,7 +336,7 @@ async def follow_intercom(
         if on_ready is not None:
             on_ready()
         async for notification in notifications:
-            emit(_notification(notification, password))
+            emit(_notification(notification, device.config.password))
 
 
 def _notification(
