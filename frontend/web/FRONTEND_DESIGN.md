@@ -541,7 +541,9 @@ A method opens in a dialog of its own:
   values of an object stand in a box that folds, and the one that the method is about
   is open.
 - A method that sets or updates something reads what the device has now, and shows it
-  in the fields. Only what is changed is sent. A value that the device leaves out says
+  in the fields. When it changes one of several things, such as accounts, Start from
+  chooses which one, or a new one. Only what is changed is sent. A value that the
+  device leaves out says
   "Not reported". A password is never read, so its field says that the device keeps
   the one it has.
 - What is typed goes to the server as text. It reads the text and says what is wrong

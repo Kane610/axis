@@ -125,6 +125,7 @@ function renderMethod(
       ${
         method.values.length
           ? html`<fieldset ?disabled=${!connected || methods.running}>
+              ${method.chosen_by ? renderChoice(methods) : nothing}
               ${["", ...Object.keys(method.objects)].map((place) =>
                 renderValues(methods, method, place),
               )}
@@ -170,6 +171,24 @@ function renderMethod(
     ${methods.reply ? renderReply(methods.reply.value) : nothing}
     ${follows ? renderFollowed(methods) : nothing}
   `;
+}
+
+/** Which one to change, of the things that the device has. */
+function renderChoice(methods: InterfaceMethodsController) {
+  return html`<label>
+    Start from
+    ${selector({
+      value: methods.chosen,
+      options: [
+        { value: "", label: "A new one" },
+        ...Object.entries(methods.several).map(([id, item]) => ({
+          value: id,
+          label: joinFacts(id, (item as { name?: string }).name),
+        })),
+      ],
+      onChange: methods.choose,
+    })}
+  </label>`;
 }
 
 /** The values that stand beside each other: arguments, or the fields of an object. */

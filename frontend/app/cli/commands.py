@@ -836,6 +836,11 @@ def api_methods(
                 formatter.write_text(f"{place}: {described.objects[place]}{required}")
             with formatter.indentation():
                 formatter.write_dl(rows)
+    if described.current:
+        formatter.write_paragraph()
+        formatter.write_text(
+            f"A value that is left out keeps what {described.current} reads."
+        )
     click.echo(formatter.getvalue(), nl=False)
 
 

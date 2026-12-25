@@ -13,12 +13,12 @@ from annotationlib import Format
 import ast
 import asyncio
 from collections.abc import Sequence
-from dataclasses import dataclass, field, fields, is_dataclass
+from dataclasses import dataclass, field, fields, is_dataclass, replace
 from functools import cache
 from importlib import import_module
 import inspect
 from itertools import pairwise
-from typing import TYPE_CHECKING, Any, get_type_hints
+from typing import TYPE_CHECKING, Any, get_args, get_type_hints
 
 import orjson
 
@@ -31,8 +31,9 @@ from app.application.operations.connection import (
 )
 from app.application.redaction import REDACTED, _redact_text
 from axis.errors import ApiError, HttpError
+from axis.interfaces.call_service import CallServiceHandler
 from axis.interfaces.intercom import IntercomHandler
-from axis.models.api import JsonObject, JsonType
+from axis.models.api import JsonObject, JsonType, json_fields
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -40,12 +41,18 @@ if TYPE_CHECKING:
     from app.application.records import DeviceRecord
     from axis.device import AxisDevice
 
-INTERFACES: dict[str, type] = {"intercom": IntercomHandler}
+INTERFACES: dict[str, type] = {
+    "call_service": CallServiceHandler,
+    "intercom": IntercomHandler,
+}
 """The interfaces whose methods can be called, by their names in the library.
 
 Reading one of them hides only passwords, since its other fields are there to be read
 and changed, also those that look like login details, such as a user name.
 """
+
+_KEEP_THE_REST = {"set_configuration", "set_sip_configuration"}
+"""Methods that keep what is left out, as Axis documents. An ``update_`` always does."""
 
 _PASSWORDS = ("passphrase", "passwd", "password", "pwd")
 _TAKES = {bool: "true or false", int: "a whole number", str: "text"}
@@ -78,6 +85,8 @@ class InterfaceMethod:
     description: str
     current: str | None
     """The method that reads what this one changes."""
+    chosen_by: str | None
+    """The value that says which one it is, if ``current`` reads several by their ID."""
     required: list[str]
     """The arguments that it cannot do without."""
     values: list[MethodValue] = field(default_factory=list)
@@ -130,20 +139,16 @@ def _arguments_of(handler: type, name: str) -> dict[str, JsonType]:
 def _describe(handler: type, name: str) -> InterfaceMethod:
     """Describe a method by its name, its types and its docstring."""
     function = inspect.unwrap(getattr(handler, name))
+    current, chosen_by = _current(handler, name)
     method = InterfaceMethod(
         name=name,
         kind={"get": "read", "subscribe": "follow"}.get(
             name.partition("_")[0], "change"
         ),
         description=_text(function.__doc__),
-        current=_current(handler, name),
-        required=[
-            argument.name
-            for argument in inspect.signature(
-                function, annotation_format=Format.FORWARDREF
-            ).parameters.values()
-            if argument.default is argument.empty and argument.name != "self"
-        ],
+        current=current,
+        chosen_by=chosen_by,
+        required=_required(handler, name),
     )
     for argument, expected in _arguments_of(handler, name).items():
         _add_values(method, argument, expected, "")
@@ -156,19 +161,34 @@ def _text(docstring: str | None) -> str:
     return "\n\n".join(" ".join(paragraph.split()) for paragraph in paragraphs)
 
 
-def _current(handler: type, name: str) -> str | None:
-    """Find the method that reads the object that a method sets or updates."""
-    if not name.startswith(("set_", "update_")):
-        return None
-    changed = [expected.kind for expected in _arguments_of(handler, name).values()]
-    return next(
-        (
-            other
-            for other in vars(handler)
-            if other.startswith("get_") and _types(handler, other)["return"] in changed
-        ),
-        None,
-    )
+def _required(handler: type, name: str) -> list[str]:
+    function = inspect.unwrap(getattr(handler, name))
+    signature = inspect.signature(function, annotation_format=Format.FORWARDREF)
+    return [
+        argument.name
+        for argument in signature.parameters.values()
+        if argument.default is argument.empty and argument.name != "self"
+    ]
+
+
+def _current(handler: type, name: str) -> tuple[str | None, str | None]:
+    """Find the method that reads what a method sets or updates, by their names.
+
+    When it reads several of them by their ID, that is what chooses one.
+    """
+    verb, _, thing = name.partition("_")
+    if verb in ("set", "update"):
+        one, several = f"get_{thing}", f"get_{thing}s"
+        for argument, expected in _arguments_of(handler, name).items():
+            if hasattr(handler, one) and not _required(handler, one):
+                returned = JsonType.read(_types(handler, one)["return"])
+                if returned[:2] == expected[:2]:
+                    return one, None
+            if hasattr(handler, several) and get_args(
+                _types(handler, several)["return"]
+            ) == (str, expected.kind):
+                return several, f"{argument}.id"
+    return None, None
 
 
 def _add_values(
@@ -187,6 +207,8 @@ def _add_values(
                 _add_values(method, f"{name}.{item}", types[item], notes.get(item, ""))
             return
         kind, note = "json", f"{about} A JSON list of objects with {', '.join(names)}."
+    elif expected.kind is dict:
+        kind = "json"
     elif expected.many:
         kind = "texts"
     elif expected.kind is bool:
@@ -365,6 +387,7 @@ async def call_interface_method(
         call = getattr(device.vapix.interfaces()[interface], name)
         if method.kind == "change":
             await _check_identity(device, record)
+            arguments = await _with_the_rest(device, interface, method, arguments)
             try:
                 async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
                     result = await call(**arguments)
@@ -383,6 +406,38 @@ async def _check_identity(device: AxisDevice, record: DeviceRecord) -> None:
     if device.vapix.serial_number.strip() != record.serial:
         msg = "Connected device identity differs from the saved target."
         raise OperationError(msg, kind=ErrorKind.CONFLICT)
+
+
+async def _with_the_rest(
+    device: AxisDevice,
+    interface: str,
+    method: InterfaceMethod,
+    arguments: dict[str, Any],
+) -> dict[str, Any]:
+    """Put what is given on top of what the device has, if the method replaces it.
+
+    Only then does what is left out keep its value, also a password that is hidden.
+    """
+    name, new = next(iter(arguments.items()), ("", None))
+    if (
+        not isinstance(new, JsonObject)
+        or method.current is None
+        or method.name.startswith("update_")
+        or method.name in _KEEP_THE_REST
+    ):
+        return arguments
+    handler = device.vapix.interfaces()[interface]
+    now = await getattr(handler, method.current)()
+    if method.chosen_by:
+        now = now.get(getattr(new, "id", ""))
+    if now is None:
+        return arguments
+    given = {
+        item.attribute: value
+        for item in json_fields(type(new))
+        if (value := getattr(new, item.attribute)) != item.default
+    }
+    return {name: replace(now, **given, other=now.other | new.other)}
 
 
 def _change_failure(exc: Exception, name: str) -> OperationError:

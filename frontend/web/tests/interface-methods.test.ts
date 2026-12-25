@@ -201,6 +201,50 @@ test("a change starts from what the device has, and sends what is changed", asyn
   expect(calls("device/read")).toHaveLength(1);
 });
 
+test("a change can start from one of several, or make a new one", async () => {
+  const { methods, answers, calls } = await setup();
+  const account: InterfaceMethod = {
+    ...method("update_configuration"),
+    name: "set_sip_account",
+    current: "get_sip_accounts",
+    chosen_by: "account.id",
+    required: ["account"],
+    values: ["account.id", "account.caller_id"].map((name) => ({
+      name,
+      kind: "text",
+      choices: [],
+      description: "",
+    })),
+    objects: { account: "" },
+  };
+  answers[READ] = () => ({ a: { id: "a", caller_id: "Door" } });
+  methods.open("A", account);
+  await vi.waitFor(() => expect(methods.reading).toBe(false));
+  expect(methods.current).toBeNull();
+  methods.type("account.caller_id", "Gate");
+  expect(methods.values).toEqual({ "account.caller_id": "Gate" });
+
+  methods.choose("a");
+  expect(methods.text("account.caller_id")).toBe("Door");
+  methods.type("account.caller_id", "Gate");
+  expect(methods.values).toEqual({
+    "account.id": "a",
+    "account.caller_id": "Gate",
+  });
+  answers[READ] = () => ({ a: { id: "a", caller_id: "Gate" } });
+  await methods.call("A");
+  expect(calls(CHANGE)).toMatchObject([{ values: { "account.id": "a" } }]);
+  // The same one is still chosen, with what it has now.
+  expect(methods).toMatchObject({ chosen: "a", typed: {} });
+  expect(methods.text("account.caller_id")).toBe("Gate");
+
+  answers[READ] = () => ({});
+  await methods.readCurrent("A");
+  expect(methods.current).toBeNull();
+  methods.choose("");
+  expect(methods.values).toEqual({});
+});
+
 test("a refused change keeps what was typed and reads the device again", async () => {
   const { methods, answers, calls } = await setup();
   answers[READ] = () => Promise.reject(new Error("No answer."));

@@ -17,6 +17,11 @@ const methods = [
     ...wire["interface/methods"][0],
     name: `get_sample_${index}`,
   })),
+  {
+    ...wire["interface/methods"][1],
+    name: "set_sample",
+    chosen_by: "configuration.id",
+  },
 ];
 
 const device = (serial, alias, model, host) => ({
@@ -881,6 +886,19 @@ export const SCREENS = [
   [
     "method that changes what the device has",
     (page) => openMethod(page, "update_configuration"),
+  ],
+  [
+    "method that changes one of several",
+    async (page) => {
+      await openMethod(page, "set_sample");
+      await top(page).getByLabel("Start from").selectOption("sample_1");
+    },
+    {
+      "device/method-read": {
+        sample_1: { ...wire["device/method-read"], name: "Main door" },
+        sample_2: {},
+      },
+    },
   ],
   [
     "method, failed read",

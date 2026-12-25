@@ -1094,7 +1094,7 @@ def test_guided_call_offers_the_methods(
         with pytest.raises(click.Abort):
             interactive.guided_arguments(runtime, command)
     output = capsys.readouterr().out
-    assert "Allowed values: intercom" in output
+    assert "Allowed values: call_service, intercom" in output
     assert "10. register_reader  |  Register an application as a reader" in output
 
 

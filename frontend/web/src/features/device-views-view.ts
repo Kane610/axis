@@ -259,6 +259,11 @@ export class DeviceViewsView {
       render: ({ device, connected, result }) =>
         this.firmware.renderFirmware(device, connected, result),
     },
+    call_service: {
+      description:
+        "Make and end calls, and set up SIP accounts and tones, with its methods.",
+      opens: "Opens methods",
+    },
     intercom: {
       description: "Read, change and follow the intercom with its methods.",
       opens: "Opens methods",

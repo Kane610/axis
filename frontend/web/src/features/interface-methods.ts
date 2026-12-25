@@ -63,6 +63,10 @@ export class InterfaceMethodsController {
   typed: Record<string, string> = {};
   /** What the device has now, for a method that changes it; null until it is read. */
   current: Record<string, string> | null = null;
+  /** The things that the device has by their ID, when the method changes one. */
+  several: Record<string, unknown> = {};
+  /** The ID of the one that is changed, or "" for a new one. */
+  chosen = "";
   reading = false;
   readError = "";
   confirming = false;
@@ -85,6 +89,8 @@ export class InterfaceMethodsController {
         "method",
         "typed",
         "current",
+        "several",
+        "chosen",
         "reading",
         "readError",
         "confirming",
@@ -143,6 +149,8 @@ export class InterfaceMethodsController {
     this.method = null;
     this.typed = {};
     this.current = null;
+    this.several = {};
+    this.chosen = "";
     this.reading = false;
     this.readError = "";
     this.confirming = false;
@@ -170,15 +178,32 @@ export class InterfaceMethodsController {
     this.confirming = false;
   }
 
-  /** What is sent: only what differs from what the device has. */
+  /** Start from one of the things that the device has, or from nothing. */
+  choose = (id: string): void => {
+    this.chosen = id;
+    this.typed = {};
+    this.confirming = false;
+    this.showCurrent();
+  };
+
+  private showCurrent(): void {
+    const { method, several, chosen } = this;
+    this.current =
+      method && Object.hasOwn(several, chosen)
+        ? currentTexts(method, several[chosen])
+        : null;
+  }
+
+  /** What is sent: only what differs from what the device has, and which one it is. */
   get values(): Record<string, string> {
-    const { typed } = this;
-    return Object.fromEntries(
-      Object.entries(typed).filter(
-        ([name, text]) =>
-          text !== (this.hidden(name) ? "" : (this.current?.[name] ?? "")),
-      ),
+    const { typed, method, chosen } = this;
+    const which =
+      method?.chosen_by && chosen ? { [method.chosen_by]: chosen } : {};
+    const changed = Object.entries(typed).filter(
+      ([name, text]) =>
+        text !== (this.hidden(name) ? "" : (this.current?.[name] ?? "")),
     );
+    return { ...which, ...Object.fromEntries(changed) };
   }
 
   /** Call the method, or ask first when it changes the device. */
@@ -235,7 +260,11 @@ export class InterfaceMethodsController {
         { interface: name, method: method.current, values: {} },
         false,
       );
-      if (current()) this.current = currentTexts(method, result);
+      if (!current()) return;
+      if (method.chosen_by) {
+        this.several = (result ?? {}) as Record<string, unknown>;
+        this.showCurrent();
+      } else this.current = currentTexts(method, result);
     } catch (error) {
       if (current()) this.readError = (error as Error).message;
     } finally {

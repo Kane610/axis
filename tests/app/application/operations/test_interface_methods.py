@@ -18,6 +18,12 @@ from axis.errors import (
     RequestError,
     ServerError,
 )
+from axis.models.call_service import (
+    AudioCodec,
+    SIPAccount,
+    SIPConfiguration,
+    VMSCallConfiguration,
+)
 from axis.models.intercom import (
     Attribute,
     CallNotification,
@@ -29,6 +35,7 @@ from axis.models.intercom import (
     UiLedFeedback,
 )
 
+from tests.call_service_fixtures import SIP_ACCOUNT
 from tests.intercom_fixtures import CONFIGURATION, REAL_CONFIGURATION
 
 if TYPE_CHECKING:
@@ -44,6 +51,15 @@ def intercom(record: DeviceRecord, device: MagicMock) -> MagicMock:
     device.vapix.serial_number = record.serial
     handler = device.vapix.intercom
     device.vapix.interfaces.return_value = {"intercom": handler}
+    return handler
+
+
+@pytest.fixture
+def calls(record: DeviceRecord, device: MagicMock) -> MagicMock:
+    """Fake the Call service of the saved device."""
+    device.vapix.serial_number = record.serial
+    handler = device.vapix.call_service
+    device.vapix.interfaces.return_value = {"call_service": handler}
     return handler
 
 
@@ -152,6 +168,98 @@ async def test_values_are_read_as_their_type(
         text="20",
         attributes=[Attribute(name="a", value="b")],
     )
+
+
+def test_a_method_knows_what_reads_the_current_values() -> None:
+    """It can be one object, one of several that has an ID, or a whole list."""
+    found = {
+        name: (method.current, method.chosen_by)
+        for interface in INTERFACES
+        for name, method in operations.interface_methods(interface).items()
+        if method.current
+    }
+    assert found == {
+        "set_audio_codecs": ("get_audio_codecs", None),
+        "set_configuration": ("get_configuration", None),
+        "set_dtmf_configuration": ("get_dtmf_configurations", "configuration.id"),
+        "set_dtmf_event": ("get_dtmf_events", "event.id"),
+        "set_dtmf_trigger": ("get_dtmf_triggers", "trigger.id"),
+        "set_sip_account": ("get_sip_accounts", "account.id"),
+        "set_sip_configuration": ("get_sip_configuration", None),
+        "set_vms_call_configuration": ("get_vms_call_configuration", None),
+        "update_configuration": ("get_configuration", None),
+    }
+    values = operations.interface_methods("call_service")["set_sip_configuration"]
+    kinds = {value.name: value.kind for value in values.values}
+    assert kinds["configuration.allowed_users"] == "json"
+    assert kinds["configuration.access_list"] == "texts"
+
+
+@pytest.mark.parametrize(
+    ("given", "sent"),
+    [
+        (
+            {"id": "sip_account_0", "caller_id": "Side door", "password": "[redacted]"},
+            {**SIP_ACCOUNT, "CallerId": "Side door"},
+        ),
+        ({"user_id": "6002"}, {"UserId": "6002"}),
+        ({"id": "gone", "user_id": "6002"}, {"Id": "gone", "UserId": "6002"}),
+    ],
+)
+async def test_what_is_left_out_of_an_account_is_not_lost(
+    record: DeviceRecord, calls: MagicMock, given: dict[str, str], sent: dict[str, Any]
+) -> None:
+    """Axis does not say that a device keeps it, so all of the account is sent."""
+    accounts = {"sip_account_0": SIPAccount.decode(SIP_ACCOUNT)}
+    calls.get_sip_accounts.return_value = accounts
+    calls.set_sip_account.return_value = "sip_account_0"
+    result = await operations.call_interface_method(
+        record, "call_service", "set_sip_account", given, confirmed=True
+    )
+    assert result == "sip_account_0"
+    assert calls.set_sip_account.await_args.kwargs["account"].to_dict() == sent
+
+
+async def test_settings_of_calls_keep_what_is_left_out(
+    record: DeviceRecord, calls: MagicMock
+) -> None:
+    """Only the SIP settings are documented to, and new fields are kept as well."""
+    calls.get_vms_call_configuration.return_value = VMSCallConfiguration(
+        enabled=True, timeout=30, other={"New": 1}
+    )
+    for name, given in (
+        ("set_vms_call_configuration", {"timeout": "60"}),
+        ("set_sip_configuration", {"calling_timeout": "60"}),
+        ("set_audio_codecs", {"codecs": '[{"name": "opus"}]'}),
+        ("make_call", {"to": "VMS_CALL"}),
+    ):
+        await operations.call_interface_method(
+            record, "call_service", name, given, confirmed=True
+        )
+    calls.set_vms_call_configuration.assert_awaited_once_with(
+        configuration=VMSCallConfiguration(enabled=True, timeout=60, other={"New": 1})
+    )
+    calls.set_sip_configuration.assert_awaited_once_with(
+        configuration=SIPConfiguration(calling_timeout=60)
+    )
+    calls.get_sip_configuration.assert_not_called()
+    calls.set_audio_codecs.assert_awaited_once_with(codecs=[AudioCodec("opus")])
+    calls.make_call.assert_awaited_once_with(to="VMS_CALL")
+
+
+async def test_a_hidden_password_in_a_list_has_to_be_written_again(
+    record: DeviceRecord, calls: MagicMock
+) -> None:
+    """A list replaces the whole list on the device, which cannot keep a part of it."""
+    with pytest.raises(OperationError, match="Write the hidden password again"):
+        await operations.call_interface_method(
+            record,
+            "call_service",
+            "set_sip_account",
+            {"sip_proxies": '[{"server": "proxy", "password": "[redacted]"}]'},
+            confirmed=True,
+        )
+    calls.set_sip_account.assert_not_called()
 
 
 UPDATE = "update_configuration"

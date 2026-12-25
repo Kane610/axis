@@ -497,6 +497,8 @@ export type InterfaceMethod = {
   description: string;
   /** The method that reads what this one changes. */
   current: string | null;
+  /** The value that says which one, if `current` reads several by their ID. */
+  chosen_by: string | null;
   required: string[];
   values: MethodValue[];
   /** What each object is that holds some of the values. */

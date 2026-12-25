@@ -327,6 +327,7 @@
       "kind": "read",
       "description": "Read all settings, with the image files if they are asked for.",
       "current": null,
+      "chosen_by": null,
       "required": [],
       "values": [
         {
@@ -343,6 +344,7 @@
       "kind": "change",
       "description": "Change the settings that are set, and leave the others as they are.",
       "current": "get_configuration",
+      "chosen_by": null,
       "required": ["configuration"],
       "values": [
         {
@@ -418,6 +420,7 @@
       "kind": "change",
       "description": "Register an application as a reader, and return the seconds it lasts.\n\nCards from a masked reader are not sent to the access control system, so the application can check them first and send its own with inject_tag. Call keep_alive_reader before the time is out. unmask_if_lost makes the masked readers work again if it is not.",
       "current": null,
+      "chosen_by": null,
       "required": ["reader_id"],
       "values": [
         {
@@ -452,6 +455,7 @@
       "kind": "read",
       "description": "Read the last card, from any reader or from one of them.",
       "current": null,
+      "chosen_by": null,
       "required": [],
       "values": [
         {
@@ -468,6 +472,7 @@
       "kind": "change",
       "description": "Act as if keys were pressed. It can open a door or make a call.\n\nEnd with # for a PIN and with C, the call button, for a call. While the keypad waits for a PIN, KeypadState.PIN_MODE, no end is needed.",
       "current": null,
+      "chosen_by": null,
       "required": ["key_sequence"],
       "values": [
         {
@@ -490,6 +495,7 @@
       "kind": "follow",
       "description": "Follow events, and the calls that others make to the service.\n\ntopics are those of EventTopic, and functions are methods of the service by Axis' names, such as SetUiFeedback. Without them it is all events of the intercom, and all calls that change it or make it do something. The calls are only told here, not in the ordinary event stream.\n\nIterate over the result while the context is open. A lost connection raises RequestError, and a subscription that the device refuses ApiError.",
       "current": null,
+      "chosen_by": null,
       "required": [],
       "values": [
         { "name": "topics", "kind": "texts", "choices": [], "description": "" },
