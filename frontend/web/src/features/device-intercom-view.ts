@@ -656,6 +656,23 @@ export const INTERCOM: ServiceDefinition = {
         {
           ...SETTINGS,
           id: "wiring",
+          question: (sent) => {
+            const protocol = readPath(sent, `Configuration.${CARD}.Protocol`);
+            if (protocol === undefined) return null;
+            return protocol === "None"
+              ? {
+                  question: "Stop sending cards and codes?",
+                  details:
+                    "They do not reach the access control system any more.",
+                  confirm: "Confirm connection",
+                }
+              : {
+                  question: `Send cards and codes with ${String(protocol)}?`,
+                  details:
+                    "They only reach an access control system that uses the same.",
+                  confirm: "Confirm connection",
+                };
+          },
           sections: [
             {
               fields: [
@@ -909,21 +926,25 @@ export const INTERCOM: ServiceDefinition = {
             [readPath(reply, "Status"), readPath(reply, "StatusText")]
               .filter((text) => typeof text === "string" && text)
               .join(": "),
-          offers: (reply) => ({
+          offers: (reply, chosen) => ({
             id: "doors",
             title: "Doors",
             empty: "No doors were found.",
             items: objects(readPath(reply, "IPAccessOptions")).map((door) => {
               const name = String(door.Name ?? door.Id);
+              const id = `door:${String(door.Id)}`;
+              const used = chosen
+                ? chosen === id
+                : door.Id === readPath(reply, "SuggestedId");
               return {
                 name,
                 facts: joinFacts(
                   String(door.IPProtocol ?? ""),
-                  door.Id === readPath(reply, "SuggestedId") && "used now",
+                  used && "used now",
                 ),
                 actions: [
                   {
-                    id: `door:${String(door.Id)}`,
+                    id,
                     label: "Use this door",
                     name: `Use this door: ${name}`,
                     method: "UpdateIPAccessConfiguration",
@@ -1108,6 +1129,23 @@ export const INTERCOM: ServiceDefinition = {
           ...SETTINGS,
           id: "policy",
           title: "Readers that may send cards",
+          question: (sent, { configuration: now }) => {
+            const setting = (name: string) => {
+              const path = `${CARD}.RegisteredReaderConfiguration.${name}`;
+              return (
+                readPath(sent, `Configuration.${path}`) ?? readPath(now, path)
+              );
+            };
+            if (setting("Policy") !== "Fixed") return null;
+            const readers = texts(setting("ReaderIds")).join(", ");
+            return {
+              question: "Let only the readers in the list send cards?",
+              details: readers
+                ? `Cards from other readers than ${readers} do not reach the access control system.`
+                : "The list is empty, so no cards reach the access control system.",
+              confirm: "Confirm readers",
+            };
+          },
           sections: [
             {
               fields: [

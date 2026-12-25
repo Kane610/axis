@@ -26,7 +26,7 @@ function parts(definition: ServiceDefinition, data: JsonObject) {
   const blocks = definition.groups.flatMap((group) => group.blocks);
   const lists = [
     ...definition.groups.flatMap((group) => group.lists?.(data) ?? []),
-    ...blocks.flatMap((block) => block.offers?.(probe) ?? []),
+    ...blocks.flatMap((block) => block.offers?.(probe, "") ?? []),
   ];
   const items = lists.flatMap((list) => list.items);
   const forms = [

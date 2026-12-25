@@ -641,7 +641,14 @@ def events_list(runtime: Runtime, device: str | None, as_json: bool) -> None:
 @device_option
 @click.option(
     "--topic",
-    help="Event topic filter (example: tns1:VideoSource; Enter subscribes to all).",
+    help="Only this full topic (example: tns1:Device/tnsaxis:IO/Port). "
+    "A topic the library does not support needs --all.",
+)
+@click.option(
+    "--all",
+    "all_events",
+    is_flag=True,
+    help="Include topics that the library does not support or leaves out.",
 )
 @click.option(
     "--stream-mode",
@@ -655,15 +662,24 @@ def listen(
     runtime: Runtime,
     device: str | None,
     topic: str | None,
+    all_events: bool,
     stream_mode: str,
     as_json: bool,
 ) -> None:
-    """Listen until Ctrl-C. --json emits one event per line, without status chatter."""
+    """Listen until Ctrl-C. --json emits one event per line, without status chatter.
+
+    With --all, each event also says how the library reads it and when it came,
+    as in the file that the web interface downloads.
+    """
     record = runtime.device(device)
     click.echo(f"Listening on {record.serial}; Ctrl-C stops the stream.", err=True)
     runtime.run(
         operations.listen(
-            record, lambda event: render(event, as_json), topic, stream_mode
+            record,
+            lambda event: render(event, as_json),
+            topic,
+            stream_mode,
+            all_events=all_events,
         )
     )
 

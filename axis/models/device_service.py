@@ -169,7 +169,7 @@ def read_fault(error: HttpError) -> DeviceFault | None:
     def text(name: str) -> str:
         return value if isinstance(value := data.get(name), str) else ""
 
-    return DeviceFault(
+    fault = DeviceFault(
         error.status,
         fault=text("Fault"),
         code=text("FaultCode"),
@@ -177,6 +177,8 @@ def read_fault(error: HttpError) -> DeviceFault | None:
         reason=text("FaultReason"),
         message=text("FaultMsg"),
     )
+    fault.body = error.body
+    return fault
 
 
 def read_value[T](data: Mapping[str, Any], name: str, kind: type[T]) -> T:

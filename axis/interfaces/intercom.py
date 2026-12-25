@@ -74,6 +74,14 @@ class IntercomHandler(DeviceServiceHandler):
     websocket_path = "/vapix/intercomws"
 
     @property
+    def listed_in_api_discovery(self) -> bool:
+        """Return whether discovery lists the service, by itself or for its card reader."""
+        return (
+            super().listed_in_api_discovery
+            or ApiId.INTERCOM_READER in self.vapix.api_discovery
+        )
+
+    @property
     def listed_in_parameters(self) -> bool:
         """Return whether the device's properties say that it has the service."""
         properties = self.vapix.params.property_handler.get("0")

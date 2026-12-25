@@ -521,6 +521,10 @@ The view keeps the latest 1,000 events in memory, not in the saved device cache.
 Select **View all events** or a topic button to inspect that history. Topic
 buttons remain available while the view is open even if their events age out of
 the history. Unrecognized topic bases are listed by their full topic.
+**Download events**, above the log and in each topic, saves what the view holds
+as a JSON file with one event on each line, for example to attach to an issue
+about a topic that the library does not support. For more than the view keeps,
+use `axis events listen --all --json`.
 The status line shows whether events arrive over WebSocket or RTSP, including
 when the view fell back to RTSP. Events missed during a disconnection cannot be
 recovered. If events arrive faster than the browser receives them, the oldest
@@ -1297,6 +1301,15 @@ axis events listen --device front-door --stream-mode auto --json
 axis --config /private/devices.toml devices list
 ```
 
+`events listen` receives the topics that the library supports, as an integration
+does. `--all` adds the others, and says how the library reads each event and when
+it came. To record what a device sends, let it run while things happen on the
+device:
+
+```bash
+axis events listen --device front-door --all --json > events.txt
+```
+
 `api documentation` fetches the selected Device Configuration API's advertised
 Markdown, model, and OpenAPI specification as text in a JSON object; it does not
 read settings, write files, or trigger actions. It fails rather than returning
@@ -1529,7 +1542,8 @@ axis intercom keys inject '1234#' --device front-door
   takes the value from a file, so a password does not end up in the shell's history.
 - Only passwords are hidden in what is shown, as `[redacted]`. When it is sent back
   the device keeps its password, so the output of `config show --json` can be
-  edited and written with `config set`.
+  edited and written with `config set`. It has to be written again when the address
+  or the user of the login is changed, or the check of its certificate turned off.
 - Everything that changes the device or makes it do something is confirmed, or needs
   `--yes` in scripts, and is sent once. If its answer is lost, the outcome is
   reported as unknown: read the device before trying again.

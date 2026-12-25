@@ -52,6 +52,8 @@ export type ServiceState = {
   outcomes: Record<string, ServiceOutcome>;
   /** The last answer to each form. */
   replies: Record<string, unknown>;
+  /** The button in a list that worked last, since a form was sent. */
+  chosen: string;
   /** What was saved in the group that was open last. */
   saved: string;
   following: "" | "connecting" | "live" | "error";
@@ -69,6 +71,7 @@ export const EMPTY_SERVICE: ServiceState = {
   writing: false,
   outcomes: {},
   replies: {},
+  chosen: "",
   saved: "",
   following: "",
   followError: "",
@@ -86,6 +89,8 @@ type Call = ServiceCall & {
   id: string;
   /** The form, or the list of the button, that shows what it led to. */
   place: string;
+  /** It is a button in a list, and not a form. */
+  button?: boolean;
   changes: boolean;
   rereads?: boolean;
   /** The form has settings, so it closes when they are saved. */
@@ -218,7 +223,7 @@ export class ServiceController {
       this.settle(block.id, (error as Error).message, true);
       return;
     }
-    const question = block.question?.(sent);
+    const question = block.question?.(sent, data);
     if (question && !confirmed) {
       this.set({ question: { ...question, id: block.id } });
       return;
@@ -253,6 +258,7 @@ export class ServiceController {
     await this.send(serial, service, {
       id: action.id,
       place: list.id,
+      button: true,
       method: action.method,
       arguments: action.arguments,
       changes: true,
@@ -284,6 +290,9 @@ export class ServiceController {
       // Only the last call says what it led to. What an earlier one said about
       // a door or a reader may not be true any more.
       outcomes: {},
+      // The last answer is not about this attempt, nor what was chosen in it.
+      replies: without(this.state.replies, call.id),
+      ...(call.button ? {} : { chosen: "" }),
     });
     let reply: unknown;
     let failure: Error | undefined;
@@ -311,7 +320,11 @@ export class ServiceController {
       this.set({ saved: call.done(reply) });
     } else {
       this.settle(call.place, call.done(reply), false);
-      this.set({ replies: { ...this.state.replies, [call.id]: reply } });
+      this.set(
+        call.button
+          ? { chosen: call.id }
+          : { replies: { ...this.state.replies, [call.id]: reply } },
+      );
     }
     if (call.rereads) {
       // After a failure too: a lost answer does not tell what the device has.

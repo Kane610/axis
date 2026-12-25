@@ -100,7 +100,7 @@ test("only a call that goes on can be ended", () => {
 test("opening the device for calls asks first", () => {
   const [sip] = group("sip").blocks;
   const asks = (draft: Record<string, string>, from: JsonObject) =>
-    sip.question!(sent(sip, draft, from))?.question;
+    sip.question!(sent(sip, draft, from), from)?.question;
   const off = { sip_configuration: { SIPEnabled: false } };
   expect(asks({ SIPEnabled: "true" }, off)).toBe("Turn on SIP?");
   expect(asks({ SIPEnabled: "true", AllowIncomingCalls: "true" }, off)).toBe(

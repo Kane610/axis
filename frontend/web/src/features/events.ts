@@ -229,6 +229,26 @@ export class EventsController {
     return this.newestFirst(group).filter((entry) => entry.source === source);
   }
 
+  /**
+   * What the view still has of a topic group, or of all of them, as a JSON
+   * file: a list with one event on each line, oldest first. It holds the log,
+   * and the latest event from each source, which outlives the log.
+   */
+  file(group: string | null): string {
+    const sources =
+      group === null
+        ? [...this.sources.values()].flatMap((found) => [...found.values()])
+        : this.groupSources(group).map(([, summary]) => summary);
+    const events = new Set([
+      ...sources.map(({ latest }) => latest),
+      ...this.newestFirst(group),
+    ]);
+    const lines = [...events]
+      .sort((one, other) => one.sequence - other.sequence)
+      .map(({ event }) => JSON.stringify(event));
+    return `[\n${lines.join(",\n")}\n]\n`;
+  }
+
   private add(event: unknown): void {
     const group = eventGroup(event);
     const source = `${text(field(event, "topic"))}\u0000${text(field(event, "id"))}`;

@@ -339,6 +339,7 @@ test("a login that is tried stays open, and shows what it found", async () => {
   });
   const doors = block("ProbeIPAccessConfiguration").offers!(
     sample["door-probe"],
+    "",
   );
   app.request.mockResolvedValueOnce({}).mockResolvedValueOnce(read);
   await app.service.act("A", "intercom", doors, doors.items[0].actions[0]);
@@ -349,13 +350,41 @@ test("a login that is tried stays open, and shows what it found", async () => {
   expect(app.state.outcomes).toEqual({
     doors: { text: "The intercom belongs to Main door.", failed: false },
   });
-  // Trying another login says nothing about the door that was chosen before.
+  expect(app.state.chosen).toBe("door:option-1");
+  // Trying another login says nothing about the door that was chosen before, and
+  // its doors cannot be chosen when it fails.
   app.request.mockRejectedValueOnce(new Error("No answer."));
   await app.submit("ProbeIPAccessConfiguration");
-  expect(app.state.outcomes).toEqual({
-    ProbeIPAccessConfiguration: { text: "No answer.", failed: true },
+  expect(app.state).toMatchObject({
+    chosen: "",
+    outcomes: {
+      ProbeIPAccessConfiguration: { text: "No answer.", failed: true },
+    },
   });
+  expect(app.state.replies).not.toHaveProperty("ProbeIPAccessConfiguration");
 });
+
+test.each(["success", "failure"])(
+  "the settings are read again after any method that changes something: %s",
+  async (outcome) => {
+    const app = await setup("json");
+    app.service.type("change-method", "method", "UpdateConfiguration");
+    app.service.type(
+      "change-method",
+      "arguments",
+      '{"Configuration": {"BeeperGain": 0}}',
+    );
+    if (outcome === "success") app.request.mockResolvedValueOnce({});
+    else app.request.mockRejectedValueOnce(new Error("Unknown outcome."));
+    app.request.mockResolvedValueOnce(read);
+    await app.submit("change-method", true);
+    expect(app.request.mock.calls.map(([type]) => type)).toEqual([
+      "device/service-change",
+      "device/read",
+    ]);
+    expect(app.state).toMatchObject({ group: "json", pending: "" });
+  },
+);
 
 test("the service is followed while its activity is open", async () => {
   const app = await setup("activity");
