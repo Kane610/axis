@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import copy
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 import errno
 import importlib.metadata
@@ -41,6 +41,7 @@ from app.application.discovery import discover_axis_devices
 from app.application.errors import ErrorKind, OperationError
 from app.application.firmware_download import download_firmware
 from app.application.firmware_online import OnlineFirmware
+from app.application.operations.interface_methods import INTERFACES
 from app.application.storage import (
     ConnectionSettings,
     DeviceRecord,
@@ -54,6 +55,10 @@ from app.cli import interactive
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine
 
+    from app.application.operations.interface_methods import (
+        InterfaceMethod,
+        MethodValue,
+    )
     from app.application.records import DeviceRecord, DeviceSummary
 
 
@@ -215,7 +220,7 @@ def render(payload: object, as_json: bool = False) -> None:
     if not all(isinstance(row, dict) for row in payload):
         click.echo(json.dumps(_ordered_payload(payload), indent=2))
         return
-    columns = list(payload[0])
+    columns = list(dict.fromkeys(key for row in payload for key in row))
     rows = [
         [
             interactive.display_text(value)
@@ -606,7 +611,7 @@ def health(runtime: Runtime, device: str | None, as_json: bool) -> None:
 
 @cli.group()
 def api() -> None:
-    """Find supported device APIs and read their data."""
+    """Find supported device APIs, read their data, and call their methods."""
 
 
 @api.command("list")
@@ -706,6 +711,205 @@ def probe(
         ),
         as_json,
     )
+
+
+def _interface_method(interface: str, name: str) -> InterfaceMethod:
+    known = operations.interface_methods(interface)
+    if name not in known:
+        msg = f"{interface} has no method {name}. See 'axis api methods {interface}'."
+        raise click.UsageError(msg)
+    return known[name]
+
+
+def _short_names(method: InterfaceMethod) -> dict[str, str]:
+    """Shorten the name of each value to the last parts that only it has."""
+    names = [*method.objects, *(value.name for value in method.values)]
+
+    def shorten(name: str) -> str:
+        short = ""
+        for part in reversed(name.split(".")):
+            short = f"{part}.{short}".rstrip(".")
+            if sum(f".{other}".endswith(f".{short}") for other in names) == 1:
+                break
+        return short
+
+    return {value.name: shorten(value.name) for value in method.values}
+
+
+def _about(value: MethodValue, required: bool) -> str:
+    """Say what a value is for, and which values the library knows."""
+    parts = [value.description]
+    if value.choices and value.kind != "flag":
+        parts.append(f"Such as {', '.join(value.choices)}.")
+    if required:
+        parts.append("[required]")
+    return " ".join(parts).strip()
+
+
+def complete_methods(
+    ctx: click.Context, param: click.Parameter, incomplete: str
+) -> list[CompletionItem]:
+    """Suggest the methods of the interface that was typed before."""
+    methods = operations.interface_methods(ctx.params.get("interface") or "")
+    return [
+        CompletionItem(method.name, help=method.description.partition("\n")[0])
+        for method in methods.values()
+        if method.name.startswith(incomplete)
+    ]
+
+
+def complete_values(
+    ctx: click.Context, param: click.Parameter, incomplete: str
+) -> list[CompletionItem]:
+    """Suggest the values of the method that was typed before."""
+    methods = operations.interface_methods(ctx.params.get("interface") or "")
+    method = methods.get(ctx.params.get("method") or "")
+    if method is None:
+        return []
+    names = _short_names(method)
+    return [
+        CompletionItem(f"{names[value.name]}=", help=value.description)
+        for value in method.values
+        if names[value.name].startswith(incomplete)
+    ]
+
+
+interface_argument = click.argument("interface", type=click.Choice(sorted(INTERFACES)))
+VALUE_KINDS = {
+    "flag": "true|false",
+    "json": "JSON",
+    "number": "NUMBER",
+    "text": "TEXT",
+    "texts": "TEXT,TEXT...",
+}
+
+
+@api.command("methods")
+@interface_argument
+@click.argument("method", required=False, shell_complete=complete_methods)
+@json_option
+@click.pass_context
+def api_methods(
+    ctx: click.Context, interface: str, method: str | None, as_json: bool
+) -> None:
+    """List the methods of an interface, or describe one and what it takes.
+
+    They are described by the device library, so no device is contacted. Call one
+    with 'axis api call'.
+    """
+    if method is None:
+        render(
+            [
+                {
+                    "name": known.name,
+                    "kind": known.kind,
+                    "description": known.description.partition("\n")[0],
+                }
+                for known in operations.interface_methods(interface).values()
+            ],
+            as_json,
+        )
+        return
+    described = _interface_method(interface, method)
+    if as_json:
+        render(asdict(described), as_json=True)
+        return
+    names = _short_names(described)
+    formatter = ctx.make_formatter()
+    for paragraph in described.description.split("\n\n"):
+        formatter.write_paragraph()
+        formatter.write_text(paragraph)
+    for place in ("", *described.objects):
+        rows = [
+            (
+                f"{names[value.name]}={VALUE_KINDS[value.kind]}",
+                _about(value, value.name in described.required),
+            )
+            for value in described.values
+            if value.name.rpartition(".")[0] == place
+        ]
+        if rows:
+            formatter.write_paragraph()
+            if place:
+                required = " [required]" if place in described.required else ""
+                formatter.write_text(f"{place}: {described.objects[place]}{required}")
+            with formatter.indentation():
+                formatter.write_dl(rows)
+    click.echo(formatter.getvalue(), nl=False)
+
+
+def _named_value(text: str) -> tuple[str, str]:
+    """Read NAME=VALUE, where @FILE takes the value from a file."""
+    name, given, value = text.partition("=")
+    if not given or not name:
+        msg = f"{text!r} is not NAME=VALUE."
+        raise click.BadParameter(msg)
+    if value.startswith("@"):
+        try:
+            value = Path(value[1:]).read_text().rstrip("\r\n")
+        except (OSError, UnicodeError) as exc:
+            msg = f"Unable to read {value[1:]}."
+            raise click.BadParameter(msg) from exc
+    return name, value
+
+
+@api.command("call")
+@interface_argument
+@click.argument("method", shell_complete=complete_methods)
+@click.argument(
+    "values", nargs=-1, metavar="[NAME=VALUE]...", shell_complete=complete_values
+)
+@click.option("--yes", is_flag=True, help="Change the device without asking.")
+@device_option
+@json_option
+@click.pass_obj
+def api_call(
+    runtime: Runtime,
+    interface: str,
+    method: str,
+    values: tuple[str, ...],
+    yes: bool,
+    device: str | None,
+    as_json: bool,
+) -> None:
+    """Call a method of an interface. 'axis api methods' lists and describes them.
+
+    Values have the library's names, and the last part of a name is enough when only
+    one has it. NAME=@FILE takes a value from a file, which keeps a password out of
+    the shell's history. Example: axis api call intercom update_configuration
+    presence_timeout=20 pin_length=6 --device front-door.
+
+    A method that changes the device asks first, and is sent once. One that follows
+    the device prints until Ctrl-C.
+    """
+    record = runtime.device(device)
+    described = _interface_method(interface, method)
+    given = dict(_named_value(value) for value in values)
+    changes = described.kind == "change"
+    work: Coroutine[Any, Any, object]
+    if described.kind == "follow":
+        click.echo(f"Following {record.serial}; Ctrl-C stops.", err=True)
+        work = operations.follow_interface_method(
+            record, interface, method, given, lambda item: render(item, as_json)
+        )
+    else:
+        if changes:
+            question = f"Call {method} on {record.serial} ({record.config.host})?"
+            confirm(runtime, yes, question)
+        work = operations.call_interface_method(
+            record, interface, method, given, confirmed=changes
+        )
+    try:
+        result = runtime.run(work)
+    except (KeyboardInterrupt, click.Abort) as exc:
+        if not changes:
+            raise
+        msg = (
+            f"{method} on {record.serial} was interrupted; its outcome may be unknown. "
+            "Read the device before trying again."
+        )
+        raise interactive.CommandInterrupted(msg) from exc
+    render({"status": "done"} if result is None else result, as_json)
 
 
 @api.command("documentation")

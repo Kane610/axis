@@ -296,6 +296,7 @@ adding a feature to either of them:
 | Execute an approved account change | `app.application.operations` | `apply_account_change` |
 | Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
 | Start, stop and configure sirens and lights (Siren and light configuration API) | `app.application.operations` | `start_siren_light_pattern`, `start_siren_light_profile`, `stop_siren_light_tasks`, `change_siren_light_task`, `set_siren_light_default_beam_shape`, `check_siren_light_health`, `set_siren_light_maintenance_mode`, `add_siren_light_profile`, `remove_siren_light_profile`, `add_siren_light_profile_function`, `remove_siren_light_profile_function`, `change_siren_light_profile_function` |
+| Describe, call and follow the methods of an interface, such as the intercom's | `app.application.operations` | `interface_methods`, `call_interface_method`, `follow_interface_method` |
 | Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
 | Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError`, `next_step` |
 
@@ -515,6 +516,26 @@ device initialization. When adding an API:
    freshness. Test writes and actions for single-attempt behavior and uncertain
    outcomes, and cover any new CLI or web interactions. Use existing fixtures;
    distinguish mocked results from real-device validation.
+
+### Offering the methods of an interface
+
+An interface with many methods, such as the Intercom service, needs no commands and
+no view of its own. `app.application.operations.interface_methods` describes the
+methods from the library's types and docstrings, and both frontends call them with
+the library's names: `axis api call`, and Call a method… in the web client. Write
+commands and a view for an interface only when the work with it needs more than one
+call at a time, or a layout that shows what a list of values cannot.
+
+- Add the handler to `INTERFACES` in that module. Reading the interface then hides
+  only passwords, since its other fields are there to be read and changed.
+- The name of a method says what it does. `get_` only reads the device, `subscribe_`
+  follows it, and any other one changes it or makes it do something, and is sent with
+  `api_request_once`. A test compares the names with how the methods are sent.
+- A method that starts with `set_` or `update_` and takes an object belongs to the
+  `get_` method that returns the same type: it reads the current values. What is left
+  out of the object has to keep its value on the device.
+- Explain a method, an object and a field where they are declared in the library. That
+  is the help that both frontends show.
 
 ### Terminal UX guidelines
 

@@ -47,6 +47,8 @@ test fixtures on those replies.
    command group, web server commands, and a web view, in the same pull
    request. Follow `CONTRIBUTING.md` (composed reads in `read_interface`) and
    `frontend/web/FRONTEND_DESIGN.md`; the Siren and light API is an example.
+   An interface with many methods gets none of this: add it to `INTERFACES`, as
+   "Offering the methods of an interface" in `CONTRIBUTING.md` says.
 6. **Verify**
    - `uv run pytest tests/test_<name>.py --no-cov`
    - `uv run ruff check . && uv run ruff format --check . && uv run mypy axis frontend/app script`

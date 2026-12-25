@@ -451,8 +451,17 @@ def _argument_value(
     ``previous`` holds the arguments already given, so a pattern choice can
     follow the chosen function.
     """
-    if parameter.name == "interface":
+    methods = operations.interface_methods(previous[-1]) if previous else {}
+    if parameter.name == "interface" and not isinstance(parameter.type, click.Choice):
         value = _choose_interface(runtime, runtime.device(None))
+        if value is None:
+            raise click.Abort
+    elif parameter.name == "method" and methods:
+        value = _choose_listed(
+            "method",
+            list(methods),
+            [method.description.partition("\n")[0] for method in methods.values()],
+        )
         if value is None:
             raise click.Abort
     elif _is_siren_config(command) and parameter.name in {

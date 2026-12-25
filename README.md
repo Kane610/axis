@@ -1173,7 +1173,7 @@ shell startup. The library alone does not install the `axis` command, and
 axis
 axis devices list|add|discover|alias|remove|credentials
 axis device health
-axis api list|interfaces|read|probe|documentation|browse
+axis api list|interfaces|read|methods|call|probe|documentation|browse
 axis params show
 axis events list|listen
 axis accounts list|create|update|delete
@@ -1467,6 +1467,40 @@ axis siren-config profile function-add Night Light Pulse --priority 12 --device 
 axis siren-config start-profile Night --device strobe --yes
 axis siren-config stop --all --device strobe
 ```
+
+### Methods of an interface
+
+`axis api call` calls a method that the library has, with the library's own names.
+So far the interfaces are `intercom`, the [Intercom service](#intercom-service).
+`axis api methods` lists what can be called, and describes what a method does and
+each value that it takes, without contacting a device:
+
+```bash
+axis api methods intercom
+axis api methods intercom update_configuration
+axis api call intercom get_configuration --json --device front-door > settings.json
+axis api call intercom update_configuration presence_timeout=20 pin_length=6 --device front-door
+axis api call intercom set_configuration configuration=@settings.json --device front-door
+axis api call intercom probe_ip_access_configuration configuration.address=controller.local \
+  username=intercom password=@password.txt --device front-door
+axis api call intercom set_ui_feedback highlevel_feedbacks=AccessGranted text=Welcome \
+  'led_feedbacks=[{"led": "stripe", "value_on": "green"}]' --device front-door
+axis api call intercom subscribe_websocket --device front-door
+```
+
+- A value is `NAME=VALUE`. The last part of a name is enough when only one value has
+  it, and completion suggests the shortest one. Several texts are separated by
+  commas, objects are JSON, and `NAME=@FILE` takes a value from a file, so a password
+  does not end up in the shell's history.
+- A method that starts with `get_` only reads the device, and one that starts with
+  `subscribe_` prints what it follows until Ctrl-C. Any other one asks first, or needs
+  `--yes` in scripts, and is sent once to the saved device. If its answer is lost, the
+  outcome is reported as unknown: read the device before trying again.
+- Only passwords are hidden in what is shown, as `[redacted]`. Settings that were
+  read with `--json` can be edited and written again: a hidden password is left out,
+  so the device keeps the one that it has.
+- The device decides what it accepts, and its reason for refusing is shown.
+- `inject_tag` and `inject_key_sequence` can open a door or make a call.
 
 ### Applications on your devices
 

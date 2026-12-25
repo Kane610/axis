@@ -133,6 +133,8 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["api", "interfaces"],
         ["api", "read"],
         ["api", "probe"],
+        ["api", "methods"],
+        ["api", "call"],
         ["api", "documentation"],
         ["api", "browse"],
         ["params", "show"],
@@ -415,6 +417,153 @@ def test_probe_json_api_rejects_invalid_parameters(runtime: Runtime) -> None:
     assert result.exit_code == 2
     assert "Parameters must be valid JSON" in result.output
     probe.assert_not_awaited()
+
+
+def test_methods_are_listed_and_described(runtime: Runtime) -> None:
+    """The library says what its methods take, so no device is needed."""
+    result = invoke(runtime, ["api", "methods", "intercom"])
+    assert result.exit_code == 0, result.output
+    assert "register_reader                 change  Register an application" in (
+        result.stdout
+    )
+    rows = json.loads(invoke(runtime, ["api", "methods", "intercom", "--json"]).stdout)
+    assert {row["kind"] for row in rows} == {"change", "follow", "read"}
+
+    result = invoke(runtime, ["api", "methods", "intercom", "inject_tag"])
+    assert result.exit_code == 0, result.output
+    lines = result.stdout.splitlines()
+    assert lines[0] == "Act as if a card was shown. It can open a door."
+    assert (
+        "tag: A card that was shown to a reader, or that is simulated. [required]"
+        in (lines)
+    )
+    assert "  tag_uid=TEXT        At most 32 bytes in hexadecimal." in lines
+    assert "  reader_id=TEXT      Such as Internal." in lines
+    assert "  masked=true|false" in lines
+    result = invoke(runtime, ["api", "methods", "intercom", "keep_alive_reader"])
+    assert "  reader_id=TEXT  [required]\n" in result.stdout
+    result = invoke(runtime, ["api", "methods", "intercom", "get_tag", "--json"])
+    assert json.loads(result.stdout)["values"][0] == {
+        "name": "reader_id",
+        "kind": "text",
+        "choices": ["Internal"],
+        "description": "",
+    }
+    # The shortest name that only one value has.
+    result = invoke(runtime, ["api", "methods", "intercom", "update_configuration"])
+    assert "  pin_length=NUMBER " in result.stdout
+    assert "  ip_access_configuration.address=TEXT" in result.stdout
+
+    result = invoke(runtime, ["api", "methods", "intercom", "vanish"])
+    assert result.exit_code == 2
+    assert "intercom has no method vanish. See 'axis api methods intercom'." in (
+        result.output
+    )
+
+
+CALL = ["api", "call", "intercom"]
+HERE = ["--device", "front door"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "shown"),
+    [({"tag_uid": "AB"}, {"tag_uid": "AB"}), (None, {"status": "done"})],
+)
+def test_call_prints_what_a_method_returns(
+    runtime: Runtime, tmp_path: Path, reply: object, shown: object
+) -> None:
+    """Values go to the shared operation as they were typed, or from a file."""
+    password = tmp_path / "password.txt"
+    password.write_text("a=b\n")
+    with patch.object(
+        operations, "call_interface_method", new=AsyncMock(return_value=reply)
+    ) as call:
+        values = ["reader_id=Internal", f"timestamp=@{password}"]
+        result = invoke(runtime, [*CALL, "get_tag", *values, *HERE, "--json"])
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.stdout) == shown
+    assert call.await_args.args[1:] == (
+        "intercom",
+        "get_tag",
+        {"reader_id": "Internal", "timestamp": "a=b"},
+    )
+    assert call.await_args.kwargs == {"confirmed": False}
+
+
+def test_call_shows_every_column_of_a_list(runtime: Runtime) -> None:
+    """What is not set is left out of a result, so the rows can differ."""
+    with patch.object(
+        operations,
+        "call_interface_method",
+        new=AsyncMock(return_value=[{"name": "a"}, {"name": "b", "data": "FF"}]),
+    ):
+        result = invoke(runtime, [*CALL, "get_card_data", *HERE])
+    assert [line.split() for line in result.stdout.splitlines()] == [
+        ["name", "data"],
+        ["a"],
+        ["b", "FF"],
+    ]
+
+
+def test_call_asks_before_a_change(runtime: Runtime) -> None:
+    """Scripts say --yes, and an answer that did not come is not a success."""
+    change = [*CALL, "unregister_reader", "reader_id=app", *HERE]
+    with patch.object(
+        operations, "call_interface_method", new=AsyncMock(return_value=None)
+    ) as call:
+        result = invoke(runtime, change)
+        assert result.exit_code == 2
+        assert (
+            "Call unregister_reader on SERIAL (camera.local)? Requires --yes"
+            in result.output
+        )
+        call.assert_not_awaited()
+        assert invoke(runtime, [*change, "--yes"]).exit_code == 0
+        assert call.await_args.kwargs == {"confirmed": True}
+        call.side_effect = KeyboardInterrupt
+        result = invoke(runtime, [*change, "--yes"])
+        assert result.exit_code == 130
+        assert "its outcome may be unknown" in result.output
+        # A read that is interrupted has changed nothing.
+        result = invoke(runtime, [*CALL, "get_last_tag", *HERE])
+        assert "outcome" not in result.output
+
+
+def test_call_follows_until_it_is_stopped(runtime: Runtime) -> None:
+    """Each item is one line of JSON, without other text in between."""
+
+    async def follow(*args: object) -> None:
+        assert args[1:4] == ("intercom", "subscribe_websocket", {})
+        emit = args[4]
+        assert callable(emit)
+        emit({"method": "SetUiFeedback"})
+        raise KeyboardInterrupt
+
+    with patch.object(operations, "follow_interface_method", new=follow):
+        result = invoke(runtime, [*CALL, "subscribe_websocket", *HERE, "--json"])
+    assert isinstance(result.exception, SystemExit)
+    assert result.stdout == '{"method": "SetUiFeedback"}\n'
+    assert "Following SERIAL; Ctrl-C stops." in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (["vanish"], "intercom has no method vanish"),
+        (["get_tag", "reader_id"], "'reader_id' is not NAME=VALUE."),
+        (["get_tag", "=Internal"], "'=Internal' is not NAME=VALUE."),
+        (["get_tag", "timestamp=@missing.txt"], "Unable to read missing.txt."),
+    ],
+)
+def test_call_explains_what_is_wrong(
+    runtime: Runtime, args: list[str], message: str
+) -> None:
+    """Nothing is sent when a command cannot be right."""
+    with patch.object(operations, "call_interface_method", new=AsyncMock()) as call:
+        result = invoke(runtime, [*CALL, *args, *HERE])
+    assert result.exit_code == 2
+    assert message in result.output
+    call.assert_not_awaited()
 
 
 def test_read_configuration_documentation(runtime: Runtime) -> None:
