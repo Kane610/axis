@@ -54,8 +54,13 @@ class CallServiceHandler(ApiHandler[CallStatus]):
         return properties is not None and properties.api_sip
 
     async def _api_request(self) -> dict[str, CallStatus]:
-        """Read the calls that go on, and those that ended recently."""
-        return await self.get_call_statuses()
+        """Read the calls that go on, and those that ended recently.
+
+        Those that the device does not tell any more are forgotten here as well.
+        """
+        calls = await self.get_call_statuses()
+        self._items.clear()
+        return calls
 
     async def get_service_capabilities(self) -> ServiceCapabilities:
         """Read which parts of the service the device has."""

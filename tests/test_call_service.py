@@ -343,6 +343,7 @@ async def test_refused_and_unexpected(
     route.respond(json={})
     with pytest.raises(ResponseError):
         await calls.make_call("sip:6002@example.com")
+    route.respond(json={"SIPAccount": {}})
     with pytest.raises(ResponseError):
         await calls.get_sip_accounts()
 
@@ -376,11 +377,15 @@ async def test_support(http_route_mock: HttpRouteMock, axis_device: AxisDevice) 
 async def test_calls_are_items(
     http_route_mock: HttpRouteMock, calls: CallServiceHandler
 ) -> None:
-    """Updating the handler keeps the calls by their ID, as for other interfaces."""
-    http_route_mock.post("/vapix/call").respond(json={"CallStatus": [CALL]})
+    """Updating the handler keeps the calls by their ID, as long as the device does."""
+    route = http_route_mock.post("/vapix/call").respond(json={"CallStatus": [CALL]})
     assert await calls.update()
     assert calls[ID].call_state == models.CallState.ACTIVE
     assert calls[ID].id == ID
+    # A device without calls may leave the list out.
+    route.respond(json={})
+    assert await calls.update()
+    assert not calls.items()
 
 
 async def test_a_new_thing_has_no_id(

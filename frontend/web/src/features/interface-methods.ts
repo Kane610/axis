@@ -30,27 +30,29 @@ function fieldText(kind: MethodValue["kind"], value: unknown): string {
   return kind === "json" ? JSON.stringify(value, null, 2) : String(value);
 }
 
-/** What a device has now, as texts for the values of the method that changes it. */
+/**
+ * What a device has now, as texts for the values of the method that changes it.
+ * An argument beside the object that was read is left out, as nothing tells it.
+ */
 export function currentTexts(
   method: InterfaceMethod,
   result: unknown,
 ): Record<string, string> {
-  return Object.fromEntries(
-    method.values.map(({ name, kind }) => {
-      // The first part names the argument, which is what the result is.
-      const value = name
-        .split(".")
-        .slice(1)
-        .reduce<unknown>(
-          (place, part) =>
-            place && typeof place === "object"
-              ? (place as Record<string, unknown>)[part]
-              : undefined,
-          result,
-        );
-      return [name, fieldText(kind, value)];
-    }),
-  );
+  const texts: Record<string, string> = {};
+  for (const { name, kind } of method.values) {
+    // The first part names the argument, which is what the result is.
+    const [, ...parts] = name.split(".");
+    if (!parts.length && !Array.isArray(result)) continue;
+    const value = parts.reduce<unknown>(
+      (place, part) =>
+        place && typeof place === "object"
+          ? (place as Record<string, unknown>)[part]
+          : undefined,
+      result,
+    );
+    texts[name] = fieldText(kind, value);
+  }
+  return texts;
 }
 
 export class InterfaceMethodsController {

@@ -1561,7 +1561,9 @@ axis api call call_service set_audio_codecs 'codecs=[{"name": "opus"}, {"name": 
 - Only passwords are hidden in what is shown, as `[redacted]`. Settings that were
   read with `--json` can be edited and written again: a hidden password is left out,
   so the device keeps the one that it has. A list is always written whole, so a
-  password in it has to be written again, or the list left out.
+  password in it has to be written again, or the list left out. So does the password
+  of an account when its server or user is changed, or the check of the server's
+  certificate is turned off.
 - The device decides what it accepts, and its reason for refusing is shown.
 - `inject_tag` and `inject_key_sequence` can open a door or make a call.
 

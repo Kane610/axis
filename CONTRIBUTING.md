@@ -537,7 +537,9 @@ than one call at a time, or a layout that shows what a list of values cannot.
 - What is left out of an object keeps its value. An `update_` method sends only what
   is given, as the device does the rest. For a `set_` method the object is read first,
   and what is given is put on top of it, unless Axis documents that the device keeps
-  what is left out. Then name it in `_KEEP_THE_REST` in that module.
+  what is left out. Then name it in `_KEEP_THE_REST` in that module. A password that
+  is sent along in this way is only kept for the same login: `_LOGIN` there names the
+  fields that say where it goes, and for whom.
 - Explain a method, an object and a field where they are declared in the library. That
   is the help that both frontends show.
 

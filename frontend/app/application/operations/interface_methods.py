@@ -18,6 +18,7 @@ from functools import cache
 from importlib import import_module
 import inspect
 from itertools import pairwise
+import re
 from typing import TYPE_CHECKING, Any, get_args, get_type_hints
 
 import orjson
@@ -54,8 +55,19 @@ and changed, also those that look like login details, such as a user name.
 _KEEP_THE_REST = {"set_configuration", "set_sip_configuration"}
 """Methods that keep what is left out, as Axis documents. An ``update_`` always does."""
 
+_LOGIN = {
+    "authentication_id",
+    "public_domain",
+    "registrar",
+    "secondary_public_domain",
+    "secondary_registrar",
+    "user_id",
+}
+"""What says where the password of an account goes, and for whom."""
 _PASSWORDS = ("passphrase", "passwd", "password", "pwd")
 _TAKES = {bool: "true or false", int: "a whole number", str: "text"}
+_JSON_TEXTS = re.compile(r'\[\s*["\]]')
+"""How a list of texts starts in JSON. ``[2001:db8::1]`` is a text."""
 
 
 @dataclass(frozen=True)
@@ -288,11 +300,14 @@ def _arguments(
 
 
 def _without_hidden(data: dict[str, Any]) -> dict[str, Any]:
-    """Leave out what was hidden when it was read. A list is always sent whole."""
+    """Leave out what was hidden when it was read.
+
+    A part of a list or of a text cannot be left out.
+    """
     return {
         name: _without_hidden(value) if isinstance(value, dict) else value
         for name, value in data.items()
-        if not (isinstance(value, str) and REDACTED in value)
+        if value != REDACTED
     }
 
 
@@ -311,7 +326,7 @@ def _read_text(name: str, kind: str, text: str) -> Any:
     """Read a text as its kind says; a wrong type is found with the other ones."""
     if kind in ("text", "password"):
         return text
-    if kind == "texts" and not text.startswith("["):
+    if kind == "texts" and not _JSON_TEXTS.match(text):
         return [item.strip() for item in text.split(",") if item.strip()]
     try:
         return orjson.loads(text)
@@ -399,7 +414,10 @@ async def call_interface_method(
         call = getattr(device.vapix.interfaces()[interface], name)
         if method.kind == "change":
             await _check_identity(device, record)
-            arguments = await _with_the_rest(device, interface, method, arguments)
+            hides = any(REDACTED in text for text in values.values())
+            arguments = await _with_the_rest(
+                device, interface, method, arguments, hides=hides
+            )
             try:
                 async with asyncio.timeout(RESTART_REQUEST_TIMEOUT):
                     result = await call(**arguments)
@@ -425,12 +443,16 @@ async def _with_the_rest(
     interface: str,
     method: InterfaceMethod,
     arguments: dict[str, Any],
+    *,
+    hides: bool,
 ) -> dict[str, Any]:
     """Put what is given on top of what the device has, if the method replaces it.
 
-    Only then does what is left out keep its value, also a password that is hidden.
+    Only then does what is left out keep its value. ``hides`` says that a hidden
+    password was left out, which has to be one that the device has. It is only kept
+    for the same server and user, as a login of the app is.
     """
-    name, new = next(iter(arguments.items()), ("", None))
+    argument, new = next(iter(arguments.items()), ("", None))
     if (
         not isinstance(new, JsonObject)
         or method.current is None
@@ -443,13 +465,29 @@ async def _with_the_rest(
     if method.chosen_by:
         now = now.get(getattr(new, "id", ""))
     if now is None:
+        if hides:
+            msg = "Write the hidden password again. The device has none for a new one."
+            raise _invalid(msg)
         return arguments
     given = {
         item.attribute: value
         for item in json_fields(type(new))
         if (value := getattr(new, item.attribute)) != item.default
     }
-    return {name: replace(now, **given, other=now.other | new.other)}
+    moves = any(
+        value != getattr(now, name) for name, value in given.items() if name in _LOGIN
+    )
+    trusts = (
+        given.get("verify_server_certificate") is False
+        and now.verify_server_certificate
+    )
+    if getattr(now, "password", None) and "password" not in given and (moves or trusts):
+        msg = (
+            "Write the password again. It is only kept for the same server and user, and "
+            "while the certificate of the server is checked."
+        )
+        raise _invalid(msg)
+    return {argument: replace(now, **given, other=now.other | new.other)}
 
 
 def _change_failure(exc: Exception, name: str) -> OperationError:

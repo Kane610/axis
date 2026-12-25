@@ -963,21 +963,29 @@ class Vapix:
                 allow_redirects=False,
             )
 
-    async def open_websocket(self, path: str) -> aiohttp.ClientWebSocketResponse:
-        """Open a WebSocket on the device, signed in as its requests are.
+    async def open_websocket(
+        self, path: str, message: str
+    ) -> aiohttp.ClientWebSocketResponse:
+        """Open a WebSocket on the device, and send what is asked for on it.
 
-        The caller closes it. aiohttp does not run the middleware that signs in
-        the requests when it opens a WebSocket, so the login that the device
-        asks for is answered here, once.
+        The caller closes it. It is signed in as the device's requests are. aiohttp
+        does not run the middleware that does that when it opens a WebSocket, so the
+        login that the device asks for is answered here, once.
         """
         url = self.device.config.url + path
         with _request_errors(), _handshake_errors():
             try:
-                return await self._connect_websocket(url)
+                socket = await self._connect_websocket(url)
             except aiohttp.WSServerHandshakeError as err:
                 if err.status != 401 or not self._accept_challenge(err):
                     raise
-            return await self._connect_websocket(url)
+                socket = await self._connect_websocket(url)
+            try:
+                await socket.send_str(message)
+            except aiohttp.ClientError:
+                await socket.close()
+                raise
+            return socket
 
     async def _connect_websocket(self, url: str) -> aiohttp.ClientWebSocketResponse:
         """Open a WebSocket with the login that is known, if there is one."""
