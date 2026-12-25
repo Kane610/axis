@@ -86,6 +86,12 @@ expandable rows. Source summaries, like topic buttons, outlive the event
 history. The interface does not mention the history limit; the latest data is
 what most use needs.
 
+Download events stands first in both modals, once there is an event. The
+browser makes the file from what the view holds, so nothing is asked of the
+server or kept there. The file is a JSON list with one event on each line,
+oldest first, as the server sent them: the log, and the latest event from each
+source, which outlives it. A topic modal's file has only that topic.
+
 ### Device requests
 
 The device dialog ends with a collapsed "Device requests" panel under every
@@ -848,7 +854,8 @@ rather than using Web Awesome elements directly:
 | [`selector`](src/components/selector.ts)                             | Every select, as a native one can show something else than what the app has. Only a field with a `name`, whose value stays in its form until that is sent, is a native select. `placeholder` is what it says before a choice, and `plainOptions` makes options of plain values.                                                                                                                                                                                                                                                            |
 | [`fileDrop`](src/components/file-drop.ts)                            | Every place where a file is dropped or chosen.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | [`searchField`, `matchesSearch`](src/components/search-field.ts)     | The field above a list that can grow long, and what it keeps; see [Button lists](#button-lists).                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| [`format.ts`](src/format.ts)                                         | `joinFacts` for the facts of a supporting line, `formatMoment` for a point in time, `signatureLabel` for a package's signature.                                                                                                                                                                                                                                                                                                                                                                                                            |
+| [`saveFile`](src/components/save-file.ts)                            | Every file that the browser makes itself, such as the event log. Name it with `fileName`, and put its button in an `.actions` row above a list that can grow long.                                                                                                                                                                                                                                                                                                                                                                         |
+| [`format.ts`](src/format.ts)                                         | `joinFacts` for the facts of a supporting line, `formatMoment` for a point in time, `fileName` for a file that is saved, `signatureLabel` for a package's signature.                                                                                                                                                                                                                                                                                                                                                                       |
 
 A module that renders a component imports it, such as
 `import "./components/axis-device-list"`, so the element is registered; do not

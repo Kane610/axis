@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import {
   capitalize,
+  fileName,
   formatMoment,
   joinFacts,
   signatureLabel,
@@ -29,4 +30,18 @@ test("a signature reads the same everywhere", () => {
   expect(signatureLabel("unknown")).toBe("unknown");
   expect(capitalize("not detected")).toBe("Not detected");
   expect(capitalize("")).toBe("");
+});
+
+test("a file is named after what it is about and when it was made", () => {
+  const made = new Date(2026, 11, 4, 9, 5, 7);
+  expect(fileName(["Front door", "events"], "json", made)).toBe(
+    "front-door-events-2026-12-04T09-05-07.json",
+  );
+  expect(fileName(["Lobby/Källare: 2", "", "events"], "json", made)).toBe(
+    "lobby-källare-2-events-2026-12-04T09-05-07.json",
+  );
+  expect(fileName(["../.."], "txt", made)).toBe("2026-12-04T09-05-07.txt");
+  expect(fileName(["now"], "json")).toMatch(
+    /^now-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d\.json$/,
+  );
 });

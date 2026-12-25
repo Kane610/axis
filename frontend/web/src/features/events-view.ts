@@ -4,7 +4,11 @@ import { repeat } from "lit/directives/repeat.js";
 import { sortByName } from "../components/axis-button-list";
 import { restoreFocus } from "../components/focus";
 import { failedRead, message } from "../components/messages";
+import { saveFile } from "../components/save-file";
 import type { AppState } from "../controllers/app-state";
+import type { Device } from "../data/devices";
+import { deviceName } from "../device-name";
+import { fileName } from "../format";
 import {
   formatReceived,
   supportDescription,
@@ -143,7 +147,29 @@ export class EventsView {
     </li>`;
   }
 
-  renderEventLog() {
+  /** Saves what the view has of a topic, or of all topics, as one file. */
+  private renderDownload(device: Device, topic: string | null) {
+    return html`<div class="actions">
+      <axis-button
+        @click=${() =>
+          saveFile(
+            fileName(
+              [
+                deviceName(device),
+                topic === null ? "" : eventTopicLabel(topic).title,
+                "events",
+              ],
+              "json",
+            ),
+            "application/json",
+            this.events.file(topic),
+          )}
+        >Download events</axis-button
+      >
+    </div>`;
+  }
+
+  renderEventLog(device: Device) {
     const selection = this.events.selection;
     const topic = selection?.topic ?? null;
     return html`
@@ -155,15 +181,19 @@ export class EventsView {
         .subheading=${"Live events"}
         @axis-close=${this.closeEventLog}
         @axis-cancel=${this.closeEventLog}
-        .content=${topic === null ? this.renderAllEvents() : this.renderTopicEvents(topic)}
+        .content=${topic === null ? this.renderAllEvents(device) : this.renderTopicEvents(device, topic)}
       ></axis-dialog>
     `;
   }
 
-  private renderAllEvents() {
+  private renderAllEvents(device: Device) {
     const events = this.events.newestFirst(null);
     return html`
-      ${events.length === 0 ? html`<p>No events received yet.</p>` : nothing}
+      ${
+        events.length === 0
+          ? html`<p>No events received yet.</p>`
+          : this.renderDownload(device, null)
+      }
       <ol class="log">
         ${repeat(
           events,
@@ -174,7 +204,7 @@ export class EventsView {
     `;
   }
 
-  private renderTopicEvents(topic: string) {
+  private renderTopicEvents(device: Device, topic: string) {
     const sources = this.events.groupSources(topic);
     const selected = this.events.selectedSource();
     if (!selected) return html`<p>No events received yet.</p>`;
@@ -184,6 +214,7 @@ export class EventsView {
       .filter((entry) => entry.sequence !== latest.sequence);
     const description = supportDescription(latest.support);
     return html`
+      ${this.renderDownload(device, topic)}
       <div class="event-sources">
         <axis-button-list
           .eventContext=${this.host.eventContext}
