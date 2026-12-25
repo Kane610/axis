@@ -976,7 +976,8 @@ def test_human_tables_escape_terminal_controls(
     assert "\\u001b" in output
 
 
-def test_live_output_is_json_lines(runtime: Runtime) -> None:
+@pytest.mark.parametrize("options", [[], ["--all"]])
+def test_live_output_is_json_lines(runtime: Runtime, options: list[str]) -> None:
     """Streaming results are independent JSON records and chatter stays on stderr."""
 
     async def listen(
@@ -984,9 +985,11 @@ def test_live_output_is_json_lines(runtime: Runtime) -> None:
         emit: Callable[[object], None],
         topic: str | None,
         mode: str,
+        *,
+        all_events: bool,
     ) -> None:
-        emit({"topic": topic, "state": "on"})
-        emit({"topic": topic, "state": "off"})
+        emit({"topic": topic, "state": "on", "all": all_events})
+        emit({"topic": topic, "state": "off", "mode": mode})
 
     with patch.object(operations, "listen", side_effect=listen):
         result = invoke(
@@ -1001,10 +1004,14 @@ def test_live_output_is_json_lines(runtime: Runtime) -> None:
                 "--stream-mode",
                 "event",
                 "--json",
+                *options,
             ],
         )
     assert result.exit_code == 0, result.output
-    assert len([json.loads(line) for line in result.stdout.splitlines()]) == 2
+    assert [json.loads(line) for line in result.stdout.splitlines()] == [
+        {"topic": "topic", "state": "on", "all": bool(options)},
+        {"topic": "topic", "state": "off", "mode": "event"},
+    ]
     assert "Listening" in result.stderr
 
 

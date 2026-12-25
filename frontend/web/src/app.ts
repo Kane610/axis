@@ -923,7 +923,7 @@ class AxisApp extends LitElement {
       ></axis-dialog>
       ${device ? this.deviceViewsView.renderInterfaceDialog(device, connected) : nothing}
       ${device ? renderApiProbeDialog(this.apiProbe, device, connected, this) : nothing}
-      ${device && this.events.open ? this.eventsView.renderEventLog() : nothing}
+      ${device && this.events.open ? this.eventsView.renderEventLog(device) : nothing}
       ${renderServerSettingsDialog(this.serverSettings)}
       ${renderUpdates({
         updates: this.updates,

@@ -356,7 +356,7 @@ def test_guided_choices_explain_allowed_values(
     [
         (["doctor"], [], "--check"),
         (["devices", "discover"], [], "--seconds"),
-        (["events", "listen"], [], "--stream-mode"),
+        (["events", "listen"], ["--all"], "--stream-mode"),
     ],
 )
 def test_guided_defaults_avoid_redundant_questions(
@@ -366,18 +366,24 @@ def test_guided_defaults_avoid_redundant_questions(
     expected: list[str],
     option: str,
 ) -> None:
-    """Routine diagnostics, scans, and transport defaults need no repeated approval."""
+    """Routine diagnostics, scans, and transport defaults need no repeated approval.
+
+    Listening asks only which topics to include.
+    """
     runtime.selected = "SERIAL"
     command = cli
     for name in path:
         command = command.commands[name]
     with (
         patch.object(click, "prompt", return_value="") as prompt,
-        patch.object(click, "confirm") as confirm,
+        patch.object(click, "confirm", return_value=True) as confirm,
     ):
         assert interactive.guided_arguments(runtime, command) == expected
-    assert prompt.call_count == int(path == ["events", "listen"])
-    confirm.assert_not_called()
+    listening = path == ["events", "listen"]
+    assert prompt.call_count == confirm.call_count == int(listening)
+    if listening:
+        assert "does not support" in confirm.call_args.args[0]
+        assert confirm.call_args.kwargs == {"default": False}
     assert option in capsys.readouterr().out
 
 

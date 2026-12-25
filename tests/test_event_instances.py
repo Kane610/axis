@@ -548,6 +548,9 @@ def test_simple_item_values(
         ("tns1:VideoSource/tnsaxis:Tampering", {"@Name": "t", "Value": "1"}, "0"),
         ("tnsaxis:Unknown/Event", {"@Name": "result", "Value": ["OK", "Failed"]}, "0"),
         ("tnsaxis:Unknown/Event", {"@Name": "state", "Value": [None, "0"]}, "0"),
+        # The made event does not say which item its state is from, as others do.
+        ("tnsaxis:Unknown/Event", {"@Name": "active", "Value": ["x", "0"]}, "0"),
+        ("tnsaxis:Unknown/Event", {"@Name": "active", "Value": "x"}, "0"),
         ("tnsaxis:Unknown/Event", None, "0"),
     ],
 )
