@@ -198,6 +198,48 @@ test("a door is chosen among those that the controller has", async ({
   });
 });
 
+test("doors go away when the next login is refused", async ({ page }) => {
+  let tries = 0;
+  const { dialog } = await open(page, "Door controller", () =>
+    ++tries === 1
+      ? intercom["door-probe"]
+      : fail("Write the hidden password again."),
+  );
+  const connect = dialog.getByRole("button", { name: "Connect" });
+  await connect.click();
+  const doors = dialog.getByRole("list", { name: "Doors" });
+  await expect(doors).toBeVisible();
+  await dialog.getByLabel("Address").fill("other.local");
+  await connect.click();
+  await expect(dialog.getByRole("alert")).toHaveText(
+    "Write the hidden password again.",
+  );
+  await expect(doors).toHaveCount(0);
+});
+
+test("keeping cards from the access control system asks first", async ({
+  page,
+}) => {
+  const { sent, dialog } = await open(page, "Readers");
+  await dialog.getByLabel("Decided by").selectOption("The list below");
+  await dialog.getByRole("textbox", { name: /^Readers/ }).fill("");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  const question = dialog.getByRole("group", {
+    name: "Let only the readers in the list send cards?",
+  });
+  await expect(question).toContainText("no cards reach the access control");
+  expect(sent).toHaveLength(0);
+  await question.getByRole("button", { name: "Confirm readers" }).click();
+  await expect(dialog).toBeHidden();
+  expect(sent[0].arguments).toEqual({
+    Configuration: {
+      CardReaderConfiguration: {
+        RegisteredReaderConfiguration: { Policy: "Fixed", ReaderIds: [] },
+      },
+    },
+  });
+});
+
 test("a reader is unregistered from the list", async ({ page }) => {
   const { sent, dialog } = await open(page, "Readers");
   const readers = dialog.getByRole("list", { name: "Readers now" });

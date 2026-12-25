@@ -1501,7 +1501,8 @@ axis intercom keys inject '1234#' --device front-door
   takes the value from a file, so a password does not end up in the shell's history.
 - Only passwords are hidden in what is shown, as `[redacted]`. When it is sent back
   the device keeps its password, so the output of `config show --json` can be
-  edited and written with `config set`.
+  edited and written with `config set`. It has to be written again when the address
+  or the user of the login is changed, or the check of its certificate turned off.
 - Everything that changes the device or makes it do something is confirmed, or needs
   `--yes` in scripts, and is sent once. If its answer is lost, the outcome is
   reported as unknown: read the device before trying again.

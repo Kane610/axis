@@ -451,7 +451,7 @@ export class DeviceServiceView {
     const shown = block.reply && (block.reply(reply) ?? reply);
     return html`
       ${block.reply ? html`<pre>${JSON.stringify(shown, null, 2)}</pre>` : nothing}
-      ${block.offers ? this.list(block.offers(reply), context, true) : nothing}
+      ${block.offers ? this.list(block.offers(reply, this.state.chosen), context, true) : nothing}
     `;
   }
 

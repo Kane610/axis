@@ -234,8 +234,10 @@ test("any method can be called with JSON", () => {
 });
 
 test("what can do more than it seems to asks first", () => {
+  const question = (id: string, draft: Record<string, string>, from = data) =>
+    block(id).question?.(sent(id, draft, from), from);
   const asks = (id: string, draft: Record<string, string>) =>
-    block(id).question?.(sent(id, draft))?.question;
+    question(id, draft)?.question;
   expect(asks("InjectTag", { "Tag.TagUid": "CA4DDA7A" })).toBe(
     "Show the card CA4DDA7A to the intercom?",
   );
@@ -253,6 +255,57 @@ test("what can do more than it seems to asks first", () => {
   expect(
     asks("cards", { [`${reader}.SensitivePINEventEnabled`]: "false" }),
   ).toBeUndefined();
+
+  // Cards can stop reaching the access control system.
+  const policy = `${reader}.RegisteredReaderConfiguration.Policy`;
+  const list = `${reader}.RegisteredReaderConfiguration.ReaderIds`;
+  expect(question("policy", { [policy]: "Fixed" })).toMatchObject({
+    question: "Let only the readers in the list send cards?",
+    details:
+      "Cards from other readers than Internal do not reach the access control system.",
+  });
+  expect(question("policy", { [policy]: "Fixed", [list]: "" })?.details).toBe(
+    "The list is empty, so no cards reach the access control system.",
+  );
+  const fixed = {
+    ...data,
+    configuration: {
+      [reader]: {
+        RegisteredReaderConfiguration: { Policy: "Fixed", ReaderIds: ["a"] },
+      },
+    },
+  };
+  expect(question("policy", { [list]: "b" }, fixed)?.details).toContain(
+    "than b do not",
+  );
+  expect(question("policy", { [policy]: "Auto" }, fixed)).toBeNull();
+  expect(question("policy", { [list]: "b" })).toBeNull();
+  const protocol = `${reader}.Protocol`;
+  expect(asks("wiring", { [protocol]: "OSDP" })).toBe(
+    "Send cards and codes with OSDP?",
+  );
+  expect(asks("wiring", { [protocol]: "None" })).toBe(
+    "Stop sending cards and codes?",
+  );
+  expect(
+    asks("wiring", { [`${reader}.PinConfiguration.pinLength`]: "6" }),
+  ).toBeUndefined();
+});
+
+test("the door that is used now is the one that was chosen last", () => {
+  const doors = (chosen: string) =>
+    block("ProbeIPAccessConfiguration").offers!(
+      {
+        SuggestedId: "a",
+        IPAccessOptions: [
+          { Id: "a", Name: "Front" },
+          { Id: "b", Name: "Back" },
+        ],
+      },
+      chosen,
+    ).items.map((item) => item.facts);
+  expect(doors("")).toEqual(["used now", ""]);
+  expect(doors("door:b")).toEqual(["", "used now"]);
 });
 
 test("the table has every method, and calls each for what it does", () => {
@@ -260,7 +313,8 @@ test("the table has every method, and calls each for what it does", () => {
   expect([...INTERCOM.changes]).toEqual(sample.changes);
   const actions = [
     ...INTERCOM.groups.flatMap((group) => group.list?.(data).items ?? []),
-    ...block("ProbeIPAccessConfiguration").offers!(sample["door-probe"]).items,
+    ...block("ProbeIPAccessConfiguration").offers!(sample["door-probe"], "")
+      .items,
   ].flatMap((item) => item.actions);
   const changes = [...blocks.filter((item) => item.changes), ...actions].map(
     (item) => item.method,

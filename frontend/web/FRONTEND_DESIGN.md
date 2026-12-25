@@ -546,8 +546,13 @@ groups fewer than ten, so the list needs no search field.
 - Ask before a call that can do more than it seems to: open a door, make a call,
   keep cards from reaching the access control system, tell more in events than
   before, or write all settings at once.
+- An answer goes away when its form is sent again, so nothing can be chosen from an
+  older one. After any change that can touch the settings they are read again, also
+  when a method was called by its name.
 - A password is never read. Its field is empty, says that the device keeps the one
-  it has, and sends a password only when one is typed.
+  it has, and sends a password only when one is typed. The server refuses to keep it
+  for another address or user, or when the check of a certificate is turned off, as
+  for the login of the device itself.
 - Things that the device lists, such as its readers, each have their buttons in
   their own box. A message above the list says what a button led to.
 - JSON and methods has all settings as JSON, and calls any method with JSON data.

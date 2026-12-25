@@ -124,7 +124,7 @@ export type ServiceBlock = {
   action: string;
   /** A method that changes the device, or makes it do something. */
   changes: boolean;
-  question?: (sent: JsonObject) => ServiceQuestion | null;
+  question?: (sent: JsonObject, data: JsonObject) => ServiceQuestion | null;
   /** What to say when a change worked. */
   done?: (reply: unknown) => string;
   /**
@@ -134,8 +134,8 @@ export type ServiceBlock = {
   rereads?: boolean;
   /** The part of an answer to show. */
   reply?: (reply: unknown) => unknown;
-  /** What an answer offers to choose from. */
-  offers?: (reply: unknown) => ServiceList;
+  /** What an answer offers, and the button that was pressed last among them. */
+  offers?: (reply: unknown, chosen: string) => ServiceList;
 };
 
 export type ServiceGroup = {
@@ -372,7 +372,10 @@ export function methodBlocks(
   const block = (
     id: string,
     methods: readonly string[],
-    rest: Pick<ServiceBlock, "title" | "action" | "changes" | "question">,
+    rest: Pick<
+      ServiceBlock,
+      "title" | "action" | "changes" | "question" | "rereads"
+    >,
   ): ServiceBlock => ({
     id,
     ...rest,
@@ -413,6 +416,8 @@ export function methodBlocks(
       title: "Change with any method",
       action: "Send",
       changes: true,
+      // Any method can change what the other groups show.
+      rereads: true,
       question: (sent) => ({
         question: `Send ${String(sent.method)} to the device?`,
         details: "The device does what the method is for.",

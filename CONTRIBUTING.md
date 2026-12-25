@@ -541,7 +541,9 @@ an envelope. A service like it is a `DeviceServiceHandler`:
   change with what it does. The CLI and the web client then call it by its own name,
   with JSON data as Axis documents it, and a change is confirmed, sent once to an
   identified device, and reported as unknown when its answer is lost. Name how to
-  read the current value for a method that takes a password.
+  read the current value for a method that takes a password, and add the fields that
+  tell where the password goes to `_LOGIN`: a hidden one is only kept for the same
+  login.
 - In the web client, give each setting and method a place in the table of the
   service, such as `frontend/web/src/features/device-intercom-view.ts`; see
   [Device services](frontend/web/FRONTEND_DESIGN.md#device-services).
