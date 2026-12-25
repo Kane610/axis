@@ -19,12 +19,14 @@ from axis.models.api import (
 )
 
 # The modules that have types of this kind; they register below JsonObject.
+import axis.models.call_service
 import axis.models.intercom
 from axis.models.intercom import CardTypeName
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+assert axis.models.call_service
 assert axis.models.intercom
 
 

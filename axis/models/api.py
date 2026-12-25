@@ -48,9 +48,9 @@ def raise_reported_error(bytes_data: bytes) -> None:
 def raise_reported_fault(bytes_data: bytes) -> None:
     """Raise ApiError if the body of an HTTP error says why; ignore other bodies.
 
-    The Intercom service refuses with HTTP 400 and a fault. Its codes go from what
-    kind it is to exactly what was wrong, and the last one that the device filled in
-    is used.
+    The Intercom service and the Call service refuse with HTTP 400 and a fault. Its
+    codes go from what kind it is to exactly what was wrong, and the last one that
+    the device filled in is used.
     """
     try:
         fault: Any = orjson.loads(bytes_data)

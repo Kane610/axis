@@ -19,14 +19,15 @@ class ApiError(ResponseError):
     Raised for every request when ``Vapix.raise_api_errors`` is turned on, and
     always by APIs whose callers need the device's reason, such as starts and
     stops in the Siren and light API, every Device Configuration API reply
-    with an error envelope, and every refused call to the Intercom service.
+    with an error envelope, and every refused call to the Intercom service or
+    the Call service.
     """
 
     def __init__(self, code: int | str, message: str) -> None:
         """Keep the device's error code and its message, which may be empty.
 
         The code is a number, or a text such as ``ter:InvalidArgVal`` from the
-        Intercom service.
+        Intercom and Call services.
         """
         self.code = code
         self.message = message

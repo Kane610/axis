@@ -236,6 +236,47 @@ other methods follow the documentation only. It does not say how the WebSocket i
 signed in to: the library uses the same login as for the device's other addresses,
 which that intercom accepted.
 
+### Call service
+
+`device.vapix.call_service` has every method of the
+[Call service](https://developer.axis.com/vapix/intercom/call-service-api/): it
+makes, ends and follows calls, and sets up SIP and its accounts, what DTMF tones
+do, calls to a video management system, and the audio codecs.
+
+```python
+from dataclasses import replace
+
+from axis.models.call_service import VMS_CALL, SIPAccount, SIPConfiguration
+
+calls = device.vapix.call_service
+call_id = await calls.make_call("sip:6002@example.com")  # or VMS_CALL
+print((await calls.get_call_status(call_id)).call_state)  # such as "Calling"
+await calls.terminate_call(call_id)
+
+await calls.set_sip_configuration(SIPConfiguration(sip_enabled=True))
+account_id = await calls.set_sip_account(
+    SIPAccount(user_id="6001", password="secret", registrar="192.0.2.1")
+)
+account = await calls.get_sip_account(account_id)
+await calls.set_sip_account(replace(account, caller_id="Front door"))
+```
+
+- It works as the Intercom service does: nothing is read at startup, a field that
+  is `None` is left out, `other` has what the library does not know, a refused call
+  raises `ApiError`, and a method that changes something is sent once.
+- A method for several things, such as `get_sip_accounts()`, reads all of them when
+  it gets no IDs, and returns them by their ID. `await calls.update()` keeps the calls
+  in the same way.
+- Read an account before you change it, and write all of it, as above. Axis does not
+  document what happens with a field that is left out, nor for what tones do and the
+  settings of VMS calls. `set_sip_configuration()` keeps what is left out.
+- What is read can have the passwords of accounts, proxies and TURN servers.
+- Subscribe to `EventTopic.CALL_STATE` to follow calls; see
+  [Events of intercoms](#events-of-intercoms).
+
+The implementation follows the documentation and has not been tested on a real
+device yet.
+
 ### Firmware management
 
 The device library exposes `device.vapix.firmware_management` for status,
@@ -1697,9 +1738,10 @@ raises `HttpError`; read `.status` for the code. `.status` is None when the
 library raises one of these classes with a message instead of a status.
 
 An `ApiError` has the device's own code, which is a number for most APIs. The
-Intercom service refuses a call with HTTP 400 and text codes, from the kind of
-fault to exactly what was wrong. That is an `ApiError` as well, with the most exact
-code, such as `ter:InvalidArgVal`. An HTTP status with a class of its own keeps it.
+Intercom service and the Call service refuse a call with HTTP 400 and text codes,
+from the kind of fault to exactly what was wrong. That is an `ApiError` as well,
+with the most exact code, such as `ter:InvalidArgVal`. An HTTP status with a class of
+its own keeps it.
 
 ## Event Instance Model Notes
 

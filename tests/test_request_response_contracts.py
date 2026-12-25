@@ -41,6 +41,7 @@ from axis.models.basic_device_info import (
     GetSupportedVersionsRequest as BasicDeviceInfoGetSupportedVersionsRequest,
     GetSupportedVersionsResponse as BasicDeviceInfoGetSupportedVersionsResponse,
 )
+from axis.models.call_service import CallRequest
 from axis.models.event_instance import (
     ListEventInstancesRequest,
     ListEventInstancesResponse,
@@ -168,6 +169,7 @@ from axis.models.virtual_input import (
             BasicDeviceInfoGetSupportedVersionsRequest,
             BasicDeviceInfoGetSupportedVersionsResponse,
         ),
+        (CallRequest, JsonResponse),
         (IntercomRequest, JsonResponse),
         (ListEventInstancesRequest, ListEventInstancesResponse),
         (ListApplicationsRequest, ListApplicationsResponse),

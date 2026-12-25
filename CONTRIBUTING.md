@@ -608,8 +608,8 @@ only on the documentation's examples.
 ### JSON that is read, changed and sent back
 
 Some APIs have many objects inside each other and take them back when a setting is
-changed, such as the Intercom service. Declare them as `JsonObject`s, which read and
-write themselves:
+changed, such as the Intercom service and the Call service. Declare them as
+`JsonObject`s, which read and write themselves:
 
 ```python
 @dataclass(frozen=True)

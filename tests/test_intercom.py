@@ -3,7 +3,6 @@
 pytest --cov-report term-missing --cov=axis.interfaces.intercom tests/test_intercom.py
 """
 
-from dataclasses import fields
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -11,7 +10,6 @@ import pytest
 
 from axis.errors import ApiError, ResponseError
 from axis.models import intercom as models
-from axis.models.api import JsonObject
 from axis.models.api_discovery import ApiId
 from axis.models.intercom import (
     Attribute,
@@ -44,6 +42,7 @@ from .intercom_fixtures import (
     SERVER_REPORT,
     TAG,
 )
+from .json_object_checks import as_json, missing, unread
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -310,53 +309,20 @@ async def test_methods(
     route = http_route_mock.post("/vapix/intercom").respond(json=reply)
     answer = await call(intercom)
     assert json.loads(route.calls.last.request.content) == {method: arguments}
-    if isinstance(answer, JsonObject):
-        answer = answer.to_dict()
-    elif isinstance(answer, list):
-        answer = [i.to_dict() if isinstance(i, JsonObject) else i for i in answer]
-    assert answer == result
-
-
-def _unread(value: object) -> list[str]:
-    """Name the fields that ended up beside the known ones, at any depth."""
-    if isinstance(value, list):
-        return [name for item in value for name in _unread(item)]
-    if not isinstance(value, JsonObject):
-        return []
-    return [f"{type(value).__name__}.{name}" for name in value.other] + [
-        name for item in fields(value) for name in _unread(getattr(value, item.name))
-    ]
-
-
-def _missing(value: object) -> list[str]:
-    """Name the fields that the sample lacks, at any depth."""
-    if isinstance(value, list):
-        return [name for item in value for name in _missing(item)]
-    if not isinstance(value, JsonObject):
-        return []
-    return [
-        name
-        for item in fields(value)
-        if item.metadata
-        for name in (
-            [f"{type(value).__name__}.{item.name}"]
-            if getattr(value, item.name) is None
-            else _missing(getattr(value, item.name))
-        )
-    ]
+    assert as_json(answer) == result
 
 
 def test_every_documented_field_has_a_type() -> None:
     """The samples have every field, and the library reads all of them."""
     configuration = Configuration.decode(CONFIGURATION)
     capabilities = ServiceCapabilities.decode(CAPABILITIES)
-    assert _unread(configuration) == _unread(capabilities) == []
+    assert unread(configuration) == unread(capabilities) == []
     # These are only written, and replaced by the gains.
-    assert _missing(configuration) == [
+    assert missing(configuration) == [
         "Configuration.audioclip_volume",
         "Configuration.beeper_volume",
     ]
-    assert _missing(capabilities) == []
+    assert missing(capabilities) == []
     reader = configuration.card_reader_configuration
     assert reader is not None
     assert reader.protocol == models.AccessControlIntegrationProtocol.WIEGAND
@@ -366,7 +332,7 @@ def test_every_documented_field_has_a_type() -> None:
 def test_settings_of_a_real_intercom() -> None:
     """An intercom has settings that Axis does not document, and gets them all back."""
     configuration = Configuration.decode(REAL_CONFIGURATION)
-    assert _unread(configuration) == [
+    assert unread(configuration) == [
         "Configuration.ExternalOSDPConfiguration",
         "CardReaderConfiguration.EntryListConfiguration",
         "PinConfiguration.automaticPinMode",
