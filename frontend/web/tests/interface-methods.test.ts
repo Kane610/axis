@@ -118,6 +118,25 @@ test("a result is shown as texts that can be typed", () => {
   ).toBe("");
 });
 
+test("only what was read has a current value", () => {
+  const value = (name: string, kind: "flag" | "json") => ({
+    name,
+    kind,
+    choices: [],
+    description: "",
+  });
+  // An argument beside the object, as the Call service has.
+  const beside = {
+    ...method("update_configuration"),
+    values: [value("configuration.enabled", "flag"), value("keep", "flag")],
+  };
+  expect(currentTexts(beside, { enabled: true })).toEqual({
+    "configuration.enabled": "true",
+  });
+  const list = { ...beside, values: [value("codecs", "json")] };
+  expect(currentTexts(list, [{ name: "a" }]).codecs).toContain('"name": "a"');
+});
+
 test("a read is called at once and shows its result", async () => {
   const { methods, answers, calls, focus } = await setup();
   answers[READ] = () => ({ tag_uid: "AB" });

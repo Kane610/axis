@@ -26,6 +26,7 @@ from axis.models.intercom import (
     Configuration,
     IPAccessConfiguration,
     PinConfiguration,
+    RegisteredReaderConfiguration,
     UiAudioFeedback,
     UiLedFeedback,
 )
@@ -124,6 +125,7 @@ async def test_values_are_read_as_their_type(
             "call_triggers_enabled": "false",
             "pin_length": "6",
             "configuration.card_reader_configuration.card_types": "MIFARE, BLE,",
+            "reader_ids": "[2001:db8::1], Internal",
         },
         confirmed=True,
     )
@@ -135,6 +137,9 @@ async def test_values_are_read_as_their_type(
                 protocol="None",
                 card_types=["MIFARE", "BLE"],
                 pin_configuration=PinConfiguration(pin_length=6),
+                registered_reader_configuration=RegisteredReaderConfiguration(
+                    reader_ids=["[2001:db8::1]", "Internal"]
+                ),
             ),
             other={"New": 1},
         )
@@ -144,7 +149,7 @@ async def test_values_are_read_as_their_type(
         "intercom",
         "set_ui_feedback",
         {
-            "highlevel_feedbacks": '["AccessGranted"]',
+            "highlevel_feedbacks": '["AccessGranted", "a, b"]',
             "led_feedbacks": '[{"led": "stripe", "loops": 1}]',
             "file": "/etc/audioclips/a.mp3",
             "text": "20",
@@ -153,7 +158,7 @@ async def test_values_are_read_as_their_type(
         confirmed=True,
     )
     intercom.set_ui_feedback.assert_awaited_once_with(
-        highlevel_feedbacks=["AccessGranted"],
+        highlevel_feedbacks=["AccessGranted", "a, b"],
         led_feedbacks=[UiLedFeedback(led="stripe", loops=1)],
         audio_feedback=UiAudioFeedback(file="/etc/audioclips/a.mp3"),
         text="20",
@@ -179,8 +184,8 @@ UPDATE = "update_configuration"
         (UPDATE, {"presence_timeout": "1.5"}, "presence_timeout takes a whole number."),
         (UPDATE, {"presence_timeout": "soon"}, "takes a whole number."),
         (UPDATE, {"feedback_enabled": "1"}, "feedback_enabled takes true or false."),
-        (UPDATE, {"card_types": "[1]"}, "card_types takes text."),
-        (UPDATE, {"card_types": "[,"}, "card_types takes a JSON list."),
+        (UPDATE, {"card_types": '["a", 1]'}, "card_types takes text."),
+        (UPDATE, {"card_types": '["a",'}, "card_types takes a JSON list."),
         (UPDATE, {"configuration": "{,"}, "configuration is not valid JSON."),
         (UPDATE, {"configuration": "[]"}, "configuration takes a JSON object."),
         (UPDATE, {"configuration": '{"gain": 1}'}, "configuration has no gain."),
@@ -281,6 +286,11 @@ async def test_a_hidden_password_is_never_sent(
             "update_configuration",
             {"compatibility_configs": attributes},
             "compatibility_configuration.compatibility_configs out.",
+        ),
+        (
+            "update_configuration",
+            {"outgoing_ringtone": "/clips/[redacted]-2.mp3"},
+            "or leave configuration.outgoing_ringtone out.",
         ),
     ):
         with pytest.raises(OperationError, match=f"{re.escape(message)}$"):

@@ -18,6 +18,7 @@ from functools import cache
 from importlib import import_module
 import inspect
 from itertools import pairwise
+import re
 from typing import TYPE_CHECKING, Any, get_type_hints
 
 import orjson
@@ -49,6 +50,8 @@ and changed, also those that look like login details, such as a user name.
 
 _PASSWORDS = ("passphrase", "passwd", "password", "pwd")
 _TAKES = {bool: "true or false", int: "a whole number", str: "text"}
+_JSON_TEXTS = re.compile(r'\[\s*["\]]')
+"""How a list of texts starts in JSON. ``[2001:db8::1]`` is a text."""
 
 
 @dataclass(frozen=True)
@@ -266,11 +269,14 @@ def _arguments(
 
 
 def _without_hidden(data: dict[str, Any]) -> dict[str, Any]:
-    """Leave out what was hidden when it was read. A list is always sent whole."""
+    """Leave out what was hidden when it was read.
+
+    A part of a list or of a text cannot be left out.
+    """
     return {
         name: _without_hidden(value) if isinstance(value, dict) else value
         for name, value in data.items()
-        if not (isinstance(value, str) and REDACTED in value)
+        if value != REDACTED
     }
 
 
@@ -289,7 +295,7 @@ def _read_text(name: str, kind: str, text: str) -> Any:
     """Read a text as its kind says; a wrong type is found with the other ones."""
     if kind in ("text", "password"):
         return text
-    if kind == "texts" and not text.startswith("["):
+    if kind == "texts" and not _JSON_TEXTS.match(text):
         return [item.strip() for item in text.split(",") if item.strip()]
     try:
         return orjson.loads(text)

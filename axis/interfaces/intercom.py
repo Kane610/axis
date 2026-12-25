@@ -347,9 +347,10 @@ class IntercomHandler(ApiHandler[Configuration]):
 
         Axis does not document the answer, so it is returned as it is.
         """
-        socket = await self.vapix.open_websocket(self.websocket_path)
+        socket = await self.vapix.open_websocket(
+            self.websocket_path, encode_message("axev:getSupported", {})
+        )
         try:
-            await socket.send_str(encode_message("axev:getSupported", {}))
             async with asyncio.timeout(REPLY_TIMEOUT):
                 async for message in self._messages(socket):
                     if "method" not in message:
@@ -379,18 +380,15 @@ class IntercomHandler(ApiHandler[Configuration]):
         Iterate over the result while the context is open. A lost connection raises
         ``RequestError``, and a subscription that the device refuses ``ApiError``.
         """
-        socket = await self.vapix.open_websocket(self.websocket_path)
+        asked = {
+            "style": "ttMessage",
+            "functions": [NOTIFY, *(CALL_PREFIX + name for name in functions)],
+            "topics": [_plain_topic(topic) for topic in topics],
+        }
+        socket = await self.vapix.open_websocket(
+            self.websocket_path, encode_message("axev:subscribe", asked)
+        )
         try:
-            await socket.send_str(
-                encode_message(
-                    "axev:subscribe",
-                    {
-                        "style": "ttMessage",
-                        "functions": [NOTIFY, *(CALL_PREFIX + f for f in functions)],
-                        "topics": [_plain_topic(topic) for topic in topics],
-                    },
-                )
-            )
             yield self._notifications(socket)
         finally:
             await socket.close()

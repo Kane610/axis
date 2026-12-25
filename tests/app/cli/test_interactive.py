@@ -1084,15 +1084,22 @@ def test_guided_call_offers_the_methods(
     with patch.object(
         click,
         "prompt",
-        side_effect=["intercom", "10", "reader_id=app", "intercom", "b"],
+        side_effect=[
+            *("intercom", "10", "reader_id=app", "masked_reader_ids=a, b", ""),
+            *("intercom", "b", "intercom", "b"),
+        ],
     ):
         assert interactive.guided_arguments(runtime, command) == [
             "intercom",
             "register_reader",
             "reader_id=app",
+            "masked_reader_ids=a, b",
         ]
         with pytest.raises(click.Abort):
             interactive.guided_arguments(runtime, command)
+        # Without a choice, the other command lists all of them.
+        listed = cli.commands["api"].commands["methods"]
+        assert interactive.guided_arguments(runtime, listed) == ["intercom"]
     output = capsys.readouterr().out
     assert "Allowed values: intercom" in output
     assert "10. register_reader  |  Register an application as a reader" in output

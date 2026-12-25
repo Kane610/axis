@@ -200,7 +200,7 @@ function renderValue(
 ) {
   const { name, kind, choices } = value;
   const text = methods.text(name);
-  const missing = methods.current !== null && !methods.current[name];
+  const missing = methods.current?.[name] === "";
   const hint = [
     value.description,
     kind === "texts" &&

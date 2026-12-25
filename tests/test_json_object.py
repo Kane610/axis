@@ -102,8 +102,12 @@ def test_arguments_of_a_call() -> None:
 
 def test_a_reply_has_to_have_what_it_is_about() -> None:
     """Anything but a JSON object, and one without its part, is an invalid reply."""
-    reply = JsonResponse.decode(b'{"Parts": [], "Done": false}')
-    assert reply.part("Parts", list) == []
+    reply = JsonResponse.decode(b'{"Parts": [1], "Done": false}')
+    assert reply.part("Parts", list) == [1]
+    # An empty list can be left out, but it cannot be something else.
+    assert reply.part("Others", list) == []
+    with pytest.raises(ResponseError, match="did not answer with Done"):
+        reply.part("Done", list)
     assert reply.part("Done", bool) is False
     with pytest.raises(ResponseError, match="did not answer with Timeout"):
         reply.part("Timeout", int)

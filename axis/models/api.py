@@ -265,8 +265,12 @@ class JsonResponse(ApiResponse[dict[str, Any]]):
         return cls(data=data)
 
     def part[T](self, name: str, kind: type[T]) -> T:
-        """Return a part that the answer must have, or raise ResponseError."""
-        if type(part := self.data.get(name)) is not kind:
+        """Return a part that the answer must have, or raise ResponseError.
+
+        Only a list can be missing, as a device may leave out one that is empty.
+        """
+        part = self.data.get(name, [] if kind is list else None)
+        if type(part) is not kind:
             msg = f"The device did not answer with {name}"
             raise ResponseError(msg)
         return part

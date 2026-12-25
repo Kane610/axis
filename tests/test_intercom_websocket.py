@@ -12,7 +12,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 from unittest.mock import patch
 
-from aiohttp import web
+from aiohttp import ClientConnectionResetError, ClientWebSocketResponse, web
 import pytest
 
 from axis.errors import (
@@ -360,6 +360,31 @@ async def test_no_websocket(
     server.status = status
     with pytest.raises(error):
         await intercom.get_supported_events()
+
+
+async def test_connection_that_is_lost_at_once(
+    server: Server, intercom: IntercomHandler
+) -> None:
+    """A device that restarts can close the WebSocket before it is asked anything."""
+    with (
+        patch.object(
+            ClientWebSocketResponse,
+            "send_str",
+            side_effect=ClientConnectionResetError("Cannot write to closing transport"),
+        ),
+        patch.object(
+            ClientWebSocketResponse,
+            "close",
+            autospec=True,
+            side_effect=ClientWebSocketResponse.close,
+        ) as close,
+    ):
+        with pytest.raises(RequestError, match="Connection error"):
+            await intercom.get_supported_events()
+        with pytest.raises(RequestError, match="Connection error"):
+            async with intercom.subscribe_websocket():
+                pass
+    assert close.await_count == 2
 
 
 async def test_no_connection(axis_device: AxisDevice, unused_tcp_port: int) -> None:
