@@ -73,6 +73,7 @@ class MainState(enum.StrEnum):
     """What an intercom is doing."""
 
     CONVERSATION = "MSM_CONVERSATION"
+    """A call, also before somebody has answered it."""
     IDLE = "MSM_IDLE"
     KEYING = "MSM_KEYING"
     UNKNOWN = "unknown"

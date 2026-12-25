@@ -1,7 +1,7 @@
 """Replies of the Intercom service, with every field that Axis documents.
 
-The names, types and structure follow the documentation. The values are made up,
-as no replies from a real intercom have been collected yet.
+The names, types and structure follow the documentation, and the values are made
+up. Only ``REAL_CONFIGURATION`` is what an intercom answered.
 """
 
 from typing import Any
@@ -131,6 +131,83 @@ CONFIGURATION: dict[str, Any] = {
         }
     ],
     "CallButtonIdleBehavior": "Automatic",
+}
+
+REAL_CONFIGURATION: dict[str, Any] = {
+    "Version": "1.2",
+    "CallTriggersEnabled": True,
+    "CallByNumbersEnabled": True,
+    "DefaultContactSorting": "SortByFirstName",
+    "DefaultNameFormat": "FirstNameFirst",
+    "FeedbackEnabled": True,
+    "FeedbackGain": -1,
+    "OutgoingRingtoneEnabled": True,
+    "OutgoingRingtoneGain": -1,
+    "IncomingRingtoneEnabled": True,
+    "IncomingRingtoneGain": -1,
+    "BeeperEnabled": True,
+    "BeeperGain": -1,
+    "PresenceTimeout": 12,
+    "CardReaderConfiguration": {
+        "Protocol": "None",
+        "OSDPConfiguration": {"OSDPAddress": 0},
+        "PinConfiguration": {
+            "pinLength": 4,
+            "pinTimeout": 10,
+            "automaticPinMode": "Always",
+        },
+        "IPAccessConfiguration": {
+            "Scheme": "https",
+            "Address": "",
+            "Username": "",
+            "Password": "",
+            "VerifyCertificate": True,
+            "IPProtocol": "None",
+            "RequestAccessConfiguration": {
+                "Name": "",
+                "Id": "",
+                "Address": "",
+                "AccessControllerToken": "",
+                "SourceToken": "",
+                "TargetToken": "",
+                "AccessPointToken": "",
+            },
+        },
+        "CompatibilityConfiguration": {
+            "CompatibilityConfigs": [{"Name": "ByteReversal", "Value": "false"}]
+        },
+        "RegisteredReaderConfiguration": {"ReaderIds": ["Internal"], "Policy": "Auto"},
+        "OutputFormat": {
+            "cardFormat": "Raw",
+            "cardFacilityCodeOverrideMode": "Auto",
+            "cardFacilityCode": 0,
+            "Custom": {
+                "facilityCodeSize": 0,
+                "cardNumberSize": 0,
+                "startParity": "None",
+                "startParityBits": 0,
+                "stopParity": "None",
+                "stopParityBits": 0,
+            },
+        },
+        "EntryListConfiguration": {"enabled": True, "hasAccessController": False},
+    },
+    "CallButtonConfigurations": [
+        {
+            "name": "CallButton",
+            "callButtonKeyTrigger": "C",
+            "niceName": "CallButton",
+            "suppressionTimeout": 1,
+            "suppressionMode": "None",
+            "callButtonIdleBehavior": "On",
+        }
+    ],
+    "ExternalOSDPConfiguration": {
+        "OSDPAddress": 0,
+        "enabled": False,
+        "baudRate": 9600,
+    },
+    "CallButtonIdleBehavior": "On",
 }
 
 CARD_TYPES: list[dict[str, Any]] = [

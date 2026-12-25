@@ -281,5 +281,94 @@
     "KeySequence": "1234#",
     "Source": "Internal",
     "timestamp": "2026-12-24T11:30:08.885643Z"
+  },
+  "settings-of-a-real-intercom": {
+    "Version": "1.2",
+    "CallTriggersEnabled": true,
+    "CallByNumbersEnabled": true,
+    "DefaultContactSorting": "SortByFirstName",
+    "DefaultNameFormat": "FirstNameFirst",
+    "FeedbackEnabled": true,
+    "FeedbackGain": -1,
+    "OutgoingRingtoneEnabled": true,
+    "OutgoingRingtoneGain": -1,
+    "IncomingRingtoneEnabled": true,
+    "IncomingRingtoneGain": -1,
+    "BeeperEnabled": true,
+    "BeeperGain": -1,
+    "PresenceTimeout": 12,
+    "CardReaderConfiguration": {
+      "Protocol": "None",
+      "OSDPConfiguration": {
+        "OSDPAddress": 0
+      },
+      "PinConfiguration": {
+        "pinLength": 4,
+        "pinTimeout": 10,
+        "automaticPinMode": "Always"
+      },
+      "IPAccessConfiguration": {
+        "Scheme": "https",
+        "Address": "",
+        "Username": "",
+        "Password": "",
+        "VerifyCertificate": true,
+        "IPProtocol": "None",
+        "RequestAccessConfiguration": {
+          "Name": "",
+          "Id": "",
+          "Address": "",
+          "AccessControllerToken": "",
+          "SourceToken": "",
+          "TargetToken": "",
+          "AccessPointToken": ""
+        }
+      },
+      "CompatibilityConfiguration": {
+        "CompatibilityConfigs": [
+          {
+            "Name": "ByteReversal",
+            "Value": "false"
+          }
+        ]
+      },
+      "RegisteredReaderConfiguration": {
+        "ReaderIds": ["Internal"],
+        "Policy": "Auto"
+      },
+      "OutputFormat": {
+        "cardFormat": "Raw",
+        "cardFacilityCodeOverrideMode": "Auto",
+        "cardFacilityCode": 0,
+        "Custom": {
+          "facilityCodeSize": 0,
+          "cardNumberSize": 0,
+          "startParity": "None",
+          "startParityBits": 0,
+          "stopParity": "None",
+          "stopParityBits": 0
+        }
+      },
+      "EntryListConfiguration": {
+        "enabled": true,
+        "hasAccessController": false
+      }
+    },
+    "CallButtonConfigurations": [
+      {
+        "name": "CallButton",
+        "callButtonKeyTrigger": "C",
+        "niceName": "CallButton",
+        "suppressionTimeout": 1,
+        "suppressionMode": "None",
+        "callButtonIdleBehavior": "On"
+      }
+    ],
+    "ExternalOSDPConfiguration": {
+      "OSDPAddress": 0,
+      "enabled": false,
+      "baudRate": 9600
+    },
+    "CallButtonIdleBehavior": "On"
   }
 }
