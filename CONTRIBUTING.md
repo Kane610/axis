@@ -385,7 +385,9 @@ device address, with the request body and the reply's body once it is read,
 while `record_device_requests(log)` is active. `redact_body` in
 `app.application.redaction` hides the secrets of requests and replies alike.
 A body may be cut short, so it finds them without parsing. When a new shape can
-carry credentials, add it there with a case in `test_redaction.py`. The CLI's
+carry credentials, add it there with a case in `test_redaction.py`. An ID whose
+name only looks like a secret, such as `CredentialId`, is named in `_IDENTIFIERS`
+there, and then shows everywhere. The CLI's
 `--trace` and the web server's Device requests panel both read such a log.
 
 Application functions can be awaited directly: they do not prompt, print, exit,
@@ -603,6 +605,21 @@ def __post_init__(self) -> None:
 - Use `xmltodict.parse()` with `process_namespaces=True` and the relevant `namespaces` mapping.
 - Always normalize the parsed root to a `dict` before traversing — never assume a fixed shape.
 - Use the `traverse()` helper in [`axis/models/events/event.py`](axis/models/events/event.py) for nested key access.
+
+To support a new event topic, add it to `EventTopic` in the same file, and to the
+tables below it when they apply. RTSP, WebSocket, MQTT and the events made from a
+device's declarations all read them, so a topic means the same everywhere:
+
+- `TOPIC_TO_SOURCE_ITEM` and `TOPIC_TO_STATE_ITEM`, when its events have several
+  source or data items. Name the one that identifies the event and the one that is
+  its state. Never rely on the order in which a device sends them.
+- `KNOWN_FALSE_STATES`, when it has a word of its own for that nothing goes on,
+  and `TOPIC_TO_INACTIVE_STATE`, so that an event made from a declaration starts
+  there.
+
+Use what a device really sends as test data: `axis events listen --all --json` for
+events, and `axis events list --json` for declarations. Leave out serial numbers
+and IDs that belong to the device.
 
 ### Type annotations
 

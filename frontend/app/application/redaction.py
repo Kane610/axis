@@ -26,6 +26,9 @@ _SENSITIVE = (
     "passphrase",
     "username",
 )
+# Names that hold one of these words, but only tell which one is meant. Add a
+# name here to show it, instead of making the words above more exact.
+_IDENTIFIERS = {"credentialid"}
 # Names in front of a value, found without parsing: a body may be cut short.
 # A JSON name and its colon, also when that JSON is a string in other JSON.
 _JSON_NAME = re.compile(r'"(?P<name>(?:[^"\\]|\\.)*?)\\*"\s*:\s*')
@@ -45,7 +48,9 @@ _JSON = json.JSONDecoder(strict=False)
 def _sensitive_key(key: str) -> bool:
     """Whether a field or parameter name looks like it holds a credential."""
     normalized = re.sub(r"[^a-z0-9]", "", key.lower())
-    return any(part in normalized for part in _SENSITIVE)
+    return normalized not in _IDENTIFIERS and any(
+        part in normalized for part in _SENSITIVE
+    )
 
 
 def _redact_auth(match: re.Match[str]) -> str:

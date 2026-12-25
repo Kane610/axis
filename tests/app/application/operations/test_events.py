@@ -241,6 +241,36 @@ async def test_live_events_redact_sensitive_derived_values(
     ]
 
 
+async def test_live_events_show_whose_credential_it_was(
+    record: DeviceRecord, device: MagicMock
+) -> None:
+    """The entry list of an intercom tells which credential was let in."""
+    emitted: list[dict[str, Any]] = []
+
+    def start() -> None:
+        event = Event.decode(
+            {
+                "topic": "tns1:Device/tnsaxis:Intercom/ELAccessGranted",
+                "type": "CredentialId",
+                "value": "card-17",
+                "values": {"Source": "Internal", "CredentialId": "card-17"},
+            }
+        )
+        device.event.subscribe_all.call_args.args[0](event)
+        device.stream.connection_status_callback[0](Signal.FAILED)
+
+    device.stream.use_websocket = False
+    device.stream.start.side_effect = start
+    with pytest.raises(OperationError, match="connection failed"):
+        await operations.listen_live(record, emitted.append, lambda: None)
+    (payload,) = emitted
+    assert payload["state"] == "card-17"
+    assert payload["data"]["values"] == {
+        "Source": "Internal",
+        "CredentialId": "card-17",
+    }
+
+
 @pytest.mark.parametrize(
     ("data", "library"),
     [

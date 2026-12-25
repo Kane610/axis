@@ -7,7 +7,7 @@ from typing import Any, Literal, NotRequired, Self, TypedDict
 import orjson
 
 from .api import CONTEXT, ApiRequest, ApiResponse, BytesResponse
-from .events.event import select_source
+from .events.event import select_source, select_state
 
 API_VERSION = "1.0"
 
@@ -141,9 +141,7 @@ def mqtt_json_to_event(msg: bytes | bytearray | memoryview | str) -> dict[str, A
             source, source_idx = select_source(topic, source_dict)
         if data_dict := msg_message.get("data"):
             values = data_dict
-            data_type, data_value = next(iter(data_dict.items()))
-            if "active" in data_dict:
-                data_type, data_value = "active", data_dict["active"]
+            data_type, data_value = select_state(topic, data_dict)
 
     return {
         "topic": topic,

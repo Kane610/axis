@@ -705,3 +705,242 @@ EVENT_INSTANCE_VMD4_PROFILE1 = """<?xml version="1.0" encoding="UTF-8"?>\n
     </aev:GetEventInstancesResponse>
   </SOAP-ENV:Body>
 </SOAP-ENV:Envelope>"""
+
+# The topics of calls and of the intercom, as a real intercom declares them. The
+# order of the items and of the values is the device's own.
+INTERCOM_EVENT_INSTANCES = """<?xml version="1.0" encoding="UTF-8"?>
+<SOAP-ENV:Envelope xmlns:SOAP-ENV="http://www.w3.org/2003/05/soap-envelope"
+    xmlns:wstop="http://docs.oasis-open.org/wsn/t-1"
+    xmlns:aev="http://www.axis.com/vapix/ws/event1"
+    xmlns:tns1="http://www.onvif.org/ver10/topics"
+    xmlns:tnsaxis="http://www.axis.com/2009/event/topics">
+  <SOAP-ENV:Body>
+    <aev:GetEventInstancesResponse>
+      <wstop:TopicSet>
+        <tns1:Configuration>
+          <tnsaxis:Intercom>
+            <Changed wstop:topic="true" aev:NiceName="Intercom Configuration changed">
+              <aev:MessageInstance/>
+            </Changed>
+          </tnsaxis:Intercom>
+        </tns1:Configuration>
+        <tns1:Device>
+          <tnsaxis:Intercom>
+            <CallSession wstop:topic="true">
+              <aev:MessageInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="State"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="ContactId"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CallId"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CallStateChangeReason"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Direction"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </CallSession>
+            <CallState wstop:topic="true" aev:NiceName="Intercom call state">
+              <aev:MessageInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="ContactId"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CallState" isPropertyState="true"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CallId"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CallStateChangeReason"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="TriggerSource"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="InteractionElement"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </CallState>
+            <DoorState wstop:topic="true">
+              <aev:MessageInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="State" isPropertyState="true"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </DoorState>
+            <ELAccessDenied wstop:topic="true" aev:NiceName="Entry List Access Denied">
+              <aev:MessageInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Source"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CredentialId"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </ELAccessDenied>
+            <ELAccessGranted wstop:topic="true" aev:NiceName="Entry List Access Granted">
+              <aev:MessageInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Source"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CredentialId"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </ELAccessGranted>
+            <ELCustom wstop:topic="true" aev:NiceName="Entry List Custom">
+              <aev:MessageInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CredentialId"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Source"/>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="CustomNumber"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </ELCustom>
+            <IncomingVideo wstop:topic="true">
+              <aev:MessageInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CallId"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="VideoRelay"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </IncomingVideo>
+            <KeyPin wstop:topic="true" aev:NiceName="Pin pressed">
+              <aev:MessageInstance>
+                <aev:SourceInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Location"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Source"/>
+                </aev:SourceInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="KeyPin"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </KeyPin>
+            <KeypadState wstop:topic="true" aev:NiceName="Keypad state">
+              <aev:MessageInstance>
+                <aev:SourceInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Source"/>
+                </aev:SourceInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="State" isPropertyState="true"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </KeypadState>
+            <MainState wstop:topic="true" aev:NiceName="DSUI main state">
+              <aev:MessageInstance aev:isProperty="true">
+                <aev:SourceInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Source">
+                    <aev:Value>Internal</aev:Value>
+                  </aev:SimpleItemInstance>
+                </aev:SourceInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="State" isPropertyState="true"/>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="Presence" isPropertyState="true"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </MainState>
+            <RFID wstop:topic="true" aev:NiceName="RFID tag detected">
+              <aev:MessageInstance>
+                <aev:SourceInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Source"/>
+                </aev:SourceInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CardNumber"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="UIDFormat"/>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="BitCount"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="FacilityCode"/>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="FacilityCodeBitCount"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="TagType"/>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="CardNumberBitCount"/>
+                  <aev:SimpleItemInstance Type="xsd:boolean" Name="Masked"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="UID"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="TagSubType"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </RFID>
+            <RFIDLong wstop:topic="true" aev:NiceName="RFID tag long swipe detected">
+              <aev:MessageInstance>
+                <aev:SourceInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="Source"/>
+                </aev:SourceInstance>
+                <aev:DataInstance>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="CardNumber"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="UIDFormat"/>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="BitCount"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="FacilityCode"/>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="FacilityCodeBitCount"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="TagType"/>
+                  <aev:SimpleItemInstance Type="xsd:int" Name="CardNumberBitCount"/>
+                  <aev:SimpleItemInstance Type="xsd:boolean" Name="Masked"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="UID"/>
+                  <aev:SimpleItemInstance Type="xsd:string" Name="TagSubType"/>
+                </aev:DataInstance>
+              </aev:MessageInstance>
+            </RFIDLong>
+            <RFID_UART wstop:topic="true">
+              <aev:MessageInstance aev:isProperty="true"/>
+            </RFID_UART>
+          </tnsaxis:Intercom>
+        </tns1:Device>
+        <tnsaxis:Call>
+          <IncomingVideo wstop:topic="true" aev:NiceName="IncomingVideo">
+            <aev:MessageInstance>
+              <aev:SourceInstance>
+                <aev:SimpleItemInstance Type="xsd:string" Name="Source">
+                  <aev:Value>DoorStation</aev:Value>
+                </aev:SimpleItemInstance>
+              </aev:SourceInstance>
+              <aev:DataInstance>
+                <aev:SimpleItemInstance aev:NiceName="CallId" Type="xsd:string" Name="CallId"/>
+                <aev:SimpleItemInstance Type="xsd:string" Name="VideoRelay">
+                  <aev:Value>VideoDescEvent</aev:Value>
+                </aev:SimpleItemInstance>
+              </aev:DataInstance>
+            </aev:MessageInstance>
+          </IncomingVideo>
+          <NetworkQuality wstop:topic="true" aev:NiceName="NetworkQuality">
+            <aev:MessageInstance>
+              <aev:DataInstance>
+                <aev:SimpleItemInstance aev:NiceName="CallId" Type="xsd:string" Name="CallId"/>
+                <aev:SimpleItemInstance aev:NiceName="WarningLevel" Type="xsd:string" Name="WarningLevel"/>
+                <aev:SimpleItemInstance aev:NiceName="Media" Type="xsd:string" Name="Media"/>
+              </aev:DataInstance>
+            </aev:MessageInstance>
+          </NetworkQuality>
+          <State wstop:topic="true" aev:NiceName="State">
+            <aev:MessageInstance aev:isProperty="true">
+              <aev:SourceInstance>
+                <aev:SimpleItemInstance Type="xsd:string" Name="Source">
+                  <aev:Value>DoorStation</aev:Value>
+                </aev:SimpleItemInstance>
+              </aev:SourceInstance>
+              <aev:DataInstance>
+                <aev:SimpleItemInstance Type="xsd:string" Name="CallState" isPropertyState="true">
+                  <aev:Value>Calling</aev:Value>
+                  <aev:Value>Ringing</aev:Value>
+                  <aev:Value>Idle</aev:Value>
+                  <aev:Value>Active</aev:Value>
+                </aev:SimpleItemInstance>
+              </aev:DataInstance>
+            </aev:MessageInstance>
+          </State>
+          <StateChange wstop:topic="true" aev:NiceName="StateChange">
+            <aev:MessageInstance>
+              <aev:SourceInstance>
+                <aev:SimpleItemInstance Type="xsd:string" Name="Source">
+                  <aev:Value>DoorStation</aev:Value>
+                </aev:SimpleItemInstance>
+              </aev:SourceInstance>
+              <aev:DataInstance>
+                <aev:SimpleItemInstance aev:NiceName="Reason" Type="xsd:string" Name="Reason">
+                  <aev:Value>Terminated</aev:Value>
+                  <aev:Value>EarlyMedia</aev:Value>
+                  <aev:Value>Busy</aev:Value>
+                  <aev:Value>AcceptedByDevice</aev:Value>
+                  <aev:Value>Denied</aev:Value>
+                  <aev:Value>Failed</aev:Value>
+                  <aev:Value>IgnoredByDevice</aev:Value>
+                  <aev:Value>Initiated</aev:Value>
+                  <aev:Value>NoAnswer</aev:Value>
+                  <aev:Value>AcceptedByRemote</aev:Value>
+                </aev:SimpleItemInstance>
+                <aev:SimpleItemInstance aev:NiceName="CallId" Type="xsd:string" Name="CallId"/>
+                <aev:SimpleItemInstance aev:NiceName="TransferredFrom" Type="xsd:string" Name="TransferredFrom"/>
+                <aev:SimpleItemInstance aev:NiceName="AccountId" Type="xsd:string" Name="AccountId"/>
+                <aev:SimpleItemInstance aev:NiceName="RemoteURI" Type="xsd:string" Name="RemoteURI"/>
+                <aev:SimpleItemInstance aev:NiceName="DeviceURI" Type="xsd:string" Name="DeviceURI"/>
+                <aev:SimpleItemInstance aev:NiceName="CallDirection" Type="xsd:string" Name="CallDirection"/>
+                <aev:SimpleItemInstance aev:NiceName="CallType" Type="xsd:string" Name="CallType"/>
+              </aev:DataInstance>
+            </aev:MessageInstance>
+          </StateChange>
+        </tnsaxis:Call>
+      </wstop:TopicSet>
+    </aev:GetEventInstancesResponse>
+  </SOAP-ENV:Body>
+</SOAP-ENV:Envelope>
+"""
