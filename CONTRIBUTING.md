@@ -531,9 +531,12 @@ and each service is a `VapixServiceHandler`:
   Use `_read` for one that only reads, and `_send`, which sends once, for one that
   changes the device or makes it do something. When the documentation does not say
   which it is, use `_send`.
-- Declare its types as `ServiceType` with `named` and `named_list`, which hold the
-  device's name for each field. Type every documented field, and leave a field with
-  a list of values as text beside an enumeration, since Axis can add values.
+- Declare its types as `ServiceType`, where `named` holds the device's name for a
+  field, and the type of the field says how it is converted. Type every documented
+  field, and leave a field with documented values as text beside an enumeration,
+  since Axis can add values.
+- Set `prefix` when its methods have one, such as `axcall:`. Write a method that has
+  another prefix with it, as in `axtdc:SetDoor`.
 - Do not read a service at startup. Home Assistant asks for the password again on an
   error that a handler does not tolerate, and these services refuse with HTTP 400.
 - Test each method against its documented call and reply, and keep a sample that

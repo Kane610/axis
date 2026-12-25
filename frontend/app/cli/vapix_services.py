@@ -7,7 +7,6 @@ library's types tell whether a value is text, a number, or something else.
 
 from __future__ import annotations
 
-from dataclasses import fields
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -18,7 +17,7 @@ from click.shell_completion import CompletionItem
 from app.application import operations
 from app.cli import interactive
 from app.cli.runtime import Runtime, confirm
-from axis.models.vapix_service import ServiceType
+from axis.models.vapix_service import ServiceField, ServiceType, service_fields
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Sequence
@@ -50,17 +49,11 @@ def fields_argument(
 
 def _paths(kind: type[ServiceType]) -> Iterator[str]:
     """List the fields of a type, and of the groups in it, by their full names."""
-    for name, part, many in _known(kind):
-        if issubclass(part, ServiceType) and not many:
-            yield from (f"{name}.{path}" for path in _paths(part))
+    for item in service_fields(kind):
+        if issubclass(item.kind, ServiceType) and not item.many:
+            yield from (f"{item.name}.{path}" for path in _paths(item.kind))
         else:
-            yield name
-
-
-def _known(kind: type[ServiceType]) -> Iterator[tuple[str, type, bool]]:
-    for item in fields(kind):
-        if item.metadata:
-            yield item.metadata["name"], item.metadata["kind"], item.metadata["many"]
+            yield item.name
 
 
 def read_json(path: Path) -> Any:
@@ -97,7 +90,7 @@ def _assign(
     known: type[ServiceType] | None = kind
     for group in groups:
         part = _part(known, group)
-        known = part[0] if part and issubclass(part[0], ServiceType) else None
+        known = part.kind if part and issubclass(part.kind, ServiceType) else None
         if not isinstance(data.setdefault(group, {}), dict):
             msg = f"{group} is not a group of settings."
             raise click.BadParameter(msg)
@@ -115,11 +108,10 @@ def _assign(
     data[last] = _value(path, text, part)
 
 
-def _part(kind: type[ServiceType] | None, name: str) -> tuple[type, bool] | None:
-    """Return the type of a field, and whether it is a list, if it is known."""
-    if kind is None:
-        return None
-    return next(((part, many) for key, part, many in _known(kind) if key == name), None)
+def _part(kind: type[ServiceType] | None, name: str) -> ServiceField | None:
+    """Return what the library knows about a field, or None if it does not know it."""
+    known = service_fields(kind) if kind else ()
+    return next((item for item in known if item.name == name), None)
 
 
 def _file_text(path: Path) -> str:
@@ -130,9 +122,9 @@ def _file_text(path: Path) -> str:
         raise click.BadParameter(msg) from exc
 
 
-def _value(path: str, text: str, part: tuple[type, bool] | None) -> Any:
+def _value(path: str, text: str, part: ServiceField | None) -> Any:
     """Read a value as the type that the field has, or as JSON or text if unknown."""
-    if part == (str, False):
+    if part and part.kind is str and not part.many:
         return text
     try:
         value = json.loads(text)
@@ -140,10 +132,10 @@ def _value(path: str, text: str, part: tuple[type, bool] | None) -> Any:
         value = None if part else text
     if part is None:
         return value
-    kind, many = part
-    expected = list if many else dict if issubclass(kind, ServiceType) else kind
+    grouped = issubclass(part.kind, ServiceType)
+    expected = list if part.many else dict if grouped else part.kind
     if type(value) is not expected:
-        what = "a JSON list" if many else _KINDS.get(kind, "a JSON object")
+        what = "a JSON list" if part.many else _KINDS.get(part.kind, "a JSON object")
         msg = f"{path} takes {what}."
         raise click.BadParameter(msg)
     return value

@@ -191,11 +191,8 @@ lint.ignore = [
 "axis/__main__.py" = "py314"
 
 [tool.ruff.lint.flake8-bugbear]
-# These declare a dataclass field, as dataclasses.field does.
-extend-immutable-calls = [
-    "axis.models.vapix_service.named",
-    "axis.models.vapix_service.named_list",
-]
+# It declares a dataclass field, as dataclasses.field does.
+extend-immutable-calls = ["axis.models.vapix_service.named"]
 
 [tool.ruff.lint.flake8-pytest-style]
 fixture-parentheses = false

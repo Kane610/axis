@@ -16,7 +16,15 @@ https://developer.axis.com/vapix/intercom/call-service-api/
 """
 
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Self
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    NamedTuple,
+    Self,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 import orjson
 
@@ -29,18 +37,47 @@ if TYPE_CHECKING:
 INVALID_RESPONSE = "Invalid VAPIX service response"
 
 
-def named[T](name: str, kind: type[T]) -> T | None:
+def named(name: str) -> Any:
     """Declare a field that the device calls ``name``; None means left out.
 
-    ``kind`` is ``bool``, ``int``, ``str`` or another ``ServiceType``. A field
-    with a list of documented values is text, as Axis can add values.
+    The type of the field says how it is converted: a ``bool``, ``int`` or ``str``,
+    another ``ServiceType``, or a list of one of them. A field with documented
+    values is text, as Axis can add values.
     """
-    return field(default=None, metadata={"name": name, "kind": kind, "many": False})
+    return field(default=None, metadata={"name": name})
 
 
-def named_list[T](name: str, kind: type[T]) -> list[T] | None:
-    """Declare a list that the device calls ``name``; None means left out."""
-    return field(default=None, metadata={"name": name, "kind": kind, "many": True})
+class ServiceField(NamedTuple):
+    """What Python and the device call a field, and what it holds."""
+
+    attribute: str
+    name: str
+    kind: type
+    many: bool
+    """Whether it is a list of that kind."""
+
+
+def _service_field(attribute: str, name: str, hint: Any) -> ServiceField:
+    """Read what a field holds from its type, which always is that or None."""
+    kind = get_args(hint)[0]
+    if many := get_origin(kind) is list:
+        kind = get_args(kind)[0]
+    return ServiceField(attribute, name, get_origin(kind) or kind, many)
+
+
+_FIELDS: dict[type[ServiceType], tuple[ServiceField, ...]] = {}
+
+
+def service_fields(service_type: type[ServiceType]) -> tuple[ServiceField, ...]:
+    """Return the fields of a type, which are worked out the first time it is used."""
+    if service_type not in _FIELDS:
+        hints = get_type_hints(service_type)
+        _FIELDS[service_type] = tuple(
+            _service_field(item.name, name, hints[item.name])
+            for item in fields(service_type)
+            if (name := item.metadata.get("name"))
+        )
+    return _FIELDS[service_type]
 
 
 def _read_one(value: object, kind: type) -> Any:
@@ -60,12 +97,12 @@ def _read(value: object, kind: type, many: bool) -> Any:
     return None if any(item is None for item in items) else items
 
 
-def encode(value: object) -> Any:
+def _to_json(value: object) -> Any:
     """Return a value as JSON data, with the names that the device uses."""
     if isinstance(value, ServiceType):
-        return value.encode()
+        return value.to_dict()
     if isinstance(value, (list, tuple)):
-        return [encode(item) for item in value]
+        return [_to_json(item) for item in value]
     return value
 
 
@@ -81,21 +118,18 @@ class ServiceType:
         """Read what the device sent, keeping what does not fit in ``other``."""
         known: dict[str, Any] = {}
         other = dict(data)
-        for item in fields(cls):
-            if not item.metadata:
-                continue
-            name, kind, many = item.metadata.values()
+        for attribute, name, kind, many in service_fields(cls):
             if (value := _read(data.get(name), kind, many)) is not None:
-                known[item.name] = value
+                known[attribute] = value
                 del other[name]
         return cls(**known, other=other)
 
-    def encode(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Write the fields that are set, and what was kept in ``other``."""
         data = {
-            item.metadata["name"]: encode(value)
-            for item in fields(self)
-            if item.metadata and (value := getattr(self, item.name)) is not None
+            item.name: _to_json(value)
+            for item in service_fields(type(self))
+            if (value := getattr(self, item.attribute)) is not None
         }
         return {**data, **{k: v for k, v in self.other.items() if k not in data}}
 
@@ -104,8 +138,8 @@ class ServiceType:
 class Attribute(ServiceType):
     """A name and a value, for settings that have no field of their own."""
 
-    name: str | None = named("Name", str)
-    value: str | None = named("Value", str)
+    name: str | None = named("Name")
+    value: str | None = named("Value")
 
 
 @dataclass
@@ -145,7 +179,7 @@ class ServiceRequest(ApiRequest[ServiceResponse]):
         return orjson.dumps(
             {
                 self.call: {
-                    name: encode(value)
+                    name: _to_json(value)
                     for name, value in self.arguments.items()
                     if value is not None
                 }

@@ -22,7 +22,6 @@ from axis.interfaces.vapix_service import VapixServiceHandler
 from axis.models.vapix_service import (
     ServiceType,
     named,
-    named_list,
     read_fault,
     read_list,
     read_value,
@@ -44,18 +43,18 @@ FAULT = {
 class Part(ServiceType):
     """A type inside another type."""
 
-    pin: str | None = named("Pin", str)
+    pin: str | None = named("Pin")
 
 
 @dataclass
 class Whole(ServiceType):
     """A type with every kind of field."""
 
-    enabled: bool | None = named("Enabled", bool)
-    gain: int | None = named("Gain", int)
-    names: list[str] | None = named_list("Names", str)
-    part: Part | None = named("Part", Part)
-    parts: list[Part] | None = named_list("Parts", Part)
+    enabled: bool | None = named("Enabled")
+    gain: int | None = named("Gain")
+    names: list[str] | None = named("Names")
+    part: Part | None = named("Part")
+    parts: list[Part] | None = named("Parts")
 
 
 class Service(VapixServiceHandler):
@@ -84,8 +83,8 @@ def test_type_reads_and_writes_the_devices_names() -> None:
     assert whole == Whole(
         enabled=False, gain=0, names=[], part=Part(pin="I1"), parts=[Part("I2"), Part()]
     )
-    assert whole.encode() == data
-    assert Whole().encode() == {}
+    assert whole.to_dict() == data
+    assert Whole().to_dict() == {}
 
 
 def test_type_keeps_what_it_does_not_know() -> None:
@@ -101,10 +100,10 @@ def test_type_keeps_what_it_does_not_know() -> None:
     whole = Whole.decode(data)
     assert (whole.enabled, whole.gain, whole.names, whole.parts) == (None,) * 4
     assert whole.part == Part(pin="I1", other={"New": {"deep": [1]}})
-    assert whole.encode() == data
+    assert whole.to_dict() == data
     whole.gain = 6
-    assert whole.encode() == {**data, "Gain": 6}
-    assert Whole.decode({"Names": "a", "Part": []}).encode() == {
+    assert whole.to_dict() == {**data, "Gain": 6}
+    assert Whole.decode({"Names": "a", "Part": []}).to_dict() == {
         "Names": "a",
         "Part": [],
     }
@@ -143,9 +142,12 @@ async def test_call_by_name(http_route_mock, service: Service) -> None:
     route = http_route_mock.post("/vapix/test").respond(json={"New": 1})
     assert await service.call("Added", {"Id": "1", "Left": None}) == {"New": 1}
     assert await service.call("Added", once=False) == {"New": 1}
+    # A service can have methods with more than one prefix, as door control has.
+    assert await service.call("axother:Added") == {"New": 1}
     assert [json.loads(call.request.content) for call in route.calls] == [
         {"axtest:Added": {"Id": "1"}},
         {"axtest:Added": {}},
+        {"axother:Added": {}},
     ]
 
 

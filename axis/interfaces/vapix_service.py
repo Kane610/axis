@@ -19,6 +19,7 @@ class VapixServiceHandler(ApiHandler[Any]):
 
     service_path: str
     prefix = ""
+    """Stands before the methods of the service, except those that come with another."""
 
     async def call(
         self,
@@ -33,9 +34,9 @@ class VapixServiceHandler(ApiHandler[Any]):
         that the library does not know. Arguments that are None are left out. A
         call is sent ``once``, unless it only reads and may be repeated to sign in.
         """
-        request = ServiceRequest(
-            self.service_path, f"{self.prefix}{method}", dict(arguments or {})
-        )
+        if ":" not in method:
+            method = f"{self.prefix}{method}"
+        request = ServiceRequest(self.service_path, method, dict(arguments or {}))
         send = self.vapix.api_request_once if once else self.vapix.api_request
         try:
             response = await send(request)

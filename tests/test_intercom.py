@@ -310,9 +310,9 @@ async def test_methods(
     answer = await call(intercom)
     assert json.loads(route.calls.last.request.content) == {method: arguments}
     if isinstance(answer, ServiceType):
-        answer = answer.encode()
+        answer = answer.to_dict()
     elif isinstance(answer, list):
-        answer = [i.encode() if isinstance(i, ServiceType) else i for i in answer]
+        answer = [i.to_dict() if isinstance(i, ServiceType) else i for i in answer]
     assert answer == result
 
 
@@ -373,7 +373,7 @@ def test_settings_of_a_real_intercom() -> None:
         "CallButtonConfiguration.niceName",
         "CallButtonConfiguration.callButtonIdleBehavior",
     ]
-    assert configuration.encode() == REAL_CONFIGURATION
+    assert configuration.to_dict() == REAL_CONFIGURATION
 
 
 async def test_typed_replies(

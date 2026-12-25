@@ -45,7 +45,6 @@ from .vapix_service import (
     Attribute,
     ServiceType,
     named,
-    named_list,
 )
 
 LOGGER = logging.getLogger(__name__)
@@ -412,9 +411,9 @@ class UIHighLevelFeedback(enum.StrEnum):
 class AttributeInfo(ServiceType):
     """An attribute that a device supports, with its value and type."""
 
-    name: str | None = named("Name", str)
-    value: str | None = named("Value", str)
-    type: str | None = named("Type", str)
+    name: str | None = named("Name")
+    value: str | None = named("Value")
+    type: str | None = named("Type")
     """``string``, ``int`` or ``bool``."""
 
 
@@ -425,24 +424,24 @@ class AttributeInfo(ServiceType):
 class CardType(ServiceType):
     """A type of card that the reader can read."""
 
-    name: str | None = named("Name", str)
+    name: str | None = named("Name")
     """How the type is written in a configuration; see ``CardTypeName``."""
-    display_name: str | None = named("DisplayName", str)
-    category: str | None = named("Category", str)
-    data_sources: list[str] | None = named_list("DataSources", str)
+    display_name: str | None = named("DisplayName")
+    category: str | None = named("Category")
+    data_sources: list[str] | None = named("DataSources")
 
 
 @dataclass
 class CustomOutputFormatConfiguration(ServiceType):
     """The bits of a card, when no other output format fits."""
 
-    facility_code_size: int | None = named("facilityCodeSize", int)
-    card_number_size: int | None = named("cardNumberSize", int)
-    start_parity: str | None = named("startParity", str)
-    start_parity_bits: int | None = named("startParityBits", int)
+    facility_code_size: int | None = named("facilityCodeSize")
+    card_number_size: int | None = named("cardNumberSize")
+    start_parity: str | None = named("startParity")
+    start_parity_bits: int | None = named("startParityBits")
     """How many data bits the start parity covers, from the first one."""
-    stop_parity: str | None = named("stopParity", str)
-    stop_parity_bits: int | None = named("stopParityBits", int)
+    stop_parity: str | None = named("stopParity")
+    stop_parity_bits: int | None = named("stopParityBits")
     """How many data bits the stop parity covers, back from the last one."""
 
 
@@ -450,51 +449,47 @@ class CustomOutputFormatConfiguration(ServiceType):
 class OutputFormatConfiguration(ServiceType):
     """How a card is written to the access control system."""
 
-    card_format: str | None = named("cardFormat", str)
+    card_format: str | None = named("cardFormat")
     """With ``Raw``, the default, the other fields are not used."""
-    card_facility_code_override_mode: str | None = named(
-        "cardFacilityCodeOverrideMode", str
-    )
-    card_facility_code: int | None = named("cardFacilityCode", int)
+    card_facility_code_override_mode: str | None = named("cardFacilityCodeOverrideMode")
+    card_facility_code: int | None = named("cardFacilityCode")
     """At most 255 for Wiegand 26, and 65535 for the formats with 16 bits."""
-    custom: CustomOutputFormatConfiguration | None = named(
-        "Custom", CustomOutputFormatConfiguration
-    )
+    custom: CustomOutputFormatConfiguration | None = named("Custom")
 
 
 @dataclass
 class WiegandConfiguration(ServiceType):
     """The wires, colors and timing of a Wiegand connection."""
 
-    nbr_of_led_pins: int | None = named("nbrOfLEDPins", int)
+    nbr_of_led_pins: int | None = named("nbrOfLEDPins")
     """How many wires control the light: 0, 1 or 2."""
-    beeper: bool | None = named("beeper", bool)
-    beeper_pin: str | None = named("beeperPin", str)
-    led1_pin: str | None = named("LED1Pin", str)
-    led2_pin: str | None = named("LED2Pin", str)
-    pulse_width: int | None = named("pulseWidth", int)
+    beeper: bool | None = named("beeper")
+    beeper_pin: str | None = named("beeperPin")
+    led1_pin: str | None = named("LED1Pin")
+    led2_pin: str | None = named("LED2Pin")
+    pulse_width: int | None = named("pulseWidth")
     """In microseconds, 20 to 100."""
-    pulse_interval: int | None = named("pulseInterval", int)
+    pulse_interval: int | None = named("pulseInterval")
     """In microseconds, 200 to 20000."""
-    frame_interval: int | None = named("frameInterval", int)
+    frame_interval: int | None = named("frameInterval")
     """In microseconds, 20000 to 1000000."""
-    led_color_default: str | None = named("LEDColorDefault", str)
+    led_color_default: str | None = named("LEDColorDefault")
     """The color without wires. The others are for the state of one or two wires."""
-    led_color_0: str | None = named("LEDColor0", str)
-    led_color_1: str | None = named("LEDColor1", str)
-    led_color_00: str | None = named("LEDColor00", str)
-    led_color_01: str | None = named("LEDColor01", str)
-    led_color_10: str | None = named("LEDColor10", str)
-    led_color_11: str | None = named("LEDColor11", str)
-    keypress_format: str | None = named("keypressFormat", str)
-    keypress_facility_code: int | None = named("keypressFacilityCode", int)
+    led_color_0: str | None = named("LEDColor0")
+    led_color_1: str | None = named("LEDColor1")
+    led_color_00: str | None = named("LEDColor00")
+    led_color_01: str | None = named("LEDColor01")
+    led_color_10: str | None = named("LEDColor10")
+    led_color_11: str | None = named("LEDColor11")
+    keypress_format: str | None = named("keypressFormat")
+    keypress_facility_code: int | None = named("keypressFacilityCode")
 
 
 @dataclass
 class OSDPConfiguration(ServiceType):
     """The intercom's address on an OSDP connection."""
 
-    osdp_address: int | None = named("OSDPAddress", int)
+    osdp_address: int | None = named("OSDPAddress")
     """0 to 126."""
 
 
@@ -502,9 +497,9 @@ class OSDPConfiguration(ServiceType):
 class PinConfiguration(ServiceType):
     """How a PIN is entered, which has to match the access control system."""
 
-    pin_length: int | None = named("pinLength", int)
+    pin_length: int | None = named("pinLength")
     """Digits, at most 32. With 0 there is no PIN."""
-    pin_timeout: int | None = named("pinTimeout", int)
+    pin_timeout: int | None = named("pinTimeout")
     """Seconds to wait for the PIN, 1 to 60."""
 
 
@@ -512,31 +507,31 @@ class PinConfiguration(ServiceType):
 class RequestAccessConfiguration(ServiceType):
     """Which door and reader of a door controller the intercom belongs to."""
 
-    name: str | None = named("Name", str)
-    id: str | None = named("Id", str)
-    address: str | None = named("Address", str)
-    access_controller_token: str | None = named("AccessControllerToken", str)
+    name: str | None = named("Name")
+    id: str | None = named("Id")
+    address: str | None = named("Address")
+    access_controller_token: str | None = named("AccessControllerToken")
     """This and the other tokens name things in the controller. They are not secret."""
-    source_token: str | None = named("SourceToken", str)
+    source_token: str | None = named("SourceToken")
     """The reader."""
-    target_token: str | None = named("TargetToken", str)
+    target_token: str | None = named("TargetToken")
     """The door."""
-    access_point_token: str | None = named("AccessPointToken", str)
+    access_point_token: str | None = named("AccessPointToken")
 
 
 @dataclass
 class IPAccessConfiguration(ServiceType):
     """How the intercom signs in to a door controller on the network."""
 
-    scheme: str | None = named("Scheme", str)
-    address: str | None = named("Address", str)
+    scheme: str | None = named("Scheme")
+    address: str | None = named("Address")
     """A host name, with a port if it is not the usual one."""
-    username: str | None = named("Username", str)
-    password: str | None = named("Password", str)
-    verify_certificate: bool | None = named("VerifyCertificate", bool)
-    ip_protocol: str | None = named("IPProtocol", str)
+    username: str | None = named("Username")
+    password: str | None = named("Password")
+    verify_certificate: bool | None = named("VerifyCertificate")
+    ip_protocol: str | None = named("IPProtocol")
     request_access_configuration: RequestAccessConfiguration | None = named(
-        "RequestAccessConfiguration", RequestAccessConfiguration
+        "RequestAccessConfiguration"
     )
 
 
@@ -544,9 +539,7 @@ class IPAccessConfiguration(ServiceType):
 class CompatibilityConfiguration(ServiceType):
     """Settings for access control systems that read cards in their own way."""
 
-    compatibility_configs: list[Attribute] | None = named_list(
-        "CompatibilityConfigs", Attribute
-    )
+    compatibility_configs: list[Attribute] | None = named("CompatibilityConfigs")
     """See ``CompatibilityFlag`` for the names."""
 
 
@@ -554,16 +547,16 @@ class CompatibilityConfiguration(ServiceType):
 class DESFireEncryption(ServiceType):
     """The key and the file of a MIFARE DESFire card."""
 
-    aid: str | None = named("AID", str)
+    aid: str | None = named("AID")
     """The application on the card, in hexadecimal with the lowest byte first."""
-    key_format: str | None = named("keyFormat", str)
-    key: str | None = named("key", str)
+    key_format: str | None = named("keyFormat")
+    key: str | None = named("key")
     """In hexadecimal: 16 bytes for 3DES and AES, 24 bytes for 3K3DES."""
-    key_type: str | None = named("keyType", str)
-    comm_mode: str | None = named("commMode", str)
-    key_nbr: int | None = named("keyNbr", int)
+    key_type: str | None = named("keyType")
+    comm_mode: str | None = named("commMode")
+    key_nbr: int | None = named("keyNbr")
     """0 to 13, where 0 is the main key."""
-    file_nbr: int | None = named("fileNbr", int)
+    file_nbr: int | None = named("fileNbr")
     """0 to 31."""
 
 
@@ -571,23 +564,23 @@ class DESFireEncryption(ServiceType):
 class MifareClassicEncryption(ServiceType):
     """The keys and the place on a MIFARE Classic card."""
 
-    key_a_format: str | None = named("keyAFormat", str)
-    key_a: str | None = named("keyA", str)
+    key_a_format: str | None = named("keyAFormat")
+    key_a: str | None = named("keyA")
     """6 bytes in hexadecimal, as ``key_b``."""
-    key_b_format: str | None = named("keyBFormat", str)
-    key_b: str | None = named("keyB", str)
-    start_sector: int | None = named("startSector", int)
+    key_b_format: str | None = named("keyBFormat")
+    key_b: str | None = named("keyB")
+    start_sector: int | None = named("startSector")
     """0 to 39. Sectors from 32 have 16 blocks, the others 4, of 16 bytes each."""
-    start_block: int | None = named("startBlock", int)
-    skip_last_block_in_sector: bool | None = named("skipLastBlockInSector", bool)
+    start_block: int | None = named("startBlock")
+    skip_last_block_in_sector: bool | None = named("skipLastBlockInSector")
 
 
 @dataclass
 class MifareULEncryption(ServiceType):
     """The key of a MIFARE Ultralight C card."""
 
-    key_format: str | None = named("keyFormat", str)
-    key: str | None = named("key", str)
+    key_format: str | None = named("keyFormat")
+    key: str | None = named("key")
     """16 bytes in hexadecimal."""
 
 
@@ -595,75 +588,61 @@ class MifareULEncryption(ServiceType):
 class CardDataConfig(ServiceType):
     """How to read a piece of data from a card: where it is, and the keys to it."""
 
-    name: str | None = named("name", str)
+    name: str | None = named("name")
     """Names the data, such as an employee number. ``CardData`` has the same name."""
-    card_type: str | None = named("cardType", str)
-    data_source: str | None = named("dataSource", str)
-    enabled: bool | None = named("enabled", bool)
-    required: bool | None = named("required", bool)
+    card_type: str | None = named("cardType")
+    data_source: str | None = named("dataSource")
+    enabled: bool | None = named("enabled")
+    required: bool | None = named("required")
     """Whether a card without the data is ignored."""
-    use_as_uid: bool | None = named("useAsUid", bool)
+    use_as_uid: bool | None = named("useAsUid")
     """Whether the data replaces the card's own ID. Several are put together."""
-    offset_byte: int | None = named("offsetByte", int)
-    length_in_bytes: int | None = named("lengthInBytes", int)
+    offset_byte: int | None = named("offsetByte")
+    length_in_bytes: int | None = named("lengthInBytes")
     """0 reads everything. The lengths in bytes and in bits are added."""
-    offset_bits: int | None = named("offsetBits", int)
-    length_in_bits: int | None = named("lengthInBits", int)
-    attributes: list[Attribute] | None = named_list("attributes", Attribute)
-    desfire_encryption: DESFireEncryption | None = named(
-        "DESFireEncryption", DESFireEncryption
-    )
+    offset_bits: int | None = named("offsetBits")
+    length_in_bits: int | None = named("lengthInBits")
+    attributes: list[Attribute] | None = named("attributes")
+    desfire_encryption: DESFireEncryption | None = named("DESFireEncryption")
     mifare_classic_encryption: MifareClassicEncryption | None = named(
-        "MifareClassicEncryption", MifareClassicEncryption
+        "MifareClassicEncryption"
     )
-    mifare_ul_encryption: MifareULEncryption | None = named(
-        "MifareULEncryption", MifareULEncryption
-    )
+    mifare_ul_encryption: MifareULEncryption | None = named("MifareULEncryption")
 
 
 @dataclass
 class RegisteredReaderConfiguration(ServiceType):
     """Which readers may send cards to the access control system."""
 
-    reader_ids: list[str] | None = named_list("ReaderIds", str)
+    reader_ids: list[str] | None = named("ReaderIds")
     """Used with the policy ``Fixed``."""
-    policy: str | None = named("Policy", str)
+    policy: str | None = named("Policy")
 
 
 @dataclass
 class CardReaderConfiguration(ServiceType):
     """What cards are read, and how cards and codes reach the access control system."""
 
-    protocol: str | None = named("Protocol", str)
-    card_types: list[str] | None = named_list("CardTypes", str)
+    protocol: str | None = named("Protocol")
+    card_types: list[str] | None = named("CardTypes")
     """The types that are read. Types that are not used should be left out."""
-    wiegand_configuration: WiegandConfiguration | None = named(
-        "WiegandConfiguration", WiegandConfiguration
-    )
-    osdp_configuration: OSDPConfiguration | None = named(
-        "OSDPConfiguration", OSDPConfiguration
-    )
-    pin_configuration: PinConfiguration | None = named(
-        "PinConfiguration", PinConfiguration
-    )
+    wiegand_configuration: WiegandConfiguration | None = named("WiegandConfiguration")
+    osdp_configuration: OSDPConfiguration | None = named("OSDPConfiguration")
+    pin_configuration: PinConfiguration | None = named("PinConfiguration")
     ip_access_configuration: IPAccessConfiguration | None = named(
-        "IPAccessConfiguration", IPAccessConfiguration
+        "IPAccessConfiguration"
     )
     compatibility_configuration: CompatibilityConfiguration | None = named(
-        "CompatibilityConfiguration", CompatibilityConfiguration
+        "CompatibilityConfiguration"
     )
-    card_data_configs: list[CardDataConfig] | None = named_list(
-        "CardDataConfigs", CardDataConfig
-    )
+    card_data_configs: list[CardDataConfig] | None = named("CardDataConfigs")
     registered_reader_configuration: RegisteredReaderConfiguration | None = named(
-        "RegisteredReaderConfiguration", RegisteredReaderConfiguration
+        "RegisteredReaderConfiguration"
     )
-    output_format: OutputFormatConfiguration | None = named(
-        "OutputFormat", OutputFormatConfiguration
-    )
-    sensitive_rfid_event_enabled: bool | None = named("SensitiveRFIDEventEnabled", bool)
+    output_format: OutputFormatConfiguration | None = named("OutputFormat")
+    sensitive_rfid_event_enabled: bool | None = named("SensitiveRFIDEventEnabled")
     """Whether card events have the card's ID and number, which are empty otherwise."""
-    sensitive_pin_event_enabled: bool | None = named("SensitivePINEventEnabled", bool)
+    sensitive_pin_event_enabled: bool | None = named("SensitivePINEventEnabled")
     """Whether key events have the PIN, which is empty otherwise."""
 
 
@@ -671,36 +650,36 @@ class CardReaderConfiguration(ServiceType):
 class ReaderIdWithMask(ServiceType):
     """A reader, and whether its cards are kept from the access control system."""
 
-    reader_id: str | None = named("readerId", str)
-    is_masked: bool | None = named("isMasked", bool)
+    reader_id: str | None = named("readerId")
+    is_masked: bool | None = named("isMasked")
 
 
 @dataclass
 class TagPresentedInfo(ServiceType):
     """A card that was shown to a reader, or that is simulated."""
 
-    tag_uid: str | None = named("TagUid", str)
+    tag_uid: str | None = named("TagUid")
     """At most 32 bytes in hexadecimal."""
-    bit_count: int | None = named("BitCount", int)
-    tag_type: str | None = named("TagType", str)
-    reader_id: str | None = named("ReaderId", str)
-    age: int | None = named("Age", int)
+    bit_count: int | None = named("BitCount")
+    tag_type: str | None = named("TagType")
+    reader_id: str | None = named("ReaderId")
+    age: int | None = named("Age")
     """Seconds since the card was shown."""
-    facility_code: str | None = named("FacilityCode", str)
-    card_number: str | None = named("CardNumber", str)
-    format: str | None = named("Format", str)
-    masked: bool | None = named("Masked", bool)
+    facility_code: str | None = named("FacilityCode")
+    card_number: str | None = named("CardNumber")
+    format: str | None = named("Format")
+    masked: bool | None = named("Masked")
 
 
 @dataclass
 class CardData(ServiceType):
     """A piece of data from a card, as a ``CardDataConfig`` describes it."""
 
-    name: str | None = named("name", str)
-    bit_count: int | None = named("bitCount", int)
+    name: str | None = named("name")
+    bit_count: int | None = named("bitCount")
     """How many of the bits count, from the left."""
-    byte_count: int | None = named("byteCount", int)
-    data: str | None = named("data", str)
+    byte_count: int | None = named("byteCount")
+    data: str | None = named("data")
     """In hexadecimal."""
 
 
@@ -711,84 +690,82 @@ class CardData(ServiceType):
 class CallButtonConfiguration(ServiceType):
     """What the call button does during a call."""
 
-    call_button_key_trigger: str | None = named("callButtonKeyTrigger", str)
+    call_button_key_trigger: str | None = named("callButtonKeyTrigger")
     """The button, which is ``C`` in this service."""
-    suppression_timeout: int | None = named("suppressionTimeout", int)
+    suppression_timeout: int | None = named("suppressionTimeout")
     """Seconds before the button can end the call."""
-    suppression_mode: str | None = named("suppressionMode", str)
+    suppression_mode: str | None = named("suppressionMode")
 
 
 @dataclass
 class Configuration(ServiceType):
     """All settings of the service. Gains are in decibels."""
 
-    version: str | None = named("Version", str)
-    call_triggers_enabled: bool | None = named("CallTriggersEnabled", bool)
-    call_by_numbers_enabled: bool | None = named("CallByNumbersEnabled", bool)
+    version: str | None = named("Version")
+    call_triggers_enabled: bool | None = named("CallTriggersEnabled")
+    call_by_numbers_enabled: bool | None = named("CallByNumbersEnabled")
     """Whether a number that is not in the phone book can be called."""
-    default_contact_sorting: str | None = named("DefaultContactSorting", str)
-    default_name_format: str | None = named("DefaultNameFormat", str)
-    audioclip_volume: int | None = named("AudioclipVolume", int)
+    default_contact_sorting: str | None = named("DefaultContactSorting")
+    default_name_format: str | None = named("DefaultNameFormat")
+    audioclip_volume: int | None = named("AudioclipVolume")
     """Replaced by the gains, and only written; it changes all of them."""
-    beeper_volume: int | None = named("BeeperVolume", int)
+    beeper_volume: int | None = named("BeeperVolume")
     """Replaced by ``beeper_gain``, and only written."""
-    feedback_enabled: bool | None = named("FeedbackEnabled", bool)
-    feedback_gain: int | None = named("FeedbackGain", int)
+    feedback_enabled: bool | None = named("FeedbackEnabled")
+    feedback_gain: int | None = named("FeedbackGain")
     """The sound of keys and cards, -20 to 10."""
-    outgoing_ringtone_enabled: bool | None = named("OutgoingRingtoneEnabled", bool)
-    outgoing_ringtone_gain: int | None = named("OutgoingRingtoneGain", int)
+    outgoing_ringtone_enabled: bool | None = named("OutgoingRingtoneEnabled")
+    outgoing_ringtone_gain: int | None = named("OutgoingRingtoneGain")
     """-20 to 10."""
-    outgoing_ringtone: str | None = named("OutgoingRingtone", str)
+    outgoing_ringtone: str | None = named("OutgoingRingtone")
     """The path of an audio clip on the device."""
-    incoming_ringtone_enabled: bool | None = named("IncomingRingtoneEnabled", bool)
-    incoming_ringtone_gain: int | None = named("IncomingRingtoneGain", int)
+    incoming_ringtone_enabled: bool | None = named("IncomingRingtoneEnabled")
+    incoming_ringtone_gain: int | None = named("IncomingRingtoneGain")
     """-20 to 10."""
-    incoming_ringtone: str | None = named("IncomingRingtone", str)
+    incoming_ringtone: str | None = named("IncomingRingtone")
     """The path of an audio clip on the device."""
-    beeper_enabled: bool | None = named("BeeperEnabled", bool)
-    beeper_gain: int | None = named("BeeperGain", int)
+    beeper_enabled: bool | None = named("BeeperEnabled")
+    beeper_gain: int | None = named("BeeperGain")
     """The sound that Wiegand and OSDP control, -20 to 0."""
-    presence_timeout: int | None = named("PresenceTimeout", int)
+    presence_timeout: int | None = named("PresenceTimeout")
     """Seconds without a sign of a visitor before nobody is there, 2 to 86400."""
     card_reader_configuration: CardReaderConfiguration | None = named(
-        "CardReaderConfiguration", CardReaderConfiguration
+        "CardReaderConfiguration"
     )
-    call_button_configurations: list[CallButtonConfiguration] | None = named_list(
-        "CallButtonConfigurations", CallButtonConfiguration
+    call_button_configurations: list[CallButtonConfiguration] | None = named(
+        "CallButtonConfigurations"
     )
-    call_button_idle_behavior: str | None = named("CallButtonIdleBehavior", str)
+    call_button_idle_behavior: str | None = named("CallButtonIdleBehavior")
 
 
 @dataclass
 class CallButtonInformation(ServiceType):
     """Who the call button calls."""
 
-    vms_call_enabled: bool | None = named("VMSCallEnabled", bool)
+    vms_call_enabled: bool | None = named("VMSCallEnabled")
     """Whether it makes a call that a video management system can answer."""
-    number_of_recipients: int | None = named("NumberOfRecipients", int)
+    number_of_recipients: int | None = named("NumberOfRecipients")
 
 
 @dataclass
 class ContactsInformation(ServiceType):
     """How large the phone book is."""
 
-    number_of_contacts: int | None = named("NumberOfContacts", int)
-    number_of_organizations: int | None = named("NumberOfOrganizations", int)
+    number_of_contacts: int | None = named("NumberOfContacts")
+    number_of_organizations: int | None = named("NumberOfOrganizations")
 
 
 @dataclass
 class ServerReport(ServiceType):
     """The configuration without what is secret, and a summary of the call button."""
 
-    configuration: Configuration | None = named("Configuration", Configuration)
-    discarded_fields: list[str] | None = named_list("DiscardedFields", str)
+    configuration: Configuration | None = named("Configuration")
+    discarded_fields: list[str] | None = named("DiscardedFields")
     """The fields that the device left out, as they are secret."""
     call_button_information: CallButtonInformation | None = named(
-        "CallButtonInformation", CallButtonInformation
+        "CallButtonInformation"
     )
-    contacts_information: ContactsInformation | None = named(
-        "ContactsInformation", ContactsInformation
-    )
+    contacts_information: ContactsInformation | None = named("ContactsInformation")
 
 
 # Capabilities
@@ -798,63 +775,57 @@ class ServerReport(ServiceType):
 class IntegerValidator(ServiceType):
     """The lowest and highest value of a number in the configuration."""
 
-    name: str | None = named("Name", str)
-    min: int | None = named("Min", int)
-    max: int | None = named("Max", int)
+    name: str | None = named("Name")
+    min: int | None = named("Min")
+    max: int | None = named("Max")
 
 
 @dataclass
 class UiLed(ServiceType):
     """A light that the device has, and what it can show."""
 
-    led_id: str | None = named("ledId", str)
-    led_type: str | None = named("ledType", str)
+    led_id: str | None = named("ledId")
+    led_type: str | None = named("ledType")
 
 
 @dataclass
 class ServiceCapabilities(ServiceType):
     """What the device has, and which values its configuration can take."""
 
-    version: str | None = named("Version", str)
-    call: bool | None = named("Call", bool)
-    dtmf_event: bool | None = named("DTMFEvent", bool)
-    call_button: bool | None = named("CallButton", bool)
-    call_keypad: bool | None = named("CallKeypad", bool)
+    version: str | None = named("Version")
+    call: bool | None = named("Call")
+    dtmf_event: bool | None = named("DTMFEvent")
+    call_button: bool | None = named("CallButton")
+    call_keypad: bool | None = named("CallKeypad")
     """Whether a number can be called from the keypad."""
-    pin_keypad: bool | None = named("PinKeypad", bool)
+    pin_keypad: bool | None = named("PinKeypad")
     """Whether a PIN can be entered on the keypad."""
-    reader: bool | None = named("Reader", bool)
-    ui_leds: list[UiLed] | None = named_list("uiLeds", UiLed)
-    access_control_integration_protocols: list[str] | None = named_list(
-        "AccesscontrolIntegrationProtocols", str
+    reader: bool | None = named("Reader")
+    ui_leds: list[UiLed] | None = named("uiLeds")
+    access_control_integration_protocols: list[str] | None = named(
+        "AccesscontrolIntegrationProtocols"
     )
-    supported_cards: list[CardType] | None = named_list("SupportedCards", CardType)
-    supported_io_pins: list[str] | None = named_list("SupportedIOPins", str)
-    supported_color_names: list[str] | None = named_list("SupportedColorNames", str)
-    integer_validators: list[IntegerValidator] | None = named_list(
-        "IntegerValidators", IntegerValidator
+    supported_cards: list[CardType] | None = named("SupportedCards")
+    supported_io_pins: list[str] | None = named("SupportedIOPins")
+    supported_color_names: list[str] | None = named("SupportedColorNames")
+    integer_validators: list[IntegerValidator] | None = named("IntegerValidators")
+    compatibility_configs: list[AttributeInfo] | None = named("CompatibilityConfigs")
+    supported_keypress_output_format_wiegand: list[str] | None = named(
+        "SupportedKeypressOutputFormatWiegand"
     )
-    compatibility_configs: list[AttributeInfo] | None = named_list(
-        "CompatibilityConfigs", AttributeInfo
+    supported_card_output_format: list[str] | None = named("SupportedCardOutputFormat")
+    supported_facility_code_override_mode: list[str] | None = named(
+        "SupportedFacilityCodeOverrideMode"
     )
-    supported_keypress_output_format_wiegand: list[str] | None = named_list(
-        "SupportedKeypressOutputFormatWiegand", str
+    supported_parity_type: list[str] | None = named("SupportedParityType")
+    supported_call_button_idle_behavior: list[str] | None = named(
+        "SupportedCallButtonIdleBehavior"
     )
-    supported_card_output_format: list[str] | None = named_list(
-        "SupportedCardOutputFormat", str
+    supported_default_contact_sorting: list[str] | None = named(
+        "SupportedDefaultContactSorting"
     )
-    supported_facility_code_override_mode: list[str] | None = named_list(
-        "SupportedFacilityCodeOverrideMode", str
-    )
-    supported_parity_type: list[str] | None = named_list("SupportedParityType", str)
-    supported_call_button_idle_behavior: list[str] | None = named_list(
-        "SupportedCallButtonIdleBehavior", str
-    )
-    supported_default_contact_sorting: list[str] | None = named_list(
-        "SupportedDefaultContactSorting", str
-    )
-    supported_default_name_format: list[str] | None = named_list(
-        "SupportedDefaultNameFormat", str
+    supported_default_name_format: list[str] | None = named(
+        "SupportedDefaultNameFormat"
     )
 
 
@@ -865,24 +836,22 @@ class ServiceCapabilities(ServiceType):
 class IPAccessOption(ServiceType):
     """A door of a controller that the intercom can belong to."""
 
-    name: str | None = named("Name", str)
-    id: str | None = named("Id", str)
-    ip_protocol: str | None = named("IPProtocol", str)
+    name: str | None = named("Name")
+    id: str | None = named("Id")
+    ip_protocol: str | None = named("IPProtocol")
 
 
 @dataclass
 class IPAccessProbe(ServiceType):
     """What the intercom found when it connected to a door controller."""
 
-    status: str | None = named("Status", str)
+    status: str | None = named("Status")
     """See ``ProbeIPAccessStatus``."""
-    status_text: str | None = named("StatusText", str)
-    ip_access_options: list[IPAccessOption] | None = named_list(
-        "IPAccessOptions", IPAccessOption
-    )
-    suggested_id: str | None = named("SuggestedId", str)
+    status_text: str | None = named("StatusText")
+    ip_access_options: list[IPAccessOption] | None = named("IPAccessOptions")
+    suggested_id: str | None = named("SuggestedId")
     """The option that is used now, if it was found."""
-    current_name: str | None = named("CurrentName", str)
+    current_name: str | None = named("CurrentName")
 
 
 # Keys
@@ -892,9 +861,9 @@ class IPAccessProbe(ServiceType):
 class KeySequence(ServiceType):
     """Keys that were pressed. ``C`` is the call button, and # ends a PIN."""
 
-    key_sequence: str | None = named("KeySequence", str)
-    source: str | None = named("Source", str)
-    timestamp: str | None = named("timestamp", str)
+    key_sequence: str | None = named("KeySequence")
+    source: str | None = named("Source")
+    timestamp: str | None = named("timestamp")
 
 
 # Lights, sounds and pictures
@@ -904,15 +873,15 @@ class KeySequence(ServiceType):
 class UiLedFeedback(ServiceType):
     """Blink a light, or keep it on."""
 
-    led: str | None = named("led", str)
-    run_style: str | None = named("runStyle", str)
-    duration_on_millisec: int | None = named("durationOnMillisec", int)
-    duration_off_millisec: int | None = named("durationOffMillisec", int)
-    value_on: str | None = named("valueOn", str)
+    led: str | None = named("led")
+    run_style: str | None = named("runStyle")
+    duration_on_millisec: int | None = named("durationOnMillisec")
+    duration_off_millisec: int | None = named("durationOffMillisec")
+    value_on: str | None = named("valueOn")
     """A color name or #RRGGBB, where the last byte is the level of a light without color."""
-    value_off: str | None = named("valueOff", str)
-    loops: int | None = named("loops", int)
-    handled: bool | None = named("handled", bool)
+    value_off: str | None = named("valueOff")
+    loops: int | None = named("loops")
+    handled: bool | None = named("handled")
     """Set by the device when the feedback has been shown."""
 
 
@@ -920,21 +889,21 @@ class UiLedFeedback(ServiceType):
 class UiAudioFeedback(ServiceType):
     """Beep, or play an audio file."""
 
-    duration_on_millisec: int | None = named("durationOnMillisec", int)
-    duration_off_millisec: int | None = named("durationOffMillisec", int)
-    loops: int | None = named("loops", int)
-    handled: bool | None = named("handled", bool)
+    duration_on_millisec: int | None = named("durationOnMillisec")
+    duration_off_millisec: int | None = named("durationOffMillisec")
+    loops: int | None = named("loops")
+    handled: bool | None = named("handled")
     """Set by the device when the feedback has been played."""
-    file: str | None = named("file", str)
+    file: str | None = named("file")
 
 
 @dataclass
 class UiGraphicFeedback(ServiceType):
     """Show a picture for a while."""
 
-    image: str | None = named("image", str)
+    image: str | None = named("image")
     """A path on the device, or a data URL with the picture in base64."""
-    duration_millisec: int | None = named("durationMillisec", int)
+    duration_millisec: int | None = named("durationMillisec")
 
 
 # WebSocket
