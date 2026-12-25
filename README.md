@@ -203,13 +203,15 @@ await intercom.set_ui_feedback(highlevel_feedbacks=[UIHighLevelFeedback.ACCESS_G
 - A field that is `None` was not sent by the device, or is left out of a call. A
   field that the library does not know is in `other`, and is sent back. A real
   intercom has some that Axis does not document, such as `EntryListConfiguration`.
-- Fields hold the device's own text. The enumerations in `axis.models.intercom`
-  name the values that Axis documents, and `get_service_capabilities()` tells
-  which of them the device supports.
+- The objects cannot be changed. Make a changed copy with `dataclasses.replace`, or
+  a new one with only the settings to change, as above.
+- Texts are as the device writes them. The type of a field names the enumeration of
+  the values that Axis documents, and `get_service_capabilities()` tells which of
+  them the device supports.
+- `await intercom.update()` keeps the settings in `intercom["0"]`, as for other
+  interfaces, and tells those who subscribe to them.
 - A refused call raises `ApiError` with the device's code, such as
   `ter:InvalidArgVal`, and its reason.
-- `call("GetConfiguration")` takes and returns JSON data by the service's own names,
-  also for a method that the library does not know.
 - `inject_tag()` and `inject_key_sequence()` act as a card and as key presses, so
   they can open a door or make a call. They are sent once, as is every method that
   changes something.
@@ -225,6 +227,9 @@ async with intercom.subscribe_websocket(
     async for notification in notifications:
         print(notification)
 ```
+
+Without `topics` and `functions` it follows all events of an intercom, and all calls
+that change it or make it do something.
 
 Reading the settings and following events have been tried on a real intercom. The
 other methods follow the documentation only. It does not say how the WebSocket is
@@ -896,15 +901,6 @@ mode; and the stored profiles with Start and Stop, their functions'
 intensity and beam shape, and forms that add a profile or a function to one.
 Removing a profile or one of its functions asks first. Every change reads the
 configuration again.
-The Intercom modal has what the [Intercom service](#intercom-service) offers, in
-groups: calls and sounds, card types and card data, the connection to access
-control, a door controller, and readers. Save sends only what you changed. You
-can also read the last card and keys, act as if a card was shown or keys were
-pressed, show a visitor something, and see **Activity**: the intercom's events, and
-the calls that others make to the service, while it is open. What can open a door
-or make a call asks first. **JSON and methods** has all settings as JSON, and calls any
-method with the names that Axis documents. A password is never shown, and the
-device keeps the one it has unless you type another.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and
@@ -1183,7 +1179,6 @@ axis events list|listen
 axis accounts list|create|update|delete
 axis siren status|patterns|profiles|start|start-profile|stop
 axis siren-config status|patterns|profiles|start|start-profile|stop|task|beam-shape|health-check|maintenance|profile
-axis intercom capabilities|status|config|reader|access|tag|keys|feedback|listen
 axis applications list|update
 axis firmware releases|download
 axis doctor
@@ -1194,8 +1189,8 @@ axis completion zsh
 Bare `axis` opens guided navigation on a terminal:
 
 - **Use a device** lists saved devices before showing Health, APIs, Parameters,
-  Events, Accounts, Sirens, Siren config, Intercom, Applications, and Firmware.
-  Selection is offline; `s` changes the device inside these menus.
+  Events, Accounts, Sirens, Siren config, Applications, and Firmware. Selection
+  is offline; `s` changes the device inside these menus.
 - **Manage saved devices** lists, discovers, registers, renames, updates
   credentials, or removes local registrations. Alias, remove, and credentials
   always ask for a device first, before other inputs, even if another device
@@ -1473,48 +1468,6 @@ axis siren-config start-profile Night --device strobe --yes
 axis siren-config stop --all --device strobe
 ```
 
-### Intercoms
-
-`axis intercom` has every method of the
-[Intercom service](https://developer.axis.com/vapix/intercom/intercom-service/),
-with the names and values that Axis documents:
-
-| Command | Does |
-| --- | --- |
-| `capabilities`, `status` | Shows what the intercom has, who its button calls, and how many contacts there are |
-| `config show\|update\|set` | Reads and changes the settings |
-| `reader config\|types\|list\|register\|keep-alive\|unregister` | Card types, and applications that act as readers |
-| `access probe\|use` | Connects to a door controller and chooses a door |
-| `tag show\|data\|inject`, `keys show\|inject` | Reads the last card and keys, and acts as if a card was shown or keys were pressed |
-| `feedback` | Lights, sounds and pictures for a visitor |
-| `listen` | Follows events, and calls that others make to the service |
-
-```bash
-axis intercom config update PresenceTimeout=20 --device front-door
-axis intercom config update \
-  CardReaderConfiguration.PinConfiguration.pinLength=6 \
-  'CardReaderConfiguration.CardTypes=["MIFARE_Classic"]' --device front-door
-axis intercom config show --json --device front-door > settings.json
-axis intercom config set --file settings.json --device front-door
-axis intercom access probe Address=controller.local Username=intercom \
-  Password=@password.txt --device front-door
-axis intercom feedback AccessGranted --text Welcome --device front-door
-axis intercom keys inject '1234#' --device front-door
-```
-
-- A setting is `FIELD=VALUE`, and a dot goes into a group. Completion suggests the
-  fields. A list is written as JSON and replaces the whole list. `FIELD=@FILE`
-  takes the value from a file, so a password does not end up in the shell's history.
-- Only passwords are hidden in what is shown, as `[redacted]`. When it is sent back
-  the device keeps its password, so the output of `config show --json` can be
-  edited and written with `config set`. It has to be written again when the address
-  or the user of the login is changed, or the check of its certificate turned off.
-- Everything that changes the device or makes it do something is confirmed, or needs
-  `--yes` in scripts, and is sent once. If its answer is lost, the outcome is
-  reported as unknown: read the device before trying again.
-- `tag inject` and `keys inject` can open a door or make a call.
-- The device decides what it accepts, and its reason for refusing is shown.
-
 ### Applications on your devices
 
 `axis applications list` reads the installed applications (ACAPs) on all saved
@@ -1700,15 +1653,12 @@ An HTTP status never raises `RequestError`, so code that treats `RequestError`
 as "cannot connect" keeps doing so. A `ServerError` is often temporary: retry
 later rather than asking for new credentials. A status without its own class
 raises `HttpError`; read `.status` for the code. `.status` is None when the
-library raises one of these classes with a message instead of a status. `.body`
-is what the device wrote in its answer.
+library raises one of these classes with a message instead of a status.
 
 An `ApiError` has the device's own code, which is a number for most APIs. The
-Intercom service and the Call service refuse a call with HTTP 400 and text codes,
-from the kind of fault to exactly what was wrong. That is an `ApiError` as well,
-with the most exact code, such as `ter:InvalidArgVal`, and the `HttpError` with
-the whole answer is its `__cause__`. A refused login stays `Unauthorized` or
-`Forbidden`.
+Intercom service refuses a call with HTTP 400 and text codes, from the kind of
+fault to exactly what was wrong. That is an `ApiError` as well, with the most exact
+code, such as `ter:InvalidArgVal`. An HTTP status with a class of its own keeps it.
 
 ## Event Instance Model Notes
 

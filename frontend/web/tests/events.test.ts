@@ -50,25 +50,6 @@ test("retains the newest 1,000 events and isolates device sessions", () => {
   expect(stop).toHaveBeenCalled();
 });
 
-test("closing leaves the stream that another view started alone", () => {
-  const connection = new AxisConnection(vi.fn());
-  const start = vi
-    .spyOn(connection, "startEvents")
-    .mockImplementation(() => {});
-  const stop = vi.spyOn(connection, "stopEvents").mockImplementation(() => {});
-  const controller = new EventsController(connection, vi.fn());
-  controller.close();
-  controller.suspend();
-  expect(stop).not.toHaveBeenCalled();
-  controller.show("A");
-  controller.close();
-  expect(stop).toHaveBeenCalledOnce();
-  controller.show("A");
-  start.mock.calls[1][1].onError("Lost");
-  controller.close();
-  expect(stop).toHaveBeenCalledOnce();
-});
-
 test("keeps every observed topic group beyond the rolling event history", () => {
   const connection = new AxisConnection(vi.fn());
   const start = vi

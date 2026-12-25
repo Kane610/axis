@@ -172,20 +172,6 @@ def _probe(message: Message) -> tuple[str, str, str, str]:
     return path, method, api_version, json.dumps(params, sort_keys=True)
 
 
-def _service_call(message: Message) -> tuple[str, str, str]:
-    """Take a call to a VAPIX service; the operation knows its methods."""
-    service, method = message.get("service"), message.get("method")
-    arguments = message.get("arguments")
-    if (
-        not isinstance(service, str)
-        or not isinstance(method, str)
-        or (arguments is not None and not isinstance(arguments, dict))
-    ):
-        raise ValueError
-    # Arguments travel as sorted JSON so identical calls share one read.
-    return service, method, json.dumps(arguments, sort_keys=True)
-
-
 def _configuration_resource(message: Message) -> tuple[str, str, str]:
     api_id, version, resource = (
         message.get("api_id"),
@@ -430,21 +416,6 @@ async def _siren_config(record: DeviceRecord, message: Message) -> object:
     return await getattr(operations, name)(record, **fields)
 
 
-async def _change_service(record: DeviceRecord, message: Message) -> object:
-    """Send one confirmed call that changes a device through one of its services."""
-    service, method = message.get("service"), message.get("method")
-    if (
-        not isinstance(service, str)
-        or not isinstance(method, str)
-        or message.get("confirmed") is not True
-    ):
-        msg = "A change needs a service, a method and confirmation."
-        raise OperationError(msg, kind=ErrorKind.VALIDATION)
-    return await operations.change_vapix_service(
-        record, service, method, message.get("arguments")
-    )
-
-
 async def _set_managed_port(record: DeviceRecord, message: Message) -> None:
     port_id, previous, settings = (
         message.get("port_id"),
@@ -542,12 +513,6 @@ DEVICE_COMMANDS = {
         lambda record, name: operations.read_interface(record, name),
         arguments=_interface_name,
     ),
-    "device/service-read": _read(
-        lambda record, service, method, arguments: operations.read_vapix_service(
-            record, service, method, json.loads(arguments)
-        ),
-        arguments=_service_call,
-    ),
     "device/application-action": _change(
         _application_action,
         "Application action outcome is unknown. Check the application before trying again.",
@@ -591,10 +556,6 @@ DEVICE_COMMANDS = {
     "device/port-state-set": _change(
         _set_port_state,
         "Output change outcome is unknown. Refresh before trying again.",
-    ),
-    "device/service-change": _change(
-        _change_service,
-        "The outcome of the change is unknown. Refresh before trying again.",
     ),
     "device/siren-start": _change(
         _start_siren_and_light,

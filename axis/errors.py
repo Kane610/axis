@@ -19,15 +19,14 @@ class ApiError(ResponseError):
     Raised for every request when ``Vapix.raise_api_errors`` is turned on, and
     always by APIs whose callers need the device's reason, such as starts and
     stops in the Siren and light API, every Device Configuration API reply
-    with an error envelope, and every refused call to the Intercom service or
-    the Call service.
+    with an error envelope, and every refused call to the Intercom service.
     """
 
     def __init__(self, code: int | str, message: str) -> None:
         """Keep the device's error code and its message, which may be empty.
 
         The code is a number, or a text such as ``ter:InvalidArgVal`` from the
-        Intercom and Call services.
+        Intercom service.
         """
         self.code = code
         self.message = message
@@ -39,12 +38,8 @@ class HttpError(AxisException):
 
     ``status`` holds the code when the first argument is one, as when raised
     by ``raise_error``; it is None for errors raised with a message instead.
-    ``body`` is what the device wrote in its answer, which can say why, and is
-    empty when there is nothing. Subclasses name the statuses callers handle
-    differently.
+    Subclasses name the statuses callers handle differently.
     """
-
-    body: bytes = b""
 
     def __init__(self, *args: object) -> None:
         """Keep the arguments unchanged and read the status from the first."""
@@ -84,13 +79,11 @@ ERRORS = {
 }
 
 
-def raise_error(error: int, body: bytes = b"") -> None:
-    """Raise the exception for an HTTP error status, with the answer's body.
+def raise_error(error: int) -> None:
+    """Raise the exception for an HTTP error status.
 
     Mapped codes raise their own class, 5xx raises ServerError, and any other
     code raises HttpError.
     """
     cls = ERRORS.get(error, ServerError if 500 <= error <= 599 else HttpError)
-    exc = cls(error)
-    exc.body = body
-    raise exc
+    raise cls(error)

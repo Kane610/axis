@@ -296,7 +296,6 @@ adding a feature to either of them:
 | Execute an approved account change | `app.application.operations` | `apply_account_change` |
 | Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
 | Start, stop and configure sirens and lights (Siren and light configuration API) | `app.application.operations` | `start_siren_light_pattern`, `start_siren_light_profile`, `stop_siren_light_tasks`, `change_siren_light_task`, `set_siren_light_default_beam_shape`, `check_siren_light_health`, `set_siren_light_maintenance_mode`, `add_siren_light_profile`, `remove_siren_light_profile`, `add_siren_light_profile_function`, `remove_siren_light_profile_function`, `change_siren_light_profile_function` |
-| Read, change and follow an intercom through its VAPIX services, by the services' own names | `app.application.operations` | `read_vapix_service`, `change_vapix_service`, `follow_intercom`, `read_intercom_events` |
 | Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
 | Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError`, `next_step` |
 
@@ -444,9 +443,6 @@ responses, and unknown operation failure. A failed write may still have changed
 the device: report that uncertainty, read the current state, and never automatically retry.
 Redaction belongs at application display/export boundaries, not in the underlying
 device models. Preserve useful library data for integration consumers.
-`normalize_payload` leaves out every field whose name looks like a login or a
-setting. An API whose fields are there to be read and changed uses
-`hide_passwords` instead, which only hides passwords and says that there is one.
 
 Before adding or moving functionality:
 
@@ -520,39 +516,6 @@ device initialization. When adding an API:
    outcomes, and cover any new CLI or web interactions. Use existing fixtures;
    distinguish mocked results from real-device validation.
 
-### Adding to a VAPIX service
-
-Axis calls the interfaces at `/vapix/<name>` VAPIX services, such as the Intercom
-service and those for access control. They take a call as `{"Method": {arguments}}`
-and answer without an envelope. `axis/models/vapix_service.py` converts for them,
-and each service is a `VapixServiceHandler`:
-
-- Add a method for each of the service's methods, by the same name in snake case.
-  Use `_read` for one that only reads, and `_send`, which sends once, for one that
-  changes the device or makes it do something. When the documentation does not say
-  which it is, use `_send`.
-- Declare its types as `ServiceType`, where `named` holds the device's name for a
-  field, and the type of the field says how it is converted. Type every documented
-  field, and leave a field with documented values as text beside an enumeration,
-  since Axis can add values.
-- Set `prefix` when its methods have one, such as `axcall:`. Write a method that has
-  another prefix with it, as in `axtdc:SetDoor`.
-- Do not read a service at startup. Home Assistant asks for the password again on an
-  error that a handler does not tolerate, and these services refuse with HTTP 400.
-- Test each method against its documented call and reply, and keep a sample that
-  has every field, so that a field that is missed fails a test.
-- In the app, list each method in `VAPIX_SERVICES` in
-  `app.application.operations.vapix_services`: as one that only reads, or as a
-  change with what it does. The CLI and the web client then call it by its own name,
-  with JSON data as Axis documents it, and a change is confirmed, sent once to an
-  identified device, and reported as unknown when its answer is lost. Name how to
-  read the current value for a method that takes a password, and add the fields that
-  tell where the password goes to `_LOGIN`: a hidden one is only kept for the same
-  login.
-- In the web client, give each setting and method a place in the table of the
-  service, such as `frontend/web/src/features/device-intercom-view.ts`; see
-  [VAPIX services](frontend/web/FRONTEND_DESIGN.md#vapix-services).
-
 ### Terminal UX guidelines
 
 - Resolve the device before other inputs; keep its identity visible.
@@ -605,11 +568,11 @@ This explains the purpose and connection lifetime instead of relying on
 
 The module of an interface converts what the device sends, whether it is a raw
 string, XML, JSON or JSON-RPC. Those who use the library only meet its own objects,
-names and errors. When several interfaces have the same source, one module converts
-it for all of them: `param_cgi` for the parameter groups, and `vapix_service` for
-Axis' VAPIX services. Use a base, a way to write models, and an error that the
-library has before adding another kind: a refusal that the device explains is an
-`ApiError`, whatever it looks like when it is sent.
+names and errors. A shared module converts for several interfaces only when they
+have the same source, as `param_cgi` does for the parameter groups. Name an API as
+Axis does, and use the handlers, items and errors that the library has before
+adding another kind: a refusal that the device explains is an `ApiError`, whatever
+it looks like when it is sent.
 
 Start from real responses. For a VAPIX JSON API, read them from a registered
 device with `axis api probe PATH METHOD`, or with Probe an API… in the web
@@ -620,6 +583,32 @@ only on the documentation's examples.
 2. Add a handler in `axis/interfaces/<name>.py` — extend `ApiHandler`, declare `api_id`, `handler_groups`, and implement `_api_request()`.
 3. Register the handler on `Vapix` in [`axis/interfaces/vapix.py`](axis/interfaces/vapix.py).
 4. Add tests in `tests/test_<name>.py` using the async fixtures and HTTP mocking layers from [`tests/conftest.py`](tests/conftest.py).
+
+### JSON that is read, changed and sent back
+
+Some APIs have many objects inside each other and take them back when a setting is
+changed, such as the Intercom service. Declare them as `JsonObject`s, which read and
+write themselves:
+
+```python
+@dataclass(frozen=True)
+class PinConfiguration(JsonObject):
+    """How a PIN is entered, which has to match the access control system."""
+
+    pin_length: int | None = json_field("pinLength")
+    """Digits, at most 32. With 0 there is no PIN."""
+```
+
+- `json_field` has the device's name for a field, and the type says how it is
+  converted. Every field can be `None`: the device did not send it, or it is left out
+  of a call. Anything that the library does not know is kept in `other`.
+- A text with documented values has their enumeration beside `str`, as in
+  `CardTypeName | str | None`, since Axis can add values and a device can have others.
+- One that has an ID is an `ApiItem` as well.
+- Say below a field what its name does not. Give the arguments of the handler's
+  methods the same types.
+- Test each method against its documented call and reply, and keep a sample that has
+  every documented field, so that a field that is missed fails a test.
 
 ## Coding conventions
 

@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { AxisConnection } from "../src/data/connection";
 import {
-  changeService,
   fetchApis,
   fetchDevices,
   fetchHealth,
   fetchInterfaces,
   readInterface,
-  readService,
   restartDevice,
   controlApplication,
   type AcapUpdate,
@@ -181,68 +179,6 @@ test("reports live event errors without timing out as a command", async () => {
   expect(error).not.toHaveBeenCalled();
   socket.message({ id: 1, error: { code: "events", message: "Failed" } });
   expect(error).toHaveBeenCalledWith("Failed");
-  connection.disconnect();
-});
-
-test("follows the Intercom service instead of all events", () => {
-  const { connection, socket } = connect();
-  socket.message({ type: "ready" });
-  connection.startEvents(
-    "A",
-    { onEvent: vi.fn(), onReady: vi.fn(), onError: vi.fn() },
-    "intercom",
-  );
-  expect(JSON.parse(socket.sent.at(-1)!)).toEqual({
-    id: 1,
-    type: "device/events-start",
-    device: "A",
-    service: "intercom",
-  });
-  connection.disconnect();
-});
-
-test("calls a method of a VAPIX service by its own name", async () => {
-  const { connection, socket } = connect();
-  socket.message({ type: "ready" });
-  const call = { service: "intercom", arguments: { ReaderId: "app" } };
-  const reading = readService(connection, "A", "intercom", "GetLastTag", {
-    ReaderId: "app",
-  });
-  expect(JSON.parse(socket.sent.at(-1)!)).toEqual({
-    id: 1,
-    type: "device/service-read",
-    device: "A",
-    method: "GetLastTag",
-    ...call,
-  });
-  socket.message({ id: 1, result: wireResults["device/service-read"] });
-  await expect(reading).resolves.toEqual(wireResults["device/service-read"]);
-
-  const changing = changeService(
-    connection,
-    "A",
-    "intercom",
-    "RegisterReader",
-    {
-      ReaderId: "app",
-    },
-  );
-  expect(JSON.parse(socket.sent.at(-1)!)).toEqual({
-    id: 2,
-    type: "device/service-change",
-    device: "A",
-    method: "RegisterReader",
-    confirmed: true,
-    ...call,
-  });
-  socket.message({ id: 2, result: wireResults["device/service-change"] });
-  await expect(changing).resolves.toEqual(wireResults["device/service-change"]);
-
-  const lost = expect(
-    changeService(connection, "A", "intercom", "InjectTag", {}),
-  ).rejects.toThrow("The outcome of the change is unknown.");
-  socket.serverClose();
-  await lost;
   connection.disconnect();
 });
 

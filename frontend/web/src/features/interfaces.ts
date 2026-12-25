@@ -27,7 +27,6 @@ import type {
 import { FirmwareController } from "./interface-firmware";
 import { MdnsSdController } from "./interface-mdnssd";
 import { PirController } from "./interface-pir";
-import { EMPTY_SERVICE, ServiceController } from "./interface-service";
 import { EMPTY_SIREN_DRAFT, SirenController } from "./interface-siren";
 import {
   EMPTY_SIREN_CONFIG_DRAFT,
@@ -179,7 +178,6 @@ export class InterfacesController implements InterfaceContext {
   readonly ports: PortController;
   readonly siren: SirenController;
   readonly sirenConfig: SirenConfigController;
-  readonly service: ServiceController;
   readonly firmware: FirmwareController;
 
   /** Replaced, never changed in place, so assigning it re-renders. */
@@ -231,7 +229,6 @@ export class InterfacesController implements InterfaceContext {
     sirenConfigPending: false,
     sirenConfigMessage: "",
     sirenConfigFailed: false,
-    service: EMPTY_SERVICE,
     firmwarePending: false,
     firmwareConfirm: null,
     firmwareMessage: "",
@@ -260,7 +257,6 @@ export class InterfacesController implements InterfaceContext {
     this.ports = new PortController(this);
     this.siren = new SirenController(this);
     this.sirenConfig = new SirenConfigController(this);
-    this.service = new ServiceController(this);
     this.firmware = new FirmwareController(this);
   }
 
@@ -283,7 +279,6 @@ export class InterfacesController implements InterfaceContext {
         ...this.ports.discard(),
         ...this.siren.discard(),
         ...this.sirenConfig.discard(),
-        ...this.service.discard(),
         ...this.firmware.discard(),
       };
     }
@@ -358,12 +353,6 @@ export class InterfacesController implements InterfaceContext {
           this.state.selected === "firmware_management" &&
           this.state.firmwareUpgradeOpen,
       );
-    this.host
-      .root()
-      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
-        "axis-dialog.service-group",
-      )
-      ?.syncOpen(active && this.state.service.group !== "");
   }
 
   openEvent = (topic: string): void => {

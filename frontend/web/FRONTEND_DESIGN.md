@@ -286,7 +286,6 @@ the lists is changed by choosing a value and pressing its Change button, which
 is enabled only for a value other than the one last read; that read forgets the
 choice and any open removal, and a form is cleared only when the device accepts
 it.
-The Intercom interface is a [VAPIX service](#vapix-services).
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.
@@ -526,57 +525,6 @@ display the web URL as text rather than an unreviewed navigation link. Preserve 
 existing `Health` internal view key, `device/health` command, persisted `health`
 section, and Python APIs, including the older-device identity fallback.
 
-### VAPIX services
-
-A VAPIX service, such as the Intercom service, has more settings and methods than
-fit in one view. Its interface dialog shows what the device tells about itself,
-then a list of groups that each open a child dialog, then the raw data. Keep the
-groups fewer than ten, so the list needs no search field.
-
-- A group with settings shows what the device has. A setting that the device leaves
-  out says "Not reported", in its field or after the label of a box, instead of
-  looking empty or turned off.
-- Save sends only what was changed, except that a list is sent whole, since the
-  service replaces it. Then the dialog goes back to the list of groups, which says
-  that the settings are saved, and reads them again. When the device refuses, or
-  its answer is lost, the group stays open with what was typed, and the settings
-  are read again as well.
-- A group can also call methods, each in a form of its own, and shows what the
-  device answered under it. Enter sends a form that only reads. One that changes
-  the device or makes it do something is sent only with its button.
-- A value that cannot be right is not sent. The dialog says what is wrong with it,
-  instead of the browser, so its forms have `novalidate`.
-- Ask before a call that can do more than it seems to: open a door, make a call,
-  keep cards from reaching the access control system, tell more in events than
-  before, or write all settings at once.
-- An answer goes away when its form is sent again, so nothing can be chosen from an
-  older one. After any change that can touch the settings they are read again, also
-  when a method was called by its name.
-- A password is never read. Its field is empty, says that the device keeps the one
-  it has, and sends a password only when one is typed. The server refuses to keep it
-  for another address or user, or when the check of a certificate is turned off, as
-  for the login of the device itself.
-- Things that the device lists, such as its readers, each have their buttons in
-  their own box. A message above the list says what a button led to.
-- JSON and methods has all settings as JSON, and calls any method with JSON data.
-  Nothing in a service is out of reach, whether or not it has a form.
-- Activity follows the service while it is open: its events, and the calls that
-  others make to it, newest first and at most 200 of them. It goes on after a
-  reconnect, waits for Retry after a failure, and stops when the group closes. It
-  uses the connection's one event stream, as Events does in its own view.
-
-Only one call runs at a time. A change needs a fresh read, is sent once, and holds
-its dialog open until it is answered; a read does not.
-
-A service is described by a table, such as
-[device-intercom-view.ts](src/features/device-intercom-view.ts). Add a setting or
-a method there, by the name that Axis documents, and do not write a view for it.
-The table holds data only. [service-forms.ts](src/features/service-forms.ts) says
-what it can hold, and makes the JSON data that a method takes from what is typed.
-Take choices and limits from the device's capabilities when it tells them, and
-the documented ones otherwise. Tests fail for a method that the table lacks, and
-for a setting without a field.
-
 ### Data status lines
 
 Show a line beneath each device-view and individual interface-result button's
@@ -782,9 +730,7 @@ closing its modal until the operation completes.
 Each group submits only its own settings. The server preserves omitted fields;
 an explicit `null` selects automatic discovery or clears the ACAP folder.
 Catalogue and folder-browser responses cannot replace results from a newer
-request or a later settings session. A dialog with groups works in the same way
-wherever it is, as in [VAPIX services](#vapix-services): saving and cancelling go
-back to the list, and closing a group forgets what was typed.
+request or a later settings session.
 
 Every dialog is an [`axis-dialog`](src/components/axis-dialog.ts): a title, an
 optional subtitle, its controls, and content that scrolls on its own.
@@ -1239,11 +1185,9 @@ once a frame instead of on each assignment.
 | [API probe](src/features/api-probe.ts)                                          | Probe an API: the form's values, one read at a time, and the device's reply; its dialog is [api-probe-view.ts](src/features/api-probe-view.ts)                                                                                                      |
 | [Device requests](src/features/device-requests.ts)                              | The Device requests panel: polling while it is open and connected, newest first, and Clear requests; its panel is [device-requests-view.ts](src/features/device-requests-view.ts)                                                                   |
 | [Interfaces controller](src/features/interfaces.ts)                             | Interface selection, result reads, modal focus/visibility, configuration API details, and confirmed device restart; owns the editors below                                                                                                          |
-| [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, siren, VAPIX service, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                          |
+| [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, siren, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                                         |
 | [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |
 | [Device-view renderers](src/features/device-views-renderers.ts)                 | Event, configuration API, and temperature presentation that needs no view state, and write outcome messages                                                                                                                                         |
-| [VAPIX services controller](src/features/interface-service.ts)                  | What is typed in the groups of a VAPIX service, one call at a time with its question and answer, reading again after a change, and following the service                                                                                            |
-| [VAPIX services view](src/features/device-vapix-service-view.ts)                | The groups, forms, lists and activity of any VAPIX service, from the table of [the Intercom service](src/features/device-intercom-view.ts)                                                                                                          |
 | [mDNS-SD view](src/features/device-mdnssd-view.ts)                              | mDNS-SD settings with scan, save, and cancel controls inside the interface details dialog                                                                                                                                                           |
 | [Firmware view](src/features/device-firmware-view.ts)                           | Firmware status, firmware actions, and the firmware upgrade dialog                                                                                                                                                                                  |
 | [Events view](src/features/events-view.ts)                                      | Live events panel and the event log dialog                                                                                                                                                                                                          |

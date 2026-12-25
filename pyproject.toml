@@ -192,11 +192,11 @@ lint.ignore = [
 
 [tool.ruff.lint.flake8-bugbear]
 # It declares a dataclass field, as dataclasses.field does.
-extend-immutable-calls = ["axis.models.vapix_service.named"]
+extend-immutable-calls = ["axis.models.api.json_field"]
 
 [tool.ruff.lint.flake8-type-checking]
-# The types of the fields are read when a service's type is used the first time.
-runtime-evaluated-base-classes = ["axis.models.vapix_service.ServiceType"]
+# The types of the fields are read when the class is used the first time.
+runtime-evaluated-base-classes = ["axis.models.api.JsonObject"]
 
 [tool.ruff.lint.flake8-pytest-style]
 fixture-parentheses = false

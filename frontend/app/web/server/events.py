@@ -1,4 +1,4 @@
-"""Stream a device's live events, or its Intercom service, to one WebSocket client."""
+"""Stream a device's live events to one WebSocket client."""
 
 import asyncio
 from collections import deque
@@ -67,10 +67,8 @@ async def _stream_events(
 ) -> None:
     """Forward a bounded stream until the browser cancels it or it fails.
 
-    It has all live events of the device, or, with ``service`` as ``intercom``,
-    the events of its Intercom service and the calls that others make to it. When
-    the browser falls behind, the oldest pending events are dropped and an
-    ``events/dropped`` message reports the running total.
+    When the browser falls behind, the oldest pending events are dropped and
+    an ``events/dropped`` message reports the running total.
     """
     request_id = message["id"]
     buffer = _EventBuffer()
@@ -87,17 +85,9 @@ async def _stream_events(
         identifier = message.get("device")
         if not isinstance(identifier, str) or not identifier:
             raise ValueError
-        if (service := message.get("service")) not in (None, "intercom"):
-            raise ValueError
         record = registry.resolve(identifier)
         listener = asyncio.create_task(
-            operations.follow_intercom(
-                record,
-                lambda event: buffer.put("event", event),
-                on_ready=lambda: buffer.put("ready"),
-            )
-            if service
-            else operations.listen_live(
+            operations.listen_live(
                 record,
                 lambda event: buffer.put("event", event),
                 lambda: buffer.put("ready"),

@@ -86,37 +86,6 @@ async def test_live_events_stop_and_disconnect(
     await asyncio.wait_for(stopped.wait(), 1)
 
 
-async def test_follow_the_intercom_service(
-    client: TestClient, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """The same stream can have what happens in the Intercom service."""
-
-    async def follow(
-        record: DeviceRecord,
-        emit: Callable[[object], None],
-        *,
-        on_ready: Callable[[], None],
-    ) -> None:
-        assert record.serial == "SERIAL"
-        on_ready()
-        emit({"method": "SetUiFeedback"})
-        await asyncio.Event().wait()
-
-    monkeypatch.setattr(operations, "follow_intercom", follow)
-    socket = await connect(client)
-    start = {"type": "device/events-start", "device": "SERIAL"}
-    await socket.send_json({"id": 1, "service": "intercom", **start})
-    assert (await socket.receive_json())["type"] == "events/ready"
-    assert await socket.receive_json() == {
-        "id": 1,
-        "type": "events/event",
-        "result": {"method": "SetUiFeedback"},
-    }
-    await socket.send_json({"id": 2, "service": "other", **start})
-    assert "invalid event stream" in (await socket.receive_json())["error"]["message"]
-    await socket.close()
-
-
 @pytest.mark.parametrize("failure", ["ended", "connection", "login", "unexpected"])
 async def test_live_events_report_stream_failures(
     registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch, failure: str

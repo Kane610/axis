@@ -94,18 +94,8 @@ from app.application.operations.siren_light_configuration import (
     start_siren_light_profile,
     stop_siren_light_tasks,
 )
-from app.application.operations.vapix_services import (
-    INTERCOM_TOPICS,
-    VAPIX_SERVICES,
-    change_vapix_service,
-    follow_intercom,
-    read_intercom_events,
-    read_vapix_service,
-)
 
 __all__ = [
-    "INTERCOM_TOPICS",
-    "VAPIX_SERVICES",
     "AccountChangeResult",
     "OperationError",
     "add_siren_light_profile",
@@ -119,12 +109,10 @@ __all__ = [
     "change_account",
     "change_siren_light_profile_function",
     "change_siren_light_task",
-    "change_vapix_service",
     "check_siren_light_health",
     "control_application",
     "discover_mdnssd",
     "firmware_action",
-    "follow_intercom",
     "health",
     "identify",
     "install_application",
@@ -148,11 +136,9 @@ __all__ = [
     "read_configuration_resource",
     "read_firmware",
     "read_health",
-    "read_intercom_events",
     "read_interface",
     "read_mdnssd_property",
     "read_port_states",
-    "read_vapix_service",
     "remove_siren_light_profile",
     "remove_siren_light_profile_function",
     "replace_catalog_application",

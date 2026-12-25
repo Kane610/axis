@@ -16,7 +16,6 @@ from axis.errors import (
 from axis.interfaces.device_configuration.device_configuration_handler import (
     DeviceConfigurationHandler,
 )
-from axis.interfaces.intercom import IntercomHandler
 from axis.interfaces.mqtt import MqttClientHandler
 from axis.interfaces.siren_and_light import SirenAndLightHandler
 from axis.interfaces.vapix import InterfaceInspectionError
@@ -35,8 +34,7 @@ from app.application.operations.connection import (
     normalize_payload,
 )
 from app.application.operations.siren_and_light import read_siren_and_light
-from app.application.operations.vapix_services import read_intercom
-from app.application.redaction import _redact_text, hide_passwords
+from app.application.redaction import _redact_text
 
 
 def _api_rows(device: AxisDevice) -> list[dict[str, object]]:
@@ -232,11 +230,6 @@ async def read_interface(
             msg = "Unknown device interface."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         items: dict[str, object]
-        if isinstance(handler, IntercomHandler):
-            # Its fields are there to be read, also those that look like a login.
-            services = await read_intercom(handler)
-            payload = hide_passwords(services, device.config.password)
-            return _traverse(payload, path) if path else payload
         if isinstance(
             handler,
             (DeviceConfigurationHandler, MqttClientHandler, SirenAndLightHandler),

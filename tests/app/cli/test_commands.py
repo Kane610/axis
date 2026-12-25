@@ -35,8 +35,7 @@ from app.application.firmware_online import ROOTS, OnlineFirmware
 from app.application.records import ConnectionSettings, DeviceRecord
 from app.application.storage import DeviceRegistry
 from app.cli import commands
-from app.cli.commands import cli
-from app.cli.runtime import Runtime, complete_devices
+from app.cli.commands import Runtime, cli
 from app.web import server as web_server
 from app.web.server.access import WebAccess
 
@@ -167,27 +166,6 @@ def invoke(runtime: Runtime, args: list[str]) -> Result:
         ["siren-config", "profile", "function-add"],
         ["siren-config", "profile", "function-remove"],
         ["siren-config", "profile", "function-set"],
-        ["intercom"],
-        ["intercom", "capabilities"],
-        ["intercom", "status"],
-        ["intercom", "config", "show"],
-        ["intercom", "config", "update"],
-        ["intercom", "config", "set"],
-        ["intercom", "reader", "config"],
-        ["intercom", "reader", "types"],
-        ["intercom", "reader", "list"],
-        ["intercom", "reader", "register"],
-        ["intercom", "reader", "keep-alive"],
-        ["intercom", "reader", "unregister"],
-        ["intercom", "access", "probe"],
-        ["intercom", "access", "use"],
-        ["intercom", "tag", "show"],
-        ["intercom", "tag", "data"],
-        ["intercom", "tag", "inject"],
-        ["intercom", "keys", "show"],
-        ["intercom", "keys", "inject"],
-        ["intercom", "feedback"],
-        ["intercom", "listen"],
         ["applications"],
         ["applications", "list"],
         ["applications", "update"],
@@ -1036,15 +1014,17 @@ def test_completion_reads_only_local_store(runtime: Runtime, tmp_path: Path) -> 
     context = click.Context(cli)
     context.params["config"] = runtime.config_path
     parameter = click.Option(["--device"])
-    items = complete_devices(context, parameter, "front")
+    items = commands.complete_devices(context, parameter, "front")
     assert [item.value for item in items] == ["front door"]
     assert "SERIAL" in items[0].help
     context.params["config"] = tmp_path / "broken"
     context.params["config"].write_text("[")
-    assert complete_devices(context, parameter, "") == []
+    assert commands.complete_devices(context, parameter, "") == []
     context.params.clear()
-    with patch("app.cli.runtime.default_config_path", return_value=tmp_path / "absent"):
-        assert complete_devices(context, parameter, "") == []
+    with patch.object(
+        commands, "default_config_path", return_value=tmp_path / "absent"
+    ):
+        assert commands.complete_devices(context, parameter, "") == []
 
 
 def test_completion_source(runtime: Runtime) -> None:

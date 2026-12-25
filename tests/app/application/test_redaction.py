@@ -47,10 +47,6 @@ UPLOAD = (
             '{"CredentialId": "card-17", "Credential": "s3cret"}',
             '{"CredentialId":"card-17","Credential":"[redacted]"}',
         ),
-        (
-            '{"SourceToken": "reader", "AuthenticationId": "200", "Token": "s3cret"}',
-            '{"SourceToken":"reader","AuthenticationId":"200","Token":"[redacted]"}',
-        ),
         # Names keep their own alphabet.
         ('{"name": "K\\u00f6k", "id": "Kök"}', '{"name":"Kök","id":"Kök"}'),
         # XML elements and attributes, whole and cut.

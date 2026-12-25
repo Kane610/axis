@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from prompt_toolkit.document import Document
 
     from app.application.records import DeviceRecord
-    from app.cli.runtime import Runtime
+    from app.cli.commands import Runtime
 
 
 CLI_REQUEST_LOG = "run the command again with axis --trace"
@@ -718,7 +718,6 @@ def launch(runtime: Runtime, command: click.Group) -> None:
         "accounts": "Accounts",
         "siren": "Sirens",
         "siren-config": "Siren config",
-        "intercom": "Intercom",
         "applications": "Applications",
         "firmware": "Firmware",
     }
