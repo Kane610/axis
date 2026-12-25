@@ -1,5 +1,5 @@
 /**
- * Describe what a device service offers as groups of forms, and turn what is
+ * Describe what a VAPIX service offers as groups of forms, and turn what is
  * typed into the JSON data that a method takes. Each service has a table of
  * its groups, so a setting or a method is added in one place, by the name that
  * Axis documents. The table only holds data; the service view renders it.

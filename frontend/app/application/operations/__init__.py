@@ -44,15 +44,6 @@ from app.application.operations.device_access import (
     read_architecture,
     read_health,
 )
-from app.application.operations.device_services import (
-    DEVICE_SERVICES,
-    INTERCOM_TOPICS,
-    change_device_service,
-    follow_calls,
-    follow_intercom,
-    read_device_service,
-    read_intercom_events,
-)
 from app.application.operations.events import (
     list_events,
     listen,
@@ -103,10 +94,19 @@ from app.application.operations.siren_light_configuration import (
     start_siren_light_profile,
     stop_siren_light_tasks,
 )
+from app.application.operations.vapix_services import (
+    INTERCOM_TOPICS,
+    VAPIX_SERVICES,
+    change_vapix_service,
+    follow_calls,
+    follow_intercom,
+    read_intercom_events,
+    read_vapix_service,
+)
 
 __all__ = [
-    "DEVICE_SERVICES",
     "INTERCOM_TOPICS",
+    "VAPIX_SERVICES",
     "AccountChangeResult",
     "OperationError",
     "add_siren_light_profile",
@@ -118,9 +118,9 @@ __all__ = [
     "application_updates",
     "apply_account_change",
     "change_account",
-    "change_device_service",
     "change_siren_light_profile_function",
     "change_siren_light_task",
+    "change_vapix_service",
     "check_siren_light_health",
     "control_application",
     "discover_mdnssd",
@@ -148,13 +148,13 @@ __all__ = [
     "read_architecture",
     "read_configuration_documentation",
     "read_configuration_resource",
-    "read_device_service",
     "read_firmware",
     "read_health",
     "read_intercom_events",
     "read_interface",
     "read_mdnssd_property",
     "read_port_states",
+    "read_vapix_service",
     "remove_siren_light_profile",
     "remove_siren_light_profile_function",
     "replace_catalog_application",

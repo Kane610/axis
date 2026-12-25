@@ -8,10 +8,9 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from axis.errors import DeviceFault, ResponseError
+from axis.errors import ApiError, ResponseError
 from axis.models import intercom as models
 from axis.models.api_discovery import ApiId
-from axis.models.device_service import Attribute
 from axis.models.intercom import (
     CardData,
     CardDataConfig,
@@ -28,8 +27,8 @@ from axis.models.intercom import (
     UiGraphicFeedback,
     UiLedFeedback,
 )
+from axis.models.vapix_service import Attribute
 
-from .device_service_checks import as_json, missing, unread
 from .intercom_fixtures import (
     CAPABILITIES,
     CARD_DATA,
@@ -43,6 +42,7 @@ from .intercom_fixtures import (
     SERVER_REPORT,
     TAG,
 )
+from .vapix_service_checks import as_json, missing, unread
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -340,7 +340,7 @@ def test_settings_of_a_real_intercom() -> None:
         "CallButtonConfiguration.niceName",
         "CallButtonConfiguration.callButtonIdleBehavior",
     ]
-    assert configuration.encode() == REAL_CONFIGURATION
+    assert configuration.to_dict() == REAL_CONFIGURATION
 
 
 async def test_typed_replies(
@@ -382,7 +382,7 @@ async def test_refused_and_unexpected(
             "FaultMsg": "",
         },
     )
-    with pytest.raises(DeviceFault, match=r"Not found \(ter:InvalidArgVal/ter:NotFou"):
+    with pytest.raises(ApiError, match="Device reported error ter:NotFound: Not found"):
         await intercom.get_last_tag()
     route.respond(json={})
     with pytest.raises(ResponseError):

@@ -1,8 +1,8 @@
 """Read and change a device through its Intercom service and its Call service.
 
-A device service has many methods that work alike, so they stand in a table
-instead of having an operation each: ``read_device_service`` calls the methods
-that only read, and ``change_device_service`` those that change the device or
+A VAPIX service has many methods that work alike, so they stand in a table
+instead of having an operation each: ``read_vapix_service`` calls the methods
+that only read, and ``change_vapix_service`` those that change the device or
 make it do something. Both use the service's own names and JSON data as Axis
 documents it, so what is read can be edited and sent back.
 
@@ -21,7 +21,7 @@ from app.application.errors import (
     ErrorKind,
     OperationError,
     _failure,
-    _refused_call,
+    _reported,
 )
 from app.application.operations.connection import (
     RESTART_PREFLIGHT_TIMEOUT,
@@ -31,7 +31,7 @@ from app.application.operations.connection import (
 )
 from app.application.operations.events import _live_event_payload, listen_live
 from app.application.redaction import REDACTED, hide_passwords
-from axis.errors import DeviceFault, Forbidden, HttpError
+from axis.errors import ApiError, Forbidden, HttpError
 from axis.models.event import EventTopic
 from axis.models.intercom import EventNotification
 
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
 
     from app.application.records import DeviceRecord
     from axis.device import AxisDevice
-    from axis.interfaces.device_service import DeviceServiceHandler
+    from axis.interfaces.vapix_service import VapixServiceHandler
     from axis.models.intercom import IntercomNotification
 
 type Arguments = dict[str, Any]
@@ -60,7 +60,7 @@ class Part:
 
 
 @dataclass(frozen=True)
-class DeviceService:
+class VapixService:
     """The methods of one service, what the changes do, and what a view reads."""
 
     title: str
@@ -97,8 +97,8 @@ def _account(reply: Arguments, arguments: Arguments) -> Arguments:
     return {"SIPAccount": _counterpart(account, len(known), known)}
 
 
-DEVICE_SERVICES: dict[str, DeviceService] = {
-    "intercom": DeviceService(
+VAPIX_SERVICES: dict[str, VapixService] = {
+    "intercom": VapixService(
         title="Intercom service",
         parts={
             "capabilities": CAPABILITIES,
@@ -139,7 +139,7 @@ DEVICE_SERVICES: dict[str, DeviceService] = {
             "UpdateConfiguration": ("GetConfiguration", _same),
         },
     ),
-    "call_service": DeviceService(
+    "call_service": VapixService(
         title="Call service",
         parts={
             "capabilities": CAPABILITIES,
@@ -271,9 +271,9 @@ def _invalid(message: str) -> OperationError:
     return OperationError(message, kind=ErrorKind.VALIDATION)
 
 
-def _entry(service: str) -> DeviceService:
-    if (entry := DEVICE_SERVICES.get(service)) is None:
-        msg = "Unknown device service."
+def _entry(service: str) -> VapixService:
+    if (entry := VAPIX_SERVICES.get(service)) is None:
+        msg = "Unknown VAPIX service."
         raise _invalid(msg)
     return entry
 
@@ -288,12 +288,12 @@ def _arguments(arguments: object) -> Arguments:
     return {str(name): value for name, value in arguments.items()}
 
 
-def _handler(device: AxisDevice, service: str) -> DeviceServiceHandler:
-    handler: DeviceServiceHandler = getattr(device.vapix, service)
+def _handler(device: AxisDevice, service: str) -> VapixServiceHandler:
+    handler: VapixServiceHandler = getattr(device.vapix, service)
     return handler
 
 
-async def read_device_service(
+async def read_vapix_service(
     record: DeviceRecord, service: str, method: str, arguments: object = None
 ) -> object:
     """Call a method that only reads, and return the reply with passwords hidden."""
@@ -306,7 +306,7 @@ async def read_device_service(
         return hide_passwords(reply, device.config.password)
 
 
-async def change_device_service(
+async def change_vapix_service(
     record: DeviceRecord, service: str, method: str, arguments: object = None
 ) -> object:
     """Call a method that changes the saved device or makes it do something, once.
@@ -345,8 +345,8 @@ async def change_device_service(
 
 def _change_failure(exc: Exception, action: str, password: str) -> OperationError:
     """Describe a failed change, saying when its outcome is unknown."""
-    if isinstance(exc, DeviceFault):
-        return _refused_call(exc, password, action)
+    if isinstance(exc, ApiError):
+        return _reported(exc, password, f"The device refused to {action}")
     if isinstance(exc, Forbidden):
         msg = f"This account may not {action}."
         return OperationError(msg, kind=ErrorKind.PERMISSION, http_status=exc.status)
@@ -423,9 +423,7 @@ def _counterpart(item: object, index: int, known: list[Any]) -> object:
     return known[index] if index < len(known) else None
 
 
-async def read_service(
-    service: str, handler: DeviceServiceHandler
-) -> dict[str, object]:
+async def read_service(service: str, handler: VapixServiceHandler) -> dict[str, object]:
     """Read what a view of a service shows, by the names in its table.
 
     A part that the device does not have, or refuses to tell, is None.
@@ -438,10 +436,10 @@ async def read_service(
     return result
 
 
-async def _read_part(handler: DeviceServiceHandler, part: Part) -> object:
+async def _read_part(handler: VapixServiceHandler, part: Part) -> object:
     try:
         reply = await handler.call(part.method, once=False)
-    except DeviceFault:
+    except ApiError:
         if part.required:
             raise
         return None
@@ -474,7 +472,7 @@ async def follow_intercom(
         _device(record.config) as device,
         device.vapix.intercom.subscribe_websocket(
             topics=topics or INTERCOM_TOPICS,
-            functions=functions or sorted(DEVICE_SERVICES["intercom"].changes),
+            functions=functions or sorted(VAPIX_SERVICES["intercom"].changes),
         ) as notifications,
     ):
         if on_ready is not None:
@@ -507,12 +505,12 @@ async def follow_calls(
             changed.set()
 
     async def read() -> None:
-        part = DEVICE_SERVICES["call_service"].parts["calls"]
+        part = VAPIX_SERVICES["call_service"].parts["calls"]
         calls: object = Ellipsis
         while True:
             await changed.wait()
             changed.clear()
-            reply: Any = await read_device_service(record, "call_service", part.method)
+            reply: Any = await read_vapix_service(record, "call_service", part.method)
             if (now := reply.get(part.name)) != calls:
                 calls = now
                 emit({"calls": calls})

@@ -9,7 +9,7 @@ from aiohttp import ClientConnectionError, ClientPayloadError
 
 from app.application.redaction import _redact_text
 from axis.errors import (
-    DeviceFault,
+    ApiError,
     Forbidden,
     HttpError,
     LoginRequired,
@@ -165,16 +165,15 @@ def _failure(
     return OperationError(msg, kind=kind, outcome_unknown=uncertain, http_status=status)
 
 
-def _refused_call(
-    fault: DeviceFault, password: str, action: str = "answer"
+def _reported(
+    exc: ApiError, password: str, what: str = "The device reported an error"
 ) -> OperationError:
-    """Say why a device service refused a call, in the device's own words."""
-    text = "".join(char for char in fault.message or fault.reason if char.isprintable())
-    reason = _redact_text(text, password).strip()[:300].rstrip(".")
-    code = fault.sub_code or fault.code
+    """Give the device's own reason for an error that it reported, without the login."""
+    text = "".join(char for char in exc.message if char.isprintable())
+    reason = _redact_text(text, password).strip()[:200].rstrip(".")
+    unsupported = "NotSupported" in str(exc.code)
     return OperationError(
-        f"The device refused to {action}: {reason or 'no reason given'}"
-        + (f" ({code})." if code else "."),
-        kind=ErrorKind.UNSUPPORTED if "NotSupported" in code else ErrorKind.OPERATION,
-        http_status=fault.status,
+        f"{what}: {reason or 'no reason given'} (code {exc.code}).",
+        kind=ErrorKind.UNSUPPORTED if unsupported else ErrorKind.OPERATION,
+        device_code=exc.code if isinstance(exc.code, int) else None,
     )

@@ -27,17 +27,17 @@ from ..models.call_service import (
     SIPConfiguration,
     VMSCallConfiguration,
 )
-from ..models.device_service import read_list, read_value
-from .device_service import DeviceServiceHandler
+from ..models.vapix_service import read_list, read_value
+from .vapix_service import VapixServiceHandler
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-class CallServiceHandler(DeviceServiceHandler):
+class CallServiceHandler(VapixServiceHandler):
     """Calls, SIP accounts, DTMF and audio codecs of a device.
 
-    A call that the device refuses raises ``DeviceFault`` with its reason. A
+    A call that the device refuses raises ``ApiError`` with its reason. A
     method that changes the device, or makes it do something, is sent once.
 
     A method that reads several things reads all of them when it gets no IDs, and

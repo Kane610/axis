@@ -206,7 +206,8 @@ await intercom.set_ui_feedback(highlevel_feedbacks=[UIHighLevelFeedback.ACCESS_G
 - Fields hold the device's own text. The enumerations in `axis.models.intercom`
   name the values that Axis documents, and `get_service_capabilities()` tells
   which of them the device supports.
-- A refused call raises `DeviceFault` with the device's reason.
+- A refused call raises `ApiError` with the device's code, such as
+  `ter:InvalidArgVal`, and its reason.
 - `call("GetConfiguration")` takes and returns JSON data by the service's own names,
   also for a method that the library does not know.
 - `inject_tag()` and `inject_key_sequence()` act as a card and as key presses, so
@@ -253,7 +254,7 @@ account_id = await calls.set_sip_account(
 
 - It works as the Intercom service does: nothing is read at startup, a field that
   is `None` is left out, `other` has what the library does not know, a refused call
-  raises `DeviceFault`, and a method that changes something is sent once.
+  raises `ApiError`, and a method that changes something is sent once.
 - `make_call()` is the service's method `Call`, as `call()` calls any method by the
   service's own names.
 - A method for several things, such as `get_sip_accounts()`, reads all of them when
@@ -1770,8 +1771,7 @@ AxisException
     ├── Forbidden             403
     ├── PathNotFound          404
     ├── MethodNotAllowed      405
-    ├── ServerError           any 5xx: the device is busy, starting or failing
-    └── DeviceFault           a service refused the call (.code, .sub_code, .message)
+    └── ServerError           any 5xx: the device is busy, starting or failing
 ```
 
 An HTTP status never raises `RequestError`, so code that treats `RequestError`
@@ -1781,9 +1781,11 @@ raises `HttpError`; read `.status` for the code. `.status` is None when the
 library raises one of these classes with a message instead of a status. `.body`
 is what the device wrote in its answer.
 
-The Intercom service and the Call service say why they refuse a call, which is a
-`DeviceFault`: `.code` is the kind, such as `ter:InvalidArgVal`, and `.message`
-says what was wrong. A refused login stays `Unauthorized` or `Forbidden`.
+An `ApiError` has the device's own code, which is a number for most APIs. The
+Intercom service and the Call service refuse a call with HTTP 400 and a text as
+code, such as `ter:InvalidArgVal`: that is an `ApiError` as well, and the
+`HttpError` with the whole answer is its `__cause__`. A refused login stays
+`Unauthorized` or `Forbidden`.
 
 ## Event Instance Model Notes
 

@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-/** What a device service answers, which the unit tests use as well. */
+/** What a VAPIX service answers, which the unit tests use as well. */
 const service = (name) =>
   JSON.parse(
     readFileSync(new URL(`../fixtures/${name}.json`, import.meta.url), "utf8"),
@@ -742,7 +742,7 @@ const openInterface = async (page, name) => {
   await top(page).locator(`axis-button[data-interface="${name}"]`).click();
   await page.locator("axis-dialog.interface-details dialog[open]").waitFor();
 };
-/** Open a group of a device service, such as Readers of the Intercom service. */
+/** Open a group of a VAPIX service, such as Readers of the Intercom service. */
 const openService = async (page, name, group) => {
   await openInterface(page, name);
   await row(page, group);
@@ -986,7 +986,11 @@ export const SCREENS = [
   [
     "intercom, failed read",
     (page) => openInterface(page, "intercom"),
-    { "device/read": fail("The device refused to answer: Busy.") },
+    {
+      "device/read": fail(
+        "The device reported an error: Busy (code ter:Action).",
+      ),
+    },
   ],
   ["intercom activity", (page) => openIntercom(page, "Activity")],
   [

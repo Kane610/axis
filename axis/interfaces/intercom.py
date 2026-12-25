@@ -20,7 +20,6 @@ import aiohttp
 
 from ..errors import RequestError
 from ..models.api_discovery import ApiId
-from ..models.device_service import read_list, read_value
 from ..models.intercom import (
     CALL_PREFIX,
     NOTIFY,
@@ -39,12 +38,12 @@ from ..models.intercom import (
     decode_notifications,
     encode_message,
 )
-from .device_service import DeviceServiceHandler
+from ..models.vapix_service import read_list, read_value
+from .vapix_service import VapixServiceHandler
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Sequence
 
-    from ..models.device_service import Attribute
     from ..models.intercom import (
         CardDataConfig,
         IntercomNotification,
@@ -52,6 +51,7 @@ if TYPE_CHECKING:
         UiGraphicFeedback,
         UiLedFeedback,
     )
+    from ..models.vapix_service import Attribute
 
 
 REPLY_TIMEOUT = 15
@@ -62,10 +62,10 @@ def _plain_topic(topic: str) -> str:
     return "/".join(part.rpartition(":")[2] for part in topic.split("/"))
 
 
-class IntercomHandler(DeviceServiceHandler):
+class IntercomHandler(VapixServiceHandler):
     """Settings, card reader, keypad and feedback of an intercom.
 
-    A call that the device refuses raises ``DeviceFault`` with its reason. A
+    A call that the device refuses raises ``ApiError`` with its reason. A
     method that changes the device, or makes it do something, is sent once.
     """
 

@@ -16,10 +16,10 @@ from axis.errors import (
 from axis.interfaces.device_configuration.device_configuration_handler import (
     DeviceConfigurationHandler,
 )
-from axis.interfaces.device_service import DeviceServiceHandler
 from axis.interfaces.mqtt import MqttClientHandler
 from axis.interfaces.siren_and_light import SirenAndLightHandler
 from axis.interfaces.vapix import InterfaceInspectionError
+from axis.interfaces.vapix_service import VapixServiceHandler
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -34,8 +34,8 @@ from app.application.operations.connection import (
     _unavailable,
     normalize_payload,
 )
-from app.application.operations.device_services import read_service
 from app.application.operations.siren_and_light import read_siren_and_light
+from app.application.operations.vapix_services import read_service
 from app.application.redaction import _redact_text, hide_passwords
 
 
@@ -232,7 +232,7 @@ async def read_interface(
             msg = "Unknown device interface."
             raise OperationError(msg, kind=ErrorKind.UNSUPPORTED)
         items: dict[str, object]
-        if isinstance(handler, DeviceServiceHandler):
+        if isinstance(handler, VapixServiceHandler):
             # Its fields are there to be read, also those that look like a login.
             parts = await read_service(name, handler)
             payload = hide_passwords(parts, device.config.password)

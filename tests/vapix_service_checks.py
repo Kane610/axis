@@ -1,16 +1,16 @@
-"""Compare the types of a device service with a sample that has every field."""
+"""Compare the types of a VAPIX service with a sample that has every field."""
 
 from dataclasses import fields
 from typing import Any
 
-from axis.models.device_service import ServiceType
+from axis.models.vapix_service import ServiceType
 
 
 def as_json(answer: object) -> Any:
     """Return what a method answered as the JSON data that it was read from."""
     if isinstance(answer, list):
         return [as_json(item) for item in answer]
-    return answer.encode() if isinstance(answer, ServiceType) else answer
+    return answer.to_dict() if isinstance(answer, ServiceType) else answer
 
 
 def unread(value: object) -> list[str]:

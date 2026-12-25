@@ -142,7 +142,7 @@ def test_reads(
 ) -> None:
     """Each read calls its method and prints what the reply is about."""
     with patch.object(
-        operations, "read_device_service", AsyncMock(return_value=reply)
+        operations, "read_vapix_service", AsyncMock(return_value=reply)
     ) as read:
         result = invoke(runtime, *args, "--json")
     assert result.exit_code == 0, result.output
@@ -154,7 +154,7 @@ def test_options_of_an_account(runtime: Runtime) -> None:
     """What an account can have comes from two methods."""
     replies = [{"AttributeInfo": [{"Name": "x"}]}, {"MediaEncryption": ["None"]}]
     with patch.object(
-        operations, "read_device_service", AsyncMock(side_effect=replies)
+        operations, "read_vapix_service", AsyncMock(side_effect=replies)
     ) as read:
         result = invoke(runtime, "account", "options", "--json")
     assert json.loads(result.stdout) == {**replies[0], **replies[1]}
@@ -260,7 +260,7 @@ def test_changes_ask_first(
 ) -> None:
     """A change says what it does, needs an answer, and is sent once."""
     with patch.object(
-        operations, "change_device_service", AsyncMock(return_value={"CallId": "1"})
+        operations, "change_vapix_service", AsyncMock(return_value={"CallId": "1"})
     ) as change:
         refused = invoke(runtime, *args)
         assert refused.exit_code == 2
@@ -306,10 +306,10 @@ def test_the_rest_is_written_back(
     }
     with (
         patch.object(
-            operations, "read_device_service", AsyncMock(return_value=reply)
+            operations, "read_vapix_service", AsyncMock(return_value=reply)
         ) as reads,
         patch.object(
-            operations, "change_device_service", AsyncMock(return_value={})
+            operations, "change_vapix_service", AsyncMock(return_value={})
         ) as changes,
     ):
         assert f"{question} {QUESTION}" in invoke(runtime, *args).output
@@ -347,7 +347,7 @@ def test_files(runtime: Runtime, files: Callable[[str, object], str]) -> None:
     accounts = files("accounts.json", [ACCOUNT])
     codecs = files("codecs.json", [{"Name": "opus", "Options": "x"}])
     with patch.object(
-        operations, "change_device_service", AsyncMock(return_value={})
+        operations, "change_vapix_service", AsyncMock(return_value={})
     ) as change:
         for args, question, method, expected in (
             (

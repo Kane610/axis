@@ -14,16 +14,21 @@ class ResponseError(AxisException):
 
 
 class ApiError(ResponseError):
-    """The device accepted the HTTP request but its JSON reply reports an error.
+    """The device's JSON reply reports an error.
 
     Raised for every request when ``Vapix.raise_api_errors`` is turned on, and
     always by APIs whose callers need the device's reason, such as starts and
-    stops in the Siren and light API and every Device Configuration API reply
-    with an error envelope.
+    stops in the Siren and light API, every Device Configuration API reply
+    with an error envelope, and every refused call to the Intercom service or
+    the Call service.
     """
 
-    def __init__(self, code: int, message: str) -> None:
-        """Keep the device's error code and its message, which may be empty."""
+    def __init__(self, code: int | str, message: str) -> None:
+        """Keep the device's error code and its message, which may be empty.
+
+        The code is a number, or a text such as ``ter:InvalidArgVal`` from the
+        Intercom and Call services.
+        """
         self.code = code
         self.message = message
         super().__init__(f"Device reported error {code}: {message}")
@@ -45,40 +50,6 @@ class HttpError(AxisException):
         """Keep the arguments unchanged and read the status from the first."""
         super().__init__(*args)
         self.status: int | None = args[0] if args and type(args[0]) is int else None
-
-
-class DeviceFault(HttpError):
-    """A device service refused a call and said why, most often with HTTP 400.
-
-    Raised by the Intercom service and the Call service. ``code`` tells what kind
-    of fault it is, such as ``ter:InvalidArgVal``, sometimes with a ``sub_code``.
-    ``reason`` is a short text for the kind, and ``message`` says what was wrong
-    with this call. All of them are empty when the device leaves them out.
-    """
-
-    def __init__(
-        self,
-        status: int,
-        *,
-        fault: str = "",
-        code: str = "",
-        sub_code: str = "",
-        reason: str = "",
-        message: str = "",
-    ) -> None:
-        """Keep what the device said about the call."""
-        super().__init__(status)
-        self.fault = fault
-        self.code = code
-        self.sub_code = sub_code
-        self.reason = reason
-        self.message = message
-
-    def __str__(self) -> str:
-        """Say what the device answered, without the call itself."""
-        what = self.message or self.reason or "no reason given"
-        codes = "/".join(code for code in (self.code, self.sub_code) if code)
-        return f"Device refused the call: {what}" + (f" ({codes})" if codes else "")
 
 
 class Unauthorized(HttpError):

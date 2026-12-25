@@ -31,7 +31,7 @@ import { DeviceFirmwareView } from "./device-firmware-view";
 import { CALL_SERVICE } from "./device-call-view";
 import { INTERCOM } from "./device-intercom-view";
 import { DeviceMdnsSdView } from "./device-mdnssd-view";
-import { DeviceServiceView } from "./device-service-view";
+import { DeviceVapixServiceView } from "./device-vapix-service-view";
 import { DeviceSirenConfigView } from "./device-siren-config-view";
 import { DeviceSirenView } from "./device-siren-view";
 import {
@@ -110,10 +110,11 @@ export class DeviceViewsView {
   );
   private readonly siren = new DeviceSirenView(this.interfaces);
   private readonly sirenConfig = new DeviceSirenConfigView(this.interfaces);
-  private readonly service = new DeviceServiceView(this.interfaces, this.host, [
-    CALL_SERVICE,
-    INTERCOM,
-  ]);
+  private readonly service = new DeviceVapixServiceView(
+    this.interfaces,
+    this.host,
+    [CALL_SERVICE, INTERCOM],
+  );
   private readonly firmware = new DeviceFirmwareView(
     this.views,
     this.interfaces,
@@ -197,7 +198,7 @@ export class DeviceViewsView {
       this.renderItems(context, { ports: this.portControls(context) }),
   };
 
-  /** A device service, which shows its groups and opens them in a dialog. */
+  /** A VAPIX service, which shows its groups and opens them in a dialog. */
   private serviceDefinition(
     description: string,
     opens: string,

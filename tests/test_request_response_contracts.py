@@ -41,7 +41,6 @@ from axis.models.basic_device_info import (
     GetSupportedVersionsRequest as BasicDeviceInfoGetSupportedVersionsRequest,
     GetSupportedVersionsResponse as BasicDeviceInfoGetSupportedVersionsResponse,
 )
-from axis.models.device_service import ServiceRequest, ServiceResponse
 from axis.models.event_instance import (
     ListEventInstancesRequest,
     ListEventInstancesResponse,
@@ -140,6 +139,7 @@ from axis.models.stream_profile import (
 )
 from axis.models.temperature_control import GetStatusAllRequest, GetStatusAllResponse
 from axis.models.user_group import GetUserGroupRequest, GetUserGroupResponse
+from axis.models.vapix_service import ServiceRequest, ServiceResponse
 from axis.models.view_area import (
     GetSupportedVersionsRequest as ViewAreaGetSupportedVersionsRequest,
     GetSupportedVersionsResponse as ViewAreaGetSupportedVersionsResponse,

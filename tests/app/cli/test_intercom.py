@@ -131,7 +131,7 @@ def test_reads(
 ) -> None:
     """Each read calls its method and prints what the reply is about."""
     with patch.object(
-        operations, "read_device_service", AsyncMock(return_value=reply)
+        operations, "read_vapix_service", AsyncMock(return_value=reply)
     ) as read:
         result = invoke(runtime, *args, "--json")
     assert result.exit_code == 0, result.output
@@ -267,7 +267,7 @@ def test_changes_ask_first(
 ) -> None:
     """A change says what it does, needs an answer, and is sent once."""
     with patch.object(
-        operations, "change_device_service", AsyncMock(return_value={"Result": True})
+        operations, "change_vapix_service", AsyncMock(return_value={"Result": True})
     ) as change:
         refused = invoke(runtime, *args)
         assert refused.exit_code == 2
@@ -293,10 +293,10 @@ def test_settings_from_files(
     light = files("light.json", {"ledFeedbacks": []})
     with (
         patch.object(
-            operations, "change_device_service", AsyncMock(return_value=None)
+            operations, "change_vapix_service", AsyncMock(return_value=None)
         ) as change,
         patch.object(
-            operations, "read_device_service", AsyncMock(return_value=None)
+            operations, "read_vapix_service", AsyncMock(return_value=None)
         ) as read,
     ):
         for args, question, expected in (
@@ -360,7 +360,7 @@ def test_settings_from_files(
 )
 def test_mistakes_are_not_sent(runtime: Runtime, args: list[str], message: str) -> None:
     """What cannot be right is explained before anything is sent."""
-    with patch.object(operations, "change_device_service", AsyncMock()) as change:
+    with patch.object(operations, "change_vapix_service", AsyncMock()) as change:
         result = (
             invoke(runtime, *args, "--yes")
             if args[0] != "tag"
@@ -388,7 +388,7 @@ def test_files_that_do_not_fit(
 def test_unknown_fields_and_passwords(runtime: Runtime) -> None:
     """A field that the library does not know is sent, and both cases get a note."""
     with patch.object(
-        operations, "change_device_service", AsyncMock(return_value={})
+        operations, "change_vapix_service", AsyncMock(return_value={})
     ) as change:
         result = invoke(
             runtime,
@@ -415,7 +415,7 @@ def test_unknown_fields_and_passwords(runtime: Runtime) -> None:
 def test_status_leaves_out_the_settings(runtime: Runtime) -> None:
     """The settings have a command of their own."""
     reply = {"Configuration": {"Version": "1"}, "DiscardedFields": ["Password"]}
-    with patch.object(operations, "read_device_service", AsyncMock(return_value=reply)):
+    with patch.object(operations, "read_vapix_service", AsyncMock(return_value=reply)):
         result = invoke(runtime, "status")
     assert "Version" not in result.output
     assert "DiscardedFields" in result.output
@@ -424,7 +424,7 @@ def test_status_leaves_out_the_settings(runtime: Runtime) -> None:
 def test_interrupted_change(runtime: Runtime) -> None:
     """A change that is stopped may have been carried out."""
     with patch.object(
-        operations, "change_device_service", AsyncMock(side_effect=KeyboardInterrupt)
+        operations, "change_vapix_service", AsyncMock(side_effect=KeyboardInterrupt)
     ):
         result = invoke(runtime, "keys", "inject", "1#", "--yes")
     assert result.exit_code == 130

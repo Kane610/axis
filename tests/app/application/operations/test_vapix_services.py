@@ -1,4 +1,4 @@
-"""Test reading and changing an intercom through its device services."""
+"""Test reading and changing an intercom through its VAPIX services."""
 
 import asyncio
 from contextlib import asynccontextmanager
@@ -12,14 +12,14 @@ import pytest
 
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError
-from app.application.operations import device_services
-from app.application.operations.device_services import (
-    DEVICE_SERVICES,
+from app.application.operations import vapix_services
+from app.application.operations.vapix_services import (
     INTERCOM_TOPICS,
+    VAPIX_SERVICES,
     _restored,
 )
 from axis.errors import (
-    DeviceFault,
+    ApiError,
     Forbidden,
     HttpError,
     RequestError,
@@ -28,8 +28,8 @@ from axis.errors import (
     Unauthorized,
 )
 from axis.interfaces.call_service import CallServiceHandler
-from axis.interfaces.device_service import DeviceServiceHandler
 from axis.interfaces.intercom import IntercomHandler
+from axis.interfaces.vapix_service import VapixServiceHandler
 from axis.models.event import Event
 from axis.models.intercom import CallNotification, EventNotification
 
@@ -64,7 +64,7 @@ CONFIGURATION = {
 
 def _service(handler: MagicMock) -> MagicMock:
     """Fake a service, which the app tells from other interfaces by its class."""
-    handler.__class__ = DeviceServiceHandler
+    handler.__class__ = VapixServiceHandler
     handler.call = AsyncMock(return_value={})
     return handler
 
@@ -100,10 +100,10 @@ def _answer(handler: MagicMock, replies: dict[str, Any]) -> None:
     [("intercom", IntercomHandler, 21), ("call_service", CallServiceHandler, 42)],
 )
 def test_the_table_has_every_method(
-    service: str, handler: type[DeviceServiceHandler], count: int
+    service: str, handler: type[VapixServiceHandler], count: int
 ) -> None:
     """Each method of the library is read or changed, and none is both."""
-    entry = DEVICE_SERVICES[service]
+    entry = VAPIX_SERVICES[service]
     names = entry.reads | set(entry.changes)
     assert len(names) == len(entry.reads) + len(entry.changes) == count
     known = {
@@ -130,7 +130,7 @@ async def test_read_hides_only_passwords(
             "EmptyPassword": "",
         }
     }
-    result = await operations.read_device_service(
+    result = await operations.read_vapix_service(
         record, "intercom", "GetConfiguration", {"includeImageFile": True}
     )
     assert result == {
@@ -163,8 +163,8 @@ async def test_a_login_that_changes_meanwhile_is_still_hidden(
     intercom.get_supported_events = AsyncMock(side_effect=answer)
     hidden = {"Note": "uses [redacted]"}
     for operation, *arguments in (
-        (operations.read_device_service, "intercom", "GetLastTag"),
-        (operations.change_device_service, "intercom", "KeepAliveReader"),
+        (operations.read_vapix_service, "intercom", "GetLastTag"),
+        (operations.change_vapix_service, "intercom", "KeepAliveReader"),
         (operations.read_intercom_events,),
     ):
         record.config.password = LOGIN
@@ -174,11 +174,11 @@ async def test_a_login_that_changes_meanwhile_is_still_hidden(
 @pytest.mark.parametrize(
     ("operation", "service", "method", "arguments", "message"),
     [
-        ("read_device_service", "other", "GetTag", None, "Unknown device service"),
-        ("read_device_service", "intercom", "InjectTag", None, "only reads"),
-        ("read_device_service", "intercom", "GetTag", [], "must be a JSON object"),
-        ("change_device_service", "intercom", "GetTag", None, "changes the device"),
-        ("change_device_service", "intercom", "Unknown", None, "changes the device"),
+        ("read_vapix_service", "other", "GetTag", None, "Unknown VAPIX service"),
+        ("read_vapix_service", "intercom", "InjectTag", None, "only reads"),
+        ("read_vapix_service", "intercom", "GetTag", [], "must be a JSON object"),
+        ("change_vapix_service", "intercom", "GetTag", None, "changes the device"),
+        ("change_vapix_service", "intercom", "Unknown", None, "changes the device"),
     ],
 )
 async def test_unknown_calls_are_not_sent(
@@ -201,18 +201,18 @@ async def test_unknown_calls_are_not_sent(
     ("fault", "message", "kind"),
     [
         (
-            DeviceFault(400, code="ter:InvalidArgVal", message=f"No\n {LOGIN}."),
-            "The device refused to answer: No [redacted] (ter:InvalidArgVal).",
+            ApiError("ter:InvalidArgVal", f"No\n {LOGIN}."),
+            "reported an error: No [redacted] (code ter:InvalidArgVal).",
             ErrorKind.OPERATION,
         ),
         (
-            DeviceFault(400, sub_code="ter:NotSupported", reason="Not supported"),
-            "The device refused to answer: Not supported (ter:NotSupported).",
+            ApiError("ter:NotSupported", "Not supported"),
+            "reported an error: Not supported (code ter:NotSupported).",
             ErrorKind.UNSUPPORTED,
         ),
         (
-            DeviceFault(400),
-            "The device refused to answer: no reason given.",
+            ApiError("env:Sender", ""),
+            "reported an error: no reason given (code env:Sender).",
             ErrorKind.OPERATION,
         ),
     ],
@@ -220,22 +220,22 @@ async def test_unknown_calls_are_not_sent(
 async def test_refused_read(
     record: DeviceRecord,
     intercom: MagicMock,
-    fault: DeviceFault,
+    fault: ApiError,
     message: str,
     kind: ErrorKind,
 ) -> None:
     """The device's own reason is shown, without the login."""
     intercom.call.side_effect = fault
     with pytest.raises(OperationError, match=re.escape(message)) as raised:
-        await operations.read_device_service(record, "intercom", "GetTag")
-    assert (raised.value.kind, raised.value.http_status) == (kind, 400)
+        await operations.read_vapix_service(record, "intercom", "GetTag")
+    assert (raised.value.kind, raised.value.device_code) == (kind, None)
 
 
 async def test_change_is_sent_once(record: DeviceRecord, intercom: MagicMock) -> None:
     """A change without hidden values goes as it is, and the reply comes back."""
     intercom.call.return_value = {"Timeout": 60}
     arguments = {"ReaderId": "app", "MaskedReaderIds": ["Internal"]}
-    result = await operations.change_device_service(
+    result = await operations.change_vapix_service(
         record, "intercom", "RegisterReader", arguments
     )
     assert result == {"Timeout": 60}
@@ -248,7 +248,7 @@ async def test_change_of_another_device(
     """Nothing is sent when another device answers at the saved address."""
     device.vapix.serial_number = "OTHER"
     with pytest.raises(OperationError, match="identity differs") as raised:
-        await operations.change_device_service(record, "intercom", "InjectTag", {})
+        await operations.change_vapix_service(record, "intercom", "InjectTag", {})
     assert raised.value.kind == ErrorKind.CONFLICT
     intercom.call.assert_not_awaited()
 
@@ -264,11 +264,11 @@ async def test_hidden_password_is_put_back(
         {"Configuration": current},
         {},
     ]
-    shown: Any = await operations.read_device_service(
+    shown: Any = await operations.read_vapix_service(
         record, "intercom", "GetConfiguration"
     )
     shown["Configuration"]["PresenceTimeout"] = 20
-    await operations.change_device_service(record, "intercom", method, shown)
+    await operations.change_vapix_service(record, "intercom", method, shown)
     assert intercom.call.await_args.args == (
         method,
         {"Configuration": {**current, "PresenceTimeout": 20}},
@@ -302,7 +302,7 @@ async def test_hidden_password_of_the_door_controller(
     """
     configuration = {"CardReaderConfiguration": {"IPAccessConfiguration": known}}
     intercom.call.side_effect = [{"Configuration": configuration}, {"Status": "OK"}]
-    change = operations.change_device_service(
+    change = operations.change_vapix_service(
         record,
         "intercom",
         "ProbeIPAccessConfiguration",
@@ -346,7 +346,7 @@ async def test_hidden_value_that_the_device_lacks(
     with pytest.raises(
         OperationError, match="Write the hidden password again"
     ) as raised:
-        await operations.change_device_service(
+        await operations.change_vapix_service(
             record, "intercom", "ProbeIPAccessConfiguration", arguments
         )
     assert raised.value.kind == ErrorKind.VALIDATION
@@ -358,7 +358,7 @@ async def test_hidden_value_where_none_is_expected(
 ) -> None:
     """A method that takes no password never gets a mark for a hidden value."""
     with pytest.raises(OperationError, match="Write the hidden password again"):
-        await operations.change_device_service(
+        await operations.change_vapix_service(
             record, "intercom", "InjectKeySequence", {"KeySequence": ["[redacted]"]}
         )
     intercom.call.assert_not_awaited()
@@ -412,10 +412,10 @@ def test_logins_at_the_same_server_are_told_apart() -> None:
     ("error", "kind", "unknown", "message"),
     [
         (
-            DeviceFault(400, code="ter:InvalidArgs", message="Missing"),
+            ApiError("ter:InvalidArgs", "Missing"),
             ErrorKind.OPERATION,
             False,
-            "refused to show the card: Missing (ter:InvalidArgs).",
+            "refused to show the card: Missing (code ter:InvalidArgs).",
         ),
         (Forbidden(403), ErrorKind.PERMISSION, False, "may not show the card"),
         (Unauthorized(401), ErrorKind.AUTHENTICATION, False, "HTTP 401"),
@@ -437,7 +437,7 @@ async def test_failed_change(
     """A refusal is certain, and a lost answer says that the outcome is unknown."""
     intercom.call.side_effect = error
     with pytest.raises(OperationError, match=re.escape(message)) as raised:
-        await operations.change_device_service(record, "intercom", "InjectTag", {})
+        await operations.change_vapix_service(record, "intercom", "InjectTag", {})
     assert (raised.value.kind, raised.value.outcome_unknown) == (kind, unknown)
     intercom.call.assert_awaited_once()
 
@@ -451,7 +451,7 @@ async def test_read_interface(
         "GetServiceCapabilities": {"Capabilities": {"Reader": reader}},
         "GetConfiguration": {"Configuration": CONFIGURATION},
         "GetCurrentReaders": {"Readers": [{"readerId": "Internal"}]},
-        "GetServerReport": DeviceFault(400),
+        "GetServerReport": ApiError("ter:Action", ""),
     }
     _answer(intercom, replies)
     device.vapix.interfaces.return_value = {"intercom": intercom}
@@ -467,8 +467,8 @@ async def test_read_interface(
         )
         == 12
     )
-    replies["GetConfiguration"] = DeviceFault(400, reason="Busy")
-    with pytest.raises(OperationError, match="refused to answer: Busy"):
+    replies["GetConfiguration"] = ApiError("ter:Action", "Busy")
+    with pytest.raises(OperationError, match="reported an error: Busy"):
         await operations.read_interface(record, "intercom")
 
 
@@ -484,7 +484,7 @@ async def test_read_calls(
             "GetCallStatuses": {"CallStatus": [CALL]},
             "GetSIPConfiguration": {"SIPConfiguration": SIP_CONFIGURATION},
             "GetSIPAccounts": {"SIPAccount": [SIP_ACCOUNT]},
-            "GetSIPAccountStatuses": DeviceFault(400),
+            "GetSIPAccountStatuses": ApiError("ter:Action", ""),
             "GetVMSCallConfiguration": {"VMSCallConfiguration": {"Enabled": True}},
         },
     )
@@ -532,7 +532,7 @@ async def test_hidden_passwords_of_accounts(
         ("SetSIPAccount", shown, changed),
         ("SetSIPAccounts", [shown], [changed]),
     ):
-        await operations.change_device_service(
+        await operations.change_vapix_service(
             record, "call_service", method, {"SIPAccount": sent}
         )
         assert calls.call.await_args.args == (method, {"SIPAccount": expected})
@@ -540,7 +540,7 @@ async def test_hidden_passwords_of_accounts(
         calls.call.reset_mock()
         arguments = {"SIPAccount": new, "Hidden": "[redacted]"}
         with pytest.raises(OperationError, match="Write the hidden password again"):
-            await operations.change_device_service(
+            await operations.change_vapix_service(
                 record, "call_service", "SetSIPAccount", arguments
             )
         calls.call.assert_awaited_once_with("GetSIPAccounts", once=False)
@@ -566,7 +566,7 @@ async def test_an_account_that_registers_elsewhere_needs_its_password(
     """The password of an account goes to its servers, and is for one user."""
     calls.call.side_effect = [{"SIPAccount": [SIP_ACCOUNT]}, {"SIPAccountId": "a"}]
     account = {**SIP_ACCOUNT, "Password": "[redacted]", **change}
-    sent = operations.change_device_service(
+    sent = operations.change_vapix_service(
         record, "call_service", "SetSIPAccount", {"SIPAccount": account}
     )
     if kept:
@@ -585,7 +585,7 @@ async def test_hidden_password_of_a_server(
     """The password of a TURN server is found by its address."""
     servers = SIP_CONFIGURATION["TURNServers"]
     calls.call.side_effect = [{"SIPConfiguration": SIP_CONFIGURATION}, {}]
-    await operations.change_device_service(
+    await operations.change_vapix_service(
         record,
         "call_service",
         "SetSIPConfiguration",
@@ -632,7 +632,7 @@ async def test_the_web_client_uses_the_same_methods_and_answers(
     )
     _answer(calls, call_service_fixtures.REPLIES)
     device.vapix.interfaces.return_value = {"intercom": intercom, "call_service": calls}
-    entry = DEVICE_SERVICES[service]
+    entry = VAPIX_SERVICES[service]
     answers = {
         "door-probe": PROBE,
         "last-card": {"Tag": TAG},
@@ -695,7 +695,7 @@ async def test_follow(record: DeviceRecord, intercom: MagicMock) -> None:
     assert asked == [
         {
             "topics": INTERCOM_TOPICS,
-            "functions": sorted(DEVICE_SERVICES["intercom"].changes),
+            "functions": sorted(VAPIX_SERVICES["intercom"].changes),
         },
         {"topics": ["a"], "functions": ["b"]},
     ]
@@ -718,7 +718,7 @@ async def _follow_calls(
             emit({"topic": topic})
         await asyncio.Event().wait()
 
-    with patch.object(device_services, "listen_live", listen):
+    with patch.object(vapix_services, "listen_live", listen):
         task = asyncio.create_task(
             operations.follow_calls(record, shown.append, on_ready=ready)
         )
@@ -763,7 +763,7 @@ async def test_following_calls_ends_with_an_error(
     assert raised.value.kind == ErrorKind.CONNECTION
     lost = OperationError("Event stream connection failed.", kind=ErrorKind.CONNECTION)
     with (
-        patch.object(device_services, "listen_live", AsyncMock(side_effect=lost)),
+        patch.object(vapix_services, "listen_live", AsyncMock(side_effect=lost)),
         pytest.raises(OperationError, match="Event stream connection failed"),
     ):
         await operations.follow_calls(record, MagicMock())

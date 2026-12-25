@@ -353,7 +353,7 @@ type Pending = {
 
 export type EventTransport = "websocket" | "rtsp";
 
-/** The device services, by the names of their interfaces. */
+/** The VAPIX services, by the names of their interfaces. */
 export type ServiceName = "call_service" | "intercom";
 
 export type EventStreamHandlers = {

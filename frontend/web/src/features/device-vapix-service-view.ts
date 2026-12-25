@@ -1,5 +1,5 @@
 /**
- * Render a device service from its table: what the device has, a list of groups
+ * Render a VAPIX service from its table: what the device has, a list of groups
  * of settings and functions, and the forms of the open group in a dialog of
  * its own.
  */
@@ -66,7 +66,7 @@ const heading = (level: 3 | 4 | 5, text: string | undefined) =>
         ? html`<h4>${text}</h4>`
         : html`<h5>${text}</h5>`;
 
-export class DeviceServiceView {
+export class DeviceVapixServiceView {
   constructor(
     private readonly interfaces: InterfacesController,
     private readonly host: { readonly eventContext: HTMLElement },

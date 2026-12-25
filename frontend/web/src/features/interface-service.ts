@@ -1,5 +1,5 @@
 /**
- * Calls a device service from its interface dialog: keeps what is typed in its
+ * Calls a VAPIX service from its interface dialog: keeps what is typed in its
  * forms, sends one call at a time, shows what each of them led to, and follows
  * what happens in the service while a group that shows it is open.
  */

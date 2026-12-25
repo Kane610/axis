@@ -1,4 +1,4 @@
-"""Call a device service that takes JSON objects: the base of Intercom and Call.
+"""Call a VAPIX service that takes JSON objects: the base of Intercom and Call.
 
 A service is not read when the device is initialized. Each method contacts the
 device when it is called, and nothing is kept between the calls.
@@ -7,18 +7,19 @@ device when it is called, and nothing is kept between the calls.
 from typing import TYPE_CHECKING, Any
 
 from ..errors import HttpError
-from ..models.device_service import ServiceRequest, read_fault
+from ..models.vapix_service import ServiceRequest, read_fault
 from .api_handler import ApiHandler
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-class DeviceServiceHandler(ApiHandler[Any]):
-    """Send the calls of one service, and raise DeviceFault when one is refused."""
+class VapixServiceHandler(ApiHandler[Any]):
+    """Send the calls of one service, and raise ApiError when one is refused."""
 
     service_path: str
     prefix = ""
+    """Stands before the methods of the service, except those that come with another."""
 
     async def call(
         self,
@@ -33,9 +34,9 @@ class DeviceServiceHandler(ApiHandler[Any]):
         that the library does not know. Arguments that are None are left out. A
         call is sent ``once``, unless it only reads and may be repeated to sign in.
         """
-        request = ServiceRequest(
-            self.service_path, f"{self.prefix}{method}", dict(arguments or {})
-        )
+        if ":" not in method:
+            method = f"{self.prefix}{method}"
+        request = ServiceRequest(self.service_path, method, dict(arguments or {}))
         send = self.vapix.api_request_once if once else self.vapix.api_request
         try:
             response = await send(request)

@@ -1,4 +1,4 @@
-/** What holds for the table of every device service. */
+/** What holds for the table of every VAPIX service. */
 import { expect, test } from "vitest";
 import { CALL_SERVICE } from "../src/features/device-call-view";
 import { INTERCOM } from "../src/features/device-intercom-view";

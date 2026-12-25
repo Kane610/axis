@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING, Any
 import click
 
 from app.application import operations
-from app.cli.device_services import (
+from app.cli.runtime import Runtime, device_option, json_option, render
+from app.cli.vapix_services import (
     ServiceCommands,
     fields_argument,
     json_file,
@@ -16,7 +17,6 @@ from app.cli.device_services import (
     read_settings,
     yes_option,
 )
-from app.cli.runtime import Runtime, device_option, json_option, render
 from axis.models.call_service import (
     DTMFConfiguration,
     DTMFEvent,
@@ -29,7 +29,7 @@ from axis.models.call_service import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from axis.models.device_service import ServiceType
+    from axis.models.vapix_service import ServiceType
 
 SERVICE = ServiceCommands("call_service")
 

@@ -201,7 +201,7 @@ test("follows the Intercom service instead of all events", () => {
   connection.disconnect();
 });
 
-test("calls a method of a device service by its own name", async () => {
+test("calls a method of a VAPIX service by its own name", async () => {
   const { connection, socket } = connect();
   socket.message({ type: "ready" });
   const call = { service: "intercom", arguments: { ReaderId: "app" } };

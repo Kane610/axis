@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from axis.errors import DeviceFault, ResponseError
+from axis.errors import ApiError, ResponseError
 from axis.models import call_service as models
 from axis.models.api_discovery import ApiId
 from axis.models.call_service import (
@@ -43,14 +43,14 @@ from .call_service_fixtures import (
     SUPPORTED_AUDIO_CODECS,
     VMS_CALL_CONFIGURATION,
 )
-from .device_service_checks import as_json, missing, unread
+from .vapix_service_checks import as_json, missing, unread
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from axis.device import AxisDevice
     from axis.interfaces.call_service import CallServiceHandler
-    from axis.models.device_service import ServiceType
+    from axis.models.vapix_service import ServiceType
 
     from .http_route_mock import HttpRouteMock
 
@@ -338,7 +338,7 @@ async def test_refused_and_unexpected(
             "FaultMsg": None,
         },
     )
-    with pytest.raises(DeviceFault, match=r"Not found \(ter:InvalidArgVal/ter:NotFou"):
+    with pytest.raises(ApiError, match="Device reported error ter:NotFound: Not found"):
         await calls.get_call_status(ID)
     route.respond(json={})
     with pytest.raises(ResponseError):

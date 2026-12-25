@@ -1,44 +1,83 @@
-"""Share what the calls to a device service have in common: Intercom and Call.
+"""Convert what Axis' VAPIX services take and send: the Intercom service and its like.
 
 These services do not use the envelope of the other VAPIX JSON APIs. A call is a
 JSON object with the method as its only field, ``{"GetConfiguration": {}}``, and
 the answer is the result itself. A refused call is answered with HTTP 400 and a
-fault that says why.
+fault that says why, which becomes an ``ApiError``.
 
-A type of a service is a ``ServiceType``: a dataclass whose fields are declared
-with the names that the device uses. What the library does not know is kept, so a
-configuration can be read, changed and sent back to any device.
+As ``param_cgi`` does for the parameter groups, this module converts for all of
+them, and each service has its own types. A type is a ``ServiceType``: a dataclass
+whose fields are declared with the names that the device uses. What the library
+does not know is kept, so a configuration can be read, changed and sent back to
+any device.
 
 https://developer.axis.com/vapix/intercom/intercom-service/
 https://developer.axis.com/vapix/intercom/call-service-api/
 """
 
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any, Self
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    NamedTuple,
+    Self,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 import orjson
 
-from ..errors import DeviceFault, Forbidden, HttpError, ResponseError, Unauthorized
+from ..errors import ApiError, Forbidden, HttpError, ResponseError, Unauthorized
 from .api import ApiRequest, ApiResponse
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-INVALID_RESPONSE = "Invalid device service response"
+INVALID_RESPONSE = "Invalid VAPIX service response"
 
 
-def named[T](name: str, kind: type[T]) -> T | None:
+def named(name: str) -> Any:
     """Declare a field that the device calls ``name``; None means left out.
 
-    ``kind`` is ``bool``, ``int``, ``str`` or another ``ServiceType``. A field
-    with a list of documented values is text, as Axis can add values.
+    The type of the field says how it is converted: a ``bool``, ``int`` or ``str``,
+    another ``ServiceType``, or a list of one of them. A field with documented
+    values is text, as Axis can add values.
     """
-    return field(default=None, metadata={"name": name, "kind": kind, "many": False})
+    return field(default=None, metadata={"name": name})
 
 
-def named_list[T](name: str, kind: type[T]) -> list[T] | None:
-    """Declare a list that the device calls ``name``; None means left out."""
-    return field(default=None, metadata={"name": name, "kind": kind, "many": True})
+class ServiceField(NamedTuple):
+    """What Python and the device call a field, and what it holds."""
+
+    attribute: str
+    name: str
+    kind: type
+    many: bool
+    """Whether it is a list of that kind."""
+
+
+def _service_field(attribute: str, name: str, hint: Any) -> ServiceField:
+    """Read what a field holds from its type, which always is that or None."""
+    kind = get_args(hint)[0]
+    if many := get_origin(kind) is list:
+        kind = get_args(kind)[0]
+    return ServiceField(attribute, name, get_origin(kind) or kind, many)
+
+
+_FIELDS: dict[type[ServiceType], tuple[ServiceField, ...]] = {}
+
+
+def service_fields(service_type: type[ServiceType]) -> tuple[ServiceField, ...]:
+    """Return the fields of a type, which are worked out the first time it is used."""
+    if service_type not in _FIELDS:
+        hints = get_type_hints(service_type)
+        _FIELDS[service_type] = tuple(
+            _service_field(item.name, name, hints[item.name])
+            for item in fields(service_type)
+            if (name := item.metadata.get("name"))
+        )
+    return _FIELDS[service_type]
 
 
 def _read_one(value: object, kind: type) -> Any:
@@ -58,18 +97,18 @@ def _read(value: object, kind: type, many: bool) -> Any:
     return None if any(item is None for item in items) else items
 
 
-def encode(value: object) -> Any:
+def _to_json(value: object) -> Any:
     """Return a value as JSON data, with the names that the device uses."""
     if isinstance(value, ServiceType):
-        return value.encode()
+        return value.to_dict()
     if isinstance(value, (list, tuple)):
-        return [encode(item) for item in value]
+        return [_to_json(item) for item in value]
     return value
 
 
 @dataclass
 class ServiceType:
-    """A type of a device service, which is read and written without losing anything."""
+    """A type of a VAPIX service, which is read and written without losing anything."""
 
     other: dict[str, Any] = field(default_factory=dict, kw_only=True)
     """Fields that the library does not know, or that have an unexpected type."""
@@ -79,21 +118,18 @@ class ServiceType:
         """Read what the device sent, keeping what does not fit in ``other``."""
         known: dict[str, Any] = {}
         other = dict(data)
-        for item in fields(cls):
-            if not item.metadata:
-                continue
-            name, kind, many = item.metadata.values()
+        for attribute, name, kind, many in service_fields(cls):
             if (value := _read(data.get(name), kind, many)) is not None:
-                known[item.name] = value
+                known[attribute] = value
                 del other[name]
         return cls(**known, other=other)
 
-    def encode(self) -> dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Write the fields that are set, and what was kept in ``other``."""
         data = {
-            item.metadata["name"]: encode(value)
-            for item in fields(self)
-            if item.metadata and (value := getattr(self, item.name)) is not None
+            item.name: _to_json(value)
+            for item in service_fields(type(self))
+            if (value := getattr(self, item.attribute)) is not None
         }
         return {**data, **{k: v for k, v in self.other.items() if k not in data}}
 
@@ -102,8 +138,8 @@ class ServiceType:
 class Attribute(ServiceType):
     """A name and a value, for settings that have no field of their own."""
 
-    name: str | None = named("Name", str)
-    value: str | None = named("Value", str)
+    name: str | None = named("Name")
+    value: str | None = named("Value")
 
 
 @dataclass
@@ -124,7 +160,7 @@ class ServiceResponse(ApiResponse[dict[str, Any]]):
 
 @dataclass
 class ServiceRequest(ApiRequest[ServiceResponse]):
-    """Call one method of a device service."""
+    """Call one method of a VAPIX service."""
 
     path: str
     call: str
@@ -143,7 +179,7 @@ class ServiceRequest(ApiRequest[ServiceResponse]):
         return orjson.dumps(
             {
                 self.call: {
-                    name: encode(value)
+                    name: _to_json(value)
                     for name, value in self.arguments.items()
                     if value is not None
                 }
@@ -151,34 +187,30 @@ class ServiceRequest(ApiRequest[ServiceResponse]):
         )
 
 
-def read_fault(error: HttpError) -> DeviceFault | None:
+def read_fault(error: HttpError) -> ApiError | None:
     """Return why a service refused a call, or None when the answer does not say.
 
-    A refused login or a missing permission stays what it is, whatever the
-    answer says, as callers ask for other credentials after those.
+    A fault has codes that go from what kind it is to exactly what was wrong, and
+    the most exact one is kept. A refused login or a missing permission stays what
+    it is, whatever the answer says, as callers ask for other credentials then.
     """
-    if error.status is None or isinstance(error, (Unauthorized, Forbidden)):
+    if isinstance(error, (Unauthorized, Forbidden)):
         return None
     try:
         data = orjson.loads(error.body)
     except orjson.JSONDecodeError:
         return None
-    if not isinstance(data, dict) or "Fault" not in data:
+    if not isinstance(data, dict):
         return None
 
-    def text(name: str) -> str:
-        return value if isinstance(value := data.get(name), str) else ""
+    def first(*names: str) -> str:
+        """Return the first of some fields that the device has filled in."""
+        texts = (value for name in names if isinstance(value := data.get(name), str))
+        return next(filter(None, texts), "")
 
-    fault = DeviceFault(
-        error.status,
-        fault=text("Fault"),
-        code=text("FaultCode"),
-        sub_code=text("FaultSubCode"),
-        reason=text("FaultReason"),
-        message=text("FaultMsg"),
-    )
-    fault.body = error.body
-    return fault
+    if not (code := first("FaultSubCode", "FaultCode", "Fault")):
+        return None
+    return ApiError(code, first("FaultMsg", "FaultReason"))
 
 
 def read_value[T](data: Mapping[str, Any], name: str, kind: type[T]) -> T:

@@ -286,7 +286,7 @@ the lists is changed by choosing a value and pressing its Change button, which
 is enabled only for a value other than the one last read; that read forgets the
 choice and any open removal, and a form is cleared only when the device accepts
 it.
-The interfaces `intercom` and `call_service` are [device services](#device-services).
+The interfaces `intercom` and `call_service` are [VAPIX services](#vapix-services).
 Users lists device accounts and their reported access-group memberships. User
 groups shows the current account and its reported memberships, not all groups
 on the device. Both are read-only and retain unexpected responses as JSON.
@@ -526,9 +526,9 @@ display the web URL as text rather than an unreviewed navigation link. Preserve 
 existing `Health` internal view key, `device/health` command, persisted `health`
 section, and Python APIs, including the older-device identity fallback.
 
-### Device services
+### VAPIX services
 
-A device service, such as the Intercom service or the Call service, has more
+A VAPIX service, such as the Intercom service or the Call service, has more
 settings and methods than fit in one view. Its interface dialog shows what the
 device tells about itself, then a list of groups that each open a child dialog, then
 the raw data. Keep the groups fewer than ten, so the list needs no search field.
@@ -792,7 +792,7 @@ Each group submits only its own settings. The server preserves omitted fields;
 an explicit `null` selects automatic discovery or clears the ACAP folder.
 Catalogue and folder-browser responses cannot replace results from a newer
 request or a later settings session. A dialog with groups works in the same way
-wherever it is, as in [device services](#device-services): saving and cancelling go
+wherever it is, as in [VAPIX services](#vapix-services): saving and cancelling go
 back to the list, and closing a group forgets what was typed.
 
 Every dialog is an [`axis-dialog`](src/components/axis-dialog.ts): a title, an
@@ -1248,11 +1248,11 @@ once a frame instead of on each assignment.
 | [API probe](src/features/api-probe.ts)                                          | Probe an API: the form's values, one read at a time, and the device's reply; its dialog is [api-probe-view.ts](src/features/api-probe-view.ts)                                                                                                      |
 | [Device requests](src/features/device-requests.ts)                              | The Device requests panel: polling while it is open and connected, newest first, and Clear requests; its panel is [device-requests-view.ts](src/features/device-requests-view.ts)                                                                   |
 | [Interfaces controller](src/features/interfaces.ts)                             | Interface selection, result reads, modal focus/visibility, configuration API details, and confirmed device restart; owns the editors below                                                                                                          |
-| [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, siren, device service, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                         |
+| [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, siren, VAPIX service, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                          |
 | [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |
 | [Device-view renderers](src/features/device-views-renderers.ts)                 | Event, configuration API, and temperature presentation that needs no view state, and write outcome messages                                                                                                                                         |
-| [Device services controller](src/features/interface-service.ts)                 | What is typed in the groups of a device service, one call at a time with its question and answer, reading again after a change, and following the service                                                                                           |
-| [Device services view](src/features/device-service-view.ts)                     | The groups, forms, lists and activity of any device service, from the tables of [the Intercom service](src/features/device-intercom-view.ts) and [the Call service](src/features/device-call-view.ts)                                               |
+| [VAPIX services controller](src/features/interface-service.ts)                  | What is typed in the groups of a VAPIX service, one call at a time with its question and answer, reading again after a change, and following the service                                                                                            |
+| [VAPIX services view](src/features/device-vapix-service-view.ts)                | The groups, forms, lists and activity of any VAPIX service, from the tables of [the Intercom service](src/features/device-intercom-view.ts) and [the Call service](src/features/device-call-view.ts)                                                |
 | [mDNS-SD view](src/features/device-mdnssd-view.ts)                              | mDNS-SD settings with scan, save, and cancel controls inside the interface details dialog                                                                                                                                                           |
 | [Firmware view](src/features/device-firmware-view.ts)                           | Firmware status, firmware actions, and the firmware upgrade dialog                                                                                                                                                                                  |
 | [Events view](src/features/events-view.ts)                                      | Live events panel and the event log dialog                                                                                                                                                                                                          |

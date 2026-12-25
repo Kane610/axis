@@ -8,7 +8,8 @@ import click
 from click.shell_completion import CompletionItem
 
 from app.application import operations
-from app.cli.device_services import (
+from app.cli.runtime import Runtime, device_option, json_option, render
+from app.cli.vapix_services import (
     ServiceCommands,
     fields_argument,
     json_file,
@@ -17,7 +18,6 @@ from app.cli.device_services import (
     read_settings,
     yes_option,
 )
-from app.cli.runtime import Runtime, device_option, json_option, render
 from axis.models.intercom import (
     Configuration,
     IPAccessConfiguration,
@@ -578,7 +578,7 @@ def feedback(
     "--function",
     "functions",
     multiple=True,
-    shell_complete=suggest(operations.DEVICE_SERVICES["intercom"].changes),
+    shell_complete=suggest(operations.VAPIX_SERVICES["intercom"].changes),
     help="A method to follow, such as SetUiFeedback. All changes without it.",
 )
 @click.option(

@@ -296,7 +296,7 @@ adding a feature to either of them:
 | Execute an approved account change | `app.application.operations` | `apply_account_change` |
 | Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
 | Start, stop and configure sirens and lights (Siren and light configuration API) | `app.application.operations` | `start_siren_light_pattern`, `start_siren_light_profile`, `stop_siren_light_tasks`, `change_siren_light_task`, `set_siren_light_default_beam_shape`, `check_siren_light_health`, `set_siren_light_maintenance_mode`, `add_siren_light_profile`, `remove_siren_light_profile`, `add_siren_light_profile_function`, `remove_siren_light_profile_function`, `change_siren_light_profile_function` |
-| Read and change a device through its Intercom and Call services by the services' own names, and follow what happens in them | `app.application.operations` | `read_device_service`, `change_device_service`, `follow_calls`, `follow_intercom`, `read_intercom_events` |
+| Read and change a device through its Intercom and Call services by the services' own names, and follow what happens in them | `app.application.operations` | `read_vapix_service`, `change_vapix_service`, `follow_calls`, `follow_intercom`, `read_intercom_events` |
 | Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
 | Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError`, `next_step` |
 
@@ -520,24 +520,29 @@ device initialization. When adding an API:
    outcomes, and cover any new CLI or web interactions. Use existing fixtures;
    distinguish mocked results from real-device validation.
 
-### Adding to a device service
+### Adding to a VAPIX service
 
-The Intercom service takes a call as `{"Method": {arguments}}` and answers without
-an envelope. A service like it is a `DeviceServiceHandler`:
+Axis calls the interfaces at `/vapix/<name>` VAPIX services, such as the Intercom
+service and those for access control. They take a call as `{"Method": {arguments}}`
+and answer without an envelope. `axis/models/vapix_service.py` converts for them,
+and each service is a `VapixServiceHandler`:
 
 - Add a method for each of the service's methods, by the same name in snake case.
   Use `_read` for one that only reads, and `_send`, which sends once, for one that
   changes the device or makes it do something. When the documentation does not say
   which it is, use `_send`.
-- Declare its types as `ServiceType` with `named` and `named_list`, which hold the
-  device's name for each field. Type every documented field, and leave a field with
-  a list of values as text beside an enumeration, since Axis can add values.
+- Declare its types as `ServiceType`, where `named` holds the device's name for a
+  field, and the type of the field says how it is converted. Type every documented
+  field, and leave a field with documented values as text beside an enumeration,
+  since Axis can add values.
+- Set `prefix` when its methods have one, such as `axcall:`. Write a method that has
+  another prefix with it, as in `axtdc:SetDoor`.
 - Do not read a service at startup. Home Assistant asks for the password again on an
   error that a handler does not tolerate, and these services refuse with HTTP 400.
 - Test each method against its documented call and reply, and keep a sample that
   has every field, so that a field that is missed fails a test.
-- In the app, list each method in `DEVICE_SERVICES` in
-  `app.application.operations.device_services`: as one that only reads, or as a
+- In the app, list each method in `VAPIX_SERVICES` in
+  `app.application.operations.vapix_services`: as one that only reads, or as a
   change with what it does. The CLI and the web client then call it by its own name,
   with JSON data as Axis documents it, and a change is confirmed, sent once to an
   identified device, and reported as unknown when its answer is lost. Name how to
@@ -548,7 +553,7 @@ an envelope. A service like it is a `DeviceServiceHandler`:
   change, read what the device has and write all of it with the change in it.
 - In the web client, give each setting and method a place in the table of the
   service, such as `frontend/web/src/features/device-intercom-view.ts`; see
-  [Device services](frontend/web/FRONTEND_DESIGN.md#device-services).
+  [VAPIX services](frontend/web/FRONTEND_DESIGN.md#vapix-services).
 
 ### Terminal UX guidelines
 
@@ -599,6 +604,14 @@ This explains the purpose and connection lifetime instead of relying on
 "presentation-free, session-owned operations."
 
 ## Adding a new API handler
+
+The module of an interface converts what the device sends, whether it is a raw
+string, XML, JSON or JSON-RPC. Those who use the library only meet its own objects,
+names and errors. When several interfaces have the same source, one module converts
+it for all of them: `param_cgi` for the parameter groups, and `vapix_service` for
+Axis' VAPIX services. Use a base, a way to write models, and an error that the
+library has before adding another kind: a refusal that the device explains is an
+`ApiError`, whatever it looks like when it is sent.
 
 Start from real responses. For a VAPIX JSON API, read them from a registered
 device with `axis api probe PATH METHOD`, or with Probe an API… in the web
