@@ -246,10 +246,21 @@ INTERCOM_TOPICS = tuple(
 """The events that following an intercom asks for, unless others are chosen."""
 
 
-_LOGIN = ("Address", "Scheme", "Server", "Username")
+_LOGIN = (
+    "Address",
+    "AuthenticationId",
+    "PublicDomain",
+    "Registrar",
+    "Scheme",
+    "SecondaryPublicDomain",
+    "SecondaryRegistrar",
+    "Server",
+    "UserId",
+    "Username",
+)
 """The fields that tell where a password goes, and for whom."""
 
-_CHECKS = ("VerifyCertificate",)
+_CHECKS = ("VerifyCertificate", "VerifyServerCertificate")
 """The fields that tell whether it is checked who gets the password."""
 
 _IDENTITIES = (("Id",), ("Server", "Username"), ("name",))

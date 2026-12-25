@@ -545,6 +545,39 @@ async def test_hidden_passwords_of_accounts(
         calls.call.assert_awaited_once_with("GetSIPAccounts", once=False)
 
 
+@pytest.mark.parametrize(
+    ("change", "kept"),
+    [
+        ({"CallerId": "Side door", "Transport": "tls"}, True),
+        ({"SIPProxies": []}, True),
+        ({"UserId": "6002"}, False),
+        ({"AuthenticationId": "other"}, False),
+        ({"Registrar": "192.0.2.9"}, False),
+        ({"PublicDomain": "example.org"}, False),
+        ({"SecondaryRegistrar": "192.0.2.9"}, False),
+        ({"SecondaryPublicDomain": "example.org"}, False),
+        ({"VerifyServerCertificate": False}, False),
+    ],
+)
+async def test_an_account_that_registers_elsewhere_needs_its_password(
+    record: DeviceRecord, calls: MagicMock, change: dict[str, Any], kept: bool
+) -> None:
+    """The password of an account goes to its servers, and is for one user."""
+    calls.call.side_effect = [{"SIPAccount": [SIP_ACCOUNT]}, {"SIPAccountId": "a"}]
+    account = {**SIP_ACCOUNT, "Password": "[redacted]", **change}
+    sent = operations.change_device_service(
+        record, "call_service", "SetSIPAccount", {"SIPAccount": account}
+    )
+    if kept:
+        await sent
+        assert calls.call.await_args.args[1] == {
+            "SIPAccount": {**SIP_ACCOUNT, **change}
+        }
+    else:
+        with pytest.raises(OperationError, match="Write the hidden password again"):
+            await sent
+
+
 async def test_hidden_password_of_a_server(
     record: DeviceRecord, calls: MagicMock
 ) -> None:
