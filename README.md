@@ -1782,10 +1782,11 @@ library raises one of these classes with a message instead of a status. `.body`
 is what the device wrote in its answer.
 
 An `ApiError` has the device's own code, which is a number for most APIs. The
-Intercom service and the Call service refuse a call with HTTP 400 and a text as
-code, such as `ter:InvalidArgVal`: that is an `ApiError` as well, and the
-`HttpError` with the whole answer is its `__cause__`. A refused login stays
-`Unauthorized` or `Forbidden`.
+Intercom service and the Call service refuse a call with HTTP 400 and text codes,
+from the kind of fault to exactly what was wrong. That is an `ApiError` as well,
+with the most exact code, such as `ter:InvalidArgVal`, and the `HttpError` with
+the whole answer is its `__cause__`. A refused login stays `Unauthorized` or
+`Forbidden`.
 
 ## Event Instance Model Notes
 

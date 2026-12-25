@@ -988,7 +988,8 @@ def decode_message(data: str) -> dict[str, Any]:
     if isinstance(error := message.get("error"), dict):
         code, text = error.get("code"), error.get("message")
         raise ApiError(
-            code if type(code) is int else 0, text if isinstance(text, str) else ""
+            code if isinstance(code, (int, str)) else 0,
+            text if isinstance(text, str) else "",
         )
     return message
 

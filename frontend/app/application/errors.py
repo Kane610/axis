@@ -170,10 +170,12 @@ def _reported(
 ) -> OperationError:
     """Give the device's own reason for an error that it reported, without the login."""
     text = "".join(char for char in exc.message if char.isprintable())
-    reason = _redact_text(text, password).strip()[:200].rstrip(".")
+    reason = _redact_text(text, password).strip()[:300].rstrip(".")
     unsupported = "NotSupported" in str(exc.code)
+    answer = exc.__cause__
     return OperationError(
         f"{what}: {reason or 'no reason given'} (code {exc.code}).",
         kind=ErrorKind.UNSUPPORTED if unsupported else ErrorKind.OPERATION,
         device_code=exc.code if isinstance(exc.code, int) else None,
+        http_status=answer.status if isinstance(answer, HttpError) else None,
     )

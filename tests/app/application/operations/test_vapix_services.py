@@ -225,10 +225,11 @@ async def test_refused_read(
     kind: ErrorKind,
 ) -> None:
     """The device's own reason is shown, without the login."""
+    fault.__cause__ = HttpError(400)
     intercom.call.side_effect = fault
     with pytest.raises(OperationError, match=re.escape(message)) as raised:
         await operations.read_vapix_service(record, "intercom", "GetTag")
-    assert (raised.value.kind, raised.value.device_code) == (kind, None)
+    assert (raised.value.kind, raised.value.http_status) == (kind, 400)
 
 
 async def test_change_is_sent_once(record: DeviceRecord, intercom: MagicMock) -> None:

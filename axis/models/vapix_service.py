@@ -16,6 +16,7 @@ https://developer.axis.com/vapix/intercom/call-service-api/
 """
 
 from dataclasses import dataclass, field, fields
+from types import NoneType
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -58,8 +59,11 @@ class ServiceField(NamedTuple):
 
 
 def _service_field(attribute: str, name: str, hint: Any) -> ServiceField:
-    """Read what a field holds from its type, which always is that or None."""
-    kind = get_args(hint)[0]
+    """Read what a field holds from its type, which has to be that or None."""
+    kind, *rest = get_args(hint) or (hint,)
+    if rest != [NoneType]:
+        msg = f"{attribute} has to be declared as something or None, such as str | None"
+        raise TypeError(msg)
     if many := get_origin(kind) is list:
         kind = get_args(kind)[0]
     return ServiceField(attribute, name, get_origin(kind) or kind, many)
@@ -191,8 +195,9 @@ def read_fault(error: HttpError) -> ApiError | None:
     """Return why a service refused a call, or None when the answer does not say.
 
     A fault has codes that go from what kind it is to exactly what was wrong, and
-    the most exact one is kept. A refused login or a missing permission stays what
-    it is, whatever the answer says, as callers ask for other credentials then.
+    the most exact one is kept, or else the HTTP status. A refused login or a missing
+    permission stays what it is, whatever the answer says, as callers ask for other
+    credentials then.
     """
     if isinstance(error, (Unauthorized, Forbidden)):
         return None
@@ -200,7 +205,7 @@ def read_fault(error: HttpError) -> ApiError | None:
         data = orjson.loads(error.body)
     except orjson.JSONDecodeError:
         return None
-    if not isinstance(data, dict):
+    if not isinstance(data, dict) or "Fault" not in data:
         return None
 
     def first(*names: str) -> str:
@@ -208,8 +213,7 @@ def read_fault(error: HttpError) -> ApiError | None:
         texts = (value for name in names if isinstance(value := data.get(name), str))
         return next(filter(None, texts), "")
 
-    if not (code := first("FaultSubCode", "FaultCode", "Fault")):
-        return None
+    code = first("FaultSubCode", "FaultCode", "Fault") or error.status or 0
     return ApiError(code, first("FaultMsg", "FaultReason"))
 
 
