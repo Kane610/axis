@@ -808,6 +808,10 @@ future contributors.
 
 `asyncio_mode = "auto"` is configured — write `async def test_*` without any extra decorator.
 
+Do not expect an order between things that run at the same time, such as two tasks
+that each read a file in a thread. They usually finish in the same order, but not on
+a busy machine. Compare them with `sorted()`, unless the code promises the order.
+
 ### Future extraction policy
 
 The current recommended architecture is the hybrid pattern already in this repository:
