@@ -200,6 +200,10 @@ await intercom.set_ui_feedback(highlevel_feedbacks=[UIHighLevelFeedback.ACCESS_G
 
 - Nothing is read when the device is initialized. Each method contacts the device,
   and `intercom.supported` tells whether the device lists the service.
+- The module is loaded when `vapix.intercom` is used for the first time, which takes
+  about 25 ms, once. To have that done before an event loop runs, import the types that
+  you use at the top of your file, as above. `ApiId.INTERCOM in vapix.api_discovery`
+  asks whether a device lists the service without loading anything.
 - A field that is `None` was not sent by the device, or is left out of a call. A
   field that the library does not know is in `other`, and is sent back. A real
   intercom has some that Axis does not document, such as `EntryListConfiguration`.
@@ -1638,6 +1642,12 @@ Vapix initialization is phase-based and driven by handler metadata:
 - `APPLICATION`: handlers initialized after applications are loaded.
 
 Handlers declare phase membership through `handler_groups` and may customize phase eligibility through `should_initialize_in_group`.
+
+A handler that nothing reads at startup can wait for its first use, as
+`vapix.intercom` does: only then is it created and its module loaded, so that an
+application does not load what its devices do not have. It is used as any other
+handler. `vapix.interfaces()` lists it, and creates it for that.
+
 The applications handler recognizes the `application` API Discovery entry or,
 for older devices, the `Properties.EmbeddedDevelopment.Version` parameter.
 

@@ -35,7 +35,9 @@ test fixtures on those replies.
      `_api_request()`. Override `should_initialize_in_group()` only when
      eligibility depends on more than the phase.
    - Namespace-aware XML parsing with root-shape guards where XML is involved.
-3. **Register** the handler on `Vapix` in `axis/interfaces/vapix.py`.
+3. **Register** the handler on `Vapix` in `axis/interfaces/vapix.py`: in
+   `__init__` if a phase reads it at startup, and otherwise as a property that
+   waits for its first use, as `Vapix.intercom`.
 4. **Tests** in `tests/test_<name>.py`
    - Reuse fixtures and HTTP mocking from `tests/conftest.py`; follow the
      "HTTP mocking layers" section in `CONTRIBUTING.md`.

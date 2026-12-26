@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cached_property
 import logging
 import re
 from types import SimpleNamespace
@@ -43,7 +44,6 @@ from .device_configuration.device_configuration_handler import (
 )
 from .events.event_instances import EventInstanceHandler
 from .firmware_management import FirmwareManagementHandler
-from .intercom import IntercomHandler
 from .light_control import LightHandler
 from .mqtt import MqttClientHandler
 from .parameters.param_cgi import Params
@@ -69,6 +69,7 @@ if TYPE_CHECKING:
     from ..device import AxisDevice
     from ..models.api import ApiRequest
     from ..models.stream_profile import StreamProfile
+    from .intercom import IntercomHandler
 
 LOGGER = logging.getLogger(__name__)
 
@@ -278,7 +279,6 @@ class Vapix:
 
         self.basic_device_info = BasicDeviceInfoHandler(self)
         self.firmware_management = FirmwareManagementHandler(self)
-        self.intercom = IntercomHandler(self)
         self.io_port_management = IoPortManagement(self)
         self.light_control = LightHandler(self)
         self.mqtt = MqttClientHandler(self)
@@ -301,6 +301,16 @@ class Vapix:
         self.vmd4 = Vmd4Handler(self)
 
         self.event_instances = EventInstanceHandler(self)
+
+    # A handler that nothing reads at startup is created on first use. Only then is its
+    # module loaded, which takes a while when it has many types.
+
+    @cached_property
+    def intercom(self) -> IntercomHandler:
+        """Settings, card reader, keypad and feedback of an intercom."""
+        from .intercom import IntercomHandler  # noqa: PLC0415
+
+        return IntercomHandler(self)
 
     @property
     def firmware_version(self) -> str:
@@ -424,8 +434,11 @@ class Vapix:
         """Return all Vapix interface handlers mapped by attribute name.
 
         This is a read-only discovery helper and does not trigger initialization
-        or network requests.
+        or network requests. It creates the handlers that wait for their first use.
         """
+        for name, attribute in vars(Vapix).items():
+            if isinstance(attribute, cached_property):
+                getattr(self, name)
         handlers = {
             name: value
             for name, value in vars(self).items()

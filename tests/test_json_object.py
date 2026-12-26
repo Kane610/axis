@@ -1,6 +1,6 @@
 """Test how JSON objects are converted to the library's types and back.
 
-pytest --cov-report term-missing --cov=axis.models.api tests/test_json_object.py
+pytest --cov-report term-missing --cov=axis.models.json_object tests/test_json_object.py
 """
 
 from dataclasses import dataclass, replace
@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from axis.errors import ResponseError
-from axis.models.api import (
+
+# The modules that have types of this kind; they register below JsonObject.
+import axis.models.intercom
+from axis.models.intercom import CardTypeName
+from axis.models.json_object import (
     JsonObject,
     JsonResponse,
     JsonType,
@@ -17,10 +21,6 @@ from axis.models.api import (
     json_fields,
     to_json,
 )
-
-# The modules that have types of this kind; they register below JsonObject.
-import axis.models.intercom
-from axis.models.intercom import CardTypeName
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

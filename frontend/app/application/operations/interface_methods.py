@@ -32,8 +32,7 @@ from app.application.operations.connection import (
 )
 from app.application.redaction import REDACTED, _redact_text
 from axis.errors import ApiError, HttpError
-from axis.interfaces.intercom import IntercomHandler
-from axis.models.api import JsonObject, JsonType
+from axis.models.json_object import JsonObject, JsonType
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -41,11 +40,12 @@ if TYPE_CHECKING:
     from app.application.records import DeviceRecord
     from axis.device import AxisDevice
 
-INTERFACES: dict[str, type] = {"intercom": IntercomHandler}
-"""The interfaces whose methods can be called, by their names in the library.
+INTERFACES = {"intercom": "IntercomHandler"}
+"""The interfaces whose methods can be called: the library's module, and its handler.
 
-Reading one of them hides only passwords, since its other fields are there to be read
-and changed, also those that look like login details, such as a user name.
+A module is only loaded when somebody wants to know or call its methods. Reading one of
+these interfaces hides only passwords, since its other fields are there to be read and
+changed, also those that look like login details, such as a user name.
 """
 
 _PASSWORDS = ("passphrase", "passwd", "password", "pwd")
@@ -92,10 +92,20 @@ def _invalid(message: str) -> OperationError:
     return OperationError(message, kind=ErrorKind.VALIDATION)
 
 
+def _handler(interface: str) -> type:
+    """Load the handler of an interface."""
+    handler: type = getattr(
+        import_module(f"axis.interfaces.{interface}"), INTERFACES[interface]
+    )
+    return handler
+
+
 @cache
 def interface_methods(interface: str) -> dict[str, InterfaceMethod]:
     """Describe the methods of an interface, or none if they cannot be called."""
-    handler = INTERFACES.get(interface, object)
+    if interface not in INTERFACES:
+        return {}
+    handler = _handler(interface)
     return {
         name: _describe(handler, name)
         for name, method in vars(handler).items()
@@ -264,7 +274,7 @@ def _arguments(
         msg = f"{hidden} has a hidden password. Write it again"
         msg += f", or leave {hidden} out." if method.current else "."
         raise _invalid(msg)
-    types = _arguments_of(INTERFACES[interface], method.name)
+    types = _arguments_of(_handler(interface), method.name)
     return {name: _typed(name, types[name], value) for name, value in data.items()}
 
 
