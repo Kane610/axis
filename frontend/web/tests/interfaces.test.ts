@@ -30,6 +30,8 @@ function setup(view: "Interfaces" | "APIs" = "Interfaces") {
     invalidate: vi.fn(),
   };
   const controller = new InterfacesController(connection, views, host);
+  // It asks the server, not the device; interface-methods.test.ts tests it.
+  vi.spyOn(controller.methods, "describe").mockResolvedValue();
   return { connection, controller, views, request, host };
 }
 

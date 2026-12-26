@@ -56,7 +56,7 @@ class OperationError(Exception):
         *,
         kind: ErrorKind | str = ErrorKind.OPERATION,
         outcome_unknown: bool = False,
-        device_code: int | None = None,
+        device_code: int | str | None = None,
         http_status: int | None = None,
     ) -> None:
         """Store the failure category and whether a device write may have completed.

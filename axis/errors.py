@@ -14,16 +14,21 @@ class ResponseError(AxisException):
 
 
 class ApiError(ResponseError):
-    """The device accepted the HTTP request but its JSON reply reports an error.
+    """The device's JSON reply reports an error.
 
     Raised for every request when ``Vapix.raise_api_errors`` is turned on, and
     always by APIs whose callers need the device's reason, such as starts and
-    stops in the Siren and light API and every Device Configuration API reply
-    with an error envelope.
+    stops in the Siren and light API, every Device Configuration API reply
+    with an error envelope, and every refused call to the Intercom service or
+    the Call service.
     """
 
-    def __init__(self, code: int, message: str) -> None:
-        """Keep the device's error code and its message, which may be empty."""
+    def __init__(self, code: int | str, message: str) -> None:
+        """Keep the device's error code and its message, which may be empty.
+
+        The code is a number, or a text such as ``ter:InvalidArgVal`` from the
+        Intercom and Call services.
+        """
         self.code = code
         self.message = message
         super().__init__(f"Device reported error {code}: {message}")

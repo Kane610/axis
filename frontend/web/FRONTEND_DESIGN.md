@@ -525,6 +525,40 @@ display the web URL as text rather than an unreviewed navigation link. Preserve 
 existing `Health` internal view key, `device/health` command, persisted `health`
 section, and Python APIs, including the older-device identity fallback.
 
+### Methods of an interface
+
+An interface with many methods, such as `intercom`, lists them in its dialog, above
+what it read, which is folded under Raw data. Each row has the method's name, what it
+does, and whether it changes or follows the device. The server says which interfaces
+have methods, and describes them from the device library, so the client knows no
+interface, method or value. One that is added there needs nothing here but its texts
+in the interface table; see "Offering the methods of an interface" in
+[CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+A method opens in a dialog of its own:
+
+- Its values are fields with the library's names and the library's note on each. The
+  values of an object stand in a box that folds, and the one that the method is about
+  is open.
+- A method that sets or updates something reads what the device has now, and shows it
+  in the fields. When it changes one of several things, such as accounts, Start from
+  chooses which one, or a new one. Only what is changed is sent. A value that the
+  device leaves out says
+  "Not reported". A password is never read, so its field says that the device keeps
+  the one it has.
+- What is typed goes to the server as text. It reads the text and says what is wrong
+  with it, so the client checks nothing and the form has `novalidate`.
+- A read is called at once. Before a change, the question lists what is sent beside
+  what the device has now. It goes away when something else is typed.
+- A change is sent once, and holds its dialog open until it is answered. The interface
+  and the current values are then read again, also after a failure, and a refused
+  change keeps what was typed.
+- The result shows as the library returns it.
+- One that follows the device has Follow and Stop, and a log of what came, newest
+  first and at most 200 items. It uses the connection's one event stream, as Events
+  does in its own view. It stops when the dialog closes, and waits for Follow after a
+  lost connection.
+
 ### Data status lines
 
 Show a line beneath each device-view and individual interface-result button's
@@ -1185,6 +1219,7 @@ once a frame instead of on each assignment.
 | [API probe](src/features/api-probe.ts)                                          | Probe an API: the form's values, one read at a time, and the device's reply; its dialog is [api-probe-view.ts](src/features/api-probe-view.ts)                                                                                                      |
 | [Device requests](src/features/device-requests.ts)                              | The Device requests panel: polling while it is open and connected, newest first, and Clear requests; its panel is [device-requests-view.ts](src/features/device-requests-view.ts)                                                                   |
 | [Interfaces controller](src/features/interfaces.ts)                             | Interface selection, result reads, modal focus/visibility, configuration API details, and confirmed device restart; owns the editors below                                                                                                          |
+| [Interface methods](src/features/interface-methods.ts)                          | The methods that the server describes, what is typed for the open one, one call at a time with its question and result, and following; its list and dialog are [interface-methods-view.ts](src/features/interface-methods-view.ts)                  |
 | [Interface editors](src/features/interface-state.ts)                            | mDNS-SD, PIR sensor, I/O port, siren, and firmware editors that share the interfaces state and cache through one context, each forgetting its edits when the details change                                                                         |
 | [Device-view presentation](src/features/device-views-view.ts)                   | Device information and its Device actions, API documentation buttons, interface summaries, and interface results and controls                                                                                                                       |
 | [Device-view renderers](src/features/device-views-renderers.ts)                 | Event, configuration API, and temperature presentation that needs no view state, and write outcome messages                                                                                                                                         |
