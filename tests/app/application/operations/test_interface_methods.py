@@ -10,7 +10,7 @@ import pytest
 
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError
-from app.application.operations.interface_methods import INTERFACES
+from app.application.operations.interface_methods import INTERFACES, _handler
 from axis.errors import (
     ApiError,
     Forbidden,
@@ -71,7 +71,7 @@ def test_methods_are_named_by_what_they_do(interface: str) -> None:
     methods = operations.interface_methods(interface)
     assert methods
     for name, method in methods.items():
-        source = inspect.getsource(getattr(INTERFACES[interface], name))
+        source = inspect.getsource(getattr(_handler(interface), name))
         assert (method.kind == "change") == ("api_request_once(" in source), name
         assert (method.kind == "follow") == ("asynccontextmanager" in source), name
         assert method.description, name

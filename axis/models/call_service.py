@@ -24,8 +24,8 @@ from typing import Any
 
 import orjson
 
-from .api import ApiItem, ApiRequest, JsonObject, JsonResponse, json_field, to_json
-from .intercom import Attribute
+from .api import ApiItem, ApiRequest
+from .json_object import JsonObject, JsonResponse, json_field, to_json
 
 LOGGER = logging.getLogger(__name__)
 
@@ -150,6 +150,14 @@ class CallRequest(ApiRequest[JsonResponse]):
     def content(self) -> bytes:
         """Return the call, without the arguments that are None."""
         return orjson.dumps({f"axcall:{self.call}": to_json(self.arguments)})
+
+
+@dataclass(frozen=True)
+class Attribute(JsonObject):
+    """A name and a value, for settings that have no field of their own."""
+
+    name: str | None = json_field("Name")
+    value: str | None = json_field("Value")
 
 
 @dataclass(frozen=True)

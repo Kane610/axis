@@ -479,6 +479,13 @@ Handlers declare the phases they participate in via `handler_groups` on the `Api
 
 Override `should_initialize_in_group()` to customize eligibility within a phase. See [`axis/interfaces/light_control.py`](axis/interfaces/light_control.py) for a concrete fallback example.
 
+A handler that nothing reads at startup waits for its first use. Make it a
+`cached_property` of `Vapix` that imports its module, as `Vapix.intercom` does, and do
+not create it in `Vapix.__init__`. Home Assistant loads the library when it starts, and
+Python generates code for every dataclass that is loaded, about 0.3 ms for each. A test
+fails for a new handler that is created at once without a reason, and for a module that
+is loaded before somebody uses it.
+
 ### Adding a Device Configuration API
 
 Device Configuration has its own discovery catalog and is not loaded during
@@ -526,8 +533,9 @@ the library's names: `axis api call`, and the interface's dialog in the web clie
 Write commands and a view for an interface only when the work with it needs more
 than one call at a time, or a layout that shows what a list of values cannot.
 
-- Add the handler to `INTERFACES` in that module. Reading the interface then hides
-  only passwords, since its other fields are there to be read and changed.
+- Name the module and its handler in `INTERFACES` there. They are only loaded when
+  somebody asks for the methods. Reading the interface then hides only passwords, since
+  its other fields are there to be read and changed.
 - The name of a method says what it does. `get_` only reads the device, `subscribe_`
   follows it, and any other one changes it or makes it do something, and is sent with
   `api_request_once`. A test compares the names with how the methods are sent.
@@ -608,14 +616,14 @@ only on the documentation's examples.
 
 1. Add a model in `axis/models/<name>.py` — dataclass(es), enums with `_missing_` fallbacks, and any parsing helpers.
 2. Add a handler in `axis/interfaces/<name>.py` — extend `ApiHandler`, declare `api_id`, `handler_groups`, and implement `_api_request()`.
-3. Register the handler on `Vapix` in [`axis/interfaces/vapix.py`](axis/interfaces/vapix.py).
+3. Register the handler on `Vapix` in [`axis/interfaces/vapix.py`](axis/interfaces/vapix.py): in `__init__` if it is read at startup, and otherwise as a property that waits for its first use; see [Handler initialization phases](#handler-initialization-phases).
 4. Add tests in `tests/test_<name>.py` using the async fixtures and HTTP mocking layers from [`tests/conftest.py`](tests/conftest.py).
 
 ### JSON that is read, changed and sent back
 
 Some APIs have many objects inside each other and take them back when a setting is
 changed, such as the Intercom service and the Call service. Declare them as
-`JsonObject`s, which read and write themselves:
+`JsonObject`s from `axis/models/json_object.py`, which read and write themselves:
 
 ```python
 @dataclass(frozen=True)

@@ -26,7 +26,7 @@ from typing import Any, Self
 import orjson
 
 from ..errors import ApiError, ResponseError
-from .api import ApiItem, ApiRequest, JsonObject, JsonResponse, json_field, to_json
+from .api import ApiItem, ApiRequest
 from .events.event import (
     DEFAULT_STATE_ITEM,
     EVENT_SOURCE,
@@ -42,6 +42,7 @@ from .events.event import (
     extract_name_value,
     extract_values,
 )
+from .json_object import JsonObject, JsonResponse, json_field, to_json
 
 LOGGER = logging.getLogger(__name__)
 

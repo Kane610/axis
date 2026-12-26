@@ -4,7 +4,7 @@ from typing import get_args, get_origin
 
 import pytest
 
-from axis.models.api import ApiRequest, ApiResponse, BytesResponse, JsonResponse
+from axis.models.api import ApiRequest, ApiResponse, BytesResponse
 from axis.models.api_discovery import (
     GetAllApisResponse,
     GetSupportedVersionsRequest as ApiDiscoveryGetSupportedVersionsRequest,
@@ -65,6 +65,7 @@ from axis.models.firmware_management import (
     SupportedVersionsResponse,
 )
 from axis.models.intercom import IntercomRequest
+from axis.models.json_object import JsonResponse
 from axis.models.light_control import (
     GetCurrentAngleOfIlluminationRequest,
     GetCurrentAngleOfIlluminationResponse,

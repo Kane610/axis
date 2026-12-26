@@ -431,7 +431,8 @@ async def test_support(http_route_mock: HttpRouteMock, axis_device: AxisDevice) 
 
 
 def test_nothing_is_read_at_startup(axis_device: AxisDevice) -> None:
-    """Initialization of a device makes no request to the service."""
-    intercom = axis_device.vapix.intercom
-    assert intercom.handler_groups == ()
-    assert axis_device.vapix.interfaces()["intercom"] is intercom
+    """Initialization of a device makes no request to the service, and does not load it."""
+    vapix = axis_device.vapix
+    assert "intercom" not in vars(vapix)
+    assert vapix.interfaces()["intercom"] is vapix.intercom
+    assert vapix.intercom.handler_groups == ()

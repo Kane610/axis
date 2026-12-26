@@ -50,7 +50,7 @@ if TYPE_CHECKING:
 
     from axis.device import AxisDevice
     from axis.interfaces.call_service import CallServiceHandler
-    from axis.models.api import JsonObject
+    from axis.models.json_object import JsonObject
 
     from .http_route_mock import HttpRouteMock
 
@@ -400,7 +400,8 @@ async def test_a_new_thing_has_no_id(
 
 
 def test_nothing_is_read_at_startup(axis_device: AxisDevice) -> None:
-    """Initialization of a device makes no request to the service."""
-    calls = axis_device.vapix.call_service
-    assert calls.handler_groups == ()
-    assert axis_device.vapix.interfaces()["call_service"] is calls
+    """Initialization of a device makes no request to the service, and does not load it."""
+    vapix = axis_device.vapix
+    assert "call_service" not in vars(vapix)
+    assert vapix.interfaces()["call_service"] is vapix.call_service
+    assert vapix.call_service.handler_groups == ()

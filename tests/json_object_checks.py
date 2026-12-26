@@ -3,7 +3,7 @@
 from dataclasses import fields
 from typing import Any
 
-from axis.models.api import JsonObject
+from axis.models.json_object import JsonObject
 
 
 def as_json(answer: object) -> Any:

@@ -192,11 +192,11 @@ lint.ignore = [
 
 [tool.ruff.lint.flake8-bugbear]
 # It declares a dataclass field, as dataclasses.field does.
-extend-immutable-calls = ["axis.models.api.json_field"]
+extend-immutable-calls = ["axis.models.json_object.json_field"]
 
 [tool.ruff.lint.flake8-type-checking]
 # The types of the fields are read when the class is used the first time.
-runtime-evaluated-base-classes = ["axis.models.api.JsonObject"]
+runtime-evaluated-base-classes = ["axis.models.json_object.JsonObject"]
 
 [tool.ruff.lint.flake8-pytest-style]
 fixture-parentheses = false

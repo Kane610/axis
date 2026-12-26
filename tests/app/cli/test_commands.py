@@ -9,6 +9,7 @@ import logging
 from pathlib import Path
 import signal
 import ssl
+import subprocess
 import sys
 from types import SimpleNamespace
 from typing import IO, TYPE_CHECKING
@@ -417,6 +418,21 @@ def test_probe_json_api_rejects_invalid_parameters(runtime: Runtime) -> None:
     assert result.exit_code == 2
     assert "Parameters must be valid JSON" in result.output
     probe.assert_not_awaited()
+
+
+def test_a_command_only_loads_what_it_uses() -> None:
+    """The library's modules with callable methods wait until one is asked for."""
+    code = """
+import sys
+import app.cli.commands
+from app.application.operations.interface_methods import INTERFACES
+
+print([name for name in INTERFACES if f"axis.interfaces.{name}" in sys.modules])
+"""
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True
+    )
+    assert result.stdout == "[]\n"
 
 
 def test_methods_are_listed_and_described(runtime: Runtime) -> None:
