@@ -5,10 +5,13 @@ pytest --cov-report term-missing --cov=axis.vapix tests/test_vapix.py
 
 from copy import deepcopy
 import logging
+import subprocess
+import sys
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
+import orjson
 import pytest
 
 from axis.errors import (
@@ -24,7 +27,7 @@ from axis.errors import (
     ServerError,
     Unauthorized,
 )
-from axis.interfaces.api_handler import HandlerGroup
+from axis.interfaces.api_handler import ApiHandler, HandlerGroup
 from axis.interfaces.vapix import InterfaceInspectionError, _redact_body
 from axis.models.api import BytesResponse, raise_reported_error
 from axis.models.api_discovery import ListApisRequest
@@ -34,6 +37,7 @@ from axis.models.applications.application import (
 )
 from axis.models.basic_device_info import GetAllPropertiesRequest
 from axis.models.configuration import AuthScheme
+from axis.models.intercom import IntercomRequest
 from axis.models.light_control import GetLightInformationRequest
 from axis.models.mqtt import ClientConfig, ConfigureClientRequest, Server
 from axis.models.parameters.param_cgi import ParamRequest
@@ -258,6 +262,70 @@ def test_interfaces_returns_dynamic_handler_mapping(vapix: Vapix) -> None:
 
     assert "device" not in interfaces
     assert "auth" not in interfaces
+
+
+# Read when a device starts, but not in one of the initialization phases.
+READ_IN_ANOTHER_WAY = {
+    "api_discovery",
+    "applications",
+    "event_instances",
+    "params",
+    "port_cgi",
+    "user_groups",
+    "users",
+}
+# Older than the rule. They could wait for their first use as well.
+CREATED_TOO_EARLY = {
+    "device_configuration",
+    "firmware_management",
+    "ptz",
+    "restart_cgi",
+    "virtual_input",
+}
+
+
+def test_handlers_that_nothing_reads_at_startup_wait(vapix: Vapix) -> None:
+    """Make a new one a property of Vapix, so that only those who use it load it."""
+    at_once = {
+        name: handler
+        for name, handler in vars(vapix).items()
+        if isinstance(handler, ApiHandler)
+    }
+    assert {
+        name for name, handler in at_once.items() if not handler.handler_groups
+    } == (READ_IN_ANOTHER_WAY | CREATED_TOO_EARLY)
+    waiting = vapix.interfaces().keys() - at_once.keys()
+    waiting -= {name for name in waiting if name.startswith("device_configuration.")}
+    assert waiting == {"intercom"}
+    for name in waiting:
+        handler = getattr(vapix, name)
+        assert not handler.handler_groups, name
+        assert getattr(vapix, name) is handler
+
+
+@pytest.mark.parametrize("used", ["", "intercom"])
+def test_only_what_is_used_is_loaded(used: str) -> None:
+    """Home Assistant loads the library when it starts, whichever devices it has."""
+    code = """
+from functools import cached_property
+import sys
+from unittest.mock import MagicMock
+from axis.device import AxisDevice
+from axis.interfaces.vapix import Vapix
+from axis.models.configuration import Configuration
+
+device = AxisDevice(Configuration(MagicMock(), "h", username="root", password="pass"))
+if used := sys.argv[1]:
+    getattr(device.vapix, used)
+waiting = {name for name, item in vars(Vapix).items() if type(item) is cached_property}
+loaded = {name.rpartition(".")[2] for name in sys.modules if name.startswith("axis.")}
+assert used in {"", *waiting}
+print(*sorted(loaded & {*waiting, "json_object"}))
+"""
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code, used], capture_output=True, text=True, check=True
+    )
+    assert result.stdout.split() == ([used, "json_object"] if used else [])
 
 
 @pytest.mark.asyncio
@@ -632,6 +700,73 @@ async def test_api_request_raises_reported_errors_on_request(
 def test_other_replies_are_not_errors(reply: bytes):
     """Leave replies without a recognizable error to the request's own decoder."""
     assert raise_reported_error(reply) is None
+
+
+FAULT = {
+    "Fault": "env:Sender",
+    "FaultCode": "ter:InvalidArgVal",
+    "FaultSubCode": None,
+    "FaultReason": "Invalid argument",
+    "FaultMsg": "BeeperVolume should be <= 100",
+}
+
+
+@pytest.mark.parametrize("status_code", [400, 500])
+@pytest.mark.parametrize(
+    ("fault", "code", "message"),
+    [
+        (FAULT, "ter:InvalidArgVal", "BeeperVolume should be <= 100"),
+        (
+            {**FAULT, "FaultSubCode": "ter:NotFound", "FaultMsg": ""},
+            "ter:NotFound",
+            "Invalid argument",
+        ),
+        ({"Fault": "env:Receiver", "FaultCode": 1}, "env:Receiver", ""),
+        ({"Fault": None}, 0, ""),
+    ],
+)
+async def test_refused_request_says_why(
+    http_route_mock,
+    vapix: Vapix,
+    status_code: int,
+    fault: dict,
+    code: str | int,
+    message: str,
+):
+    """Raise the most exact code and text that the device gives with an HTTP error."""
+    http_route_mock.post("/vapix/intercom").respond(json=fault, status_code=status_code)
+    with pytest.raises(ApiError) as err:
+        await vapix.api_request(IntercomRequest("GetConfiguration"))
+    assert (err.value.code, err.value.message) == (code, message)
+
+
+@pytest.mark.parametrize(
+    ("status_code", "content", "error"),
+    [
+        (401, orjson.dumps(FAULT), Unauthorized),
+        (403, orjson.dumps(FAULT), Forbidden),
+        (404, orjson.dumps(FAULT), PathNotFound),
+        (405, orjson.dumps(FAULT), MethodNotAllowed),
+        (400, b"<html>Bad request</html>", HttpError),
+        (400, b'"text"', HttpError),
+        (400, b'{"error": 1}', HttpError),
+        (503, b"", ServerError),
+    ],
+)
+async def test_other_refused_requests_have_the_error_of_their_status(
+    http_route_mock,
+    vapix: Vapix,
+    status_code: int,
+    content: bytes,
+    error: type[HttpError],
+):
+    """Keep the errors that callers act on, and those without a reason."""
+    http_route_mock.post("/vapix/intercom").respond(
+        content=content, status_code=status_code
+    )
+    with pytest.raises(HttpError) as err:
+        await vapix.api_request(IntercomRequest("GetConfiguration"))
+    assert (type(err.value), err.value.status) == (error, status_code)
 
 
 async def test_api_request_uses_param_request_response_type(

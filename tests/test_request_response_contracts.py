@@ -63,6 +63,8 @@ from axis.models.firmware_management import (
     SupportedVersionsRequest,
     SupportedVersionsResponse,
 )
+from axis.models.intercom import IntercomRequest
+from axis.models.json_object import JsonResponse
 from axis.models.light_control import (
     GetCurrentAngleOfIlluminationRequest,
     GetCurrentAngleOfIlluminationResponse,
@@ -167,6 +169,7 @@ from axis.models.virtual_input import (
             BasicDeviceInfoGetSupportedVersionsRequest,
             BasicDeviceInfoGetSupportedVersionsResponse,
         ),
+        (IntercomRequest, JsonResponse),
         (ListEventInstancesRequest, ListEventInstancesResponse),
         (ListApplicationsRequest, ListApplicationsResponse),
         (FenceGuardGetConfigurationRequest, FenceGuardGetConfigurationResponse),

@@ -33,6 +33,7 @@ from app.application.operations.connection import (
     _unavailable,
     normalize_payload,
 )
+from app.application.operations.interface_methods import INTERFACES, shown
 from app.application.operations.siren_and_light import read_siren_and_light
 from app.application.redaction import _redact_text
 
@@ -249,7 +250,8 @@ async def read_interface(
             items = dict(handler.items())
         else:
             raise await _unavailable(device, "Device interface is unavailable.")
-        payload = normalize_payload(items, device.config.password)
+        show = shown if name in INTERFACES else normalize_payload
+        payload = show(items, device.config.password)
         return _traverse(payload, path) if path else payload
 
 

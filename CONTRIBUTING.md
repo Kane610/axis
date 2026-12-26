@@ -296,6 +296,7 @@ adding a feature to either of them:
 | Execute an approved account change | `app.application.operations` | `apply_account_change` |
 | Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
 | Start, stop and configure sirens and lights (Siren and light configuration API) | `app.application.operations` | `start_siren_light_pattern`, `start_siren_light_profile`, `stop_siren_light_tasks`, `change_siren_light_task`, `set_siren_light_default_beam_shape`, `check_siren_light_health`, `set_siren_light_maintenance_mode`, `add_siren_light_profile`, `remove_siren_light_profile`, `add_siren_light_profile_function`, `remove_siren_light_profile_function`, `change_siren_light_profile_function` |
+| Describe, call and follow the methods of an interface, such as the intercom's | `app.application.operations` | `interface_methods`, `call_interface_method`, `follow_interface_method` |
 | Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
 | Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError`, `next_step` |
 
@@ -478,6 +479,13 @@ Handlers declare the phases they participate in via `handler_groups` on the `Api
 
 Override `should_initialize_in_group()` to customize eligibility within a phase. See [`axis/interfaces/light_control.py`](axis/interfaces/light_control.py) for a concrete fallback example.
 
+A handler that nothing reads at startup waits for its first use. Make it a
+`cached_property` of `Vapix` that imports its module, as `Vapix.intercom` does, and do
+not create it in `Vapix.__init__`. Home Assistant loads the library when it starts, and
+Python generates code for every dataclass that is loaded, about 0.3 ms for each. A test
+fails for a new handler that is created at once without a reason, and for a module that
+is loaded before somebody uses it.
+
 ### Adding a Device Configuration API
 
 Device Configuration has its own discovery catalog and is not loaded during
@@ -515,6 +523,27 @@ device initialization. When adding an API:
    freshness. Test writes and actions for single-attempt behavior and uncertain
    outcomes, and cover any new CLI or web interactions. Use existing fixtures;
    distinguish mocked results from real-device validation.
+
+### Offering the methods of an interface
+
+An interface with many methods, such as the Intercom service, needs no commands and
+no view of its own. `app.application.operations.interface_methods` describes the
+methods from the library's types and docstrings, and both frontends call them with
+the library's names: `axis api call`, and the interface's dialog in the web client.
+Write commands and a view for an interface only when the work with it needs more
+than one call at a time, or a layout that shows what a list of values cannot.
+
+- Name the module and its handler in `INTERFACES` there. They are only loaded when
+  somebody asks for the methods. Reading the interface then hides only passwords, since
+  its other fields are there to be read and changed.
+- The name of a method says what it does. `get_` only reads the device, `subscribe_`
+  follows it, and any other one changes it or makes it do something, and is sent with
+  `api_request_once`. A test compares the names with how the methods are sent.
+- A method that starts with `set_` or `update_` and takes an object belongs to the
+  `get_` method that returns the same type: it reads the current values. What is left
+  out of the object has to keep its value on the device.
+- Explain a method, an object and a field where they are declared in the library. That
+  is the help that both frontends show.
 
 ### Terminal UX guidelines
 
@@ -566,6 +595,14 @@ This explains the purpose and connection lifetime instead of relying on
 
 ## Adding a new API handler
 
+The module of an interface converts what the device sends, whether it is a raw
+string, XML, JSON or JSON-RPC. Those who use the library only meet its own objects,
+names and errors. A shared module converts for several interfaces only when they
+have the same source, as `param_cgi` does for the parameter groups. Name an API as
+Axis does, and use the handlers, items and errors that the library has before
+adding another kind: a refusal that the device explains is an `ApiError`, whatever
+it looks like when it is sent.
+
 Start from real responses. For a VAPIX JSON API, read them from a registered
 device with `axis api probe PATH METHOD`, or with Probe an API… in the web
 client's APIs view, and base the models and test fixtures on them instead of
@@ -573,8 +610,34 @@ only on the documentation's examples.
 
 1. Add a model in `axis/models/<name>.py` — dataclass(es), enums with `_missing_` fallbacks, and any parsing helpers.
 2. Add a handler in `axis/interfaces/<name>.py` — extend `ApiHandler`, declare `api_id`, `handler_groups`, and implement `_api_request()`.
-3. Register the handler on `Vapix` in [`axis/interfaces/vapix.py`](axis/interfaces/vapix.py).
+3. Register the handler on `Vapix` in [`axis/interfaces/vapix.py`](axis/interfaces/vapix.py): in `__init__` if it is read at startup, and otherwise as a property that waits for its first use; see [Handler initialization phases](#handler-initialization-phases).
 4. Add tests in `tests/test_<name>.py` using the async fixtures and HTTP mocking layers from [`tests/conftest.py`](tests/conftest.py).
+
+### JSON that is read, changed and sent back
+
+Some APIs have many objects inside each other and take them back when a setting is
+changed, such as the Intercom service. Declare them as `JsonObject`s from
+`axis/models/json_object.py`, which read and write themselves:
+
+```python
+@dataclass(frozen=True)
+class PinConfiguration(JsonObject):
+    """How a PIN is entered, which has to match the access control system."""
+
+    pin_length: int | None = json_field("pinLength")
+    """Digits, at most 32. With 0 there is no PIN."""
+```
+
+- `json_field` has the device's name for a field, and the type says how it is
+  converted. Every field can be `None`: the device did not send it, or it is left out
+  of a call. Anything that the library does not know is kept in `other`.
+- A text with documented values has their enumeration beside `str`, as in
+  `CardTypeName | str | None`, since Axis can add values and a device can have others.
+- One that has an ID is an `ApiItem` as well.
+- Say below a field what its name does not. Give the arguments of the handler's
+  methods the same types.
+- Test each method against its documented call and reply, and keep a sample that has
+  every documented field, so that a field that is missed fails a test.
 
 ## Coding conventions
 

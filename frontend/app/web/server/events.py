@@ -1,12 +1,14 @@
-"""Stream a device's live events to one WebSocket client."""
+"""Stream a device's live events, or what a method follows, to one WebSocket client."""
 
 import asyncio
 from collections import deque
+import json
 import logging
 from typing import TYPE_CHECKING, Any
 
 from app.application import operations
 from app.application.errors import ErrorKind, OperationError
+from app.web.server.device_commands import _method_call
 from app.web.server.errors import with_next_step
 
 if TYPE_CHECKING:
@@ -67,8 +69,9 @@ async def _stream_events(
 ) -> None:
     """Forward a bounded stream until the browser cancels it or it fails.
 
-    When the browser falls behind, the oldest pending events are dropped and
-    an ``events/dropped`` message reports the running total.
+    It has the device's live events, or what a ``method`` of an ``interface``
+    follows. When the browser falls behind, the oldest pending events are dropped
+    and an ``events/dropped`` message reports the running total.
     """
     request_id = message["id"]
     buffer = _EventBuffer()
@@ -86,15 +89,27 @@ async def _stream_events(
         if not isinstance(identifier, str) or not identifier:
             raise ValueError
         record = registry.resolve(identifier)
-        listener = asyncio.create_task(
-            operations.listen_live(
+
+        def emit(event: object) -> None:
+            buffer.put("event", event)
+
+        def ready() -> None:
+            buffer.put("ready")
+
+        if "method" in message:
+            interface, method, values = _method_call(message)
+            work = operations.follow_interface_method(
+                record, interface, method, json.loads(values), emit, on_ready=ready
+            )
+        else:
+            work = operations.listen_live(
                 record,
-                lambda event: buffer.put("event", event),
-                lambda: buffer.put("ready"),
+                emit,
+                ready,
                 lambda: buffer.put("reconnecting"),
                 lambda transport: buffer.put("transport", transport),
             )
-        )
+        listener = asyncio.create_task(work)
         while True:
             if receive is None:
                 receive = asyncio.create_task(buffer.get())

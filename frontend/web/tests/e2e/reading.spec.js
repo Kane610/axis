@@ -11,6 +11,7 @@ const READS = {
   APIs: "device/apis",
   Interfaces: "device/interfaces",
   "interface with items": "device/read",
+  "method that changes what the device has": "device/method-read",
   "firmware management, uncommitted": "device/firmware",
   "Server settings": "server/settings",
   "Updates, applications": "applications/check",
