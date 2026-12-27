@@ -11,7 +11,7 @@ the device's ordinary event stream, see ``EventTopic.CALL_STATE``.
 https://developer.axis.com/vapix/intercom/call-service-api/
 """
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from ..models.api_discovery import ApiId
 from ..models.call_service import (
@@ -28,10 +28,13 @@ from ..models.call_service import (
     SIPConfiguration,
     VMSCallConfiguration,
 )
+from ..models.parameters.param_cgi import ParameterGroup
 from .api_handler import ApiHandler
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
+
+    from ..models.json_object import JsonResponse
 
 
 class CallServiceHandler(ApiHandler[CallStatus]):
@@ -50,8 +53,8 @@ class CallServiceHandler(ApiHandler[CallStatus]):
     @property
     def listed_in_parameters(self) -> bool:
         """Return whether the device's properties say that it has the service."""
-        properties = self.vapix.params.property_handler.get("0")
-        return properties is not None and properties.api_sip
+        properties = self.vapix.params.get(ParameterGroup.PROPERTIES) or {}
+        return properties.get("API", {}).get("SIP", {}).get("SIP") is True
 
     async def _api_request(self) -> dict[str, CallStatus]:
         """Read the calls that go on, and those that ended recently.
@@ -62,9 +65,17 @@ class CallServiceHandler(ApiHandler[CallStatus]):
         self._items.clear()
         return calls
 
+    async def _read(self, method: str, **arguments: Any) -> JsonResponse:
+        """Call a method that only reads. It and its arguments have Axis' names."""
+        return await self.vapix.api_request(CallRequest(method, arguments))
+
+    async def _change(self, method: str, **arguments: Any) -> JsonResponse:
+        """Call a method that changes the device, or makes it do something, once."""
+        return await self.vapix.api_request_once(CallRequest(method, arguments))
+
     async def get_service_capabilities(self) -> ServiceCapabilities:
         """Read which parts of the service the device has."""
-        response = await self.vapix.api_request(CallRequest("GetServiceCapabilities"))
+        response = await self._read("GetServiceCapabilities")
         return ServiceCapabilities.decode(response.part("Capabilities", dict))
 
     # Calls
@@ -75,45 +86,35 @@ class CallServiceHandler(ApiHandler[CallStatus]):
         ``to`` is a SIP address, or ``VMS_CALL``. The default account calls unless
         another is given. This is the method ``Call`` of the service.
         """
-        response = await self.vapix.api_request_once(
-            CallRequest("Call", {"SIPAccountId": sip_account_id, "To": to})
-        )
+        response = await self._change("Call", SIPAccountId=sip_account_id, To=to)
         return response.part("CallId", str)
 
     async def terminate_call(self, call_id: str) -> None:
         """End a call."""
-        await self.vapix.api_request_once(
-            CallRequest("TerminateCall", {"CallId": call_id})
-        )
+        await self._change("TerminateCall", CallId=call_id)
 
     async def get_call_status(self, call_id: str) -> CallStatus:
         """Read the state of a call that goes on, or that ended recently."""
-        response = await self.vapix.api_request(
-            CallRequest("GetCallStatus", {"CallId": call_id})
-        )
+        response = await self._read("GetCallStatus", CallId=call_id)
         return CallStatus.decode(response.part("CallStatus", dict))
 
     async def get_call_statuses(
         self, call_ids: Sequence[str] | None = None
     ) -> dict[str, CallStatus]:
         """Read the state of several calls."""
-        response = await self.vapix.api_request(
-            CallRequest("GetCallStatuses", {"CallId": call_ids})
-        )
+        response = await self._read("GetCallStatuses", CallId=call_ids)
         return CallStatus.decode_to_dict(response.part("CallStatus", list))
 
     # SIP
 
     async def get_supported_sip_configuration_attributes(self) -> list[AttributeInfo]:
         """Read which attributes the SIP settings can have."""
-        response = await self.vapix.api_request(
-            CallRequest("GetSupportedSIPConfigurationAttributes")
-        )
+        response = await self._read("GetSupportedSIPConfigurationAttributes")
         return AttributeInfo.decode_to_list(response.part("AttributeInfo", list))
 
     async def get_sip_configuration(self) -> SIPConfiguration:
         """Read the SIP settings, which all accounts share."""
-        response = await self.vapix.api_request(CallRequest("GetSIPConfiguration"))
+        response = await self._read("GetSIPConfiguration")
         return SIPConfiguration.decode(response.part("SIPConfiguration", dict))
 
     async def set_sip_configuration(
@@ -123,41 +124,32 @@ class CallServiceHandler(ApiHandler[CallStatus]):
 
         With ``keep_current`` as False, the others get their default values.
         """
-        await self.vapix.api_request_once(
-            CallRequest(
-                "SetSIPConfiguration",
-                {"SIPConfiguration": configuration, "KeepCurrent": keep_current},
-            )
+        await self._change(
+            "SetSIPConfiguration",
+            SIPConfiguration=configuration,
+            KeepCurrent=keep_current,
         )
 
     async def get_supported_media_encryption_modes(self) -> list[str]:
         """Read how the device can encrypt sound and video, see ``MediaEncryption``."""
-        response = await self.vapix.api_request(
-            CallRequest("GetSupportedMediaEncryptionModes")
-        )
+        response = await self._read("GetSupportedMediaEncryptionModes")
         return [str(item) for item in response.part("MediaEncryption", list)]
 
     async def get_supported_sip_account_attributes(self) -> list[AttributeInfo]:
         """Read which attributes an account can have."""
-        response = await self.vapix.api_request(
-            CallRequest("GetSupportedSIPAccountAttributes")
-        )
+        response = await self._read("GetSupportedSIPAccountAttributes")
         return AttributeInfo.decode_to_list(response.part("AttributeInfo", list))
 
     async def get_sip_account(self, account_id: str) -> SIPAccount:
         """Read the settings of an account."""
-        response = await self.vapix.api_request(
-            CallRequest("GetSIPAccount", {"SIPAccountId": account_id})
-        )
+        response = await self._read("GetSIPAccount", SIPAccountId=account_id)
         return SIPAccount.decode(response.part("SIPAccount", dict))
 
     async def get_sip_accounts(
         self, account_ids: Sequence[str] | None = None
     ) -> dict[str, SIPAccount]:
         """Read the settings of several accounts."""
-        response = await self.vapix.api_request(
-            CallRequest("GetSIPAccounts", {"SIPAccountId": account_ids})
-        )
+        response = await self._read("GetSIPAccounts", SIPAccountId=account_ids)
         return SIPAccount.decode_to_dict(response.part("SIPAccount", list))
 
     async def set_sip_account(self, account: SIPAccount) -> str:
@@ -166,44 +158,32 @@ class CallServiceHandler(ApiHandler[CallStatus]):
         Change an account that has been read, as Axis does not say what happens
         with fields that are left out.
         """
-        response = await self.vapix.api_request_once(
-            CallRequest("SetSIPAccount", {"SIPAccount": account})
-        )
+        response = await self._change("SetSIPAccount", SIPAccount=account)
         return response.part("SIPAccountId", str)
 
     async def set_sip_accounts(self, accounts: Sequence[SIPAccount]) -> list[str]:
         """Add or change several accounts, and return their IDs."""
-        response = await self.vapix.api_request_once(
-            CallRequest("SetSIPAccounts", {"SIPAccount": accounts})
-        )
+        response = await self._change("SetSIPAccounts", SIPAccount=accounts)
         return [str(item) for item in response.part("SIPAccountId", list)]
 
     async def remove_sip_account(self, account_id: str) -> None:
         """Remove an account. The device adds one for direct calls after the last."""
-        await self.vapix.api_request_once(
-            CallRequest("RemoveSIPAccount", {"SIPAccountId": account_id})
-        )
+        await self._change("RemoveSIPAccount", SIPAccountId=account_id)
 
     async def remove_sip_accounts(self, account_ids: Sequence[str]) -> None:
         """Remove several accounts."""
-        await self.vapix.api_request_once(
-            CallRequest("RemoveSIPAccounts", {"SIPAccountId": account_ids})
-        )
+        await self._change("RemoveSIPAccounts", SIPAccountId=account_ids)
 
     async def get_sip_account_status(self, account_id: str) -> SIPAccountStatus:
         """Read whether an account is registered at its server."""
-        response = await self.vapix.api_request(
-            CallRequest("GetSIPAccountStatus", {"SIPAccountId": account_id})
-        )
+        response = await self._read("GetSIPAccountStatus", SIPAccountId=account_id)
         return SIPAccountStatus.decode(response.part("SIPAccountStatus", dict))
 
     async def get_sip_account_statuses(
         self, account_ids: Sequence[str] | None = None
     ) -> dict[str, SIPAccountStatus]:
         """Read whether several accounts are registered."""
-        response = await self.vapix.api_request(
-            CallRequest("GetSIPAccountStatuses", {"SIPAccountId": account_ids})
-        )
+        response = await self._read("GetSIPAccountStatuses", SIPAccountId=account_ids)
         return SIPAccountStatus.decode_to_dict(response.part("SIPAccountStatus", list))
 
     # DTMF: a trigger sends an event for some tones, and a configuration has the
@@ -211,10 +191,8 @@ class CallServiceHandler(ApiHandler[CallStatus]):
 
     async def get_dtmf_configuration(self, configuration_id: str) -> DTMFConfiguration:
         """Read which triggers a configuration has."""
-        response = await self.vapix.api_request(
-            CallRequest(
-                "GetDTMFConfiguration", {"DTMFConfigurationId": configuration_id}
-            )
+        response = await self._read(
+            "GetDTMFConfiguration", DTMFConfigurationId=configuration_id
         )
         return DTMFConfiguration.decode(response.part("DTMFConfiguration", dict))
 
@@ -222,10 +200,8 @@ class CallServiceHandler(ApiHandler[CallStatus]):
         self, configuration_ids: Sequence[str] | None = None
     ) -> dict[str, DTMFConfiguration]:
         """Read several configurations."""
-        response = await self.vapix.api_request(
-            CallRequest(
-                "GetDTMFConfigurations", {"DTMFConfigurationId": configuration_ids}
-            )
+        response = await self._read(
+            "GetDTMFConfigurations", DTMFConfigurationId=configuration_ids
         )
         return DTMFConfiguration.decode_to_dict(
             response.part("DTMFConfiguration", list)
@@ -233,8 +209,8 @@ class CallServiceHandler(ApiHandler[CallStatus]):
 
     async def set_dtmf_configuration(self, configuration: DTMFConfiguration) -> str:
         """Add or change a configuration. An account uses it by its ID."""
-        response = await self.vapix.api_request_once(
-            CallRequest("SetDTMFConfiguration", {"DTMFConfiguration": configuration})
+        response = await self._change(
+            "SetDTMFConfiguration", DTMFConfiguration=configuration
         )
         return response.part("DTMFConfigurationId", str)
 
@@ -242,118 +218,90 @@ class CallServiceHandler(ApiHandler[CallStatus]):
         self, configurations: Sequence[DTMFConfiguration]
     ) -> list[str]:
         """Add or change several configurations."""
-        response = await self.vapix.api_request_once(
-            CallRequest("SetDTMFConfigurations", {"DTMFConfiguration": configurations})
+        response = await self._change(
+            "SetDTMFConfigurations", DTMFConfiguration=configurations
         )
         return [str(item) for item in response.part("DTMFConfigurationId", list)]
 
     async def remove_dtmf_configuration(self, configuration_id: str) -> None:
         """Remove a configuration."""
-        await self.vapix.api_request_once(
-            CallRequest(
-                "RemoveDTMFConfiguration", {"DTMFConfigurationId": configuration_id}
-            )
+        await self._change(
+            "RemoveDTMFConfiguration", DTMFConfigurationId=configuration_id
         )
 
     async def remove_dtmf_configurations(
         self, configuration_ids: Sequence[str]
     ) -> None:
         """Remove several configurations."""
-        await self.vapix.api_request_once(
-            CallRequest(
-                "RemoveDTMFConfigurations", {"DTMFConfigurationId": configuration_ids}
-            )
+        await self._change(
+            "RemoveDTMFConfigurations", DTMFConfigurationId=configuration_ids
         )
 
     async def get_dtmf_event(self, event_id: str) -> DTMFEvent:
         """Read the name of an event that tones can send."""
-        response = await self.vapix.api_request(
-            CallRequest("GetDTMFEvent", {"DTMFEventId": event_id})
-        )
+        response = await self._read("GetDTMFEvent", DTMFEventId=event_id)
         return DTMFEvent.decode(response.part("DTMFEvent", dict))
 
     async def get_dtmf_events(
         self, event_ids: Sequence[str] | None = None
     ) -> dict[str, DTMFEvent]:
         """Read several events that tones can send."""
-        response = await self.vapix.api_request(
-            CallRequest("GetDTMFEvents", {"DTMFEventId": event_ids})
-        )
+        response = await self._read("GetDTMFEvents", DTMFEventId=event_ids)
         return DTMFEvent.decode_to_dict(response.part("DTMFEvent", list))
 
     async def set_dtmf_event(self, event: DTMFEvent) -> str:
         """Add or change an event. A trigger sends it by its ID."""
-        response = await self.vapix.api_request_once(
-            CallRequest("SetDTMFEvent", {"DTMFEvent": event})
-        )
+        response = await self._change("SetDTMFEvent", DTMFEvent=event)
         return response.part("DTMFEventId", str)
 
     async def set_dtmf_events(self, events: Sequence[DTMFEvent]) -> list[str]:
         """Add or change several events."""
-        response = await self.vapix.api_request_once(
-            CallRequest("SetDTMFEvents", {"DTMFEvent": events})
-        )
+        response = await self._change("SetDTMFEvents", DTMFEvent=events)
         return [str(item) for item in response.part("DTMFEventId", list)]
 
     async def remove_dtmf_event(self, event_id: str) -> None:
         """Remove an event."""
-        await self.vapix.api_request_once(
-            CallRequest("RemoveDTMFEvent", {"DTMFEventId": event_id})
-        )
+        await self._change("RemoveDTMFEvent", DTMFEventId=event_id)
 
     async def remove_dtmf_events(self, event_ids: Sequence[str]) -> None:
         """Remove several events."""
-        await self.vapix.api_request_once(
-            CallRequest("RemoveDTMFEvents", {"DTMFEventId": event_ids})
-        )
+        await self._change("RemoveDTMFEvents", DTMFEventId=event_ids)
 
     async def get_dtmf_trigger(self, trigger_id: str) -> DTMFTrigger:
         """Read which tones send which event."""
-        response = await self.vapix.api_request(
-            CallRequest("GetDTMFTrigger", {"DTMFTriggerId": trigger_id})
-        )
+        response = await self._read("GetDTMFTrigger", DTMFTriggerId=trigger_id)
         return DTMFTrigger.decode(response.part("DTMFTrigger", dict))
 
     async def get_dtmf_triggers(
         self, trigger_ids: Sequence[str] | None = None
     ) -> dict[str, DTMFTrigger]:
         """Read several triggers."""
-        response = await self.vapix.api_request(
-            CallRequest("GetDTMFTriggers", {"DTMFTriggerId": trigger_ids})
-        )
+        response = await self._read("GetDTMFTriggers", DTMFTriggerId=trigger_ids)
         return DTMFTrigger.decode_to_dict(response.part("DTMFTrigger", list))
 
     async def set_dtmf_trigger(self, trigger: DTMFTrigger) -> str:
         """Add or change a trigger. The device refuses tones that another one has."""
-        response = await self.vapix.api_request_once(
-            CallRequest("SetDTMFTrigger", {"DTMFTrigger": trigger})
-        )
+        response = await self._change("SetDTMFTrigger", DTMFTrigger=trigger)
         return response.part("DTMFTriggerId", str)
 
     async def set_dtmf_triggers(self, triggers: Sequence[DTMFTrigger]) -> list[str]:
         """Add or change several triggers."""
-        response = await self.vapix.api_request_once(
-            CallRequest("SetDTMFTriggers", {"DTMFTrigger": triggers})
-        )
+        response = await self._change("SetDTMFTriggers", DTMFTrigger=triggers)
         return [str(item) for item in response.part("DTMFTriggerId", list)]
 
     async def remove_dtmf_trigger(self, trigger_id: str) -> None:
         """Remove a trigger."""
-        await self.vapix.api_request_once(
-            CallRequest("RemoveDTMFTrigger", {"DTMFTriggerId": trigger_id})
-        )
+        await self._change("RemoveDTMFTrigger", DTMFTriggerId=trigger_id)
 
     async def remove_dtmf_triggers(self, trigger_ids: Sequence[str]) -> None:
         """Remove several triggers."""
-        await self.vapix.api_request_once(
-            CallRequest("RemoveDTMFTriggers", {"DTMFTriggerId": trigger_ids})
-        )
+        await self._change("RemoveDTMFTriggers", DTMFTriggerId=trigger_ids)
 
     # Calls to a video management system
 
     async def get_vms_call_configuration(self) -> VMSCallConfiguration:
         """Read when a VMS call is active, and whether there are any."""
-        response = await self.vapix.api_request(CallRequest("GetVMSCallConfiguration"))
+        response = await self._read("GetVMSCallConfiguration")
         return VMSCallConfiguration.decode(response.part("VMSCallConfiguration", dict))
 
     async def set_vms_call_configuration(
@@ -364,31 +312,27 @@ class CallServiceHandler(ApiHandler[CallStatus]):
         Change what has been read, as Axis does not say what happens with fields
         that are left out.
         """
-        await self.vapix.api_request_once(
-            CallRequest(
-                "SetVMSCallConfiguration", {"VMSCallConfiguration": configuration}
-            )
+        await self._change(
+            "SetVMSCallConfiguration", VMSCallConfiguration=configuration
         )
 
     # Audio codecs, the one that the device prefers first
 
     async def get_default_audio_codecs(self) -> list[AudioCodec]:
         """Read the codecs that the device offers from the factory."""
-        response = await self.vapix.api_request(CallRequest("GetDefaultAudioCodecs"))
+        response = await self._read("GetDefaultAudioCodecs")
         return AudioCodec.decode_to_list(response.part("AudioCodec", list))
 
     async def get_supported_audio_codecs(self) -> list[AudioCodec]:
         """Read all codecs that the device has."""
-        response = await self.vapix.api_request(CallRequest("GetSupportedAudioCodecs"))
+        response = await self._read("GetSupportedAudioCodecs")
         return AudioCodec.decode_to_list(response.part("AudioCodec", list))
 
     async def get_audio_codecs(self) -> list[AudioCodec]:
         """Read the codecs that the device offers in a call."""
-        response = await self.vapix.api_request(CallRequest("GetAudioCodecs"))
+        response = await self._read("GetAudioCodecs")
         return AudioCodec.decode_to_list(response.part("AudioCodec", list))
 
     async def set_audio_codecs(self, codecs: Sequence[AudioCodec]) -> None:
         """Set which codecs the device offers in a call, and in which order."""
-        await self.vapix.api_request_once(
-            CallRequest("SetAudioCodecs", {"AudioCodec": codecs})
-        )
+        await self._change("SetAudioCodecs", AudioCodec=codecs)

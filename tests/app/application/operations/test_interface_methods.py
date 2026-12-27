@@ -70,9 +70,13 @@ def test_methods_are_named_by_what_they_do(interface: str) -> None:
     """The library sends what changes a device once, and only what reads is a get."""
     methods = operations.interface_methods(interface)
     assert methods
+    handler = _handler(interface)
+    assert ".api_request(" in inspect.getsource(handler._read)
+    assert ".api_request_once(" in inspect.getsource(handler._change)
     for name, method in methods.items():
-        source = inspect.getsource(getattr(_handler(interface), name))
-        assert (method.kind == "change") == ("api_request_once(" in source), name
+        source = inspect.getsource(getattr(handler, name))
+        assert "api_request" not in source, name
+        assert (method.kind == "change") == ("self._change(" in source), name
         assert (method.kind == "follow") == ("asynccontextmanager" in source), name
         assert method.description, name
 

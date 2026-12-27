@@ -19,6 +19,11 @@ def as_json(answer: object) -> Any:
     return answer.to_dict() if isinstance(answer, JsonObject) else answer
 
 
+def content(reply: dict[str, Any]) -> Any:
+    """Return what a reply is about: its only part, all of several, or nothing."""
+    return next(iter(reply.values())) if len(reply) == 1 else reply or None
+
+
 def unread(value: object) -> list[str]:
     """Name the fields that ended up beside the known ones, at any depth."""
     if isinstance(value, list):

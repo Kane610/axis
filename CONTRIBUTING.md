@@ -486,6 +486,10 @@ Python generates code for every dataclass that is loaded, about 0.3 ms for each.
 fails for a new handler that is created at once without a reason, and for a module that
 is loaded before somebody uses it.
 
+When the device's properties tell whether it has the API, `listed_in_parameters` looks
+that up in `vapix.params` when somebody asks, as `IntercomHandler` does. Do not add a
+field to `PropertyParam` for it, since that is read for every device at startup.
+
 ### Adding a Device Configuration API
 
 Device Configuration has its own discovery catalog and is not loaded during
@@ -537,8 +541,9 @@ than one call at a time, or a layout that shows what a list of values cannot.
   somebody asks for the methods. Reading the interface then hides only passwords, since
   its other fields are there to be read and changed.
 - The name of a method says what it does. `get_` only reads the device, `subscribe_`
-  follows it, and any other one changes it or makes it do something, and is sent with
-  `api_request_once`. A test compares the names with how the methods are sent.
+  follows it, and any other one changes it or makes it do something. The handler sends
+  through a `_read` and a `_change` of its own, as `IntercomHandler` does, so that a
+  change is sent once. A test compares the names with which of them a method uses.
 - A method that starts with `set_` or `update_` belongs to the `get_` method with the
   rest of its name: it reads the current values. When that one needs an ID, the one in
   plural that returns all of them by their ID is used, and `id` says which one.
@@ -876,6 +881,10 @@ future contributors.
 ### Async tests
 
 `asyncio_mode = "auto"` is configured — write `async def test_*` without any extra decorator.
+
+Do not expect an order between things that run at the same time, such as two tasks
+that each read a file in a thread. They usually finish in the same order, but not on
+a busy machine. Compare them with `sorted()`, unless the code promises the order.
 
 ### Future extraction policy
 

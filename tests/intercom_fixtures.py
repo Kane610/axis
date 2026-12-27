@@ -1,7 +1,8 @@
 """Replies of the Intercom service, with every field that Axis documents.
 
 The names, types and structure follow the documentation, and the values are made
-up. Only ``REAL_CONFIGURATION`` is what an intercom answered.
+up. Only ``REAL_CONFIGURATION`` is from an intercom: the settings that Axis does not
+document, and some of those that stand beside them.
 """
 
 from typing import Any
@@ -135,61 +136,14 @@ CONFIGURATION: dict[str, Any] = {
 
 REAL_CONFIGURATION: dict[str, Any] = {
     "Version": "1.2",
-    "CallTriggersEnabled": True,
-    "CallByNumbersEnabled": True,
-    "DefaultContactSorting": "SortByFirstName",
-    "DefaultNameFormat": "FirstNameFirst",
-    "FeedbackEnabled": True,
     "FeedbackGain": -1,
-    "OutgoingRingtoneEnabled": True,
-    "OutgoingRingtoneGain": -1,
-    "IncomingRingtoneEnabled": True,
-    "IncomingRingtoneGain": -1,
-    "BeeperEnabled": True,
-    "BeeperGain": -1,
-    "PresenceTimeout": 12,
     "CardReaderConfiguration": {
-        "Protocol": "None",
-        "OSDPConfiguration": {"OSDPAddress": 0},
         "PinConfiguration": {
             "pinLength": 4,
             "pinTimeout": 10,
             "automaticPinMode": "Always",
         },
-        "IPAccessConfiguration": {
-            "Scheme": "https",
-            "Address": "",
-            "Username": "",
-            "Password": "",
-            "VerifyCertificate": True,
-            "IPProtocol": "None",
-            "RequestAccessConfiguration": {
-                "Name": "",
-                "Id": "",
-                "Address": "",
-                "AccessControllerToken": "",
-                "SourceToken": "",
-                "TargetToken": "",
-                "AccessPointToken": "",
-            },
-        },
-        "CompatibilityConfiguration": {
-            "CompatibilityConfigs": [{"Name": "ByteReversal", "Value": "false"}]
-        },
-        "RegisteredReaderConfiguration": {"ReaderIds": ["Internal"], "Policy": "Auto"},
-        "OutputFormat": {
-            "cardFormat": "Raw",
-            "cardFacilityCodeOverrideMode": "Auto",
-            "cardFacilityCode": 0,
-            "Custom": {
-                "facilityCodeSize": 0,
-                "cardNumberSize": 0,
-                "startParity": "None",
-                "startParityBits": 0,
-                "stopParity": "None",
-                "stopParityBits": 0,
-            },
-        },
+        "IPAccessConfiguration": {"Scheme": "https", "Username": "", "Password": ""},
         "EntryListConfiguration": {"enabled": True, "hasAccessController": False},
     },
     "CallButtonConfigurations": [
@@ -202,12 +156,7 @@ REAL_CONFIGURATION: dict[str, Any] = {
             "callButtonIdleBehavior": "On",
         }
     ],
-    "ExternalOSDPConfiguration": {
-        "OSDPAddress": 0,
-        "enabled": False,
-        "baudRate": 9600,
-    },
-    "CallButtonIdleBehavior": "On",
+    "ExternalOSDPConfiguration": {"OSDPAddress": 0, "enabled": False, "baudRate": 9600},
 }
 
 CARD_TYPES: list[dict[str, Any]] = [
@@ -269,11 +218,6 @@ TAG: dict[str, Any] = {
     "Format": "Raw",
     "Masked": True,
 }
-
-READERS: list[dict[str, Any]] = [
-    {"readerId": "Internal", "isMasked": True},
-    {"readerId": "door-app", "isMasked": False},
-]
 
 CARD_DATA: dict[str, Any] = {
     "name": "employee",

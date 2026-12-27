@@ -151,3 +151,20 @@ def test_every_field_can_be_left_out() -> None:
         if item.type.optional != (item.default is None)
     ]
     assert wrong == []
+
+
+def test_fields_have_the_devices_names() -> None:
+    """Only an ID, and a list with its name in singular, are called something else."""
+    other = {
+        f"{kind.__name__}.{item.attribute}": item.name
+        for kind in _types(JsonObject)
+        for item in json_fields(kind)
+        if item.attribute.replace("_", "") != item.name.lower()
+    }
+    assert other == {
+        "CallStatus.id": "CallId",
+        "DTMFConfiguration.dtmf_trigger_ids": "DTMFTriggerId",
+        "SIPAccount.attributes": "Attribute",
+        "SIPAccountStatus.id": "SIPAccountId",
+        "SIPConfiguration.attributes": "Attribute",
+    }

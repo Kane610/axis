@@ -30,7 +30,7 @@ from axis.errors import (
 from axis.interfaces.api_handler import ApiHandler, HandlerGroup
 from axis.interfaces.vapix import InterfaceInspectionError, _redact_body
 from axis.models.api import BytesResponse, raise_reported_error
-from axis.models.api_discovery import ListApisRequest
+from axis.models.api_discovery import ApiId, ListApisRequest
 from axis.models.applications.application import (
     ApplicationStatus,
     ListApplicationsRequest,
@@ -274,8 +274,8 @@ READ_IN_ANOTHER_WAY = {
     "user_groups",
     "users",
 }
-# Older than the rule. They could wait for their first use as well.
-CREATED_TOO_EARLY = {
+# Older than the rule. They stay as they are, for those who use the library already.
+OLDER_THAN_THE_RULE = {
     "device_configuration",
     "firmware_management",
     "ptz",
@@ -293,7 +293,7 @@ def test_handlers_that_nothing_reads_at_startup_wait(vapix: Vapix) -> None:
     }
     assert {
         name for name, handler in at_once.items() if not handler.handler_groups
-    } == (READ_IN_ANOTHER_WAY | CREATED_TOO_EARLY)
+    } == (READ_IN_ANOTHER_WAY | OLDER_THAN_THE_RULE)
     waiting = vapix.interfaces().keys() - at_once.keys()
     waiting -= {name for name in waiting if name.startswith("device_configuration.")}
     assert waiting == {"call_service", "intercom"}
@@ -301,6 +301,34 @@ def test_handlers_that_nothing_reads_at_startup_wait(vapix: Vapix) -> None:
         handler = getattr(vapix, name)
         assert not handler.handler_groups, name
         assert getattr(vapix, name) is handler
+
+
+@pytest.mark.parametrize(
+    ("name", "parameter", "api_ids"),
+    [
+        ("call_service", "SIP.SIP", [ApiId.SIP]),
+        # The second is listed for the card reader of the same service.
+        ("intercom", "Intercom.Intercom", [ApiId.INTERCOM, ApiId.INTERCOM_READER]),
+    ],
+)
+async def test_discovery_or_the_properties_list_a_service(
+    http_route_mock, vapix: Vapix, name: str, parameter: str, api_ids: list[ApiId]
+) -> None:
+    """Either of them tells that a device has it, by the names that Axis documents."""
+    handler = getattr(vapix, name)
+    assert not handler.supported
+    route = http_route_mock.post("/axis-cgi/param.cgi")
+    for listed in ("no", "yes"):
+        value = f"root.Properties.API.{parameter}={listed}\n"
+        route.respond(text=value + PARAM_CGI_RESPONSE)
+        await vapix.params.property_handler.update()
+        assert handler.supported is (listed == "yes")
+    vapix.params._items.clear()
+    for api_id in api_ids:
+        assert not handler.supported
+        vapix.api_discovery._items = {api_id: object()}
+        assert handler.supported
+        vapix.api_discovery._items = {}
 
 
 @pytest.mark.parametrize("used", ["", "call_service", "intercom"])

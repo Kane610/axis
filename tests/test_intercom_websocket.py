@@ -208,13 +208,7 @@ async def test_everything_is_followed_unless_something_is_chosen(
     assert "Call/State" not in params["topics"]
     calls = {name.removeprefix("axdsapi:") for name in params["functions"][1:]}
     source = inspect.getsource(sys.modules[type(intercom).__module__])
-    assert calls == {
-        name
-        for once, name in re.findall(
-            r'api_request(_once)?\(\s*IntercomRequest\(\s*"(\w+)"', source
-        )
-        if once
-    }
+    assert calls == set(re.findall(r'self\._change\(\s*"(\w+)"', source))
 
 
 async def test_supported_events(server: Server, intercom: IntercomHandler) -> None:
