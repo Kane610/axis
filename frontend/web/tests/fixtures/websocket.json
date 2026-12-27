@@ -323,16 +323,16 @@
   },
   "interface/methods": [
     {
-      "name": "get_configuration",
+      "name": "get_last_tag",
       "kind": "read",
-      "description": "Read all settings, with the image files if they are asked for.",
+      "description": "Read the last card, from any reader or from one of them.",
       "current": null,
       "required": [],
       "values": [
         {
-          "name": "include_image_file",
-          "kind": "flag",
-          "choices": ["true", "false"],
+          "name": "reader_id",
+          "kind": "text",
+          "choices": ["Internal"],
           "description": ""
         }
       ],
@@ -427,59 +427,9 @@
           "description": ""
         },
         {
-          "name": "disable_internal_reader",
-          "kind": "flag",
-          "choices": ["true", "false"],
-          "description": ""
-        },
-        {
           "name": "masked_reader_ids",
           "kind": "texts",
           "choices": ["Internal"],
-          "description": ""
-        },
-        {
-          "name": "unmask_if_lost",
-          "kind": "flag",
-          "choices": ["true", "false"],
-          "description": ""
-        }
-      ],
-      "objects": {}
-    },
-    {
-      "name": "get_last_tag",
-      "kind": "read",
-      "description": "Read the last card, from any reader or from one of them.",
-      "current": null,
-      "required": [],
-      "values": [
-        {
-          "name": "reader_id",
-          "kind": "text",
-          "choices": ["Internal"],
-          "description": ""
-        }
-      ],
-      "objects": {}
-    },
-    {
-      "name": "inject_key_sequence",
-      "kind": "change",
-      "description": "Act as if keys were pressed. It can open a door or make a call.\n\nEnd with # for a PIN and with C, the call button, for a call. While the keypad waits for a PIN, KeypadState.PIN_MODE, no end is needed.",
-      "current": null,
-      "required": ["key_sequence"],
-      "values": [
-        {
-          "name": "key_sequence",
-          "kind": "text",
-          "choices": [],
-          "description": ""
-        },
-        {
-          "name": "source",
-          "kind": "text",
-          "choices": ["Internal", "Unknown"],
           "description": ""
         }
       ],
