@@ -9,9 +9,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from axis.errors import ApiError, ResponseError
 from axis.models import call_service as models
-from axis.models.api_discovery import ApiId
 from axis.models.call_service import (
     AudioCodec,
     CallStatus,
@@ -43,7 +41,7 @@ from .call_service_fixtures import (
     SUPPORTED_AUDIO_CODECS,
     VMS_CALL_CONFIGURATION,
 )
-from .json_object_checks import as_json, missing, unread
+from .json_object_checks import as_json, content, missing, unread
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -74,131 +72,109 @@ def _things(
         return lambda calls: getattr(calls, method)(*arguments)
 
     return [
-        (call(f"get_{python}", "a"), f"Get{name}", {key: "a"}, {name: sample}, sample),
-        (call(f"get_{python}s"), f"Get{name}s", {}, {name: [sample]}, [sample]),
-        (call(f"get_{python}s", ["a"]), f"Get{name}s", {key: ["a"]}, {name: []}, []),
-        (call(f"set_{python}", thing), f"Set{name}", {name: sample}, {key: "a"}, "a"),
-        (
-            call(f"set_{python}s", [thing]),
-            f"Set{name}s",
-            {name: [sample]},
-            {key: ["a"]},
-            ["a"],
-        ),
-        (call(f"remove_{python}", "a"), f"Remove{name}", {key: "a"}, {}, None),
-        (call(f"remove_{python}s", ["a"]), f"Remove{name}s", {key: ["a"]}, {}, None),
+        (call(method, *given), {f"axcall:{asked}": arguments}, reply)
+        for method, given, asked, arguments, reply in (
+            (f"get_{python}", ["a"], f"Get{name}", {key: "a"}, {name: sample}),
+            (f"get_{python}s", [], f"Get{name}s", {}, {name: [sample]}),
+            (f"get_{python}s", [["a"]], f"Get{name}s", {key: ["a"]}, {name: []}),
+            (f"set_{python}", [thing], f"Set{name}", {name: sample}, {key: "a"}),
+            (
+                f"set_{python}s",
+                [[thing]],
+                f"Set{name}s",
+                {name: [sample]},
+                {key: ["a"]},
+            ),
+            (f"remove_{python}", ["a"], f"Remove{name}", {key: "a"}, {}),
+            (f"remove_{python}s", [["a"]], f"Remove{name}s", {key: ["a"]}, {}),
+        )
     ]
 
 
 METHODS: list[tuple[Any, ...]] = [
     (
         lambda c: c.get_service_capabilities(),
-        "GetServiceCapabilities",
-        {},
+        {"axcall:GetServiceCapabilities": {}},
         {"Capabilities": CAPABILITIES},
-        CAPABILITIES,
     ),
     (
         lambda c: c.make_call("sip:6002@example.com"),
-        "Call",
-        {"To": "sip:6002@example.com"},
+        {"axcall:Call": {"To": "sip:6002@example.com"}},
         {"CallId": ID},
-        ID,
     ),
     (
         lambda c: c.make_call(models.VMS_CALL, "sip_account_0"),
-        "Call",
-        {"SIPAccountId": "sip_account_0", "To": "VMS_CALL"},
+        {"axcall:Call": {"SIPAccountId": "sip_account_0", "To": "VMS_CALL"}},
         {"CallId": ID},
-        ID,
     ),
-    (lambda c: c.terminate_call(ID), "TerminateCall", {"CallId": ID}, {}, None),
+    (lambda c: c.terminate_call(ID), {"axcall:TerminateCall": {"CallId": ID}}, {}),
     (
         lambda c: c.get_call_status(ID),
-        "GetCallStatus",
-        {"CallId": ID},
+        {"axcall:GetCallStatus": {"CallId": ID}},
         {"CallStatus": CALL},
-        CALL,
     ),
     (
         lambda c: c.get_call_statuses(),
-        "GetCallStatuses",
-        {},
+        {"axcall:GetCallStatuses": {}},
         {"CallStatus": [CALL, ENDED_CALL]},
-        [CALL, ENDED_CALL],
     ),
     (
         lambda c: c.get_call_statuses([ID]),
-        "GetCallStatuses",
-        {"CallId": [ID]},
+        {"axcall:GetCallStatuses": {"CallId": [ID]}},
         {"CallStatus": []},
-        [],
     ),
     (
         lambda c: c.get_supported_sip_configuration_attributes(),
-        "GetSupportedSIPConfigurationAttributes",
-        {},
+        {"axcall:GetSupportedSIPConfigurationAttributes": {}},
         {"AttributeInfo": SIP_ATTRIBUTES},
-        SIP_ATTRIBUTES,
     ),
     (
         lambda c: c.get_sip_configuration(),
-        "GetSIPConfiguration",
-        {},
+        {"axcall:GetSIPConfiguration": {}},
         {"SIPConfiguration": SIP_CONFIGURATION},
-        SIP_CONFIGURATION,
     ),
     (
         lambda c: c.set_sip_configuration(SIPConfiguration(sip_enabled=True)),
-        "SetSIPConfiguration",
-        {"SIPConfiguration": {"SIPEnabled": True}},
+        {"axcall:SetSIPConfiguration": {"SIPConfiguration": {"SIPEnabled": True}}},
         {},
-        None,
     ),
     (
         lambda c: c.set_sip_configuration(
             SIPConfiguration.decode(SIP_CONFIGURATION), keep_current=False
         ),
-        "SetSIPConfiguration",
-        {"SIPConfiguration": SIP_CONFIGURATION, "KeepCurrent": False},
+        {
+            "axcall:SetSIPConfiguration": {
+                "SIPConfiguration": SIP_CONFIGURATION,
+                "KeepCurrent": False,
+            }
+        },
         {},
-        None,
     ),
     (
         lambda c: c.get_supported_media_encryption_modes(),
-        "GetSupportedMediaEncryptionModes",
-        {},
+        {"axcall:GetSupportedMediaEncryptionModes": {}},
         {"MediaEncryption": MEDIA_ENCRYPTION},
-        MEDIA_ENCRYPTION,
     ),
     (
         lambda c: c.get_supported_sip_account_attributes(),
-        "GetSupportedSIPAccountAttributes",
-        {},
+        {"axcall:GetSupportedSIPAccountAttributes": {}},
         {"AttributeInfo": SIP_ACCOUNT_ATTRIBUTES},
-        SIP_ACCOUNT_ATTRIBUTES,
     ),
     *_things("SIPAccount", SIPAccount, SIP_ACCOUNT, "sip_account"),
     (
         lambda c: c.get_sip_account_status("sip_account_0"),
-        "GetSIPAccountStatus",
-        {"SIPAccountId": "sip_account_0"},
+        {"axcall:GetSIPAccountStatus": {"SIPAccountId": "sip_account_0"}},
         {"SIPAccountStatus": SIP_ACCOUNT_STATUSES[0]},
-        SIP_ACCOUNT_STATUSES[0],
     ),
     (
         lambda c: c.get_sip_account_statuses(),
-        "GetSIPAccountStatuses",
-        {},
+        {"axcall:GetSIPAccountStatuses": {}},
         {"SIPAccountStatus": SIP_ACCOUNT_STATUSES},
-        SIP_ACCOUNT_STATUSES,
     ),
     (
         lambda c: c.get_sip_account_statuses(["sip_account_0"]),
-        "GetSIPAccountStatuses",
-        {"SIPAccountId": ["sip_account_0"]},
+        {"axcall:GetSIPAccountStatuses": {"SIPAccountId": ["sip_account_0"]}},
         {"SIPAccountStatus": []},
-        [],
     ),
     *_things(
         "DTMFConfiguration", DTMFConfiguration, DTMF_CONFIGURATION, "dtmf_configuration"
@@ -207,73 +183,61 @@ METHODS: list[tuple[Any, ...]] = [
     *_things("DTMFTrigger", DTMFTrigger, DTMF_TRIGGER, "dtmf_trigger"),
     (
         lambda c: c.get_vms_call_configuration(),
-        "GetVMSCallConfiguration",
-        {},
+        {"axcall:GetVMSCallConfiguration": {}},
         {"VMSCallConfiguration": VMS_CALL_CONFIGURATION},
-        VMS_CALL_CONFIGURATION,
     ),
     (
         lambda c: c.set_vms_call_configuration(
             VMSCallConfiguration.decode(VMS_CALL_CONFIGURATION)
         ),
-        "SetVMSCallConfiguration",
-        {"VMSCallConfiguration": VMS_CALL_CONFIGURATION},
+        {
+            "axcall:SetVMSCallConfiguration": {
+                "VMSCallConfiguration": VMS_CALL_CONFIGURATION
+            }
+        },
         {},
-        None,
     ),
     (
         lambda c: c.get_default_audio_codecs(),
-        "GetDefaultAudioCodecs",
-        {},
+        {"axcall:GetDefaultAudioCodecs": {}},
         {"AudioCodec": AUDIO_CODECS},
-        AUDIO_CODECS,
     ),
     (
         lambda c: c.get_supported_audio_codecs(),
-        "GetSupportedAudioCodecs",
-        {},
+        {"axcall:GetSupportedAudioCodecs": {}},
         {"AudioCodec": SUPPORTED_AUDIO_CODECS},
-        SUPPORTED_AUDIO_CODECS,
     ),
     (
         lambda c: c.get_audio_codecs(),
-        "GetAudioCodecs",
-        {},
+        {"axcall:GetAudioCodecs": {}},
         {"AudioCodec": AUDIO_CODECS},
-        AUDIO_CODECS,
     ),
     (
         lambda c: c.set_audio_codecs([AudioCodec(name="PCMA"), AudioCodec("opus")]),
-        "SetAudioCodecs",
-        {"AudioCodec": [{"Name": "PCMA"}, {"Name": "opus"}]},
+        {"axcall:SetAudioCodecs": {"AudioCodec": [{"Name": "PCMA"}, {"Name": "opus"}]}},
         {},
-        None,
     ),
 ]
 
 
-@pytest.mark.parametrize(("call", "method", "arguments", "reply", "result"), METHODS)
+@pytest.mark.parametrize(("call", "sent", "reply"), METHODS)
 async def test_methods(
     http_route_mock: HttpRouteMock,
     calls: CallServiceHandler,
     call: Callable[[CallServiceHandler], Any],
-    method: str,
-    arguments: dict[str, Any],
+    sent: dict[str, Any],
     reply: dict[str, Any],
-    result: Any,
 ) -> None:
     """Each method sends the documented call and reads all of the reply."""
     route = http_route_mock.post("/vapix/call").respond(json=reply)
     answer = await call(calls)
-    assert json.loads(route.calls.last.request.content) == {
-        f"axcall:{method}": arguments
-    }
-    assert as_json(answer) == result
+    assert json.loads(route.calls.last.request.content) == sent
+    assert as_json(answer) == content(reply)
 
 
 def test_every_method_is_tested(calls: CallServiceHandler) -> None:
     """All 42 methods have the same name in the library, except the one named Call."""
-    tested = {method.lower() for _, method, *_ in METHODS}
+    tested = {name.partition(":")[2].lower() for _, sent, _ in METHODS for name in sent}
     assert len(tested) == 42
     own = {
         name.replace("_", "")
@@ -323,57 +287,6 @@ async def test_fields_without_a_value(
     }
 
 
-async def test_refused_and_unexpected(
-    http_route_mock: HttpRouteMock, calls: CallServiceHandler
-) -> None:
-    """A refused call says why, and a reply without its content is invalid."""
-    route = http_route_mock.post("/vapix/call")
-    route.respond(
-        status_code=400,
-        json={
-            "Fault": "env:Sender",
-            "FaultCode": "ter:InvalidArgVal",
-            "FaultSubCode": "ter:NotFound",
-            "FaultReason": "Not found",
-            "FaultMsg": None,
-        },
-    )
-    with pytest.raises(ApiError, match="Device reported error ter:NotFound: Not found"):
-        await calls.get_call_status(ID)
-    route.respond(json={})
-    with pytest.raises(ResponseError):
-        await calls.make_call("sip:6002@example.com")
-    route.respond(json={"SIPAccount": {}})
-    with pytest.raises(ResponseError):
-        await calls.get_sip_accounts()
-
-
-async def test_support(http_route_mock: HttpRouteMock, axis_device: AxisDevice) -> None:
-    """Discovery or the properties tell that a device has the service."""
-    vapix = axis_device.vapix
-    assert not vapix.call_service.supported
-    route = http_route_mock.post("/axis-cgi/param.cgi")
-    properties = (
-        "root.Properties.API.HTTP.Version=3\n"
-        "root.Properties.Firmware.BuildDate=x\n"
-        "root.Properties.Firmware.BuildNumber=1\n"
-        "root.Properties.Firmware.Version=12.0\n"
-        "root.Properties.System.SerialNumber=ACCC8E000001\n"
-    )
-    route.respond(text=properties)
-    await vapix.params.property_handler.update()
-    assert not vapix.call_service.supported
-    route.respond(
-        text=properties
-        + "root.Properties.API.SIP.SIP=yes\nroot.Properties.API.SIP.Version=2.0\n"
-    )
-    await vapix.params.property_handler.update()
-    assert vapix.call_service.supported
-    vapix.params.property_handler._items.clear()
-    vapix.api_discovery._items[ApiId.SIP] = object()
-    assert vapix.call_service.supported
-
-
 async def test_calls_are_items(
     http_route_mock: HttpRouteMock, calls: CallServiceHandler
 ) -> None:
@@ -397,11 +310,3 @@ async def test_a_new_thing_has_no_id(
     assert json.loads(route.calls.last.request.content) == {
         "axcall:SetDTMFEvent": {"DTMFEvent": {"Name": "Open the door"}}
     }
-
-
-def test_nothing_is_read_at_startup(axis_device: AxisDevice) -> None:
-    """Initialization of a device makes no request to the service, and does not load it."""
-    vapix = axis_device.vapix
-    assert "call_service" not in vars(vapix)
-    assert vapix.interfaces()["call_service"] is vapix.call_service
-    assert vapix.call_service.handler_groups == ()

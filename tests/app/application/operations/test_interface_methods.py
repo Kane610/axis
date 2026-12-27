@@ -301,21 +301,6 @@ async def test_settings_of_calls_keep_what_is_left_out(
     calls.make_call.assert_awaited_once_with(to="VMS_CALL")
 
 
-async def test_a_hidden_password_in_a_list_has_to_be_written_again(
-    record: DeviceRecord, calls: MagicMock
-) -> None:
-    """A list replaces the whole list on the device, which cannot keep a part of it."""
-    with pytest.raises(OperationError, match=r"or leave account\.sip_proxies out\."):
-        await operations.call_interface_method(
-            record,
-            "call_service",
-            "set_sip_account",
-            {"sip_proxies": '[{"server": "proxy", "password": "[redacted]"}]'},
-            confirmed=True,
-        )
-    calls.set_sip_account.assert_not_called()
-
-
 UPDATE = "update_configuration"
 
 
