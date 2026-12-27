@@ -59,6 +59,7 @@ if TYPE_CHECKING:
         UIHighLevelFeedback,
         UiLedFeedback,
     )
+    from ..models.json_object import JsonResponse
 
 REPLY_TIMEOUT = 15
 
@@ -96,36 +97,38 @@ class IntercomHandler(ApiHandler[Configuration]):
         """Read all settings, which are one item."""
         return {"0": await self.get_configuration()}
 
+    async def _read(self, method: str, **arguments: Any) -> JsonResponse:
+        """Call a method that only reads. It and its arguments have Axis' names."""
+        return await self.vapix.api_request(IntercomRequest(method, arguments))
+
+    async def _change(self, method: str, **arguments: Any) -> JsonResponse:
+        """Call a method that changes the device, or makes it do something, once."""
+        return await self.vapix.api_request_once(IntercomRequest(method, arguments))
+
     # Settings
 
     async def get_service_capabilities(self) -> ServiceCapabilities:
         """Read what the device has, and which values its settings can take."""
-        response = await self.vapix.api_request(
-            IntercomRequest("GetServiceCapabilities")
-        )
+        response = await self._read("GetServiceCapabilities")
         return ServiceCapabilities.decode(response.part("Capabilities", dict))
 
     async def get_server_report(self) -> ServerReport:
         """Read the settings that are not secret, and a summary of the call button."""
-        response = await self.vapix.api_request(IntercomRequest("GetServerReport"))
+        response = await self._read("GetServerReport")
         return ServerReport.decode(response.data)
 
     async def get_configuration(
         self, *, include_image_file: bool | None = None
     ) -> Configuration:
         """Read all settings, with the image files if they are asked for."""
-        response = await self.vapix.api_request(
-            IntercomRequest(
-                "GetConfiguration", {"includeImageFile": include_image_file}
-            )
+        response = await self._read(
+            "GetConfiguration", includeImageFile=include_image_file
         )
         return Configuration.decode(response.part("Configuration", dict))
 
     async def update_configuration(self, configuration: Configuration) -> None:
         """Change the settings that are set, and leave the others as they are."""
-        await self.vapix.api_request_once(
-            IntercomRequest("UpdateConfiguration", {"Configuration": configuration})
-        )
+        await self._change("UpdateConfiguration", Configuration=configuration)
 
     async def set_configuration(self, configuration: Configuration) -> None:
         """Set the general configuration.
@@ -133,34 +136,30 @@ class IntercomHandler(ApiHandler[Configuration]):
         Axis documents that optional fields that are left out keep their value,
         as with ``update_configuration``.
         """
-        await self.vapix.api_request_once(
-            IntercomRequest("SetConfiguration", {"Configuration": configuration})
-        )
+        await self._change("SetConfiguration", Configuration=configuration)
 
     # Card reader
 
     async def get_card_reader_configuration(self) -> CardReaderConfiguration:
         """Read only the settings of the card reader."""
-        response = await self.vapix.api_request(
-            IntercomRequest("GetCardReaderConfiguration")
-        )
+        response = await self._read("GetCardReaderConfiguration")
         return CardReaderConfiguration.decode(
             response.part("CardReaderConfiguration", dict)
         )
 
     async def get_supported_tag_types(self) -> list[CardType]:
         """Read which types of cards the reader can read."""
-        response = await self.vapix.api_request(IntercomRequest("GetSupportedTagTypes"))
+        response = await self._read("GetSupportedTagTypes")
         return CardType.decode_to_list(response.part("CardTypes", list))
 
     async def get_default_tag_types(self) -> list[str]:
         """Read the names of the card types that are on from the factory."""
-        response = await self.vapix.api_request(IntercomRequest("GetDefaultTagTypes"))
+        response = await self._read("GetDefaultTagTypes")
         return [str(name) for name in response.part("CardTypes", list)]
 
     async def get_current_readers(self) -> list[ReaderIdWithMask]:
         """Read which readers there are now, and which of them are masked."""
-        response = await self.vapix.api_request(IntercomRequest("GetCurrentReaders"))
+        response = await self._read("GetCurrentReaders")
         return ReaderIdWithMask.decode_to_list(response.part("Readers", list))
 
     async def register_reader(
@@ -178,31 +177,23 @@ class IntercomHandler(ApiHandler[Configuration]):
         Call ``keep_alive_reader`` before the time is out. ``unmask_if_lost``
         makes the masked readers work again if it is not.
         """
-        response = await self.vapix.api_request_once(
-            IntercomRequest(
-                "RegisterReader",
-                {
-                    "ReaderId": reader_id,
-                    "DisableInternalReader": disable_internal_reader,
-                    "MaskedReaderIds": masked_reader_ids,
-                    "UnmaskIfLost": unmask_if_lost,
-                },
-            )
+        response = await self._change(
+            "RegisterReader",
+            ReaderId=reader_id,
+            DisableInternalReader=disable_internal_reader,
+            MaskedReaderIds=masked_reader_ids,
+            UnmaskIfLost=unmask_if_lost,
         )
         return response.part("Timeout", int)
 
     async def keep_alive_reader(self, reader_id: str) -> int:
         """Extend a registration, and return the seconds it lasts from now."""
-        response = await self.vapix.api_request_once(
-            IntercomRequest("KeepAliveReader", {"ReaderId": reader_id})
-        )
+        response = await self._change("KeepAliveReader", ReaderId=reader_id)
         return response.part("Timeout", int)
 
     async def unregister_reader(self, reader_id: str) -> None:
         """End a registration."""
-        await self.vapix.api_request_once(
-            IntercomRequest("UnregisterReader", {"ReaderId": reader_id})
-        )
+        await self._change("UnregisterReader", ReaderId=reader_id)
 
     # Door controller
 
@@ -214,10 +205,8 @@ class IntercomHandler(ApiHandler[Configuration]):
         Without a configuration, the device uses the one that it has. Choose a
         door with ``update_ip_access_configuration``.
         """
-        response = await self.vapix.api_request_once(
-            IntercomRequest(
-                "ProbeIPAccessConfiguration", {"IPAccessConfiguration": configuration}
-            )
+        response = await self._change(
+            "ProbeIPAccessConfiguration", IPAccessConfiguration=configuration
         )
         return IPAccessProbe.decode(response.data)
 
@@ -225,9 +214,7 @@ class IntercomHandler(ApiHandler[Configuration]):
         self, option_id: str
     ) -> IPAccessConfiguration | None:
         """Use a door that the last probe found, and return the new settings."""
-        response = await self.vapix.api_request_once(
-            IntercomRequest("UpdateIPAccessConfiguration", {"Id": option_id})
-        )
+        response = await self._change("UpdateIPAccessConfiguration", Id=option_id)
         if response.data.get("IPAccessConfiguration") is None:
             return None
         return IPAccessConfiguration.decode(
@@ -240,18 +227,14 @@ class IntercomHandler(ApiHandler[Configuration]):
         self, reader_id: ReaderId | str | None = None
     ) -> TagPresentedInfo:
         """Read the last card, from any reader or from one of them."""
-        response = await self.vapix.api_request(
-            IntercomRequest("GetLastTag", {"ReaderId": reader_id})
-        )
+        response = await self._read("GetLastTag", ReaderId=reader_id)
         return TagPresentedInfo.decode(response.part("Tag", dict))
 
     async def get_tag(
         self, reader_id: ReaderId | str | None = None, timestamp: str | None = None
     ) -> TagPresentedInfo:
         """Read the last card, or the one of an event with this timestamp."""
-        response = await self.vapix.api_request(
-            IntercomRequest("GetTag", {"ReaderId": reader_id, "timestamp": timestamp})
-        )
+        response = await self._read("GetTag", ReaderId=reader_id, timestamp=timestamp)
         return TagPresentedInfo.decode(response.part("Tag", dict))
 
     async def get_card_data(
@@ -266,11 +249,8 @@ class IntercomHandler(ApiHandler[Configuration]):
         ``configurations`` to read in other ways without storing them, and their
         keys, on the device.
         """
-        response = await self.vapix.api_request(
-            IntercomRequest(
-                "GetCardData",
-                {"DataConfigNames": names, "CardDataConfigs": configurations},
-            )
+        response = await self._read(
+            "GetCardData", DataConfigNames=names, CardDataConfigs=configurations
         )
         return CardData.decode_to_list(response.part("CardData", list))
 
@@ -278,18 +258,14 @@ class IntercomHandler(ApiHandler[Configuration]):
         self, tag: TagPresentedInfo, card_data: Sequence[CardData] | None = None
     ) -> None:
         """Act as if a card was shown. It can open a door."""
-        await self.vapix.api_request_once(
-            IntercomRequest("InjectTag", {"Tag": tag, "CardData": card_data})
-        )
+        await self._change("InjectTag", Tag=tag, CardData=card_data)
 
     async def get_last_key_sequence(
         self, source: PinSourceType | str | None = None, timestamp: str | None = None
     ) -> KeySequence:
         """Read the last keys, or those of an event with this exact timestamp."""
-        response = await self.vapix.api_request(
-            IntercomRequest(
-                "GetLastKeySequence", {"Source": source, "timestamp": timestamp}
-            )
+        response = await self._read(
+            "GetLastKeySequence", Source=source, timestamp=timestamp
         )
         return KeySequence.decode(response.data)
 
@@ -301,11 +277,7 @@ class IntercomHandler(ApiHandler[Configuration]):
         End with # for a PIN and with ``C``, the call button, for a call. While
         the keypad waits for a PIN, ``KeypadState.PIN_MODE``, no end is needed.
         """
-        await self.vapix.api_request_once(
-            IntercomRequest(
-                "InjectKeySequence", {"KeySequence": key_sequence, "Source": source}
-            )
-        )
+        await self._change("InjectKeySequence", KeySequence=key_sequence, Source=source)
 
     # Lights, sounds and pictures
 
@@ -325,19 +297,15 @@ class IntercomHandler(ApiHandler[Configuration]):
         ``highlevel_feedbacks`` say what it is about, and the device chooses lights
         and sounds. The others control them.
         """
-        response = await self.vapix.api_request_once(
-            IntercomRequest(
-                "SetUiFeedback",
-                {
-                    "highlevelFeedbacks": highlevel_feedbacks,
-                    "ledFeedbacks": led_feedbacks,
-                    "audioFeedback": audio_feedback,
-                    "source": source,
-                    "text": text,
-                    "attributes": attributes,
-                    "graphicFeedback": graphic_feedback,
-                },
-            )
+        response = await self._change(
+            "SetUiFeedback",
+            highlevelFeedbacks=highlevel_feedbacks,
+            ledFeedbacks=led_feedbacks,
+            audioFeedback=audio_feedback,
+            source=source,
+            text=text,
+            attributes=attributes,
+            graphicFeedback=graphic_feedback,
         )
         return response.part("Result", bool)
 

@@ -541,8 +541,9 @@ than one call at a time, or a layout that shows what a list of values cannot.
   somebody asks for the methods. Reading the interface then hides only passwords, since
   its other fields are there to be read and changed.
 - The name of a method says what it does. `get_` only reads the device, `subscribe_`
-  follows it, and any other one changes it or makes it do something, and is sent with
-  `api_request_once`. A test compares the names with how the methods are sent.
+  follows it, and any other one changes it or makes it do something. The handler sends
+  through a `_read` and a `_change` of its own, as `IntercomHandler` does, so that a
+  change is sent once. A test compares the names with which of them a method uses.
 - A method that starts with `set_` or `update_` and takes an object belongs to the
   `get_` method that returns the same type: it reads the current values. What is left
   out of the object has to keep its value on the device.
