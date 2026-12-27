@@ -41,6 +41,7 @@ from ..models.intercom import (
     decode_notifications,
     encode_message,
 )
+from ..models.parameters.param_cgi import ParameterGroup
 from .api_handler import ApiHandler
 
 if TYPE_CHECKING:
@@ -88,8 +89,8 @@ class IntercomHandler(ApiHandler[Configuration]):
     @property
     def listed_in_parameters(self) -> bool:
         """Return whether the device's properties say that it has the service."""
-        properties = self.vapix.params.property_handler.get("0")
-        return properties is not None and properties.api_intercom
+        properties = self.vapix.params.get(ParameterGroup.PROPERTIES) or {}
+        return properties.get("API", {}).get("Intercom", {}).get("Intercom") is True
 
     async def _api_request(self) -> dict[str, Configuration]:
         """Read all settings, which are one item."""

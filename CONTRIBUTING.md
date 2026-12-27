@@ -486,6 +486,10 @@ Python generates code for every dataclass that is loaded, about 0.3 ms for each.
 fails for a new handler that is created at once without a reason, and for a module that
 is loaded before somebody uses it.
 
+When the device's properties tell whether it has the API, `listed_in_parameters` looks
+that up in `vapix.params` when somebody asks, as `IntercomHandler` does. Do not add a
+field to `PropertyParam` for it, since that is read for every device at startup.
+
 ### Adding a Device Configuration API
 
 Device Configuration has its own discovery catalog and is not loaded during
