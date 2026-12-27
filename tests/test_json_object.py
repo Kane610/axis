@@ -149,3 +149,14 @@ def test_every_field_can_be_left_out() -> None:
         if item.type.optional != (item.default is None)
     ]
     assert wrong == []
+
+
+def test_fields_have_the_devices_names() -> None:
+    """Python's way to write them is the only difference, so none can be mixed up."""
+    other = {
+        f"{kind.__name__}.{item.attribute}": item.name
+        for kind in _types(JsonObject)
+        for item in json_fields(kind)
+        if item.attribute.replace("_", "") != item.name.lower()
+    }
+    assert other == {}
