@@ -274,8 +274,8 @@ READ_IN_ANOTHER_WAY = {
     "user_groups",
     "users",
 }
-# Older than the rule. They could wait for their first use as well.
-CREATED_TOO_EARLY = {
+# Older than the rule. They stay as they are, for those who use the library already.
+OLDER_THAN_THE_RULE = {
     "device_configuration",
     "firmware_management",
     "ptz",
@@ -293,7 +293,7 @@ def test_handlers_that_nothing_reads_at_startup_wait(vapix: Vapix) -> None:
     }
     assert {
         name for name, handler in at_once.items() if not handler.handler_groups
-    } == (READ_IN_ANOTHER_WAY | CREATED_TOO_EARLY)
+    } == (READ_IN_ANOTHER_WAY | OLDER_THAN_THE_RULE)
     waiting = vapix.interfaces().keys() - at_once.keys()
     waiting -= {name for name in waiting if name.startswith("device_configuration.")}
     assert waiting == {"intercom"}
