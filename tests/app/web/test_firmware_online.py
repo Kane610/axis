@@ -510,7 +510,8 @@ async def test_releases_queue_and_download_two_at_a_time(registry, tmp_path):
             ("1.80.0", "downloading"),
             ("1.79.0", "queued"),
         ]
-        assert started == ["1.84.4", "1.80.0"]
+        # Each of the two reads the cache in its own thread, so either can start first.
+        assert sorted(started) == ["1.80.0", "1.84.4"]
         task = checks.downloads["a9161", "1.84.4"].task
         # Asking again for a running release shares its job.
         await checks.start_download("SERIAL", "1.84.4")
