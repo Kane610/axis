@@ -251,6 +251,9 @@ export async function openApp(
               JSON.stringify({ type: "cache/changed", result: message.change }),
             );
         socket.send(JSON.stringify({ id: message.id, result: null }));
+      } else if (message.type === "interface/methods") {
+        // Asked with every interface; screens.js has an interface with methods.
+        socket.send(JSON.stringify({ id: message.id, result: [] }));
       } else if (message.type === "device/cache") {
         cacheRequests.push({ ...message, socket });
         socket.send(

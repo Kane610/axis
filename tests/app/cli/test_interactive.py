@@ -1075,6 +1075,36 @@ def test_guided_siren_profile_choices(runtime: Runtime) -> None:
             interactive.guided_arguments(runtime, command)
 
 
+def test_guided_call_offers_the_methods(
+    runtime: Runtime, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The library's methods are choices, and the interfaces are only those that have some."""
+    runtime.selected = "SERIAL"
+    command = cli.commands["api"].commands["call"]
+    with patch.object(
+        click,
+        "prompt",
+        side_effect=[
+            *("intercom", "10", "reader_id=app", "masked_reader_ids=a, b", ""),
+            *("intercom", "b", "intercom", "b"),
+        ],
+    ):
+        assert interactive.guided_arguments(runtime, command) == [
+            "intercom",
+            "register_reader",
+            "reader_id=app",
+            "masked_reader_ids=a, b",
+        ]
+        with pytest.raises(click.Abort):
+            interactive.guided_arguments(runtime, command)
+        # Without a choice, the other command lists all of them.
+        listed = cli.commands["api"].commands["methods"]
+        assert interactive.guided_arguments(runtime, listed) == ["intercom"]
+    output = capsys.readouterr().out
+    assert "Allowed values: call_service, intercom" in output
+    assert "10. register_reader  |  Register an application as a reader" in output
+
+
 def test_guided_siren_without_choices(
     runtime: Runtime, capsys: pytest.CaptureFixture[str]
 ) -> None:

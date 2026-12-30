@@ -35,7 +35,9 @@ test fixtures on those replies.
      `_api_request()`. Override `should_initialize_in_group()` only when
      eligibility depends on more than the phase.
    - Namespace-aware XML parsing with root-shape guards where XML is involved.
-3. **Register** the handler on `Vapix` in `axis/interfaces/vapix.py`.
+3. **Register** the handler on `Vapix` in `axis/interfaces/vapix.py`: in
+   `__init__` if a phase reads it at startup, and otherwise as a property that
+   waits for its first use, as `Vapix.intercom`.
 4. **Tests** in `tests/test_<name>.py`
    - Reuse fixtures and HTTP mocking from `tests/conftest.py`; follow the
      "HTTP mocking layers" section in `CONTRIBUTING.md`.
@@ -47,6 +49,8 @@ test fixtures on those replies.
    command group, web server commands, and a web view, in the same pull
    request. Follow `CONTRIBUTING.md` (composed reads in `read_interface`) and
    `frontend/web/FRONTEND_DESIGN.md`; the Siren and light API is an example.
+   An interface with many methods gets none of this: add it to `INTERFACES`, as
+   "Offering the methods of an interface" in `CONTRIBUTING.md` says.
 6. **Verify**
    - `uv run pytest tests/test_<name>.py --no-cov`
    - `uv run ruff check . && uv run ruff format --check . && uv run mypy axis frontend/app script`

@@ -30,6 +30,31 @@ def raise_reported_error(bytes_data: bytes) -> None:
         raise ApiError(code, message if isinstance(message, str) else "")
 
 
+def raise_reported_fault(bytes_data: bytes) -> None:
+    """Raise ApiError if the body of an HTTP error says why; ignore other bodies.
+
+    The Intercom service and the Call service refuse with HTTP 400 and a fault. Its
+    codes go from what kind it is to exactly what was wrong, and the last one that
+    the device filled in is used.
+    """
+    try:
+        fault: Any = orjson.loads(bytes_data)
+    except orjson.JSONDecodeError:
+        return
+    if not isinstance(fault, dict) or "Fault" not in fault:
+        return
+    texts = {
+        name: text for name, text in fault.items() if text and isinstance(text, str)
+    }
+
+    def last(*names: str) -> str:
+        return next((texts[name] for name in names if name in texts), "")
+
+    raise ApiError(
+        last("FaultSubCode", "FaultCode", "Fault") or 0, last("FaultMsg", "FaultReason")
+    )
+
+
 @dataclass(frozen=True)
 class ApiItem(ABC):
     """Base for decoded API items that have an identifier."""

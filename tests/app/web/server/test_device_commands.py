@@ -3,7 +3,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -614,6 +614,63 @@ async def test_probe_json_api(
     result = await command(socket, type="device/probe", **args, params=[1])
     assert "error" in result
     assert probe.await_count == 2
+    await socket.close()
+
+
+async def test_methods_are_described(
+    client: TestClient, wire_results: dict[str, Any]
+) -> None:
+    """The client's example has real methods, but only some of their values."""
+    socket = await connect(client)
+    args = {"type": "interface/methods", "interface": "intercom"}
+    reply = await command(socket, **args)
+    known = {method["name"]: method for method in reply["result"]}
+    for example in wire_results["interface/methods"]:
+        method = known[example["name"]]
+        values = [value for value in method["values"] if value in example["values"]]
+        objects = method["objects"].items() & example["objects"].items()
+        assert {**method, "values": values, "objects": dict(objects)} == example
+    assert (await command(socket, **{**args, "interface": "ptz"}))["result"] == []
+    assert "error" in await command(socket, type="interface/methods")
+    await socket.close()
+
+
+async def test_methods_are_called(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, wire_results: dict[str, Any]
+) -> None:
+    """Values go to the shared operation as texts, and only a change is confirmed."""
+    call = AsyncMock(return_value=wire_results["device/method-read"])
+    monkeypatch.setattr(operations, "call_interface_method", call)
+    socket = await connect(client)
+    args = {
+        "device": "SERIAL",
+        "interface": "intercom",
+        "method": "get_configuration",
+        "values": {"include_image_file": "true"},
+    }
+    reply = await command(socket, type="device/method-read", **args)
+    assert reply["result"] == wire_results["device/method-read"]
+    assert call.await_args.args[1:] == tuple(args.values())[1:]
+    assert call.await_args.kwargs == {}
+
+    call.return_value = wire_results["device/method-change"]
+    for confirmed in (True, "yes"):
+        reply = await command(
+            socket, type="device/method-change", **args, confirmed=confirmed
+        )
+        assert reply["result"] is None
+        assert call.await_args.args[1:] == tuple(args.values())[1:]
+        assert call.await_args.kwargs == {"confirmed": confirmed is True}
+
+    for wrong in (
+        {"interface": None},
+        {"method": 1},
+        {"values": None},
+        {"values": {"include_image_file": True}},
+    ):
+        for kind in ("device/method-read", "device/method-change"):
+            assert "error" in await command(socket, type=kind, **{**args, **wrong})
+    assert call.await_count == 3
     await socket.close()
 
 

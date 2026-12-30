@@ -543,6 +543,7 @@ class AxisApp extends LitElement {
       this.state.status === "reconnecting" && status === "connected";
     this.state.status = status;
     this.updates.connectionChanged(status === "connected");
+    if (status !== "connected") this.interfaces.methods.interrupted();
     this.state.error =
       status === "denied"
         ? "Open the private URL printed by the running server."

@@ -451,9 +451,18 @@ def _argument_value(
     ``previous`` holds the arguments already given, so a pattern choice can
     follow the chosen function.
     """
-    if parameter.name == "interface":
+    methods = operations.interface_methods(previous[-1]) if previous else {}
+    if parameter.name == "interface" and not isinstance(parameter.type, click.Choice):
         value = _choose_interface(runtime, runtime.device(None))
         if value is None:
+            raise click.Abort
+    elif parameter.name == "method" and methods:
+        value = _choose_listed(
+            "method",
+            list(methods),
+            [method.description.partition("\n")[0] for method in methods.values()],
+        )
+        if value is None and parameter.required:
             raise click.Abort
     elif _is_siren_config(command) and parameter.name in {
         "function",
@@ -491,6 +500,15 @@ def _argument_value(
     return value
 
 
+def _named_values() -> list[str]:
+    """Ask for one NAME=VALUE at a time, since a value can have commas in it."""
+    click.echo("Optional: one NAME=VALUE at a time; Enter goes on.")
+    values = []
+    while value := click.prompt("NAME=VALUE", default="").strip():
+        values.append(value)
+    return values
+
+
 def _several_values(parameter: click.Argument | click.Option) -> list[str]:
     """Ask for any number of values, which may be none."""
     click.echo("Optional: separate several values with commas; Enter skips.")
@@ -499,6 +517,20 @@ def _several_values(parameter: click.Argument | click.Option) -> list[str]:
     label = getattr(parameter, "help", None) or name.capitalize()
     answer = click.prompt(label, default="")
     return [item.strip() for item in answer.split(",") if item.strip()]
+
+
+def _argument_values(
+    runtime: Runtime,
+    command: click.Command,
+    parameter: click.Argument,
+    previous: list[str],
+) -> list[str]:
+    """Ask for what an argument takes: one value, several, or none if it is optional."""
+    if parameter.nargs == -1:
+        named = "NAME=VALUE" in (parameter.metavar or "")
+        return _named_values() if named else _several_values(parameter)
+    value = _argument_value(runtime, command, parameter, previous)
+    return [] if value is None else [str(value)]
 
 
 def guided_arguments(
@@ -560,11 +592,7 @@ def guided_arguments(
         ):
             click.echo(f"Allowed values: {', '.join(map(str, parameter.type.choices))}")
         if isinstance(parameter, click.Argument):
-            if parameter.nargs == -1:
-                args.extend(_several_values(parameter))
-                continue
-            value = _argument_value(runtime, command, parameter, args)
-            args.append(str(value))
+            args.extend(_argument_values(runtime, command, parameter, args))
             continue
         if not isinstance(parameter, click.Option):
             continue

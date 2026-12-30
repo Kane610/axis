@@ -25,6 +25,7 @@ import type {
   InterfacesState,
 } from "./interface-state";
 import { FirmwareController } from "./interface-firmware";
+import { InterfaceMethodsController } from "./interface-methods";
 import { MdnsSdController } from "./interface-mdnssd";
 import { PirController } from "./interface-pir";
 import { EMPTY_SIREN_DRAFT, SirenController } from "./interface-siren";
@@ -179,6 +180,7 @@ export class InterfacesController implements InterfaceContext {
   readonly siren: SirenController;
   readonly sirenConfig: SirenConfigController;
   readonly firmware: FirmwareController;
+  readonly methods: InterfaceMethodsController;
 
   /** Replaced, never changed in place, so assigning it re-renders. */
   state: InterfacesState = {
@@ -258,6 +260,7 @@ export class InterfacesController implements InterfaceContext {
     this.siren = new SirenController(this);
     this.sirenConfig = new SirenConfigController(this);
     this.firmware = new FirmwareController(this);
+    this.methods = new InterfaceMethodsController(this);
   }
 
   update(patch: Partial<InterfacesState>): void {
@@ -267,6 +270,8 @@ export class InterfacesController implements InterfaceContext {
       ("selected" in patch && patch.selected !== this.state.selected)
     ) {
       this.configurationResourceRequest.cancel();
+      this.methods.reset();
+      this.methods.search = "";
       reset = {
         eventTopic: null,
         eventSearch: "",
@@ -319,6 +324,12 @@ export class InterfacesController implements InterfaceContext {
         "axis-dialog.interface-details",
       )
       ?.syncOpen(active);
+    this.host
+      .root()
+      .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
+        "axis-dialog.interface-method",
+      )
+      ?.syncOpen(active && this.methods.method !== null);
     this.host
       .root()
       .querySelector<HTMLElementTagNameMap["axis-dialog"]>(
@@ -462,6 +473,7 @@ export class InterfacesController implements InterfaceContext {
     this.host.state.deviceView =
       this.host.state.deviceView === "APIs" ? "APIs" : "Interfaces";
     this.update({ selected: name, detailsOpen: true });
+    void this.methods.describe(name);
     const key = this.readKey(name);
     if (!refresh && this.views.pending(serial, key)) return;
     if (

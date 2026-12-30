@@ -86,6 +86,52 @@ async def test_live_events_stop_and_disconnect(
     await asyncio.wait_for(stopped.wait(), 1)
 
 
+async def test_a_method_is_followed_as_events_are(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same stream has what a method follows, until the client stops it."""
+    stopped = asyncio.Event()
+
+    async def follow(
+        record: DeviceRecord,
+        interface: str,
+        method: str,
+        values: dict[str, str],
+        emit: Callable[[object], None],
+        *,
+        on_ready: Callable[[], None],
+    ) -> None:
+        assert (record.serial, interface, method) == ("SERIAL", "intercom", "subscribe")
+        on_ready()
+        emit(values)
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    monkeypatch.setattr(operations, "follow_interface_method", follow)
+    socket = await connect(client)
+    start = {
+        "type": "device/events-start",
+        "device": "SERIAL",
+        "interface": "intercom",
+        "method": "subscribe",
+    }
+    await socket.send_json({**start, "id": 10, "values": {"topics": "a"}})
+    assert (await socket.receive_json())["type"] == "events/ready"
+    assert await socket.receive_json() == {
+        "id": 10,
+        "type": "events/event",
+        "result": {"topics": "a"},
+    }
+    await socket.send_json({"id": 11, "type": "device/events-stop", "stream": 10})
+    assert await socket.receive_json() == {"id": 11, "result": None}
+    assert stopped.is_set()
+    await socket.send_json({**start, "id": 12})
+    assert "invalid event stream" in (await socket.receive_json())["error"]["message"]
+    await socket.close()
+
+
 @pytest.mark.parametrize("failure", ["ended", "connection", "login", "unexpected"])
 async def test_live_events_report_stream_failures(
     registry: DeviceRegistry, monkeypatch: pytest.MonkeyPatch, failure: str

@@ -81,6 +81,10 @@ _axis_completion
         ("axis api li", "2", "list"),
         ("axis events listen --stream-mode e", "4", "event"),
         ("axis api list --d", "3", "--device"),
+        ("axis api methods int", "3", "intercom"),
+        ("axis api methods intercom reg", "4", "register_reader"),
+        ("axis api call intercom update_configuration pres", "5", "presence_timeout="),
+        ("axis api call intercom vanish pres", "5", ""),
     ],
 )
 def test_completion_protocol(words: str, index: str, expected: str) -> None:

@@ -8,6 +8,7 @@ to: ``DEVICE_COMMANDS`` for reading or changing one saved device,
 """
 
 import asyncio
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -186,6 +187,16 @@ async def _clear_device_requests(request: _Request) -> object:
     return None
 
 
+async def _interface_methods(request: _Request) -> object:
+    """Describe the methods that can be called, without contacting a device."""
+    interface = request.message.get("interface")
+    if not isinstance(interface, str):
+        raise ValueError
+    return [
+        asdict(method) for method in operations.interface_methods(interface).values()
+    ]
+
+
 UNKNOWN = _Command(_reject)
 
 SERVER_COMMANDS = {
@@ -213,6 +224,7 @@ SERVER_COMMANDS = {
     "devices/test-connection": _Command(
         _save_discovered, connection_message=CHECK_CONNECTION_SETTINGS
     ),
+    "interface/methods": _Command(_interface_methods),
     "server/browse-folders": _Command(
         _browse_server_folders, "Browsing the folder timed out. Try again."
     ),
