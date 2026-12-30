@@ -141,30 +141,6 @@ def transport(request: pytest.FixtureRequest) -> Transport:
             True,
         ),
         (
-            EventTopic.INTERCOM_CALL_STATE,
-            {},
-            {"ContactId": "reception", "CallState": "Idle", "CallId": "7"},
-            "",
-            CallState.IDLE,
-            False,
-        ),
-        (
-            EventTopic.INTERCOM_CALL_STATE,
-            {},
-            {"ContactId": "reception", "CallState": "Calling", "CallId": "7"},
-            "",
-            CallState.CALLING,
-            True,
-        ),
-        (
-            EventTopic.INTERCOM_CALL_SESSION,
-            {},
-            {"ContactId": "reception", "CallId": "7", "State": "Active"},
-            "",
-            "Active",
-            True,
-        ),
-        (
             EventTopic.INTERCOM_INCOMING_VIDEO,
             {},
             {"CallId": "7", "VideoRelay": "1"},
@@ -228,7 +204,7 @@ def transport(request: pytest.FixtureRequest) -> Transport:
             "04A1B2C3",
             True,
         ),
-        (EventTopic.INTERCOM_RFID_UART, {}, {}, "", "", False),
+        (EventTopic.INTERCOM_RFID_UART, {}, {"UARTbusy": "0"}, "", "0", False),
         (
             EventTopic.INTERCOM_ENTRY_LIST_GRANTED,
             {},
@@ -280,6 +256,38 @@ def test_events(
         assert event.topic_base is topic
         assert (event.id, event.state, event.is_tripped) == (source_id, state, active)
         assert event.values == data
+
+
+@pytest.mark.parametrize(
+    ("state", "reason", "active"),
+    [
+        ("Calling", "Initiated", True),
+        ("Active", "AcceptedByRemote", True),
+        ("Idle", "Terminated", False),
+    ],
+)
+def test_call_from_the_button_of_a_real_intercom(
+    transport: Transport, state: str, reason: str, active: bool
+) -> None:
+    """Both events of a call have states and reasons that the library has names for."""
+    call = {
+        "CallId": "Origin-Callfork|Button|default.CallButtonRule|UnknownCallId|Out",
+        "CallStateChangeReason": reason,
+        "ContactId": "default.CallButtonRule",
+    }
+    button = {"InteractionElement": "Primary/CallButton", "TriggerSource": "Button"}
+    for topic, data in (
+        (EventTopic.INTERCOM_CALL_STATE, {**call, **button, "CallState": state}),
+        (
+            EventTopic.INTERCOM_CALL_SESSION,
+            {**call, "Direction": "Out", "State": state},
+        ),
+    ):
+        event = Event.decode(transport(topic.value, {}, data))
+        assert (event.id, event.state, event.is_tripped) == ("", state, active)
+        assert event.values == data
+    assert CallState(state) is not CallState.UNKNOWN
+    assert CallStateChangeReason(reason) is not CallStateChangeReason.UNKNOWN
 
 
 @pytest.fixture

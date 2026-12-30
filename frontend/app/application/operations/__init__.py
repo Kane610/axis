@@ -54,6 +54,11 @@ from app.application.operations.firmware import (
     read_firmware,
     upgrade_firmware,
 )
+from app.application.operations.interface_methods import (
+    call_interface_method,
+    follow_interface_method,
+    interface_methods,
+)
 from app.application.operations.interfaces import (
     list_apis,
     list_interfaces,
@@ -106,6 +111,7 @@ __all__ = [
     "application_support",
     "application_updates",
     "apply_account_change",
+    "call_interface_method",
     "change_account",
     "change_siren_light_profile_function",
     "change_siren_light_task",
@@ -113,10 +119,12 @@ __all__ = [
     "control_application",
     "discover_mdnssd",
     "firmware_action",
+    "follow_interface_method",
     "health",
     "identify",
     "install_application",
     "install_catalog_application",
+    "interface_methods",
     "list_accounts",
     "list_apis",
     "list_applications",

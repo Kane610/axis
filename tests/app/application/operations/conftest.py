@@ -62,9 +62,11 @@ def real_device() -> AxisDevice:
 
     It is never used to send requests.
     """
-    return AxisDevice(
+    device = AxisDevice(
         Configuration(MagicMock(), "camera.local", username="root", password="unused")
     )
+    device.vapix.interfaces()  # Creates the handlers that wait for their first use.
+    return device
 
 
 @pytest.fixture

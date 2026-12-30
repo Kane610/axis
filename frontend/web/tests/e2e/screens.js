@@ -3,7 +3,21 @@
  * server that answers any command with the sample data below. screens.spec.js
  * checks them all; add a new view or dialog to SCREENS when the client gets one.
  */
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+
+/** The examples of answers that the unit tests and the server's tests use. */
+const wire = JSON.parse(
+  readFileSync(new URL("../fixtures/websocket.json", import.meta.url), "utf8"),
+);
+/** More methods than fit on one screen. */
+const methods = [
+  ...wire["interface/methods"],
+  ...Array.from({ length: 9 }, (_, index) => ({
+    ...wire["interface/methods"][0],
+    name: `get_sample_${index}`,
+  })),
+];
 
 const device = (serial, alias, model, host) => ({
   serial,
@@ -243,6 +257,7 @@ const READS = {
       data: { items: [item("active", true)] },
     },
   },
+  intercom: { 0: wire["device/method-read"] },
   io_port_management: {
     1: {
       id: "1",
@@ -560,6 +575,7 @@ const ANSWERS = {
     ),
     named("event_instances"),
     named("firmware_management", { api_id: "fwmgr", api_version: "1.4" }),
+    named("intercom", { api_id: "intercom-api", api_version: "1.0" }),
     named("io_port_management"),
     named("light_control", { api_id: "light-control", api_version: "1.1" }),
     named("param_cgi"),
@@ -578,6 +594,8 @@ const ANSWERS = {
       device_services: [{ name: "_http._tcp", port: 80, txt: "" }],
     },
   ],
+  "device/method-change": 60,
+  "device/method-read": wire["device/method-read"],
   "device/probe": { data: { apiVersions: ["1.0"] } },
   "device/read": (message) => READS[message.name],
   "device/requests": [request, { ...request, status: 503, response: "" }],
@@ -599,6 +617,8 @@ const ANSWERS = {
     })),
     error: "",
   },
+  "interface/methods": (message) =>
+    message.interface === "intercom" ? methods : [],
   "updates/progress": batch(),
   "server/browse-folders": {
     path: "/srv",
@@ -646,11 +666,16 @@ export async function openSample(page, answers = {}) {
       const { id, type } = message;
       if (type === "device/events-start") {
         send({ id, type: "events/ready" });
-        for (const result of [
-          event("0", "1", "supported"),
-          event("1", "0", "unsupported"),
-          event("0", "0", "supported"),
-        ])
+        for (const result of message.method
+          ? [
+              { event: event("Internal", "1234", "supported"), timestamp: "" },
+              { method: "SetUiFeedback", arguments: { text: "Welcome" } },
+            ]
+          : [
+              event("0", "1", "supported"),
+              event("1", "0", "unsupported"),
+              event("0", "0", "supported"),
+            ])
           send({ id, type: "events/event", result });
         return;
       }
@@ -693,6 +718,12 @@ const openInterface = async (page, name) => {
   await openView(page, "Interfaces");
   await top(page).locator(`axis-button[data-interface="${name}"]`).click();
   await page.locator("axis-dialog.interface-details dialog[open]").waitFor();
+};
+/** Open one of the intercom's methods. */
+export const openMethod = async (page, name) => {
+  await openInterface(page, "intercom");
+  await row(page, name);
+  await page.locator("axis-dialog.interface-method dialog[open]").waitFor();
 };
 const openSettings = async (page, group) => {
   await page.getByRole("button", { name: "Server settings" }).click();
@@ -845,6 +876,49 @@ export const SCREENS = [
     "interface, failed read",
     (page) => openInterface(page, "light_control"),
     { "device/read": fail("Cannot reach the device.") },
+  ],
+  ["interface with methods", (page) => openInterface(page, "intercom")],
+  [
+    "method that changes what the device has",
+    (page) => openMethod(page, "update_configuration"),
+  ],
+  [
+    "method, failed read",
+    (page) => openMethod(page, "update_configuration"),
+    { "device/method-read": fail("Cannot reach the device.") },
+  ],
+  [
+    "method confirmation",
+    async (page) => {
+      await openMethod(page, "update_configuration");
+      await top(page).getByLabel("presence_timeout").fill("20");
+      for (const group of await top(page).locator("summary").all())
+        if (!(await group.innerText()).startsWith("configuration"))
+          await group.click();
+      await top(page).getByLabel("password").fill("secret");
+      await press(page, "Call method");
+    },
+  ],
+  [
+    "method with a result",
+    async (page) => {
+      await openMethod(page, "register_reader");
+      await top(page)
+        .getByLabel("reader_id", { exact: false })
+        .first()
+        .fill("app");
+      await press(page, "Call method");
+      await press(page, "Confirm call");
+      await top(page).getByRole("heading", { name: "Result" }).waitFor();
+    },
+  ],
+  [
+    "method that is followed",
+    async (page) => {
+      await openMethod(page, "subscribe_websocket");
+      await press(page, "Follow");
+      await top(page).locator(".log summary").first().click();
+    },
   ],
   ["temperatures", (page) => openInterface(page, "temperature_control")],
   [

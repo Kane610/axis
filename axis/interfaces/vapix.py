@@ -3,14 +3,17 @@
 import asyncio
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import cached_property
 import logging
 import re
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal
 
 import aiohttp
 import orjson
 
 from ..errors import (
+    ERRORS,
     ApiError,
     AxisException,
     Forbidden,
@@ -22,7 +25,7 @@ from ..errors import (
     Unauthorized,
     raise_error,
 )
-from ..models.api import raise_reported_error
+from ..models.api import raise_reported_error, raise_reported_fault
 from ..models.configuration import AuthScheme
 from ..models.pwdgrp_cgi import SecondaryGroup
 from .api_discovery import ApiDiscoveryHandler
@@ -66,6 +69,7 @@ if TYPE_CHECKING:
     from ..device import AxisDevice
     from ..models.api import ApiRequest
     from ..models.stream_profile import StreamProfile
+    from .intercom import IntercomHandler
 
 LOGGER = logging.getLogger(__name__)
 
@@ -126,6 +130,7 @@ def _redact_body(body: bytes | None) -> bytes | None:
 
 
 TIME_OUT = 15
+WEBSOCKET_HEARTBEAT = 15
 
 
 @contextmanager
@@ -146,6 +151,18 @@ def _request_errors() -> Iterator[None]:
         raise RequestError(message) from err
 
 
+@contextmanager
+def _handshake_errors() -> Iterator[None]:
+    """Raise a WebSocket that is refused as the HTTP error that it is."""
+    try:
+        yield
+    except aiohttp.WSServerHandshakeError as err:
+        if err.status >= 400:
+            raise_error(err.status)
+        message = "The device did not open a WebSocket."
+        raise ResponseError(message) from err
+
+
 class UploadDigestError(ResponseError):
     """The device requires digest authentication that cannot stream a package."""
 
@@ -164,6 +181,20 @@ class _StreamingDigestAuthMiddleware(aiohttp.DigestAuthMiddleware):
                     raise UploadDigestError(msg)
                 self._challenge["qop"] = "auth"
         return await super()._encode(method, url, body)
+
+    async def websocket_login(self, url: str) -> str | None:
+        """Return the login for a WebSocket, or None before the first challenge."""
+        address: Any = url  # Only its path is used
+        return await self._encode("GET", address, b"") if self._challenge else None
+
+    def accept_challenge(self, refused: aiohttp.WSServerHandshakeError) -> bool:
+        """Keep the challenge of a refused WebSocket, and return whether it has one."""
+        response: Any = SimpleNamespace(
+            status=refused.status,
+            headers=refused.headers or {},
+            url=refused.request_info.url,
+        )
+        return self._authenticate(response)
 
 
 class InterfaceInspectionError(AxisException):
@@ -270,6 +301,16 @@ class Vapix:
         self.vmd4 = Vmd4Handler(self)
 
         self.event_instances = EventInstanceHandler(self)
+
+    # A handler that nothing reads at startup is created on first use. Only then is its
+    # module loaded, which takes a while when it has many types.
+
+    @cached_property
+    def intercom(self) -> IntercomHandler:
+        """Settings, card reader, keypad and feedback of an intercom."""
+        from .intercom import IntercomHandler  # noqa: PLC0415
+
+        return IntercomHandler(self)
 
     @property
     def firmware_version(self) -> str:
@@ -393,8 +434,11 @@ class Vapix:
         """Return all Vapix interface handlers mapped by attribute name.
 
         This is a read-only discovery helper and does not trigger initialization
-        or network requests.
+        or network requests. It creates the handlers that wait for their first use.
         """
+        for name, attribute in vars(Vapix).items():
+            if isinstance(attribute, cached_property):
+                getattr(self, name)
         handlers = {
             name: value
             for name, value in vars(self).items()
@@ -812,6 +856,9 @@ class Vapix:
                 )
 
             LOGGER.debug("status=%s headers=%s", status_code, response_headers)
+            # Callers act on the statuses that have an error of their own.
+            if status_code not in ERRORS:
+                raise_reported_fault(response_content)
             raise_error(status_code)
 
         if not allow_redirects and status_code >= 300:
@@ -926,6 +973,54 @@ class Vapix:
                 request_timeout=2,
                 allow_redirects=False,
             )
+
+    async def open_websocket(
+        self, path: str, message: str
+    ) -> aiohttp.ClientWebSocketResponse:
+        """Open a WebSocket on the device, and send what is asked for on it.
+
+        The caller closes it. It is signed in as the device's requests are. aiohttp
+        does not run the middleware that does that when it opens a WebSocket, so the
+        login that the device asks for is answered here, once.
+        """
+        url = self.device.config.url + path
+        with _request_errors(), _handshake_errors():
+            try:
+                socket = await self._connect_websocket(url)
+            except aiohttp.WSServerHandshakeError as err:
+                if err.status != 401 or not self._accept_challenge(err):
+                    raise
+                socket = await self._connect_websocket(url)
+            try:
+                await socket.send_str(message)
+            except aiohttp.ClientError:
+                await socket.close()
+                raise
+            return socket
+
+    async def _connect_websocket(self, url: str) -> aiohttp.ClientWebSocketResponse:
+        """Open a WebSocket with the login that is known, if there is one."""
+        login = self.auth
+        if login is None and self._aiohttp_digest_middleware is not None:
+            login = await self._aiohttp_digest_middleware.websocket_login(url)
+        async with asyncio.timeout(TIME_OUT):
+            return await self.device.config.session.ws_connect(
+                url,
+                headers={"Authorization": login} if login else None,
+                heartbeat=WEBSOCKET_HEARTBEAT,
+                ssl=self.device.config.verify_ssl,
+            )
+
+    def _accept_challenge(self, refused: aiohttp.WSServerHandshakeError) -> bool:
+        """Prepare the login that the device asks for, and return whether it can be."""
+        digest = self._aiohttp_digest_middleware
+        if digest is not None and digest.accept_challenge(refused):
+            return True
+        if self._should_retry_with_basic(dict(refused.headers or {}), True):
+            self.auth = self._basic_auth_header()
+            self._aiohttp_digest_middleware = None
+            return True
+        return False
 
     async def upload_multipart(
         self,

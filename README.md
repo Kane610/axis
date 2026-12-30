@@ -124,14 +124,15 @@ them, such as the other party of a call:
 | `CALL_DTMF` | The call in which a code was entered; `event.id` is the DTMF event |
 | `CALL_NETWORK_QUALITY` | The device's `WarningLevel` for a call |
 | `CALL_INCOMING_VIDEO`, `INTERCOM_INCOMING_VIDEO` | The device's `VideoRelay` for a call |
-| `INTERCOM_CALL_STATE`, `INTERCOM_CALL_SESSION` | The state of a call, with the contact in `event.values` |
-| `INTERCOM_MAIN_STATE` | A `MainState`: idle, keying, or in conversation, with `Presence` in `event.values` |
+| `INTERCOM_CALL_STATE`, `INTERCOM_CALL_SESSION` | A `CallState`, with the contact and the reason in `event.values`. The first also has `TriggerSource`, which is `Button` for the call button |
+| `INTERCOM_MAIN_STATE` | A `MainState`: idle, keying, or in conversation, which starts when a call is made, with `Presence` in `event.values` |
 | `INTERCOM_KEYPAD_STATE` | A `KeypadState`: what the keypad waits for |
 | `INTERCOM_KEY_PIN` | The code that was entered |
 | `INTERCOM_RFID`, `INTERCOM_RFID_LONG` | The ID of a card, and of a card that is held longer, with its number and type in `event.values` |
 | `INTERCOM_ENTRY_LIST_GRANTED`, `_DENIED`, `_CUSTOM` | The ID of the credential in the entry list |
 | `INTERCOM_DOOR_STATE` | `0` or `1` |
-| `INTERCOM_CONFIGURATION_CHANGED`, `INTERCOM_RFID_UART` | None; the event itself is the message |
+| `INTERCOM_RFID_UART` | The device's `UARTbusy`, `0` when it is not |
+| `INTERCOM_CONFIGURATION_CHANGED` | None; the event itself is the message |
 
 The device leaves codes, card IDs and card numbers empty in its events, unless
 `SensitivePINEventEnabled` and `SensitiveRFIDEventEnabled` are on in its intercom
@@ -162,7 +163,82 @@ No call comes if the button is turned off or has nobody to call. The topics and
 their values come from the event declarations of a real intercom and from the
 [Call service](https://developer.axis.com/vapix/intercom/call-service-api/) and
 [Intercom service](https://developer.axis.com/vapix/intercom/intercom-service/)
-documentation. No call has been followed on a real device yet.
+documentation. A call from the button of a real intercom gave the states calling,
+active and idle in `INTERCOM_CALL_STATE` and `INTERCOM_CALL_SESSION`. The other
+events of a call have not been followed on a real device yet.
+
+### Intercom service
+
+`device.vapix.intercom` has every method of the
+[Intercom service](https://developer.axis.com/vapix/intercom/intercom-service/):
+the settings of an intercom and its card reader, the cards and keys that were
+used last, registered readers, a door controller, and the lights, sounds and
+pictures that a visitor gets.
+
+```python
+from axis.models.intercom import (
+    CardReaderConfiguration,
+    Configuration,
+    PinConfiguration,
+    UIHighLevelFeedback,
+)
+
+intercom = device.vapix.intercom
+configuration = await intercom.get_configuration()
+
+# Change two settings and leave the others as they are.
+await intercom.update_configuration(
+    Configuration(
+        presence_timeout=20,
+        card_reader_configuration=CardReaderConfiguration(
+            pin_configuration=PinConfiguration(pin_length=6)
+        ),
+    )
+)
+await intercom.set_ui_feedback(highlevel_feedbacks=[UIHighLevelFeedback.ACCESS_GRANTED])
+```
+
+- Nothing is read when the device is initialized. Each method contacts the device,
+  and `intercom.supported` tells whether the device lists the service.
+- The module is loaded when `vapix.intercom` is used for the first time, which takes
+  about 25 ms, once. To have that done before an event loop runs, import the types that
+  you use at the top of your file, as above. `ApiId.INTERCOM in vapix.api_discovery`
+  asks whether a device lists the service without loading anything.
+- A field that is `None` was not sent by the device, or is left out of a call. A
+  field that the library does not know is in `other`, and is sent back. A real
+  intercom has some that Axis does not document, such as `EntryListConfiguration`.
+- The objects cannot be changed. Make a changed copy with `dataclasses.replace`, or
+  a new one with only the settings to change, as above.
+- Texts are as the device writes them. The type of a field names the enumeration of
+  the values that Axis documents, and `get_service_capabilities()` tells which of
+  them the device supports.
+- `await intercom.update()` keeps the settings in `intercom["0"]`, as for other
+  interfaces, and tells those who subscribe to them.
+- A refused call raises `ApiError` with the device's code, such as
+  `ter:InvalidArgVal`, and its reason.
+- `inject_tag()` and `inject_key_sequence()` act as a card and as key presses, so
+  they can open a door or make a call. They are sent once, as is every method that
+  changes something.
+
+The service has a WebSocket of its own. It sends the same events as the ordinary
+event stream, with the time that `get_tag()` and `get_last_key_sequence()` take,
+and it also tells when somebody calls the service:
+
+```python
+async with intercom.subscribe_websocket(
+    topics=[EventTopic.INTERCOM_RFID], functions=["SetUiFeedback"]
+) as notifications:
+    async for notification in notifications:
+        print(notification)
+```
+
+Without `topics` and `functions` it follows all events of an intercom, and all calls
+that change it or make it do something.
+
+Reading the settings and following events have been tried on a real intercom. The
+other methods follow the documentation only. It does not say how the WebSocket is
+signed in to: the library uses the same login as for the device's other addresses,
+which that intercom accepted.
 
 ### Firmware management
 
@@ -829,6 +905,13 @@ mode; and the stored profiles with Start and Stop, their functions'
 intensity and beam shape, and forms that add a profile or a function to one.
 Removing a profile or one of its functions asks first. Every change reads the
 configuration again.
+The intercom modal lists the methods of the [Intercom service](#intercom-service).
+Choose one to see what it does and each value that it takes, by the library's names.
+A method that changes settings starts from what the device has, sends only what you
+change, and asks first, with the values before and after. The result shows as the
+library returns it. `subscribe_websocket` shows events, and the calls that others make
+to the service, while its dialog is open. A password is never shown, and the device
+keeps the one it has unless you type another.
 The legacy I/O port modal lets you edit the reported port configuration,
 including input and output settings. Direction and usage can be changed only
 when the port reports that it is configurable. Saving verifies the device and
@@ -1101,7 +1184,7 @@ shell startup. The library alone does not install the `axis` command, and
 axis
 axis devices list|add|discover|alias|remove|credentials
 axis device health
-axis api list|interfaces|read|probe|documentation|browse
+axis api list|interfaces|read|methods|call|probe|documentation|browse
 axis params show
 axis events list|listen
 axis accounts list|create|update|delete
@@ -1396,6 +1479,40 @@ axis siren-config start-profile Night --device strobe --yes
 axis siren-config stop --all --device strobe
 ```
 
+### Methods of an interface
+
+`axis api call` calls a method that the library has, with the library's own names.
+So far the interfaces are `intercom`, the [Intercom service](#intercom-service).
+`axis api methods` lists what can be called, and describes what a method does and
+each value that it takes, without contacting a device:
+
+```bash
+axis api methods intercom
+axis api methods intercom update_configuration
+axis api call intercom get_configuration --json --device front-door > settings.json
+axis api call intercom update_configuration presence_timeout=20 pin_length=6 --device front-door
+axis api call intercom set_configuration configuration=@settings.json --device front-door
+axis api call intercom probe_ip_access_configuration configuration.address=controller.local \
+  username=intercom password=@password.txt --device front-door
+axis api call intercom set_ui_feedback highlevel_feedbacks=AccessGranted text=Welcome \
+  'led_feedbacks=[{"led": "stripe", "value_on": "green"}]' --device front-door
+axis api call intercom subscribe_websocket --device front-door
+```
+
+- A value is `NAME=VALUE`. The last part of a name is enough when only one value has
+  it, and completion suggests the shortest one. Several texts are separated by
+  commas, objects are JSON, and `NAME=@FILE` takes a value from a file, so a password
+  does not end up in the shell's history.
+- A method that starts with `get_` only reads the device, and one that starts with
+  `subscribe_` prints what it follows until Ctrl-C. Any other one asks first, or needs
+  `--yes` in scripts, and is sent once to the saved device. If its answer is lost, the
+  outcome is reported as unknown: read the device before trying again.
+- Only passwords are hidden in what is shown, as `[redacted]`. Settings that were
+  read with `--json` can be edited and written again: a hidden password is left out,
+  so the device keeps the one that it has.
+- The device decides what it accepts, and its reason for refusing is shown.
+- `inject_tag` and `inject_key_sequence` can open a door or make a call.
+
 ### Applications on your devices
 
 `axis applications list` reads the installed applications (ACAPs) on all saved
@@ -1525,6 +1642,12 @@ Vapix initialization is phase-based and driven by handler metadata:
 - `APPLICATION`: handlers initialized after applications are loaded.
 
 Handlers declare phase membership through `handler_groups` and may customize phase eligibility through `should_initialize_in_group`.
+
+A handler that nothing reads at startup can wait for its first use, as
+`vapix.intercom` does: only then is it created and its module loaded, so that an
+application does not load what its devices do not have. It is used as any other
+handler. `vapix.interfaces()` lists it, and creates it for that.
+
 The applications handler recognizes the `application` API Discovery entry or,
 for older devices, the `Properties.EmbeddedDevelopment.Version` parameter.
 
@@ -1582,6 +1705,11 @@ as "cannot connect" keeps doing so. A `ServerError` is often temporary: retry
 later rather than asking for new credentials. A status without its own class
 raises `HttpError`; read `.status` for the code. `.status` is None when the
 library raises one of these classes with a message instead of a status.
+
+An `ApiError` has the device's own code, which is a number for most APIs. The
+Intercom service refuses a call with HTTP 400 and text codes, from the kind of
+fault to exactly what was wrong. That is an `ApiError` as well, with the most exact
+code, such as `ter:InvalidArgVal`. An HTTP status with a class of its own keeps it.
 
 ## Event Instance Model Notes
 

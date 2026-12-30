@@ -30,7 +30,9 @@ import type {
   SaveDevice,
   ServerSettings,
   ConfigurationResource,
+  InterfaceMethod,
   MdnsSdDiscoveredDevice,
+  MethodCall,
   SirenConfigAction,
   SirenConfigResult,
   SirenStart,
@@ -53,6 +55,10 @@ type Commands = {
   "devices/discover": {
     args: { stream: true };
     result: DiscoveredDevice[];
+  };
+  "interface/methods": {
+    args: { interface: string };
+    result: InterfaceMethod[];
   };
   "server/settings": { args: Record<string, never>; result: ServerSettings };
   "server/cache-clear": {
@@ -242,6 +248,14 @@ type Commands = {
       confirmed: true;
     };
     result: null;
+  };
+  "device/method-change": {
+    args: { device: string; confirmed: true } & MethodCall;
+    result: unknown;
+  };
+  "device/method-read": {
+    args: { device: string } & MethodCall;
+    result: unknown;
   };
   "device/restart": { args: { device: string; confirmed: true }; result: null };
   "device/siren-start": {
@@ -510,7 +524,12 @@ export class AxisConnection {
     this.pending.clear();
   }
 
-  startEvents(device: string, handlers: EventStreamHandlers): void {
+  /** Follow a device's events, or what a method of an interface follows. */
+  startEvents(
+    device: string,
+    handlers: EventStreamHandlers,
+    call?: MethodCall,
+  ): void {
     this.stopEvents();
     const socket = this.socket;
     if (socket?.readyState !== WebSocket.OPEN || !this.connected) {
@@ -519,7 +538,9 @@ export class AxisConnection {
     }
     const id = ++this.nextId;
     this.eventStream = { ...handlers, id };
-    socket.send(JSON.stringify({ id, type: "device/events-start", device }));
+    socket.send(
+      JSON.stringify({ id, type: "device/events-start", device, ...call }),
+    );
   }
 
   stopEvents(): void {
@@ -784,7 +805,9 @@ export class AxisConnection {
                                 ? "Stop outcome is unknown. Refresh the siren status before trying again."
                                 : type === "device/siren-config"
                                   ? "Siren and light change outcome is unknown. Refresh the configuration before trying again."
-                                  : undefined;
+                                  : type === "device/method-change"
+                                    ? "The outcome of the change is unknown. Refresh before trying again."
+                                    : undefined;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id);
