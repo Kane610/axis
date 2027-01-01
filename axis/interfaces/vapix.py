@@ -41,6 +41,7 @@ from .device_configuration.device_configuration_handler import (
 )
 from .events.event_instances import EventInstanceHandler
 from .firmware_management import FirmwareManagementHandler
+from .io_light_control import IoLightControlHandler
 from .light_control import LightHandler
 from .mqtt import MqttClientHandler
 from .parameters.param_cgi import Params
@@ -258,6 +259,7 @@ class Vapix:
         self.view_areas = ViewAreaHandler(self)
 
         self.port_cgi = Ports(self)
+        self.io_light_control = IoLightControlHandler(self)
         self.ptz = PtzControl(self)
         self.restart_cgi = RestartHandler(self)
         self.virtual_input = VirtualInputHandler(self)

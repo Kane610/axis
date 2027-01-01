@@ -63,6 +63,11 @@ from axis.models.firmware_management import (
     SupportedVersionsRequest,
     SupportedVersionsResponse,
 )
+from axis.models.io_light_control import (
+    GetIoLightIntensityRequest,
+    GetIoLightIntensityResponse,
+    SetIoLightIntensityRequest,
+)
 from axis.models.light_control import (
     GetCurrentAngleOfIlluminationRequest,
     GetCurrentAngleOfIlluminationResponse,
@@ -195,6 +200,7 @@ from axis.models.virtual_input import (
         (GetManualIntensityRequest, GetManualIntensityResponse),
         (GetIndividualIntensityRequest, GetIndividualIntensityResponse),
         (GetCurrentIntensityRequest, GetCurrentIntensityResponse),
+        (GetIoLightIntensityRequest, GetIoLightIntensityResponse),
         (
             GetValidAngleOfIlluminationRequest,
             GetValidAngleOfIlluminationResponse,
@@ -259,6 +265,7 @@ def test_request_response_type_contracts(request_cls, response_cls) -> None:
         ConfigureClientRequest,
         ConfigureEventPublicationRequest,
         DeactivateClientRequest,
+        SetIoLightIntensityRequest,
         PortActionRequest,
         PortMonitorRequest,
         SetPortsRequest,
