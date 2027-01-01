@@ -13,7 +13,10 @@ from .api_handler import ApiHandler, HandlerGroup
 
 
 class IoLightControlHandler(ApiHandler[LightControlParam]):
-    """Read lights from parameters and set their intensity through io/lightcontrol.cgi."""
+    """Read lights from parameters and set their intensity through io/lightcontrol.cgi.
+
+    Tested on an M1034-W.
+    """
 
     handler_groups = (HandlerGroup.PARAM_CGI_FALLBACK,)
 

@@ -177,7 +177,7 @@ class PropertyParam(ParamItem):
     """Whether the device advertises Light Control API support."""
 
     io_light_control: bool
-    """Whether the device only supports light control through io/lightcontrol.cgi."""
+    """Whether the device supports io/lightcontrol.cgi, also with the Light Control API."""
 
     ptz: bool
     """Whether the device supports PTZ control."""
