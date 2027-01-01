@@ -1,4 +1,4 @@
-"""Request the legacy VAPIX endpoint that sets and reads a light's intensity."""
+"""Request io/lightcontrol.cgi, which sets and reads a light's intensity."""
 
 from dataclasses import dataclass
 from typing import Self
@@ -13,7 +13,7 @@ def _action_light_id(light_id: str) -> str:
 
 
 @dataclass
-class LightIntensityRequest(ApiRequest[ApiResponse[bytes]]):
+class SetIoLightIntensityRequest(ApiRequest[ApiResponse[bytes]]):
     """Set a light's intensity through io/lightcontrol.cgi.
 
     Lights are numbered from 1 in the action, so parameter light "L0" is "L1".
@@ -37,7 +37,7 @@ class LightIntensityRequest(ApiRequest[ApiResponse[bytes]]):
 
 
 @dataclass
-class LightIntensityResponse(ApiResponse[float]):
+class GetIoLightIntensityResponse(ApiResponse[float]):
     """Current intensity in percent, from a body like "light1=39.528471"."""
 
     data: float
@@ -56,13 +56,13 @@ class LightIntensityResponse(ApiResponse[float]):
 
 
 @dataclass
-class LightIntensityCheckRequest(ApiRequest[LightIntensityResponse]):
+class GetIoLightIntensityRequest(ApiRequest[GetIoLightIntensityResponse]):
     """Read a light's current intensity through io/lightcontrol.cgi."""
 
     method = "get"
     path = "/axis-cgi/io/lightcontrol.cgi"
     content_type = "text/plain"
-    response_type = LightIntensityResponse
+    response_type = GetIoLightIntensityResponse
 
     light_id: str
 

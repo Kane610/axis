@@ -1,4 +1,4 @@
-"""Test legacy light control through io/lightcontrol.cgi."""
+"""Test I/O light control through io/lightcontrol.cgi."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ import pytest
 from axis.errors import ResponseError
 from axis.interfaces.api_handler import HandlerGroup
 from axis.models.api_discovery import ApiId
-from axis.models.light_control_cgi import (
-    LightIntensityCheckRequest,
-    LightIntensityRequest,
+from axis.models.io_light_control import (
+    GetIoLightIntensityRequest,
+    SetIoLightIntensityRequest,
 )
 from axis.models.parameters.param_cgi import ParamRequest
 
@@ -46,16 +46,16 @@ def mock_param_request(mock_api_request):
 @pytest.fixture
 def mock_intensity_request(mock_api_request):
     """Register io/lightcontrol.cgi route mock."""
-    return bind_mock_api_request(mock_api_request, LightIntensityRequest)(
+    return bind_mock_api_request(mock_api_request, SetIoLightIntensityRequest)(
         response=MockApiResponseSpec(text="")
     )
 
 
 @pytest.mark.usefixtures("mock_param_request")
-async def test_legacy_lights(mock_intensity_request, axis_device: AxisDevice) -> None:
+async def test_io_lights(mock_intensity_request, axis_device: AxisDevice) -> None:
     """Load lights during parameter initialization and set their intensity."""
     vapix = axis_device.vapix
-    lights = vapix.light_control_cgi
+    lights = vapix.io_light_control
 
     assert not lights.supported
 
@@ -82,13 +82,13 @@ async def test_set_intensity_out_of_range(
 ) -> None:
     """Reject intensities outside 0-100 without contacting the device."""
     with pytest.raises(ValueError, match="between 0 and 100"):
-        await axis_device.vapix.light_control_cgi.set_intensity("0", intensity)
+        await axis_device.vapix.io_light_control.set_intensity("0", intensity)
     assert not mock_intensity_request.called
 
 
 async def test_prefer_light_control_api(axis_device: AxisDevice) -> None:
-    """Skip legacy lights when the Light Control API is available."""
-    lights = axis_device.vapix.light_control_cgi
+    """Skip I/O lights when the Light Control API is available."""
+    lights = axis_device.vapix.io_light_control
     assert lights.should_initialize_in_group(HandlerGroup.PARAM_CGI_FALLBACK)
 
     axis_device.vapix.api_discovery._items[ApiId.LIGHT_CONTROL] = object()
@@ -98,11 +98,11 @@ async def test_prefer_light_control_api(axis_device: AxisDevice) -> None:
 
 async def test_get_intensity(mock_api_request, axis_device: AxisDevice) -> None:
     """Read the current intensity in percent."""
-    route = bind_mock_api_request(mock_api_request, LightIntensityCheckRequest)(
+    route = bind_mock_api_request(mock_api_request, GetIoLightIntensityRequest)(
         response=MockApiResponseSpec(text="light1=39.528471\r\n")
     )
 
-    intensity = await axis_device.vapix.light_control_cgi.get_intensity("0")
+    intensity = await axis_device.vapix.io_light_control.get_intensity("0")
 
     assert intensity == pytest.approx(39.528471)
     assert route.calls.last.request.url.params == {"check": "1"}
@@ -113,9 +113,9 @@ async def test_get_intensity_unexpected_response(
     mock_api_request, axis_device: AxisDevice, text: str
 ) -> None:
     """Raise on a response without an intensity value."""
-    bind_mock_api_request(mock_api_request, LightIntensityCheckRequest)(
+    bind_mock_api_request(mock_api_request, GetIoLightIntensityRequest)(
         response=MockApiResponseSpec(text=text)
     )
 
     with pytest.raises(ResponseError, match="Unexpected light intensity response"):
-        await axis_device.vapix.light_control_cgi.get_intensity("0")
+        await axis_device.vapix.io_light_control.get_intensity("0")
