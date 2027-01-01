@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.response_fixtures import VMD4_RESPONSE
+
 if TYPE_CHECKING:
     from axis.interfaces.applications.vmd4 import Vmd4Handler
 
@@ -44,7 +46,7 @@ async def test_get_configuration(aiohttp_mock_server, vmd4: Vmd4Handler):
     """A populated configuration retains its supported versions and settings."""
     await aiohttp_mock_server(
         "/local/vmd/control.cgi",
-        response=GET_CONFIGURATION_RESPONSE,
+        response=VMD4_RESPONSE,
         device=vmd4,
         capture_requests=False,
     )
@@ -88,39 +90,6 @@ GET_CONFIGURATION_EMPTY_RESPONSE = {
     },
 }
 
-
-GET_CONFIGURATION_RESPONSE = {
-    "apiVersion": "1.4",
-    "method": "getConfiguration",
-    "context": "Axis library",
-    "data": {
-        "cameras": [{"id": 1, "rotation": 0, "active": True}],
-        "configurationStatus": 2,
-        "profiles": [
-            {
-                "filters": [
-                    {"data": 1, "active": True, "type": "timeShortLivedLimit"},
-                    {"data": 5, "active": True, "type": "distanceSwayingObject"},
-                    {"data": [5, 5], "active": True, "type": "sizePercentage"},
-                ],
-                "camera": 1,
-                "triggers": [
-                    {
-                        "type": "includeArea",
-                        "data": [
-                            [-0.97, -0.97],
-                            [-0.97, 0.97],
-                            [0.97, 0.97],
-                            [0.97, -0.97],
-                        ],
-                    }
-                ],
-                "name": "Profile 1",
-                "uid": 1,
-            }
-        ],
-    },
-}
 
 GET_CONFIGURATION_RESPONSE_error = {
     "apiVersion": "1.1",

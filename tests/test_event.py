@@ -3,11 +3,13 @@
 pytest --cov-report term-missing --cov=axis.models.event tests/test_event.py
 """
 
+import pickle
 from unittest.mock import patch
 
 import pytest
 
 from axis.interfaces.event_manager import EventManager
+from axis.interfaces.events.event_manager import EventManager as PackageEventManager
 from axis.models.event import (
     Event,
     EventOperation,
@@ -15,8 +17,15 @@ from axis.models.event import (
     extract_name_value,
     traverse,
 )
+from axis.models.events.event import (
+    Event as PackageEvent,
+    EventTopic as PackageEventTopic,
+    select_source,
+)
 
 from .event_fixtures import (
+    AIR_QUALITY_ALARM_INIT,
+    AIR_QUALITY_METADATA,
     AUDIO_INIT,
     DAYNIGHT_INIT,
     FENCE_GUARD_INIT,
@@ -40,6 +49,78 @@ from .event_fixtures import (
     VMD4_ANY_CHANGE,
     VMD4_ANY_INIT,
 )
+
+
+def test_event_model_import_compatibility() -> None:
+    """Old and new event paths expose the same types and read old pickles."""
+    assert Event is PackageEvent
+    assert EventTopic is PackageEventTopic
+    assert pickle.loads(b"caxis.models.event\nEventTopic\n.") is PackageEventTopic  # noqa: S301
+    assert pickle.loads(pickle.dumps(EventTopic.PIR)) is EventTopic.PIR  # noqa: S301
+
+
+def test_event_manager_import_compatibility() -> None:
+    """Old and new event manager paths expose the same class."""
+    assert EventManager is PackageEventManager
+    assert (
+        pickle.loads(b"caxis.interfaces.event_manager\nEventManager\n.") is EventManager  # noqa: S301
+    )
+
+
+def test_all_event_subscribers_include_filtered_topics() -> None:
+    """Unfiltered subscriptions do not change normal event delivery."""
+    manager = EventManager()
+    all_events: list[Event] = []
+    normal_events: list[Event] = []
+    unsubscribe = manager.subscribe_all(all_events.append)
+    manager.subscribe(normal_events.append)
+    topics = [
+        "unrecognized/event",
+        "tns1:RuleEngine/tnsaxis:VideoMotionDetection/timer",
+        "tns1:Device/tnsaxis:Sensor/PIR",
+    ]
+    for topic in topics:
+        manager.handler({"topic": topic, "value": "1"})
+    assert [event.topic for event in all_events] == topics
+    assert [event.topic for event in normal_events] == topics[2:]
+    assert len(manager) == 2
+    unsubscribe()
+    unsubscribe()
+    manager.handler({"topic": topics[2]})
+    assert len(all_events) == 3
+    assert len(normal_events) == 2
+    assert len(manager) == 1
+
+
+def test_all_event_subscribers_decode_multiple_xml_notifications() -> None:
+    """Forward every notification in one metadata payload, not empty metadata."""
+    manager = EventManager()
+    all_events: list[Event] = []
+    normal_events: list[Event] = []
+    manager.subscribe_all(all_events.append)
+    manager.subscribe(normal_events.append)
+    notification = (
+        b"<wsnt:NotificationMessage"
+        + PIR_INIT.split(b"<wsnt:NotificationMessage", 1)[1].split(
+            b"</wsnt:NotificationMessage>", 1
+        )[0]
+        + b"</wsnt:NotificationMessage>"
+    )
+    unknown = notification.replace(
+        b"tns1:Device/tnsaxis:Sensor/PIR", b"unrecognized/event"
+    )
+    manager.handler(PIR_INIT.replace(b"</tt:Event>", unknown + b"</tt:Event>"))
+    manager.handler(FIRST_MESSAGE)
+    assert [event.topic for event in all_events] == [
+        "tns1:Device/tnsaxis:Sensor/PIR",
+        "unrecognized/event",
+    ]
+    assert [event.topic for event in normal_events] == [
+        "tns1:Device/tnsaxis:Sensor/PIR"
+    ]
+    assert Event.decode_all(b"<other/>") == []
+    assert Event.decode_all(b"<MetadataStream><Event/><Event/></MetadataStream>") == []
+    assert len(Event.decode_all(PIR_INIT)) == 1
 
 
 @pytest.mark.parametrize(
@@ -273,6 +354,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "0",
                 "type": "state",
                 "value": "0",
+                "values": {"state": "0"},
             },
         ),
         (
@@ -284,6 +366,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "0",
                 "type": "state",
                 "value": "1",
+                "values": {"state": "1"},
             },
         ),
         (
@@ -295,6 +378,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "topic": "tns1:RuleEngine/MotionRegionDetector/Motion",
                 "type": "State",
                 "value": "0",
+                "values": {"State": "0"},
             },
         ),
         (
@@ -306,6 +390,12 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "topic": "tnsaxis:Storage/Alert",
                 "type": "overall_health",
                 "value": "-3",
+                "values": {
+                    "overall_health": "-3",
+                    "alert": "0",
+                    "wear": "-3",
+                    "temperature": "-3",
+                },
             },
         ),
         (
@@ -317,6 +407,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "",
                 "type": "active",
                 "value": "0",
+                "values": {"active": "0"},
             },
         ),
         (
@@ -328,6 +419,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "",
                 "type": "active",
                 "value": "1",
+                "values": {"active": "1"},
             },
         ),
         (
@@ -339,6 +431,7 @@ def test_create_event(input: bytes, expected: tuple) -> None:
                 "source_idx": "",
                 "type": "active",
                 "value": "1",
+                "values": {"classTypes": "human", "active": "1", "objectId": "234232"},
             },
         ),
     ],
@@ -348,6 +441,49 @@ def test_parse_event_xml(input: bytes, expected: dict):
     with patch.object(Event, "_decode_from_dict") as mock_decode_from_dict:
         assert Event.decode(input)
         assert mock_decode_from_dict.call_args[0][0] == expected
+
+
+def test_decode_event_with_several_sources_and_values() -> None:
+    """Verify air quality events keep the source item and all data values."""
+    alarm = Event.decode(AIR_QUALITY_ALARM_INIT)
+    assert alarm.topic_base == EventTopic.AIR_QUALITY_ALARM
+    assert alarm.source == "source"
+    assert alarm.id == "CO2"
+    assert alarm.is_tripped is False
+
+    metadata = Event.decode(AIR_QUALITY_METADATA)
+    assert metadata.topic_base == EventTopic.AIR_QUALITY_METADATA
+    assert metadata.operation == EventOperation.UNKNOWN
+    assert metadata.id == "D6310"
+    assert metadata.values == {
+        "Humidex": "20",
+        "Humidity": "30.879999",
+        "Temperature": "21.084999",
+        "CO2": "501",
+        "PM2.5": "0.800000",
+    }
+
+
+def test_source_preference_only_applies_to_air_quality_alarm() -> None:
+    """Verify other topics with several source items keep using the first item."""
+    source = {"sensor_name": "D6310", "source": "CO2"}
+    assert select_source(EventTopic.AIR_QUALITY_ALARM, source) == ("source", "CO2")
+    assert select_source(EventTopic.AIR_QUALITY_ALARM, {"sensor_name": "D6310"}) == (
+        "sensor_name",
+        "D6310",
+    )
+    assert select_source(EventTopic.AIR_QUALITY_VAPING, source) == (
+        "sensor_name",
+        "D6310",
+    )
+
+    event = Event.decode(
+        AIR_QUALITY_ALARM_INIT.replace(
+            b"AirQualityMonitor/Alarm", b"AirQualityMonitor/Vaping"
+        )
+    )
+    assert event.source == "sensor_name"
+    assert event.id == "D6310"
 
 
 def test_unknown_event_operation():
@@ -487,6 +623,8 @@ def test_extract_name_value_with_prefer():
     name, value = extract_name_value(data, prefer="nonexistent")
     assert name == "State"
     assert value == "0"
+
+    assert extract_name_value(data) == ("State", "0")
 
 
 def test_event_manager_debug_logging(caplog) -> None:

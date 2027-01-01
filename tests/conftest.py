@@ -15,6 +15,7 @@ import pytest
 
 from axis.device import AxisDevice
 from axis.models.configuration import Configuration
+from axis.models.parameters.param_cgi import ParamRequest
 
 from tests.http_route_mock import HttpRouteMock, Route, start_http_route_mock_server
 from tests.mock_device_binding import bind_device_port
@@ -23,6 +24,7 @@ from tests.mock_response_builder import build_response
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from axis.interfaces.event_instances import EventInstanceHandler
     from axis.models.api import ApiRequest
 
 LOGGER = logging.getLogger(__name__)
@@ -32,7 +34,7 @@ USER = "root"
 PASS = "pass"
 RTSP_PORT = 8888
 
-MOCK_API_REQUEST_SUPPORTED_METHODS = frozenset({"GET", "POST"})
+MOCK_API_REQUEST_SUPPORTED_METHODS = frozenset({"DELETE", "GET", "PATCH", "POST"})
 MOCK_API_REQUEST_DIRECT_CONTENT_TYPES = frozenset(
     {"application/json", "text/plain", "text/xml"}
 )
@@ -75,6 +77,12 @@ async def axis_companion_device(session: ClientSession) -> AxisDevice:
             is_companion=True,
         )
     )
+
+
+@pytest.fixture
+def event_instances(axis_device) -> EventInstanceHandler:
+    """Return the event-instance handler attached to the mocked device."""
+    return axis_device.vapix.event_instances
 
 
 # ---------------------------------------------------------------------------
@@ -127,15 +135,18 @@ class MockApiRequestAssertions:
 def api_request_fixture(
     http_route_mock: HttpRouteMock,
 ) -> Callable[..., Route]:
-    """Register an HTTP mock route for an ApiRequest class.
+    """Register an HTTP mock route for an ApiRequest class or instance.
 
-    The fixture supports GET and POST requests with JSON, plain-text, or XML
-    content types. Pass an explicit response spec for other content types.
+    The fixture supports GET, PATCH, and POST requests with JSON, plain-text,
+    or XML content types. Use an instance for a dynamically selected path.
+    Pass an explicit response spec for other content types.
     Use it for tests focused on one request model. Use ``http_route_mock`` for
     multiple routes, custom side effects, or transport-level behavior.
     """
     supported_methods = {
+        "DELETE": http_route_mock.delete,
         "GET": http_route_mock.get,
+        "PATCH": http_route_mock.patch,
         "POST": http_route_mock.post,
     }
 
@@ -198,7 +209,7 @@ def api_request_fixture(
         route.expect_request(_validate_request)
 
     def _register_route(
-        api_request: type[ApiRequest],
+        api_request: type[ApiRequest] | ApiRequest,
         response_data: Any = None,
         *,
         response: MockApiResponseSpec | None = None,
@@ -277,6 +288,26 @@ def bind_mock_api_request(
     return _bound
 
 
+@pytest.fixture
+def mock_param_request(mock_api_request):
+    """Register Param CGI route mocks via ApiRequest classes."""
+    bound_request = bind_mock_api_request(mock_api_request, ParamRequest)
+
+    def _register(
+        *,
+        text: str | None = None,
+        content: bytes | None = None,
+        headers: dict[str, str] | None = None,
+        assertions: MockApiRequestAssertions | None = None,
+    ):
+        return bound_request(
+            response=MockApiResponseSpec(text=text, content=content, headers=headers),
+            assertions=assertions,
+        )
+
+    return _register
+
+
 class TcpServerProtocol(asyncio.Protocol):
     """TCP test server that records requests and sends queued responses."""
 
@@ -285,6 +316,7 @@ class TcpServerProtocol(asyncio.Protocol):
         self._response_queue: deque[str] = deque()
         self.requests: list[str] = []
         self.next_request_received = asyncio.Event()
+        self.port = 0
 
     def register_response(self, response: str) -> None:
         """Queue one response for the next client request."""
@@ -523,7 +555,8 @@ async def rtsp_server() -> TcpServerProtocol:
     """Start a local TCP server that sends queued RTSP responses."""
     loop = asyncio.get_running_loop()
     mock_server = TcpServerProtocol()
-    server = await loop.create_server(lambda: mock_server, HOST, RTSP_PORT)
+    server = await loop.create_server(lambda: mock_server, HOST, 0)
+    mock_server.port = server.sockets[0].getsockname()[1]
 
     async def run_server():
         """Serve RTSP requests until the test closes the server."""

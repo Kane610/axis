@@ -5,7 +5,6 @@ from urllib.parse import urlencode
 
 import pytest
 
-from axis.models.parameters.param_cgi import ParamRequest
 from axis.models.ptz_cgi import (
     PtzControlRequest,
     PtzMove,
@@ -14,13 +13,12 @@ from axis.models.ptz_cgi import (
     PtzState,
 )
 
-from .parameters.test_ptz import PTZ_RESPONSE
-
 from tests.conftest import (
     MockApiRequestAssertions,
     MockApiResponseSpec,
     bind_mock_api_request,
 )
+from tests.response_fixtures import PTZ_RESPONSE
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -55,26 +53,6 @@ def mock_ptz_request(mock_api_request):
                 status_code=status_code,
                 headers=headers,
             ),
-        )
-
-    return _register
-
-
-@pytest.fixture
-def mock_param_request(mock_api_request):
-    """Register Param CGI route mocks via ApiRequest classes."""
-    bound_request = bind_mock_api_request(mock_api_request, ParamRequest)
-
-    def _register(
-        *,
-        text: str | None = None,
-        content: bytes | None = None,
-        headers: dict[str, str] | None = None,
-        assertions: MockApiRequestAssertions | None = None,
-    ):
-        return bound_request(
-            response=MockApiResponseSpec(text=text, content=content, headers=headers),
-            assertions=assertions,
         )
 
     return _register

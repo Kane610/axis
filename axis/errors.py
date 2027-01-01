@@ -13,11 +13,41 @@ class ResponseError(AxisException):
     """The device response is invalid or unexpected."""
 
 
-class Unauthorized(AxisException):
+class ApiError(ResponseError):
+    """The device accepted the HTTP request but its JSON reply reports an error.
+
+    Raised for every request when ``Vapix.raise_api_errors`` is turned on, and
+    always by APIs whose callers need the device's reason, such as starts and
+    stops in the Siren and light API and every Device Configuration API reply
+    with an error envelope.
+    """
+
+    def __init__(self, code: int, message: str) -> None:
+        """Keep the device's error code and its message, which may be empty."""
+        self.code = code
+        self.message = message
+        super().__init__(f"Device reported error {code}: {message}")
+
+
+class HttpError(AxisException):
+    """The device answered with an HTTP error status (400 or higher).
+
+    ``status`` holds the code when the first argument is one, as when raised
+    by ``raise_error``; it is None for errors raised with a message instead.
+    Subclasses name the statuses callers handle differently.
+    """
+
+    def __init__(self, *args: object) -> None:
+        """Keep the arguments unchanged and read the status from the first."""
+        super().__init__(*args)
+        self.status: int | None = args[0] if args and type(args[0]) is int else None
+
+
+class Unauthorized(HttpError):
     """The device rejected authentication (HTTP 401)."""
 
 
-class Forbidden(AxisException):
+class Forbidden(HttpError):
     """The device refused access to the requested endpoint (HTTP 403)."""
 
 
@@ -25,12 +55,16 @@ class LoginRequired(AxisException):
     """The device requires the user to log in."""
 
 
-class MethodNotAllowed(AxisException):
+class MethodNotAllowed(HttpError):
     """The endpoint does not allow the requested HTTP method (HTTP 405)."""
 
 
-class PathNotFound(AxisException):
+class PathNotFound(HttpError):
     """The requested device endpoint was not found (HTTP 404)."""
+
+
+class ServerError(HttpError):
+    """The device failed to handle the request (HTTP 5xx), often while busy or starting."""
 
 
 ERRORS = {
@@ -42,6 +76,10 @@ ERRORS = {
 
 
 def raise_error(error: int) -> None:
-    """Raise the exception mapped to an HTTP status, or AxisException for other codes."""
-    cls = ERRORS.get(error, AxisException)
+    """Raise the exception for an HTTP error status.
+
+    Mapped codes raise their own class, 5xx raises ServerError, and any other
+    code raises HttpError.
+    """
+    cls = ERRORS.get(error, ServerError if 500 <= error <= 599 else HttpError)
     raise cls(error)

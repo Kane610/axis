@@ -9,7 +9,7 @@ from axis.interfaces.light_control import LightHandler
 
 
 @pytest.fixture
-def test_class():
+def subscriptions():
     """Create a subscription handler for the tests in this module."""
 
     class ClassForTest(SubscriptionHandler):
@@ -18,94 +18,97 @@ def test_class():
     return ClassForTest()
 
 
-def test_no_subscribers(test_class) -> None:
+def test_no_subscribers(subscriptions) -> None:
     """Signals do not call a callback when no subscribers are registered."""
-    assert len(test_class._subscribers) == 1
+    assert len(subscriptions._subscribers) == 1
 
     callback = Mock()
-    test_class.signal_subscribers("1")
+    subscriptions.signal_subscribers("1")
     callback.assert_not_called()
 
 
-def test_all_filter_subscribers(test_class) -> None:
+def test_all_filter_subscribers(subscriptions) -> None:
     """A subscriber without an ID filter receives updates for every object."""
-    assert len(test_class._subscribers) == 1
-    unsub = test_class.subscribe(callback := Mock())
-    assert len(test_class._subscribers) == 1
+    assert len(subscriptions._subscribers) == 1
+    unsub = subscriptions.subscribe(callback := Mock())
+    assert len(subscriptions._subscribers) == 1
 
-    test_class.signal_subscribers("1")
+    subscriptions.signal_subscribers("1")
     callback.assert_called_once_with("1")
 
-    test_class.signal_subscribers("2")
+    subscriptions.signal_subscribers("2")
     callback.assert_called_with("2")
 
     unsub()
 
 
-def test_id_1_filter_subscribers(test_class) -> None:
+def test_id_1_filter_subscribers(subscriptions) -> None:
     """An ID-filtered subscriber receives only updates for its object."""
-    assert len(test_class._subscribers) == 1
-    test_class.subscribe(callback := Mock(), "1")
-    assert len(test_class._subscribers) == 2
+    assert len(subscriptions._subscribers) == 1
+    subscriptions.subscribe(callback := Mock(), "1")
+    assert len(subscriptions._subscribers) == 2
 
-    test_class.signal_subscribers("1")
+    subscriptions.signal_subscribers("1")
     callback.assert_called_once_with("1")
 
-    test_class.signal_subscribers("2")
+    subscriptions.signal_subscribers("2")
     callback.assert_called_once_with("1")
 
 
-def test_tuple_id_filter_subscribers(test_class) -> None:
+def test_tuple_id_filter_subscribers(subscriptions) -> None:
     """Validate tuple id_filter subscribes for each provided object id."""
-    test_class.subscribe(callback := Mock(), ("1", "2"))
+    subscriptions.subscribe(callback := Mock(), ("1", "2"))
 
-    test_class.signal_subscribers("1")
-    test_class.signal_subscribers("2")
-    test_class.signal_subscribers("3")
+    subscriptions.signal_subscribers("1")
+    subscriptions.signal_subscribers("2")
+    subscriptions.signal_subscribers("3")
 
     assert callback.call_count == 2
     callback.assert_any_call("1")
     callback.assert_any_call("2")
 
 
-def test_tuple_id_filter_unsubscribe(test_class) -> None:
+def test_tuple_id_filter_unsubscribe(subscriptions) -> None:
     """Validate tuple id_filter unsubscribe removes all tuple subscriptions."""
-    unsubscribe = test_class.subscribe(callback := Mock(), ("1", "2"))
+    unsubscribe = subscriptions.subscribe(callback := Mock(), ("1", "2"))
 
     unsubscribe()
-    test_class.signal_subscribers("1")
-    test_class.signal_subscribers("2")
+    subscriptions.signal_subscribers("1")
+    subscriptions.signal_subscribers("2")
 
     callback.assert_not_called()
 
 
-def test_multiple_subscribers(test_class) -> None:
+def test_multiple_subscribers(subscriptions) -> None:
     """All-subscriber and ID-filtered callbacks receive only their matching updates."""
-    assert len(test_class._subscribers) == 1
-    test_class.subscribe(callback := Mock(), "1")
-    assert len(test_class._subscribers) == 2
-    test_class.subscribe(callback2 := Mock())
-    assert len(test_class._subscribers) == 2
+    assert len(subscriptions._subscribers) == 1
+    subscriptions.subscribe(callback := Mock(), "1")
+    assert len(subscriptions._subscribers) == 2
+    subscriptions.subscribe(callback2 := Mock())
+    assert len(subscriptions._subscribers) == 2
 
-    test_class.signal_subscribers("1")
+    subscriptions.signal_subscribers("1")
     callback.assert_called_with("1")
 
-    test_class.signal_subscribers("2")
+    subscriptions.signal_subscribers("2")
     callback2.assert_called_with("2")
 
 
-def test_unsub_missing_obj_id(test_class) -> None:
+def test_unsub_missing_obj_id(subscriptions) -> None:
     """Validate nothing breaks on unsub with missing object id."""
-    unsub = test_class.subscribe(Mock())
-    test_class._subscribers.clear()
+    unsub = subscriptions.subscribe(Mock())
+    subscriptions._subscribers.clear()
     unsub()
+    assert subscriptions._subscribers == {}
 
 
-def test_unsub_missing_subscription(test_class) -> None:
+def test_unsub_missing_subscription(subscriptions) -> None:
     """Validate nothing breaks on unsub with missing subscription."""
-    unsub = test_class.subscribe(Mock())
-    test_class._subscribers["*"].clear()
+    unsub = subscriptions.subscribe(callback := Mock())
+    subscriptions._subscribers["*"].clear()
     unsub()
+    subscriptions.signal_subscribers("1")
+    callback.assert_not_called()
 
 
 def test_api_version_always_returns_string() -> None:

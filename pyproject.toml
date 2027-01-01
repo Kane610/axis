@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name        = "axis"
-version     = "75"
+version     = "76"
 license     = {text = "MIT"}
 description = "A Python library for communicating with devices from Axis Communications"
 readme      = "README.md"
@@ -16,6 +16,7 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Home Automation",
 ]
 requires-python = ">=3.14.0"
@@ -24,24 +25,15 @@ dependencies    = [
     "faust-cchardet>=3.2.0",
     "orjson>=3.13.0",
     "packaging>=26.4",
-    "tomli>=2.5.0",
-    "tomli-w>=1.2.0",
-    "xmltodict>=1.0.4",
-    "zeroconf>=0.154.0",
+    "xmltodict>=1.0.5",
 ]
 
 [project.optional-dependencies]
-cli = [
-    "click>=8.5.1,<9",
-    "prompt-toolkit>=3.0.53,<4",
-    "psutil>=7.2.2",
-]
 requirements = [
     "aiohttp==3.14.5",
     "orjson==3.13.0",
     "packaging==26.4",
-    "xmltodict==1.0.4",
-    "zeroconf>=0.154.0",
+    "xmltodict==1.1.1",
 ]
 requirements-test = [
     "mypy==2.4.1",
@@ -49,14 +41,16 @@ requirements-test = [
     "pytest-aiohttp==1.1.1",
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "ruff==0.17.6",
+    "pytest-xdist==3.9.0",
+    "ruff==0.17.8",
     "tomlkit==0.15.3",
-    "ty==0.0.112",
-    "types-psutil==7.2.2.20261122",
-    "types-xmltodict==1.0.1.20260518",
+    "ty==1.5.0",
+    "types-psutil==7.2.2.20261217",
+    "types-xmltodict==1.1.1.20261226",
 ]
 requirements-dev = [
-    "pre-commit==4.7.0"
+    "prek==0.6.2",
+    "uv==0.14.0",
 ]
 
 [project.urls]
@@ -64,8 +58,21 @@ requirements-dev = [
 "Bug Reports" = "https://github.com/Kane610/axis/issues"
 "Forum" = "https://community.home-assistant.io/t/axis-camera-component/"
 
-[project.scripts]
-axis = "axis.cli.entrypoint:main"
+[dependency-groups]
+# The app in app/ is developed here but never published; this makes
+# `uv run axis` work in the repository.
+dev = ["axis-app"]
+
+[tool.uv.workspace]
+members = ["frontend"]
+
+[tool.uv.sources]
+axis-app = { workspace = true }
+
+[tool.uv.config-settings-package]
+# A plain path entry lets mypy and editors find the app, and keeps the app/
+# directory in the repository root from shadowing the package.
+axis-app = { editable_mode = "compat" }
 
 [tool.coverage.report]
 fail_under = 100
@@ -78,7 +85,6 @@ include = ["axis*"]
 
 [tool.setuptools.package-data]
 "axis" = ["py.typed"]
-"axis.web" = ["static/*"]
 
 [tool.mypy]
 python_version = "3.14"
@@ -103,7 +109,7 @@ warn_unused_ignores = true
 respect-type-ignore-comments = false
 
 [tool.pytest.ini_options]
-addopts = "--cov=axis --cov-report term-missing"
+addopts = "-n auto --dist=worksteal --cov=axis --cov=app --cov-report term-missing"
 filterwarnings = ["error"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
@@ -189,7 +195,7 @@ fixture-parentheses = false
 
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
-known-first-party = ["axis"]
+known-first-party = ["app", "axis"]
 combine-as-imports = true
 
 [tool.ruff.lint.mccabe]

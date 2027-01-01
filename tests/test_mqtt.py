@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from axis.models.api_discovery import Api, ApiId, ApiStatus
 from axis.models.mqtt import (
     ClientConfig,
     ClientConnectionState,
@@ -24,6 +25,7 @@ from axis.models.mqtt import (
 )
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
+from tests.response_fixtures import MQTT_STATUS_RESPONSE
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -232,7 +234,7 @@ async def test_get_client_status(
 ):
     """Return active and connection state from the MQTT client status response."""
     route = mock_mqtt_client_request(
-        GET_CLIENT_STATUS_RESPONSE,
+        MQTT_STATUS_RESPONSE,
     )
 
     client_status = await mqtt_client.get_client_status()
@@ -304,6 +306,55 @@ async def test_get_event_publication_config_small(
     }
 
 
+@pytest.mark.parametrize(("bridge", "expected"), [("1.2", "1.2"), (None, "1.0")])
+async def test_event_requests_use_event_bridge_version(
+    axis_device: AxisDevice,
+    mock_mqtt_event_request,
+    bridge: str | None,
+    expected: str,
+) -> None:
+    """Event requests use the event bridge's version, not the MQTT client's."""
+    versions = {ApiId.MQTT_CLIENT: "1.6", ApiId.EVENT_MQTT_BRIDGE: bridge}
+    axis_device.vapix.api_discovery.update_items(
+        {
+            api_id: Api(
+                id=api_id,
+                name="",
+                version=version,
+                status=ApiStatus.OFFICIAL,
+                doc_link="",
+            )
+            for api_id, version in versions.items()
+            if version is not None
+        }
+    )
+    mqtt = axis_device.vapix.mqtt
+    route = mock_mqtt_event_request(
+        {
+            "apiVersion": "1.2",
+            "context": "",
+            "method": "getEventPublicationConfig",
+            "data": {
+                "eventPublicationConfig": {
+                    "topicPrefix": "default",
+                    "customTopicPrefix": "",
+                    "appendEventTopic": True,
+                    "includeTopicNamespaces": True,
+                    "includeSerialNumberInPayload": False,
+                    "eventFilterList": [],
+                }
+            },
+        }
+    )
+    assert mqtt.api_version == "1.6"
+    await mqtt.get_event_publication_config()
+    await mqtt.configure_event_publication()
+    assert [json.loads(call.request.content)["apiVersion"] for call in route.calls] == [
+        expected,
+        expected,
+    ]
+
+
 async def test_configure_event_publication_all_topics(
     mock_mqtt_client_request, mock_mqtt_event_request, mqtt_client: MqttClientHandler
 ):
@@ -367,6 +418,7 @@ async def test_convert_json_to_event():
         "source_idx": "0",
         "type": "state",
         "value": "0",
+        "values": {"state": "0"},
     }
 
 
@@ -382,7 +434,23 @@ async def test_convert_json_to_event_prefers_active_value() -> None:
         "source_idx": "1",
         "type": "active",
         "value": "0",
+        "values": {"classTypes": "human", "active": "0"},
     }
+
+
+def test_convert_json_to_event_with_several_values() -> None:
+    """Verify conversion keeps all data values and prefers the source item."""
+    event = mqtt_json_to_event(
+        b'{"topic": "axis:AirQualityMonitor/Metadata", "message": {"source": {"sensor_name": "D6310"}, "data": {"Temperature": "21.08", "CO2": "501"}}}'
+    )
+    assert event["source_idx"] == "D6310"
+    assert event["values"] == {"Temperature": "21.08", "CO2": "501"}
+
+    event = mqtt_json_to_event(
+        b'{"topic": "axis:AirQualityMonitor/Alarm", "message": {"source": {"sensor_name": "D6310", "source": "CO2"}, "data": {"active": "1"}}}'
+    )
+    assert event["source"] == "source"
+    assert event["source_idx"] == "CO2"
 
 
 def test_mqtt_json_to_event_missing_keys(caplog):
@@ -396,6 +464,7 @@ def test_mqtt_json_to_event_missing_keys(caplog):
         "source_idx": "0",
         "type": "state",
         "value": "0",
+        "values": {"state": "0"},
     }
 
     # Missing 'message' now returns dict with empty values
@@ -407,6 +476,7 @@ def test_mqtt_json_to_event_missing_keys(caplog):
         "source_idx": "",
         "type": "",
         "value": "",
+        "values": {},
     }
 
     # 'message' not a dict
@@ -418,48 +488,8 @@ def test_mqtt_json_to_event_missing_keys(caplog):
         "source_idx": "",
         "type": "",
         "value": "",
+        "values": {},
     }
-
-
-GET_CLIENT_STATUS_RESPONSE = {
-    "apiVersion": "1.0",
-    "context": "some context",
-    "method": "getClientStatus",
-    "data": {
-        "status": {"state": "active", "connectionStatus": "Connected"},
-        "config": {
-            "activateOnReboot": True,
-            "server": {"protocol": "tcp", "host": "192.168.0.90", "port": 1883},
-            "clientId": "client_1",
-            "keepAliveInterval": 60,
-            "connectTimeout": 60,
-            "cleanSession": True,
-            "autoReconnect": True,
-            "lastWillTestament": {
-                "useDefault": False,
-                "topic": "LWT/client_1",
-                "message": "client_1 LWT",
-                "retain": True,
-                "qos": 1,
-            },
-            "connectMessage": {
-                "useDefault": False,
-                "topic": "connected/client_1",
-                "message": "client_1 connected",
-                "retain": False,
-                "qos": 1,
-            },
-            "disconnectMessage": {
-                "useDefault": False,
-                "topic": "disconnected/client_1",
-                "message": "client_1 disconnected",
-                "retain": False,
-                "qos": 1,
-            },
-            "ssl": {"validateServerCert": False},
-        },
-    },
-}
 
 
 def test_client_connection_state_missing():
@@ -469,3 +499,11 @@ def test_client_connection_state_missing():
 
     result = ClientConnectionState._missing_("not connected")
     assert result == ClientConnectionState.DISCONNECTED
+
+
+def test_client_config_repr_hides_password() -> None:
+    """Leave the broker password out of client configuration text."""
+    config = ClientConfig(Server("192.168.0.1"), password="hunter2", username="joe")
+
+    assert "hunter2" not in repr(config)
+    assert "username='joe'" in repr(config)

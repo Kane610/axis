@@ -18,12 +18,6 @@ if TYPE_CHECKING:
     from axis.interfaces.event_instances import EventInstanceHandler
 
 
-@pytest.fixture
-def event_instances(axis_device) -> EventInstanceHandler:
-    """Return event_instances handler from mocked device."""
-    return axis_device.vapix.event_instances
-
-
 def _mqtt_topic(topic: str) -> str:
     """Convert internal topic format to MQTT topic namespace format."""
     return topic.replace("tns1", "onvif").replace("tnsaxis", "axis")

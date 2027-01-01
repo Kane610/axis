@@ -21,12 +21,15 @@ import aiohttp
 import orjson
 
 from .models.api_discovery import ApiId
-from .models.event import (
+from .models.events.event import (
     EVENT_SOURCE,
     EVENT_SOURCE_IDX,
     EVENT_TOPIC,
     EVENT_TYPE,
     EVENT_VALUE,
+    EVENT_VALUES,
+    select_source,
+    select_state,
 )
 from .rtsp import Signal, State
 
@@ -113,10 +116,8 @@ def _parse_ws_notification(notification: dict[str, Any]) -> dict[str, Any]:
     source_dict = message.get("source") or {}
     data_dict = message.get("data") or {}
 
-    source, source_idx = next(iter(source_dict.items()), ("", ""))
-    data_type, data_value = next(iter(data_dict.items()), ("", ""))
-    if "active" in data_dict:
-        data_type, data_value = "active", data_dict["active"]
+    source, source_idx = select_source(topic, source_dict)
+    data_type, data_value = select_state(topic, data_dict)
 
     return {
         EVENT_TOPIC: topic,
@@ -124,6 +125,7 @@ def _parse_ws_notification(notification: dict[str, Any]) -> dict[str, Any]:
         EVENT_SOURCE_IDX: str(source_idx),
         EVENT_TYPE: data_type,
         EVENT_VALUE: str(data_value),
+        EVENT_VALUES: data_dict,
     }
 
 

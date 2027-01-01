@@ -421,7 +421,7 @@ async def test_method_specific_error_200(http_route_mock, view_areas: ViewAreaHa
         },
     )
 
-    await view_areas.reset_geometry(1000001)
+    assert await view_areas.reset_geometry(1000001) == {}
 
 
 async def test_method_specific_error_201(http_route_mock, view_areas: ViewAreaHandler):
@@ -438,7 +438,7 @@ async def test_method_specific_error_201(http_route_mock, view_areas: ViewAreaHa
         },
     )
 
-    await view_areas.reset_geometry(1000001)
+    assert await view_areas.reset_geometry(1000001) == {}
 
 
 async def test_method_specific_error_202(http_route_mock, view_areas: ViewAreaHandler):
@@ -455,4 +455,4 @@ async def test_method_specific_error_202(http_route_mock, view_areas: ViewAreaHa
         },
     )
 
-    await view_areas.reset_geometry(1000001)
+    assert await view_areas.reset_geometry(1000001) == {}

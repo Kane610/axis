@@ -23,7 +23,7 @@ user-invocable: true
 
 **Special Handling:**
 - If tests, typing, or linting fail for unrelated reasons, note but do not block merge.
-- If coverage drops below 95%, block merge and report affected files.
+- If coverage drops below 100%, block merge and report affected files.
 - If commit hooks modify files, re-stage and re-run checks.
 
 **Scope:**
@@ -67,7 +67,7 @@ user-invocable: true
 ## Review Priorities
 1. Correctness and regressions:
 - Behavior changes in `axis/interfaces/` handlers and initialization flow (`API_DISCOVERY`, `PARAM_CGI_FALLBACK`, `APPLICATION`).
-- State/event semantics in `axis/models/event.py` and `axis/models/event_instance.py`.
+- State/event semantics in `axis/models/events/event.py` and `axis/models/events/event_instance.py`.
 - Input boundary normalization in model constructors or `__post_init__`.
 2. Reliability and compatibility:
 - Unknown enum and external input handling (`_missing_` fallbacks, safe defaults).
@@ -76,6 +76,8 @@ user-invocable: true
 3. Verification quality:
 - Missing targeted tests in nearest `tests/` module.
 - Test gaps for changed branches, failure modes, and edge conditions.
+4. Documentation:
+- A new or changed pattern, component, token, mechanism, API, or convention without matching updates to the documents that state its rules (see "Documentation Kept In Step" in `.github/copilot-instructions.md`), or documents that now contradict the code.
 
 ## Method
 1. Identify changed files and inspect nearby related code paths.

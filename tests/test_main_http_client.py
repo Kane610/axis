@@ -1,10 +1,9 @@
-"""Test CLI HTTP sessions, stream settings, and executable entrypoint behavior."""
+"""Test the helpers for older event readers and running the library as a module."""
 
 import asyncio
 import logging
 from pathlib import Path
 import runpy
-import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiohttp
@@ -199,28 +198,14 @@ async def test_main_cancels_event_wait_and_stops_stream() -> None:
     close.assert_awaited_once_with(device.config.session)
 
 
-def test_module_entrypoint_parses_arguments_and_calls_main(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Module execution reaches the same canonical CLI as the installed executable."""
-    monkeypatch.setattr(sys, "argv", ["axis", "--help"])
-    entrypoint = Path(__file__).resolve().parents[1] / "axis" / "__main__.py"
-    with patch("axis.cli.entrypoint.main") as run:
-        runpy.run_path(str(entrypoint), run_name="__main__")
-    run.assert_called_once()
-
-
-def test_module_entrypoint_logs_keyboard_interrupt(
-    monkeypatch: pytest.MonkeyPatch,
+def test_module_entrypoint_points_to_the_app(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Legacy positional credentials are rejected rather than routed or logged."""
-    monkeypatch.setattr(sys, "argv", ["axis", "camera.local", "root", "secret"])
+    """Running the library as a module explains where the axis command is."""
     entrypoint = Path(__file__).resolve().parents[1] / "axis" / "__main__.py"
     with pytest.raises(SystemExit) as caught:
         runpy.run_path(str(entrypoint), run_name="__main__")
-    assert caught.value.code == 2
-    assert "secret" not in capsys.readouterr().err
+    assert "uv run axis" in str(caught.value.code)
 
 
 def test_event_handler_logs_event(caplog: pytest.LogCaptureFixture) -> None:

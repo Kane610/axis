@@ -6,33 +6,56 @@ on:
   pull_request:
     branches: [master]
 
+permissions:
+  contents: read
+
 jobs:
-  frontend:
-    name: Frontend
+  frontend-shards:
+    name: Frontend shard ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     defaults:
       run:
-        working-directory: web
+        working-directory: frontend/web
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "24"
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
         with:
-          package_json_file: web/package.json
+          package_json_file: frontend/web/package.json
       - name: Install locked frontend dependencies
         run: pnpm install --frozen-lockfile
       - name: Install test browser
-        run: pnpm exec playwright install --with-deps chromium
+        run: pnpm exec playwright install --only-shell chromium
       - name: Lint and check frontend formatting
+        if: matrix.shard == 1
         run: pnpm lint && pnpm format:check
       - name: Run frontend unit tests
+        if: matrix.shard == 1
         run: pnpm test
       - name: Build, type-check and browser-test frontend
-        run: pnpm test:e2e
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/3 --workers=2
       - name: Verify packaged frontend is up to date
-        run: git diff --exit-code -- ../axis/web/static/
+        if: matrix.shard == 1
+        run: git diff --exit-code -- ../app/web/static/
+
+  frontend:
+    name: Frontend
+    needs: frontend-shards
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every frontend shard to pass
+        env:
+          SHARDS_RESULT: ${{ needs.frontend-shards.result }}
+        run: test "$SHARDS_RESULT" = success
 
   checks:
     name: ${{ matrix.name }}
@@ -46,22 +69,24 @@ jobs:
           - name: Formatting
             command: ruff format --check .
           - name: Typing
-            command: mypy axis
+            command: mypy axis frontend/app script
           - name: Typing (ty, advisory)
-            command: ty check axis --output-format=github
+            command: ty check axis frontend/app --output-format=github
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.14"
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Install dependencies
-        run: uv sync --locked --extra cli --extra requirements --extra requirements-test
+        run: uv sync --locked --extra requirements --extra requirements-test
       - name: Run ${{ matrix.name }}
         id: check
         continue-on-error: ${{ matrix.name == 'Typing (ty, advisory)' }}
@@ -71,33 +96,39 @@ jobs:
         run: echo "::warning::ty reported a failure. This check is advisory; mypy remains required. See the check output for details."
 
   tests:
-    name: Tests (Python 3.14)
+    name: Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.14", "3.15"]
+    env:
+      UV_PYTHON: ${{ matrix.python-version }}
 
     steps:
-      - uses: actions/checkout@v7
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          python-version: "3.14"
-      - name: Install supported completion shell
-        run: sudo apt-get update && sudo apt-get install -y zsh
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: ${{ matrix.python-version }}
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Install dependencies
         run: |
-          uv sync --locked --extra cli --extra requirements --extra requirements-test
+          uv sync --locked --extra requirements --extra requirements-test
       - name: Test with pytest
         id: pytest
         run: |
           uv run --locked pytest tests --doctest-modules --junitxml=junit/test-results.xml --cov=axis --cov-report=xml --cov-report=html
       - name: Upload test and coverage reports
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: test-reports-python-3.14
+          name: test-reports-python-${{ matrix.python-version }}
           path: |
             junit/test-results.xml
             coverage.xml
@@ -107,6 +138,7 @@ jobs:
         if: ${{ !cancelled() && steps.pytest.outcome != 'skipped' }}
         env:
           PYTEST_OUTCOME: ${{ steps.pytest.outcome }}
+          PYTHON_VERSION: ${{ matrix.python-version }}
         run: |
           python - <<'PY'
           import os
@@ -114,6 +146,7 @@ jobs:
           import tomllib
           import xml.etree.ElementTree as ET
 
+          version = os.environ["PYTHON_VERSION"]
           rows = [("Test step", os.environ["PYTEST_OUTCOME"])]
           junit = Path("junit/test-results.xml")
           if junit.exists():
@@ -149,11 +182,11 @@ jobs:
               rows.append(("Line coverage", "Unavailable; inspect the pytest log"))
 
           with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
-              summary.write("## Tests (Python 3.14)\n\n| Metric | Result |\n| --- | --- |\n")
+              summary.write(f"## Tests (Python {version})\n\n| Metric | Result |\n| --- | --- |\n")
               for label, value in rows:
                   summary.write(f"| {label} | {value} |\n")
               summary.write(
-                  "\nDownload `test-reports-python-3.14` from this run's artifacts "
+                  f"\nDownload `test-reports-python-{version}` from this run's artifacts "
                   "for the available JUnit and XML/HTML coverage reports.\n"
               )
           PY
@@ -162,16 +195,28 @@ jobs:
     name: Installed CLI and Zsh completion
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Install uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.14"
       - name: Install supported completion shell
-        run: sudo apt-get update && sudo apt-get install -y zsh
+        run: |
+          if ! command -v zsh; then
+            if ! sudo apt-get install -y --no-install-recommends zsh; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends zsh
+            fi
+          fi
+          zsh --version
       - name: Check dependency lockfile
         run: uv lock --check
       - name: Verify web packaging and isolated wheel installations
         run: uv run --locked python script/check_cli_install.py
+      - name: Test tab completion in Zsh
+        run: |
+          uv run --locked --extra requirements --extra requirements-test pytest tests/app/cli/test_completion.py --no-cov -n0

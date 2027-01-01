@@ -1,6 +1,6 @@
 """Models for listing and changing local accounts through VAPIX pwdgrp.cgi."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import enum
 from typing import Self, TypedDict
 
@@ -129,7 +129,7 @@ class CreateUserRequest(ApiRequest[ApiResponse[bytes]]):
     response_type = BytesResponse
 
     user: str
-    pwd: str
+    pwd: str = field(repr=False)
     sgrp: SecondaryGroup
     comment: str | None = None
 
@@ -160,7 +160,7 @@ class ModifyUserRequest(ApiRequest[ApiResponse[bytes]]):
     response_type = BytesResponse
 
     user: str
-    pwd: str | None = None
+    pwd: str | None = field(default=None, repr=False)
     sgrp: SecondaryGroup | None = None
     comment: str | None = None
 

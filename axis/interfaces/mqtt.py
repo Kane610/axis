@@ -28,6 +28,13 @@ class MqttClientHandler(ApiHandler[Any]):
     default_api_version = API_VERSION
     handler_groups = (HandlerGroup.API_DISCOVERY,)
 
+    @property
+    def _event_api_version(self) -> str:
+        """Return the event bridge API's own version, which differs from the client's."""
+        bridge = self.vapix.api_discovery.get(ApiId.EVENT_MQTT_BRIDGE)
+        version = getattr(bridge, "version", None)
+        return version if isinstance(version, str) else API_VERSION
+
     async def configure_client(self, client_config: ClientConfig) -> None:
         """Configure MQTT Client."""
         await self.vapix.api_request(
@@ -58,7 +65,7 @@ class MqttClientHandler(ApiHandler[Any]):
     async def get_event_publication_config(self) -> EventPublicationConfig:
         """Get MQTT Client event publication config."""
         response = await self.vapix.api_request(
-            GetEventPublicationConfigRequest(api_version=self.api_version)
+            GetEventPublicationConfigRequest(api_version=self._event_api_version)
         )
         return response.data
 
@@ -72,6 +79,6 @@ class MqttClientHandler(ApiHandler[Any]):
         config = EventPublicationConfig(event_filter_list=event_filters)
         await self.vapix.api_request(
             ConfigureEventPublicationRequest(
-                api_version=self.api_version, config=config
+                api_version=self._event_api_version, config=config
             )
         )

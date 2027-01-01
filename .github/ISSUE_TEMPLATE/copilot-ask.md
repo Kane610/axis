@@ -20,7 +20,7 @@ labels: copilot
 ## Acceptance Criteria
 
 - [ ] All checks pass (`ruff check`, `ruff format`, `mypy`, `pytest`)
-- [ ] Coverage maintained ≥95% (or specify affected files)
+- [ ] Coverage maintained at 100% (or specify affected files)
 - [ ] Tests added/updated for changed code
 - [ ] Follows conventions: enum `_missing_`, input normalization, XML parsing guards
 
@@ -34,7 +34,7 @@ labels: copilot
 # Run these after Copilot work:
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis
+uv run mypy axis frontend/app script
 uv run pytest tests/test_<area>.py -v --cov=axis.<area> --cov-report=term-missing
 ```
 

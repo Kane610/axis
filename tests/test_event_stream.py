@@ -515,6 +515,7 @@ async def test_event_manager_unsubscribe_twice(event_manager: EventManager):
     if event_manager._subscribers["test_id"]:
         event_manager._subscribers["test_id"].clear()
     unsub2()  # Should not raise exception even though subscription not in list
+    assert len(event_manager) == 0
 
 
 async def test_event_manager_blacklisted_topic(event_manager: EventManager):

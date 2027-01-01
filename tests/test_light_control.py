@@ -833,26 +833,3 @@ async def test_get_supported_versions(mock_light_api_request, light_control):
     }
 
     assert response == ["1.1"]
-
-
-GET_LIGHT_INFORMATION_RESPONSE = {
-    "apiVersion": "1.0",
-    "context": "Axis library",
-    "method": "getLightInformation",
-    "data": {
-        "items": [
-            {
-                "lightID": "led0",
-                "lightType": "IR",
-                "enabled": True,
-                "synchronizeDayNightMode": True,
-                "lightState": False,
-                "automaticIntensityMode": False,
-                "automaticAngleOfIlluminationMode": False,
-                "nrOfLEDs": 1,
-                "error": False,
-                "errorInfo": "",
-            }
-        ]
-    },
-}

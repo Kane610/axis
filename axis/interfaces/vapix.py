@@ -1,13 +1,28 @@
 """Manage one device's VAPIX API handlers and send requests through its HTTP session."""
 
 import asyncio
+from contextlib import contextmanager
 from dataclasses import dataclass
 import logging
+import re
 from typing import TYPE_CHECKING, Any, Literal
 
 import aiohttp
+import orjson
 
-from ..errors import AxisException, RequestError, ResponseError, raise_error
+from ..errors import (
+    ApiError,
+    AxisException,
+    Forbidden,
+    HttpError,
+    LoginRequired,
+    PathNotFound,
+    RequestError,
+    ResponseError,
+    Unauthorized,
+    raise_error,
+)
+from ..models.api import raise_reported_error
 from ..models.configuration import AuthScheme
 from ..models.pwdgrp_cgi import SecondaryGroup
 from .api_discovery import ApiDiscoveryHandler
@@ -20,7 +35,11 @@ from .applications.motion_guard import MotionGuardHandler
 from .applications.object_analytics import ObjectAnalyticsHandler
 from .applications.vmd4 import Vmd4Handler
 from .basic_device_info import BasicDeviceInfoHandler
-from .event_instances import EventInstanceHandler
+from .device_configuration.device_configuration import DeviceConfiguration
+from .device_configuration.device_configuration_handler import (
+    DeviceConfigurationHandler,
+)
+from .events.event_instances import EventInstanceHandler
 from .firmware_management import FirmwareManagementHandler
 from .light_control import LightHandler
 from .light_control_cgi import LegacyLightHandler
@@ -32,6 +51,7 @@ from .port_management import IoPortManagement
 from .ptz import PtzControl
 from .pwdgrp_cgi import Users
 from .restart_cgi import RestartHandler
+from .siren_and_light import SirenAndLightHandler
 from .stream_profiles import StreamProfilesHandler
 from .temperature_control import TemperatureControlHandler
 from .user_groups import UserGroups
@@ -39,7 +59,8 @@ from .view_areas import ViewAreaHandler
 from .virtual_input import VirtualInputHandler
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable
+    from collections.abc import Awaitable, Iterator
+    from contextlib import AbstractAsyncContextManager
 
     from yarl import URL
 
@@ -49,7 +70,81 @@ if TYPE_CHECKING:
 
 LOGGER = logging.getLogger(__name__)
 
+REDACTED = "***"
+SECRET_NAME_PARTS = ("passphrase", "passwd", "password", "pwd", "secret", "token")
+SECRET_LINE = re.compile(
+    rb"^([^=\r\n]*(?:" + b"|".join(part.encode() for part in SECRET_NAME_PARTS) + rb")"
+    rb"[^=\r\n]*)=[^\r\n]*",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def _is_secret(name: str) -> bool:
+    """Return whether a field name suggests that its value is a secret."""
+    lowered = name.lower()
+    return any(part in lowered for part in SECRET_NAME_PARTS)
+
+
+def _redact_fields[T](fields: T) -> T | dict[str, str]:
+    """Return form fields or query parameters with secret values hidden.
+
+    Multipart form data is returned as it is: its repr does not show the values.
+    """
+    if not isinstance(fields, dict) or not fields:
+        return fields
+    return {
+        name: REDACTED if _is_secret(name) else value for name, value in fields.items()
+    }
+
+
+def _redact_json(value: Any) -> Any:
+    """Hide values stored under secret names at any depth of decoded JSON."""
+    if isinstance(value, dict):
+        return {
+            name: REDACTED if _is_secret(name) else _redact_json(item)
+            for name, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_json(item) for item in value]
+    return value
+
+
+def _redact_body(body: bytes | None) -> bytes | None:
+    """Return a request or reply body with secret values hidden, for logging.
+
+    JSON bodies are redacted by key; other bodies by ``name=value`` lines, the
+    format ``param.cgi`` uses.
+    """
+    if not body:
+        return body
+    try:
+        decoded = orjson.loads(body)
+    except orjson.JSONDecodeError:
+        return SECRET_LINE.sub(rb"\1=" + REDACTED.encode(), body)
+    if not isinstance(decoded, (dict, list)):
+        return body
+    return orjson.dumps(_redact_json(decoded))
+
+
 TIME_OUT = 15
+
+
+@contextmanager
+def _request_errors() -> Iterator[None]:
+    """Raise timeouts and aiohttp failures as RequestError, keeping the cause."""
+    try:
+        yield
+    except TimeoutError as err:
+        message = "Timeout"
+        raise RequestError(message) from err
+    except aiohttp.ClientConnectionError as err:
+        LOGGER.debug("%s", err)
+        message = f"Connection error: {err}"
+        raise RequestError(message) from err
+    except aiohttp.ClientError as err:
+        LOGGER.debug("%s", err)
+        message = f"Unknown error: {err}"
+        raise RequestError(message) from err
 
 
 class UploadDigestError(ResponseError):
@@ -79,6 +174,13 @@ class InterfaceInspectionError(AxisException):
         """Store the name of the interface that could not be inspected."""
         self.interface = interface
         self.cause = cause
+        self.decoder: str | None = None
+        traceback = cause.__traceback__
+        while traceback is not None:
+            frame = traceback.tb_frame
+            if frame.f_globals.get("__name__", "").startswith("axis.models."):
+                self.decoder = f"{frame.f_code.co_qualname}:{traceback.tb_lineno}"
+            traceback = traceback.tb_next
         super().__init__(interface)
 
 
@@ -101,10 +203,25 @@ class InterfaceState:
     items: int
 
 
+@dataclass(frozen=True)
+class DeviceConfigurationInterfaceState(InterfaceState):
+    """Discovery status for a Device Configuration child interface."""
+
+    availability: Literal["supported", "unsupported", "unknown"]
+    configuration_api_id: str
+    discovery_error: Literal["authentication", "permission"] | None
+
+
 class Vapix:
     """Provide device API handlers, initialize supported features, and send HTTP requests."""
 
     auth: str | None
+    raise_api_errors = False
+    """Raise ApiError from ``api_request`` when a JSON reply reports an error.
+
+    Off by default: such replies are then decoded like any other, which often
+    gives an empty result. Turn it on to learn why a request was refused.
+    """
 
     def __init__(self, device: AxisDevice) -> None:
         """Set up authentication and API handlers without contacting the device."""
@@ -127,6 +244,7 @@ class Vapix:
         self.user_groups = UserGroups(self)
 
         self.api_discovery: ApiDiscoveryHandler = ApiDiscoveryHandler(self)
+        self.device_configuration = DeviceConfiguration(self)
         self.params: Params = Params(self)
 
         self.basic_device_info = BasicDeviceInfoHandler(self)
@@ -135,6 +253,7 @@ class Vapix:
         self.light_control = LightHandler(self)
         self.mqtt = MqttClientHandler(self)
         self.pir_sensor_configuration = PirSensorConfigurationHandler(self)
+        self.siren_and_light = SirenAndLightHandler(self)
         self.temperature_control = TemperatureControlHandler(self)
         self.stream_profiles = StreamProfilesHandler(self)
         self.view_areas = ViewAreaHandler(self)
@@ -226,9 +345,30 @@ class Vapix:
         """Discover device APIs, load fallback parameters, and initialize applications."""
         await self.initialize_api_discovery()
         await self.initialize_param_cgi(preload_data=False)
+        await self._verify_credentials()
         if "Companion" in self.product_full_name:
             self.device.config.is_companion = True
         await self.initialize_applications()
+
+    async def _verify_credentials(self) -> None:
+        """Raise Unauthorized if no device information was readable with the credentials.
+
+        API discovery can answer without authentication, and handlers skip
+        APIs the account is not allowed to use. Every account can read its own
+        user groups. Newer devices answer with 403 once failed logins trigger
+        brute force protection.
+        """
+        if (
+            self.basic_device_info.initialized
+            or self.params.property_handler.initialized
+        ):
+            return
+        try:
+            await self.user_groups.get_user_groups()
+        except PathNotFound:
+            return
+        except Forbidden as err:
+            raise Unauthorized(*err.args) from err
 
     async def initialize_api_discovery(self) -> None:
         """Read advertised APIs and initialize handlers in the discovery phase."""
@@ -257,11 +397,18 @@ class Vapix:
         This is a read-only discovery helper and does not trigger initialization
         or network requests.
         """
-        return {
+        handlers = {
             name: value
             for name, value in vars(self).items()
             if isinstance(value, ApiHandler)
         }
+        handlers.update(
+            {
+                f"device_configuration.{name}": handler
+                for name, handler in self.device_configuration.interfaces().items()
+            }
+        )
+        return handlers
 
     async def inspect_interfaces(
         self,
@@ -276,19 +423,57 @@ class Vapix:
             probe: Best-effort update of non-initialized handlers to determine
                 practical support and current item counts. Application handlers
                 are probed only when their application is known to be running.
+                A probe the device refuses is reported as failed; a lost
+                connection or an unexpected reply raises
+                ``InterfaceInspectionError`` naming the interface.
 
         """
         if refresh_discovery:
             await self._inspect_update("api_discovery", self.api_discovery)
 
+        handlers = self.interfaces()
+        discovery_error: Unauthorized | Forbidden | PathNotFound | None = None
+        configuration_probed = probe and any(
+            isinstance(handler, DeviceConfigurationHandler)
+            for handler in handlers.values()
+        )
+        if configuration_probed:
+            try:
+                await self.device_configuration.refresh_discovery()
+            except (Unauthorized, Forbidden, PathNotFound) as err:
+                discovery_error = err
+            except (
+                AxisException,
+                AttributeError,
+                LookupError,
+                TypeError,
+                ValueError,
+            ) as err:
+                name = "device_configuration"
+                raise InterfaceInspectionError(name, err) from err
+
         states: dict[str, InterfaceState] = {}
-        for name, handler in sorted(self.interfaces().items()):
+        for name, handler in sorted(handlers.items()):
             try:
                 listed = handler.supported
                 probe_attempted = False
                 probe_succeeded = False
 
-                if (
+                if handler is self.device_configuration and configuration_probed:
+                    probe_attempted = True
+                    probe_succeeded = discovery_error is None
+                elif isinstance(handler, DeviceConfigurationHandler):
+                    if self.device_configuration.discovery_fresh:
+                        listed = (
+                            self.device_configuration.get(
+                                f"{handler.configuration_api_id}/{handler.major_version}"
+                            )
+                            is not None
+                        )
+                        if probe and handler.supported:
+                            probe_attempted = True
+                            probe_succeeded = await self._probe(name, handler)
+                elif (
                     probe
                     and not handler.initialized
                     and (
@@ -297,12 +482,12 @@ class Vapix:
                     )
                 ):
                     probe_attempted = True
-                    probe_succeeded = await handler.update()
+                    probe_succeeded = await self._probe(name, handler)
 
                 items = len(handler)
                 initialized = handler.initialized
                 supported = bool(listed or probe_succeeded or initialized or items > 0)
-                states[name] = InterfaceState(
+                state = InterfaceState(
                     name=name,
                     api_id=str(getattr(handler.api_id, "value", "") or ""),
                     api_version=handler.api_version,
@@ -313,6 +498,37 @@ class Vapix:
                     initialized=initialized,
                     items=items,
                 )
+                if isinstance(handler, DeviceConfigurationHandler):
+                    availability: Literal["supported", "unsupported", "unknown"]
+                    if self.device_configuration.discovery_fresh:
+                        availability = (
+                            "supported" if handler.supported else "unsupported"
+                        )
+                    elif isinstance(discovery_error, PathNotFound):
+                        availability = "unsupported"
+                    else:
+                        availability = "unknown"
+                    error_kind: Literal["authentication", "permission"] | None = None
+                    if isinstance(discovery_error, Unauthorized):
+                        error_kind = "authentication"
+                    elif isinstance(discovery_error, Forbidden):
+                        error_kind = "permission"
+                    states[name] = DeviceConfigurationInterfaceState(
+                        name=state.name,
+                        api_id=state.api_id,
+                        api_version=state.api_version,
+                        listed=state.listed,
+                        probe_attempted=state.probe_attempted,
+                        probe_succeeded=state.probe_succeeded,
+                        supported=handler.supported,
+                        initialized=state.initialized,
+                        items=state.items,
+                        availability=availability,
+                        configuration_api_id=handler.configuration_api_id,
+                        discovery_error=error_kind,
+                    )
+                else:
+                    states[name] = state
             except (
                 AxisException,
                 AttributeError,
@@ -323,6 +539,26 @@ class Vapix:
                 raise InterfaceInspectionError(name, err) from err
 
         return states
+
+    async def _probe(self, name: str, handler: ApiHandler[Any]) -> bool:
+        """Probe one handler; a refusal by the device is a failed probe, not an error.
+
+        The device refuses with an HTTP error status, a login demand, or an
+        error envelope. Other failures still stop the inspection: a lost
+        connection would repeat for every handler, and a decoder failure
+        points at a library bug.
+        """
+        try:
+            return await handler.update()
+        except (ApiError, HttpError, LoginRequired) as err:
+            status = getattr(err, "status", None)
+            LOGGER.debug(
+                "Probe of %s was refused: %s%s",
+                name,
+                type(err).__name__,
+                f" (HTTP {status})" if status is not None else "",
+            )
+            return False
 
     async def _inspect_update(self, name: str, handler: ApiHandler[Any]) -> bool:
         """Add safe context to an unsuccessful discovery or interface probe."""
@@ -349,7 +585,26 @@ class Vapix:
         )
 
     async def initialize_param_cgi(self, preload_data: bool = True) -> None:
-        """Read parameter groups and initialize handlers that use parameter-based support."""
+        """Read parameter groups and initialize handlers that use parameter-based support.
+
+        With ``preload_data``, every parameter group is read in one request.
+        Without it, which is how ``initialize`` calls this, only the groups
+        needed for what API discovery did not cover are read:
+
+        - Properties, always: the product identity, and the flags that tell
+          which APIs an older device supports.
+        - Brand, when Basic Device Info is unsupported or could not be read.
+        - I/O ports, when the I/O port management API is unsupported.
+        - Stream profiles, when the stream profile API is unsupported.
+        - Image, when the view area API is supported: the image sources that
+          view areas are cut from.
+
+        If the device has no properties group, no parameter-based fallback is
+        possible and the method stops. Otherwise it initializes the handlers
+        in the parameter fallback phase, builds the port list from the I/O
+        port group when the newer port API is missing, and reads the PTZ
+        group when the properties report PTZ support.
+        """
         tasks: list[Awaitable[bool]] = []
 
         if preload_data:
@@ -419,43 +674,63 @@ class Vapix:
         api_request: ApiRequest[ApiResponseT],
     ) -> ApiResponseT:
         """Send an API request and decode its bytes using the request's response type."""
-        params = api_request.params or {}
-        if self.device.config.is_companion and api_request.supports_companion_param:
-            params["Axis-Orig-Sw"] = "true"
-        bytes_data = await self.request(
+        return await self._api_request(api_request, allow_auto_basic_retry=True)
+
+    async def api_request_once[ApiResponseT](
+        self,
+        api_request: ApiRequest[ApiResponseT],
+        *,
+        request_timeout: float = TIME_OUT,
+    ) -> ApiResponseT:
+        """Send a request exactly once: no redirects and no automatic Basic retry.
+
+        Use it for writes, which must not reach the device twice.
+        """
+        return await self._api_request(
+            api_request, allow_redirects=False, request_timeout=request_timeout
+        )
+
+    async def api_request_no_redirect[ApiResponseT](
+        self, api_request: ApiRequest[ApiResponseT]
+    ) -> ApiResponseT:
+        """Read a device endpoint without following redirects."""
+        if api_request.method.lower() != "get":
+            msg = "Only GET requests can use this read method."
+            raise ValueError(msg)
+        return await self._api_request(
+            api_request, allow_auto_basic_retry=True, allow_redirects=False
+        )
+
+    async def _api_request[ApiResponseT](
+        self,
+        api_request: ApiRequest[ApiResponseT],
+        *,
+        allow_auto_basic_retry: bool = False,
+        allow_redirects: bool = True,
+        request_timeout: float = TIME_OUT,
+    ) -> ApiResponseT:
+        """Send an API request, then decode the reply or raise the error it reports."""
+        bytes_data = await self._request(
             method=api_request.method,
             path=api_request.path,
             content=api_request.content,
             data=api_request.data,
             headers=api_request.headers,
-            params=params,
+            params=self._api_params(api_request),
+            allow_auto_basic_retry=allow_auto_basic_retry,
+            allow_redirects=allow_redirects,
+            request_timeout=request_timeout,
         )
+        if self.raise_api_errors:
+            raise_reported_error(bytes_data)
+        return api_request.response_type.decode(bytes_data)
 
-        decoder = api_request.response_type
-        return decoder.decode(bytes_data)
-
-    async def api_request_once[ApiResponseT](
-        self, api_request: ApiRequest[ApiResponseT]
-    ) -> ApiResponseT:
-        """Send a write without redirects or automatic Basic authentication retries."""
+    def _api_params(self, api_request: ApiRequest[Any]) -> dict[str, str]:
+        """Return the request's query parameters, marked for companion devices."""
         params = api_request.params or {}
         if self.device.config.is_companion and api_request.supports_companion_param:
             params["Axis-Orig-Sw"] = "true"
-        status, _headers, content = await self._perform_request(
-            method=api_request.method,
-            url=self.device.config.url + api_request.path,
-            content=api_request.content,
-            data=api_request.data,
-            headers=api_request.headers,
-            params=params,
-            allow_redirects=False,
-        )
-        if status >= 400:
-            raise_error(status)
-        if status >= 300:
-            msg = "Unexpected device write redirect."
-            raise ResponseError(msg)
-        return api_request.response_type.decode(content)
+        return params
 
     async def request(
         self,
@@ -482,16 +757,31 @@ class Vapix:
         method: str,
         path: str,
         content: bytes | None = None,
-        data: dict[str, str] | None = None,
+        data: dict[str, str] | aiohttp.FormData | None = None,
         headers: dict[str, str] | None = None,
         params: dict[str, str] | None = None,
         allow_auto_basic_retry: bool = False,
+        allow_redirects: bool = True,
+        request_timeout: float = TIME_OUT,
     ) -> bytes:
-        """Send an HTTP request, handle failures, and optionally retry with Basic authentication."""
-        url = self.device.config.url + path
-        LOGGER.debug("%s, %s, '%s', '%s', '%s'", method, url, content, data, params)
+        """Send an HTTP request, handle failures, and optionally retry with Basic authentication.
 
-        try:
+        Transport failures are raised as ``RequestError`` with the original
+        error as its cause. Without ``allow_redirects``, a redirect raises
+        ``ResponseError`` instead of being followed.
+        """
+        url = self.device.config.url + path
+        if LOGGER.isEnabledFor(logging.DEBUG):
+            LOGGER.debug(
+                "%s, %s, '%s', '%s', '%s'",
+                method,
+                url,
+                _redact_body(content),
+                _redact_fields(data),
+                _redact_fields(params),
+            )
+
+        with _request_errors():
             (
                 status_code,
                 response_headers,
@@ -503,22 +793,9 @@ class Vapix:
                 data=data,
                 headers=headers,
                 params=params,
+                request_timeout=request_timeout,
+                allow_redirects=allow_redirects,
             )
-
-        except TimeoutError as errt:
-            message = "Timeout"
-            raise RequestError(message) from errt
-
-        except Exception as err:
-            if isinstance(err, aiohttp.ClientConnectionError):
-                LOGGER.debug("%s", err)
-                message = f"Connection error: {err}"
-                raise RequestError(message) from err
-            if isinstance(err, aiohttp.ClientError):
-                LOGGER.debug("%s", err)
-                message = f"Unknown error: {err}"
-                raise RequestError(message) from err
-            raise
 
         if status_code >= 400:
             if self._should_retry_with_basic(response_headers, allow_auto_basic_retry):
@@ -532,17 +809,24 @@ class Vapix:
                     headers=headers,
                     params=params,
                     allow_auto_basic_retry=False,
+                    allow_redirects=allow_redirects,
+                    request_timeout=request_timeout,
                 )
 
             LOGGER.debug("status=%s headers=%s", status_code, response_headers)
             raise_error(status_code)
 
-        LOGGER.debug(
-            "Response (from %s %s): %s",
-            self.device.config.host,
-            path,
-            response_content,
-        )
+        if not allow_redirects and status_code >= 300:
+            msg = "Unexpected device redirect."
+            raise ResponseError(msg)
+
+        if LOGGER.isEnabledFor(logging.DEBUG):
+            LOGGER.debug(
+                "Response (from %s %s): %s",
+                self.device.config.host,
+                path,
+                _redact_body(response_content),
+            )
 
         return response_content
 
@@ -559,6 +843,50 @@ class Vapix:
         allow_redirects: bool = True,
     ) -> tuple[int, dict[str, str], bytes]:
         """Execute request with the configured HTTP session."""
+        async with self._session_request(
+            method,
+            url,
+            content,
+            data,
+            headers,
+            params,
+            request_timeout=request_timeout,
+            allow_redirects=allow_redirects,
+        ) as response:
+            response_content = await response.read()
+            return response.status, dict(response.headers), response_content
+
+    def stream_request(
+        self, api_request: ApiRequest[Any], request_timeout: aiohttp.ClientTimeout
+    ) -> AbstractAsyncContextManager[aiohttp.ClientResponse]:
+        """Open a response that the caller reads while the device keeps sending it.
+
+        The caller checks the status. Leaving the context closes the connection.
+        """
+        return self._session_request(
+            api_request.method,
+            self.device.config.url + api_request.path,
+            api_request.content,
+            api_request.data,
+            api_request.headers,
+            self._api_params(api_request),
+            request_timeout=request_timeout,
+            allow_redirects=False,
+        )
+
+    def _session_request(
+        self,
+        method: str,
+        url: str,
+        content: bytes | None,
+        data: dict[str, str] | aiohttp.FormData | None,
+        headers: dict[str, str] | None,
+        params: dict[str, str] | None,
+        *,
+        request_timeout: float | aiohttp.ClientTimeout,
+        allow_redirects: bool,
+    ) -> AbstractAsyncContextManager[aiohttp.ClientResponse]:
+        """Add authentication and prepare a request in the configured HTTP session."""
         request_data: bytes | dict[str, str] | aiohttp.FormData | None = (
             content if content is not None else data
         )
@@ -581,9 +909,25 @@ class Vapix:
         if self._aiohttp_digest_middleware is not None:
             request_kwargs["middlewares"] = (self._aiohttp_digest_middleware,)
 
-        async with session.request(method, url, **request_kwargs) as response:
-            response_content = await response.read()
-            return response.status, dict(response.headers), response_content
+        return session.request(method, url, **request_kwargs)
+
+    async def probe(self) -> None:
+        """Check for an HTTP response without redirects or claiming device identity.
+
+        Any HTTP status counts as a response. Transport failures are raised as
+        ``RequestError`` with the original error as its cause.
+        """
+        with _request_errors():
+            await self._perform_request(
+                method="head",
+                url=self.device.config.url + "/",
+                content=None,
+                data=None,
+                headers=None,
+                params=None,
+                request_timeout=2,
+                allow_redirects=False,
+            )
 
     async def upload_multipart(
         self,
@@ -594,22 +938,14 @@ class Vapix:
         params: dict[str, str] | None = None,
     ) -> bytes:
         """Send one multipart request without redirect or automatic Basic retry."""
-        status, _headers, content = await self._perform_request(
+        return await self._request(
             method="post",
-            url=self.device.config.url + path,
-            content=None,
+            path=path,
             data=data,
-            headers=None,
             params=params,
-            request_timeout=request_timeout,
             allow_redirects=False,
+            request_timeout=request_timeout,
         )
-        if status >= 400:
-            raise_error(status)
-        if status >= 300:
-            msg = "Unexpected upload redirect."
-            raise ResponseError(msg)
-        return content
 
     def _aiohttp_digest_middleware_obj(self) -> Any | None:
         """Create aiohttp digest middleware when available and relevant."""

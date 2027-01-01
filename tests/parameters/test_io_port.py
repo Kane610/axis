@@ -4,7 +4,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from axis.models.parameters.io_port import PortAction, PortDirection
+from axis.models.parameters.io_port import IOPortParam, PortAction, PortDirection
+
+from tests.parameters.helpers import setup_param_route
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
@@ -37,13 +39,7 @@ async def test_io_port_handler(
     aiohttp_mock_server, io_port_handler: IOPortParameterHandler
 ):
     """Parse port direction, input trigger, and configurability from parameters."""
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=PORT_RESPONSE.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=io_port_handler,
-        capture_requests=False,
-    )
+    await setup_param_route(aiohttp_mock_server, io_port_handler, PORT_RESPONSE)
 
     assert not io_port_handler.initialized
 
@@ -56,3 +52,43 @@ async def test_io_port_handler(
     assert port.name == "PIR sensor"
     assert port.input_trigger == "closed"
     assert port.output_active == ""
+    assert port.port_settings == {
+        "direction": "input",
+        "input_name": "PIR sensor",
+        "input_trigger": "closed",
+    }
+
+
+def test_port_settings_include_both_sides_and_numeric_values():
+    """Keep all reported input and output settings, including inactive sides."""
+    port = IOPortParam.decode(
+        (
+            "0",
+            {
+                "Direction": "input",
+                "Usage": "Door",
+                "Input": {"Name": "Input", "Trig": "open"},
+                "Output": {
+                    "Name": "Output",
+                    "Active": "closed",
+                    "Button": "pulse",
+                    "DelayTime": 1,
+                    "Mode": "monostable",
+                    "PulseTime": 2,
+                },
+            },
+        )
+    )
+    assert port.port_settings == {
+        "direction": "input",
+        "usage": "Door",
+        "input_name": "Input",
+        "input_trigger": "open",
+        "output_name": "Output",
+        "output_active": "closed",
+        "output_button": "pulse",
+        "output_delay_time": "1",
+        "output_mode": "monostable",
+        "output_pulse_time": "2",
+    }
+    assert isinstance(hash(port), int)

@@ -5,7 +5,13 @@ import urllib
 
 import pytest
 
-from axis.models.pwdgrp_cgi import GetUsersRequest, SecondaryGroup, User
+from axis.models.pwdgrp_cgi import (
+    CreateUserRequest,
+    GetUsersRequest,
+    ModifyUserRequest,
+    SecondaryGroup,
+    User,
+)
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
 
@@ -118,6 +124,16 @@ async def test_users_new_response(mock_pwdgrp_request, users):
     assert users["root"].operator
     assert users["root"].admin
     assert users["root"].ptz
+
+
+async def test_account_changes_return_the_answer(mock_pwdgrp_request, users):
+    """Let callers see a refusal that arrives as a normal reply."""
+    answer = "Error:  invalid password."
+    mock_pwdgrp_request(text=answer)
+    sgrp = SecondaryGroup.VIEWER
+    assert await users.create("joe", pwd="abcd", sgrp=sgrp) == answer
+    assert await users.modify("joe", pwd="abcd") == answer
+    assert await users.delete("joe") == answer
 
 
 async def test_create(mock_pwdgrp_request, users):
@@ -236,12 +252,15 @@ async def test_equals_in_value(mock_pwdgrp_request, users):
     """Verify that values containing `=` are parsed correctly."""
     mock_pwdgrp_request(text=GET_USERS_RESPONSE + 'equals-in-value="xyz=="')
     await users.update()
+    assert users["usera"].admin
+    assert "xyz==" not in users
 
 
 async def test_no_equals_in_value(mock_pwdgrp_request, users):
     """Handle a response with no account fields without raising."""
     mock_pwdgrp_request(text="")
     await users.update()
+    assert len(users) == 0
 
 
 GET_USERS_RESPONSE = """admin="usera,wwwa,wwwaop,wwwaovp,wwwao,wwwap,wwwaov,root"
@@ -257,3 +276,13 @@ users="userv,usero,userop,usera"
 viewer="usera,usero,userop,uservp,sdk,wwwaovp,wwwaov,wwwov,wwwovp,wwwav,root,userv,wwwv"
 digusers="root,operator,viewer"
 """
+
+
+def test_account_request_repr_hides_password() -> None:
+    """Leave new and changed account passwords out of request text."""
+    create = CreateUserRequest(user="joe", pwd="hunter2", sgrp=SecondaryGroup.ADMIN)
+    modify = ModifyUserRequest(user="joe", pwd="hunter2")
+
+    assert "hunter2" not in repr(create)
+    assert "hunter2" not in repr(modify)
+    assert "user='joe'" in repr(modify)

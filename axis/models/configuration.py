@@ -1,6 +1,6 @@
 """Connection settings for an Axis device's HTTP and event-stream APIs."""
 
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import KW_ONLY, dataclass, field
 import enum
 import logging
 from typing import TYPE_CHECKING
@@ -50,10 +50,15 @@ class Configuration:
     host: str
     _: KW_ONLY
     username: str
-    password: str
+    password: str = field(repr=False)
     port: int = 0
     web_proto: WebProtocol = WebProtocol.HTTP
     verify_ssl: bool = False
+    """Check the device's TLS certificate on the websocket event stream.
+
+    Only the websocket connection uses this. HTTP requests go through
+    ``session``, so they check certificates as that session is set up to.
+    """
     is_companion: bool = False
     auth_scheme: AuthScheme = AuthScheme.AUTO
     websocket_enabled: bool = False

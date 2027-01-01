@@ -173,6 +173,7 @@ async def test_websocket_stream_receives_data(axis_device):
         "source_idx": "2",
         "type": "active",
         "value": "1",
+        "values": {"active": "1"},
     }
     assert client.session.state == State.STOPPED
 
@@ -231,6 +232,57 @@ async def test_websocket_stream_prefers_active_value(axis_device):
         "source_idx": "1",
         "type": "active",
         "value": "0",
+        "values": {"classTypes": "human", "active": "0"},
+    }
+
+
+async def test_websocket_stream_prefers_source_item(axis_device):
+    """Verify websocket parsing uses the source item when several are present."""
+    callback = MagicMock()
+    notify_payload = orjson.dumps(
+        {
+            "apiVersion": "1.0",
+            "method": "events:notify",
+            "params": {
+                "notification": {
+                    "timestamp": 1796724686337,
+                    "topic": "tnsaxis:AirQualityMonitor/Alarm",
+                    "message": {
+                        "source": {"sensor_name": "D6310", "source": "CO2"},
+                        "key": {},
+                        "data": {"active": "1"},
+                    },
+                }
+            },
+        }
+    )
+    ws = MockWebSocket(
+        _configure_ok_msg(),
+        [
+            SimpleNamespace(type=aiohttp.WSMsgType.TEXT, data=notify_payload.decode()),
+            SimpleNamespace(type=aiohttp.WSMsgType.CLOSED, data=None),
+        ],
+    )
+
+    axis_device.vapix.request = AsyncMock(return_value=b"token123")
+    ws_connect = AsyncMock(return_value=ws)
+
+    with patch.object(axis_device.config.session, "ws_connect", ws_connect):
+        client = WebSocketClient(
+            axis_device,
+            "ws://127.0.0.1:80/vapix/ws-data-stream?sources=events",
+            callback,
+        )
+        await client.start()
+        await client._receiver_task
+
+    assert client.data == {
+        "topic": "tnsaxis:AirQualityMonitor/Alarm",
+        "source": "source",
+        "source_idx": "CO2",
+        "type": "active",
+        "value": "1",
+        "values": {"active": "1"},
     }
 
 
@@ -522,7 +574,9 @@ async def test_websocket_configure_with_no_ws(axis_device):
         MagicMock(),
     )
     client._ws = None
-    await client._configure()
+    with patch.object(client, "_send_configure_payload") as send:
+        await client._configure()
+    send.assert_not_called()
 
 
 async def test_websocket_send_configure_payload_with_no_ws(axis_device):
@@ -533,7 +587,7 @@ async def test_websocket_send_configure_payload_with_no_ws(axis_device):
         MagicMock(),
     )
     client._ws = None
-    await client._send_configure_payload({})
+    assert await client._send_configure_payload({}) is None
 
 
 async def test_websocket_configure_unexpected_message_type(axis_device):

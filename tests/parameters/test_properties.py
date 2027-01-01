@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.parameters.helpers import setup_param_route
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.properties import PropertyParameterHandler
@@ -189,25 +191,11 @@ def property_handler(axis_device: AxisDevice) -> PropertyParameterHandler:
     return axis_device.vapix.params.property_handler
 
 
-async def _setup_param_route(
-    aiohttp_mock_server,
-    property_handler: PropertyParameterHandler,
-    property_response: str,
-) -> None:
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=property_response.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=property_handler,
-        capture_requests=False,
-    )
-
-
 async def test_property_handler(
     aiohttp_mock_server, property_handler: PropertyParameterHandler
 ):
     """Parse firmware, image, feature, and device identity properties."""
-    await _setup_param_route(aiohttp_mock_server, property_handler, PROPERTY_RESPONSE)
+    await setup_param_route(aiohttp_mock_server, property_handler, PROPERTY_RESPONSE)
     assert not property_handler.initialized
     await property_handler.update()
 
@@ -261,7 +249,7 @@ async def test_property_handler_without_architecture(
     aiohttp_mock_server, property_handler: PropertyParameterHandler
 ) -> None:
     """Keep legacy property responses without architecture usable."""
-    await _setup_param_route(
+    await setup_param_route(
         aiohttp_mock_server,
         property_handler,
         PROPERTY_RESPONSE.replace("root.Properties.System.Architecture=armv7hf\n", ""),
@@ -274,7 +262,7 @@ async def test_property_handler_legacy_light_control(
     aiohttp_mock_server, property_handler: PropertyParameterHandler
 ) -> None:
     """Detect light control on firmware without the Light Control API."""
-    await _setup_param_route(
+    await setup_param_route(
         aiohttp_mock_server,
         property_handler,
         PROPERTY_5_20_M7001_RESPONSE
@@ -286,13 +274,26 @@ async def test_property_handler_legacy_light_control(
 
 
 @pytest.mark.parametrize(
-    ("property_response"),
-    [PROPERTY_5_20_M7001_RESPONSE, PROPERTY_1_84_1_A9188_RESPONSE],
+    ("property_response", "firmware_version", "serial_number", "embedded_development"),
+    [
+        (PROPERTY_5_20_M7001_RESPONSE, "5.20.5", "ACCC8E1A909D", "0.0"),
+        (PROPERTY_1_84_1_A9188_RESPONSE, "1.84.1", "ACCC8ED0A6EC", "2.16"),
+    ],
 )
 async def test_mixed_properties(
-    aiohttp_mock_server, property_handler: PropertyParameterHandler, property_response
+    aiohttp_mock_server,
+    property_handler: PropertyParameterHandler,
+    property_response,
+    firmware_version,
+    serial_number,
+    embedded_development,
 ):
-    """Accept property responses from older devices without EmbeddedDevelopment."""
-    await _setup_param_route(aiohttp_mock_server, property_handler, property_response)
+    """Accept property responses from older devices that lack some properties."""
+    await setup_param_route(aiohttp_mock_server, property_handler, property_response)
 
     await property_handler.update()
+    properties = property_handler["0"]
+    assert properties.firmware_version == firmware_version
+    assert properties.system_serial_number == serial_number
+    assert properties.embedded_development == embedded_development
+    assert properties.api_metadata is False

@@ -1,4 +1,8 @@
-"""Launch the Axis CLI and retain helpers for older event-reading integrations."""
+"""Keep helpers for older event-reading integrations.
+
+The axis command is not part of this package. It belongs to the app in the axis
+repository; run it there with ``uv run axis``.
+"""
 
 import asyncio
 import logging
@@ -11,7 +15,7 @@ from axis.device import AxisDevice
 from axis.models.configuration import Configuration, WebProtocol
 
 if TYPE_CHECKING:
-    from axis.models.event import Event
+    from axis.models.events.event import Event
 
 LOGGER = logging.getLogger(__name__)
 
@@ -137,6 +141,8 @@ def websocket_flags_from_mode(stream_mode: str) -> tuple[bool, bool]:
 
 
 if __name__ == "__main__":
-    from axis.cli.entrypoint import main as run_cli
-
-    run_cli()
+    msg = (
+        "The axis command is not part of this package. "
+        "Run it from the axis repository with: uv run axis"
+    )
+    raise SystemExit(msg)

@@ -6,12 +6,12 @@
 - Ensures PRs meet repository standards before merge.
 
 **Workflow:**
-1. Run all checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy axis`, `uv run pytest`.
+1. Run all checks: `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy axis frontend/app script`, `uv run pytest`.
 2. Summarize failures and actionable findings.
 3. If all checks pass, confirm PR is ready for review/merge.
 
 **Special Handling:**
-- If coverage drops below 95%, block merge and report affected files.
+- If coverage drops below 100%, block merge and report affected files.
 - If pre-existing failures are unrelated to the PR, note them separately.
 - If commit hooks modify files, re-stage and re-run checks.
 
@@ -65,7 +65,7 @@ You are a verification-focused reviewer for the Axis Python repository. Your job
 ## Review Priorities
 1. Correctness and regressions:
 - Handler initialization phase behavior in `axis/interfaces/` (`API_DISCOVERY`, `PARAM_CGI_FALLBACK`, `APPLICATION`).
-- Event/state behavior in `axis/models/event.py` and `axis/models/event_instance.py`.
+- Event/state behavior in `axis/models/events/event.py` and `axis/models/events/event_instance.py`.
 - Model input normalization and default handling at boundaries.
 2. Reliability and compatibility:
 - Unknown enum and external input handling (`_missing_`, safe defaults).
@@ -79,7 +79,7 @@ You are a verification-focused reviewer for the Axis Python repository. Your job
 1. Prefer targeted commands first (examples):
 - `uv run pytest tests/test_<touched_area>.py`
 - `uv run ruff check <touched_paths>`
-- `uv run mypy axis` only if typing impact is non-local.
+- `uv run mypy axis frontend/app script` only if typing impact is non-local.
 2. Run broader checks only if changes affect shared behavior.
 3. Record exactly what was run and whether each command passed or failed.
 

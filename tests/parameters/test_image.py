@@ -4,6 +4,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.parameters.helpers import setup_param_route
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.image import ImageParameterHandler
@@ -228,23 +230,9 @@ def image_handler(axis_device: AxisDevice) -> ImageParameterHandler:
     return axis_device.vapix.params.image_handler
 
 
-async def _setup_param_route(
-    aiohttp_mock_server,
-    image_handler: ImageParameterHandler,
-    image_response: str,
-) -> None:
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=image_response.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=image_handler,
-        capture_requests=False,
-    )
-
-
 async def test_image_handler(aiohttp_mock_server, image_handler: ImageParameterHandler):
     """Parse image settings and nested stream controls from the parameter response."""
-    await _setup_param_route(aiohttp_mock_server, image_handler, IMAGE_RESPONSE)
+    await setup_param_route(aiohttp_mock_server, image_handler, IMAGE_RESPONSE)
     assert not image_handler.initialized
 
     await image_handler.update()
@@ -373,16 +361,28 @@ async def test_image_handler(aiohttp_mock_server, image_handler: ImageParameterH
 
 
 @pytest.mark.parametrize(
-    ("image_response"),
+    ("image_response", "count", "resolution"),
     [
-        IMAGE_RESPONSE2,
-        IMAGE_RESPONSE_MISSING_MPEG_KEY,
-        IMAGE_MINIMAL_RESPONSE,
+        (IMAGE_RESPONSE2, 8, "3840x2160"),
+        (IMAGE_RESPONSE_MISSING_MPEG_KEY, 2, "1920x1080"),
+        (IMAGE_MINIMAL_RESPONSE, 1, "4CIF"),
     ],
 )
 async def test_limited_image_data(
-    aiohttp_mock_server, image_handler: ImageParameterHandler, image_response
+    aiohttp_mock_server,
+    image_handler: ImageParameterHandler,
+    image_response,
+    count,
+    resolution,
 ):
     """Accept image responses where overlay, rate, size, or text settings are absent."""
-    await _setup_param_route(aiohttp_mock_server, image_handler, image_response)
+    await setup_param_route(aiohttp_mock_server, image_handler, image_response)
     await image_handler.update()
+    assert len(image_handler) == count
+    image = image_handler["0"]
+    assert image.enabled is True
+    assert image.appearance["Resolution"] == resolution
+    assert image.overlay is None
+    assert image.rate_control is None
+    assert image.size_control is None
+    assert image.text is None

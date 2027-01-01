@@ -9,7 +9,7 @@ Virtual input API.
 """
 
 from ..models.parameters.io_port import IOPortParam, PortAction, PortDirection
-from ..models.port_cgi import PortActionRequest
+from ..models.port_cgi import PortActionRequest, PortActiveRequest, decode_active_ports
 from .api_handler import ApiHandler
 
 PROPERTY = "Properties.API.HTTP.Version=3"
@@ -39,6 +39,11 @@ class Ports(ApiHandler[IOPortParam]):
     def process_ports(self) -> dict[str, IOPortParam]:
         """Return a copy of the parameter handler's cached I/O port data."""
         return dict(self.vapix.params.io_port_handler.items())
+
+    async def get_active(self, ids: list[str]) -> dict[str, bool]:
+        """Read from the device whether each of these ports is active now."""
+        response = await self.vapix.api_request(PortActiveRequest(ids))
+        return decode_active_ports(response.data, ids)
 
     async def action(self, id: str, action: PortAction) -> None:
         """Activate or deactivate an output."""

@@ -11,6 +11,7 @@ lint.extend-ignore = [
 
 [lint.isort]
 known-first-party = [
+    "app",
     "axis",
     "tests",
 ]

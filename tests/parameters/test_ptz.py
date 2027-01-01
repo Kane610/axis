@@ -4,129 +4,29 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from axis.models.parameters.param_cgi import ParamResponse
+from axis.models.parameters.ptz import PtzParam
+
+from tests.parameters.helpers import setup_param_route
+from tests.response_fixtures import PTZ_RESPONSE
+
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.parameters.ptz import PtzParameterHandler
 
-PTZ_RESPONSE = """root.PTZ.BoaProtPTZOperator=password
-root.PTZ.CameraDefault=1
-root.PTZ.NbrOfCameras=1
-root.PTZ.NbrOfSerPorts=1
-root.PTZ.CamPorts.Cam1Port=1
-root.PTZ.ImageSource.I0.PTZEnabled=true
-root.PTZ.Limit.L1.MaxBrightness=9999
-root.PTZ.Limit.L1.MaxFieldAngle=623
-root.PTZ.Limit.L1.MaxFocus=9999
-root.PTZ.Limit.L1.MaxIris=9999
-root.PTZ.Limit.L1.MaxPan=170
-root.PTZ.Limit.L1.MaxTilt=90
-root.PTZ.Limit.L1.MaxZoom=9999
-root.PTZ.Limit.L1.MinBrightness=1
-root.PTZ.Limit.L1.MinFieldAngle=22
-root.PTZ.Limit.L1.MinFocus=770
-root.PTZ.Limit.L1.MinIris=1
-root.PTZ.Limit.L1.MinPan=-170
-root.PTZ.Limit.L1.MinTilt=-20
-root.PTZ.Limit.L1.MinZoom=1
-root.PTZ.Preset.P0.HomePosition=1
-root.PTZ.Preset.P0.ImageSource=0
-root.PTZ.Preset.P0.Name=
-root.PTZ.Preset.P0.Position.P1.Data=tilt=0.000000:focus=32766.000000:pan=0.000000:iris=32766.000000:zoom=1.000000
-root.PTZ.Preset.P0.Position.P1.Name=Entrée
-root.PTZ.PTZDriverStatuses.Driver1Status=3
-root.PTZ.SerDriverStatuses.Ser1Status=3
-root.PTZ.Support.S1.AbsoluteBrightness=true
-root.PTZ.Support.S1.AbsoluteFocus=true
-root.PTZ.Support.S1.AbsoluteIris=true
-root.PTZ.Support.S1.AbsolutePan=true
-root.PTZ.Support.S1.AbsoluteTilt=true
-root.PTZ.Support.S1.AbsoluteZoom=true
-root.PTZ.Support.S1.ActionNotification=true
-root.PTZ.Support.S1.AreaZoom=true
-root.PTZ.Support.S1.AutoFocus=true
-root.PTZ.Support.S1.AutoIrCutFilter=true
-root.PTZ.Support.S1.AutoIris=true
-root.PTZ.Support.S1.Auxiliary=true
-root.PTZ.Support.S1.BackLight=true
-root.PTZ.Support.S1.ContinuousBrightness=false
-root.PTZ.Support.S1.ContinuousFocus=true
-root.PTZ.Support.S1.ContinuousIris=false
-root.PTZ.Support.S1.ContinuousPan=true
-root.PTZ.Support.S1.ContinuousTilt=true
-root.PTZ.Support.S1.ContinuousZoom=true
-root.PTZ.Support.S1.DevicePreset=false
-root.PTZ.Support.S1.DigitalZoom=true
-root.PTZ.Support.S1.GenericHTTP=false
-root.PTZ.Support.S1.IrCutFilter=true
-root.PTZ.Support.S1.JoyStickEmulation=true
-root.PTZ.Support.S1.LensOffset=false
-root.PTZ.Support.S1.OSDMenu=false
-root.PTZ.Support.S1.ProportionalSpeed=true
-root.PTZ.Support.S1.RelativeBrightness=true
-root.PTZ.Support.S1.RelativeFocus=true
-root.PTZ.Support.S1.RelativeIris=true
-root.PTZ.Support.S1.RelativePan=true
-root.PTZ.Support.S1.RelativeTilt=true
-root.PTZ.Support.S1.RelativeZoom=true
-root.PTZ.Support.S1.ServerPreset=true
-root.PTZ.Support.S1.SpeedCtl=true
-root.PTZ.UserAdv.U1.AdjustableZoomSpeedEnabled=true
-root.PTZ.UserAdv.U1.DeviceModVer=model:0467, version:0310
-root.PTZ.UserAdv.U1.DeviceStatus=cam=ok,pan=ok,tilt=ok
-root.PTZ.UserAdv.U1.LastTestDate=Thu Oct 29 08:12:04 2020
-root.PTZ.UserAdv.U1.MoveSpeed=100
-root.PTZ.UserAdv.U1.WhiteBalanceOnePushModeEnabled=true
-root.PTZ.UserCtlQueue.U0.Priority=10
-root.PTZ.UserCtlQueue.U0.TimeoutTime=60
-root.PTZ.UserCtlQueue.U0.TimeoutType=activity
-root.PTZ.UserCtlQueue.U0.UseCookie=yes
-root.PTZ.UserCtlQueue.U0.UserGroup=Administrator
-root.PTZ.UserCtlQueue.U1.Priority=30
-root.PTZ.UserCtlQueue.U1.TimeoutTime=60
-root.PTZ.UserCtlQueue.U1.TimeoutType=activity
-root.PTZ.UserCtlQueue.U1.UseCookie=yes
-root.PTZ.UserCtlQueue.U1.UserGroup=Operator
-root.PTZ.UserCtlQueue.U2.Priority=50
-root.PTZ.UserCtlQueue.U2.TimeoutTime=60
-root.PTZ.UserCtlQueue.U2.TimeoutType=timespan
-root.PTZ.UserCtlQueue.U2.UseCookie=yes
-root.PTZ.UserCtlQueue.U2.UserGroup=Viewer
-root.PTZ.UserCtlQueue.U3.Priority=20
-root.PTZ.UserCtlQueue.U3.TimeoutTime=20
-root.PTZ.UserCtlQueue.U3.TimeoutType=activity
-root.PTZ.UserCtlQueue.U3.UseCookie=no
-root.PTZ.UserCtlQueue.U3.UserGroup=Event
-root.PTZ.UserCtlQueue.U4.Priority=35
-root.PTZ.UserCtlQueue.U4.TimeoutTime=60
-root.PTZ.UserCtlQueue.U4.TimeoutType=infinity
-root.PTZ.UserCtlQueue.U4.UseCookie=no
-root.PTZ.UserCtlQueue.U4.UserGroup=Autotracking
-root.PTZ.UserCtlQueue.U5.Priority=0
-root.PTZ.UserCtlQueue.U5.TimeoutTime=60
-root.PTZ.UserCtlQueue.U5.TimeoutType=infinity
-root.PTZ.UserCtlQueue.U5.UseCookie=no
-root.PTZ.UserCtlQueue.U5.UserGroup=Onvif
-root.PTZ.Various.V1.AutoFocus=true
-root.PTZ.Various.V1.AutoIris=true
-root.PTZ.Various.V1.BackLight=false
-root.PTZ.Various.V1.BackLightEnabled=true
-root.PTZ.Various.V1.BrightnessEnabled=true
-root.PTZ.Various.V1.CtlQueueing=false
-root.PTZ.Various.V1.CtlQueueLimit=20
-root.PTZ.Various.V1.CtlQueuePollTime=20
-root.PTZ.Various.V1.FocusEnabled=true
-root.PTZ.Various.V1.HomePresetSet=true
-root.PTZ.Various.V1.IrCutFilter=auto
-root.PTZ.Various.V1.IrCutFilterEnabled=true
-root.PTZ.Various.V1.IrisEnabled=true
-root.PTZ.Various.V1.MaxProportionalSpeed=200
-root.PTZ.Various.V1.PanEnabled=true
-root.PTZ.Various.V1.ProportionalSpeedEnabled=true
-root.PTZ.Various.V1.PTZCounter=8
-root.PTZ.Various.V1.ReturnToOverview=0
-root.PTZ.Various.V1.SpeedCtlEnabled=true
-root.PTZ.Various.V1.TiltEnabled=true
-root.PTZ.Various.V1.ZoomEnabled=true"""
+
+def test_ptz_group_without_camera(caplog: pytest.LogCaptureFixture) -> None:
+    """Non-camera PTZ parameters must not create a fictitious camera or raise."""
+    data = ParamResponse.decode(b"root.PTZ.NbrOfSerPorts=0").data
+    assert PtzParam.decode_to_dict([data["PTZ"]]) == {}
+    assert "no PTZ camera data was loaded" in caplog.text
+
+
+def test_incomplete_ptz_camera_still_fails() -> None:
+    """Do not hide malformed camera settings behind the non-camera guard."""
+    data = ParamResponse.decode(b"root.PTZ.CameraDefault=1").data
+    with pytest.raises(KeyError, match="NbrOfSerPorts"):
+        PtzParam.decode_to_dict([data["PTZ"]])
 
 
 PTZ_5_51_M1054_RESPONSE = """root.PTZ.NbrOfSerPorts=0
@@ -1597,23 +1497,9 @@ def ptz_handler(axis_device: AxisDevice) -> PtzParameterHandler:
     return axis_device.vapix.params.ptz_handler
 
 
-async def _setup_param_route(
-    aiohttp_mock_server,
-    ptz_handler: PtzParameterHandler,
-    ptz_response: str,
-) -> None:
-    await aiohttp_mock_server(
-        "/axis-cgi/param.cgi",
-        response=ptz_response.encode("iso-8859-1"),
-        headers={"Content-Type": "text/plain; charset=iso-8859-1"},
-        device=ptz_handler,
-        capture_requests=False,
-    )
-
-
 async def test_update_ptz(aiohttp_mock_server, ptz_handler: PtzParameterHandler):
     """Parse camera counts, movement limits, supported controls, and queue settings."""
-    await _setup_param_route(aiohttp_mock_server, ptz_handler, PTZ_RESPONSE)
+    await setup_param_route(aiohttp_mock_server, ptz_handler, PTZ_RESPONSE)
     assert not ptz_handler.initialized
 
     await ptz_handler.update()
@@ -1699,20 +1585,33 @@ async def test_update_ptz(aiohttp_mock_server, ptz_handler: PtzParameterHandler)
 
 
 @pytest.mark.parametrize(
-    ("ptz_response"),
+    ("ptz_response", "cameras", "pan", "field_angle"),
     [
-        PTZ_5_51_M1054_RESPONSE,
-        PTZ_5_51_M3024_RESPONSE,
-        PTZ_5_51_Q1921_RESPONSE,
-        PTZ_6_50_Q3505_RESPONSE,
-        PTZ_10_12_M3058_RESPONSE,
-        PTZ_11_9_Q1798_RESPONSE,
+        (PTZ_5_51_M1054_RESPONSE, 1, (-180, 180), (None, None)),
+        (PTZ_5_51_M3024_RESPONSE, 1, (-180, 180), (None, None)),
+        (PTZ_5_51_Q1921_RESPONSE, 1, None, None),
+        (PTZ_6_50_Q3505_RESPONSE, 1, (None, None), (144, 324)),
+        (PTZ_10_12_M3058_RESPONSE, 12, (-180, 180), (None, None)),
+        (PTZ_11_9_Q1798_RESPONSE, 1, (None, None), (210, 731)),
     ],
 )
 async def test_ptz_5_51(
-    aiohttp_mock_server, ptz_handler: PtzParameterHandler, ptz_response
+    aiohttp_mock_server,
+    ptz_handler: PtzParameterHandler,
+    ptz_response,
+    cameras,
+    pan,
+    field_angle,
 ):
-    """Accept firmware responses that omit field-angle limits and camera counts."""
-    await _setup_param_route(aiohttp_mock_server, ptz_handler, ptz_response)
+    """Accept firmware responses that omit some or all movement limits and camera counts."""
+    await setup_param_route(aiohttp_mock_server, ptz_handler, ptz_response)
 
     await ptz_handler.update()
+    ptz = ptz_handler["0"]
+    assert ptz.number_of_cameras == cameras
+    if pan is None:
+        assert ptz.limits == {}
+        return
+    limit = next(iter(ptz.limits.values()))
+    assert (limit.min_pan, limit.max_pan) == pan
+    assert (limit.min_field_angle, limit.max_field_angle) == field_angle

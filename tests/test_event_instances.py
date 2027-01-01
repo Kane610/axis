@@ -3,10 +3,12 @@
 pytest --cov-report term-missing --cov=axis.event_instances tests/test_event_instances.py
 """
 
-from typing import TYPE_CHECKING
-
 import pytest
 
+from axis.interfaces.event_instances import EventInstanceHandler
+from axis.interfaces.events.event_instances import (
+    EventInstanceHandler as PackageEventInstanceHandler,
+)
 from axis.models.event import Event
 from axis.models.event_instance import (
     EventInstance,
@@ -15,6 +17,7 @@ from axis.models.event_instance import (
     EventInstanceSource,
     get_events,
 )
+from axis.models.events.event_instance import EventInstance as PackageEventInstance
 
 from .event_fixtures import (
     EVENT_INSTANCE_PIR_SENSOR,
@@ -26,14 +29,15 @@ from .event_fixtures import (
     VMD4_C1P1_INIT,
 )
 
-if TYPE_CHECKING:
-    from axis.interfaces.event_instances import EventInstanceHandler
+
+def test_event_instance_import_compatibility() -> None:
+    """Old and new event-instance paths expose the same model."""
+    assert EventInstance is PackageEventInstance
 
 
-@pytest.fixture
-def event_instances(axis_device) -> EventInstanceHandler:
-    """Return the event-instance handler attached to the mocked device."""
-    return axis_device.vapix.event_instances
+def test_event_instance_handler_import_compatibility() -> None:
+    """Old and new event service handler paths expose the same class."""
+    assert EventInstanceHandler is PackageEventInstanceHandler
 
 
 async def test_full_list_of_event_instances(http_route_mock, event_instances):
@@ -463,6 +467,139 @@ def test_event_instance_decode_handles_none_shapes(raw_event: dict) -> None:
     assert isinstance(event.data, EventInstanceData)
     assert event.raw_source == event.source.as_raw()
     assert event.raw_data == event.data.as_raw()
+
+
+async def test_named_values(http_route_mock, event_instances) -> None:
+    """Read the value of a named value, and keep the name the device gives it."""
+    http_route_mock.post("/vapix/services").respond(
+        text=EVENT_INSTANCES,
+        headers={"Content-Type": "application/soap+xml; charset=utf-8"},
+    )
+
+    await event_instances.update()
+
+    schedules = event_instances["tns1:UserAlarm/tnsaxis:Recurring/Interval"].source
+    assert schedules.values == (
+        "com.axis.schedules.office_hours",
+        "com.axis.schedules.weekdays",
+        "com.axis.schedules.weekends",
+        "com.axis.schedules.after_hours",
+    )
+    assert schedules.primary_item is not None
+    assert schedules.primary_item.value_names == {
+        "com.axis.schedules.office_hours": "Office Hours",
+        "com.axis.schedules.weekdays": "Weekdays",
+        "com.axis.schedules.weekends": "Weekends",
+        "com.axis.schedules.after_hours": "After Hours",
+    }
+    # Nothing in the test data has a value that is a dictionary written as text.
+    for event in event_instances.values():
+        for item in (*event.source.items, *event.data.items):
+            assert not any("NiceName" in value for value in item.values)
+            assert set(item.value_names) <= set(item.values)
+
+
+@pytest.mark.parametrize(
+    ("raw", "values", "names"),
+    [
+        (None, (), {}),
+        ("", (), {}),
+        ("0", ("0",), {}),
+        ({"@NiceName": "Call button", "#text": "0"}, ("0",), {"0": "Call button"}),
+        (
+            [{"@NiceName": "Input 1", "#text": "1"}, "2", None],
+            ("1", "2", ""),
+            {"1": "Input 1"},
+        ),
+        ({"@Other": "x", "#text": "0"}, ("0",), {}),
+        ({"@NiceName": "No value"}, ("",), {"": "No value"}),
+    ],
+)
+def test_simple_item_values(
+    raw: object, values: tuple[str, ...], names: dict[str, str]
+) -> None:
+    """Values with and without a name are read the same way, alone or in a list."""
+    item = EventInstanceSimpleItem.from_raw({"@Name": "port", "Value": raw})
+    assert item.values == values
+    assert item.value_names == names
+    assert item.value == (values[0] if values else "")
+    assert hash(item) == hash(item)
+
+
+@pytest.mark.parametrize(
+    ("topic", "item", "state"),
+    [
+        # A real intercom lists the active state of its relays first, with names.
+        (
+            "tns1:Device/Trigger/Relay",
+            {
+                "@Name": "LogicalState",
+                "Value": [
+                    {"@NiceName": "Active", "#text": "active"},
+                    {"@NiceName": "Inactive", "#text": "inactive"},
+                ],
+            },
+            "inactive",
+        ),
+        ("tns1:Device/Trigger/Relay", {"@Name": "LogicalState"}, "inactive"),
+        ("tns1:Device/tnsaxis:Light/Status", {"@Name": "state"}, "OFF"),
+        ("tnsaxis:Unknown/Event", {"@Name": "state", "Value": ["on", "off"]}, "off"),
+        # These only tell that something happened, so no value says that it did not.
+        ("tns1:VideoSource/tnsaxis:Tampering", {"@Name": "t", "Value": "1"}, "0"),
+        ("tnsaxis:Unknown/Event", {"@Name": "result", "Value": ["OK", "Failed"]}, "0"),
+        ("tnsaxis:Unknown/Event", {"@Name": "state", "Value": [None, "0"]}, "0"),
+        # The made event does not say which item its state is from, as others do.
+        ("tnsaxis:Unknown/Event", {"@Name": "active", "Value": ["x", "0"]}, "0"),
+        ("tnsaxis:Unknown/Event", {"@Name": "active", "Value": "x"}, "0"),
+        ("tnsaxis:Unknown/Event", None, "0"),
+    ],
+)
+def test_events_from_declarations_start_inactive(
+    topic: str, item: dict | None, state: str
+) -> None:
+    """The declared values say what can be sent, not what the state is now."""
+    declaration = EventInstance.decode(
+        {
+            "topic": topic,
+            "data": {
+                "MessageInstance": {
+                    "SourceInstance": {
+                        "SimpleItemInstance": {
+                            "@Name": "token",
+                            "Value": [{"@NiceName": "Relay 1", "#text": "3"}, "4"],
+                        }
+                    },
+                    "DataInstance": {"SimpleItemInstance": item},
+                }
+            },
+        }
+    )
+    events = declaration.to_events()
+    assert [event.id for event in events] == ["3", "4"]
+    assert {event.state for event in events} == {state}
+    assert not any(event.is_tripped for event in events)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        {"@NiceName": "Call button", "#text": "0"},
+        [{"@NiceName": "Input 1", "#text": "1"}, "2"],
+    ],
+)
+def test_named_values_as_raw(value: object) -> None:
+    """The raw form has named values as they were before the typed items."""
+    raw = {"@Name": "port", "@NiceName": "Port", "@Type": "xsd:int", "Value": value}
+    assert EventInstanceSimpleItem.from_raw(raw).as_raw() == raw
+
+
+def test_event_instance_data_state() -> None:
+    """The state is the active item, or else the first, and it may have no value."""
+    first = EventInstanceSimpleItem(name="first", values=("1", "2"))
+    active = EventInstanceSimpleItem(name="active", values=("0",))
+    assert EventInstanceData(items=(first, active)).state_value == "0"
+    assert EventInstanceData(items=(first,)).state_value == "1"
+    assert EventInstanceData().state_value == ""
 
 
 def test_event_instance_source_as_raw_multiple_items() -> None:

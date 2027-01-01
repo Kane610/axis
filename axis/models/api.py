@@ -4,7 +4,30 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Protocol, Self
 
+import orjson
+
+from ..errors import ApiError
+
 CONTEXT = "Axis library"
+
+
+def raise_reported_error(bytes_data: bytes) -> None:
+    """Raise ApiError if a JSON reply contains an error; ignore other replies.
+
+    Most APIs send the code as a number, and some applications as text.
+    """
+    try:
+        reply: Any = orjson.loads(bytes_data)
+    except orjson.JSONDecodeError:
+        return
+    error = reply.get("error") if isinstance(reply, dict) else None
+    if not isinstance(error, dict):
+        return
+    code, message = error.get("code"), error.get("message")
+    if isinstance(code, str) and code.isdecimal():
+        code = int(code)
+    if type(code) is int:
+        raise ApiError(code, message if isinstance(message, str) else "")
 
 
 @dataclass(frozen=True)

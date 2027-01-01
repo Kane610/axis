@@ -4,6 +4,7 @@ pytest --cov-report term-missing --cov=axis.vapix tests/test_vapix.py
 """
 
 from copy import deepcopy
+import logging
 from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
@@ -11,15 +12,21 @@ import aiohttp
 import pytest
 
 from axis.errors import (
+    ApiError,
+    AxisException,
     Forbidden,
+    HttpError,
+    LoginRequired,
     MethodNotAllowed,
     PathNotFound,
     RequestError,
+    ResponseError,
+    ServerError,
     Unauthorized,
 )
 from axis.interfaces.api_handler import HandlerGroup
-from axis.interfaces.vapix import InterfaceInspectionError
-from axis.models.api import BytesResponse
+from axis.interfaces.vapix import InterfaceInspectionError, _redact_body
+from axis.models.api import BytesResponse, raise_reported_error
 from axis.models.api_discovery import ListApisRequest
 from axis.models.applications.application import (
     ApplicationStatus,
@@ -28,54 +35,57 @@ from axis.models.applications.application import (
 from axis.models.basic_device_info import GetAllPropertiesRequest
 from axis.models.configuration import AuthScheme
 from axis.models.light_control import GetLightInformationRequest
+from axis.models.mqtt import ClientConfig, ConfigureClientRequest, Server
 from axis.models.parameters.param_cgi import ParamRequest
 from axis.models.port_management import (
     GetPortsRequest,
     PortConfiguration,
     SetPortsRequest,
 )
-from axis.models.pwdgrp_cgi import SecondaryGroup
+from axis.models.pwdgrp_cgi import CreateUserRequest, SecondaryGroup
 from axis.models.stream_profile import ListStreamProfilesRequest, StreamProfile
 from axis.models.temperature_control import GetStatusAllRequest
 from axis.models.user_group import GetUserGroupRequest, GetUserGroupResponse
 from axis.models.view_area import ListViewAreasRequest, ListViewAreasResponse
 
-from .applications.test_applications import (
-    LIST_APPLICATIONS_RESPONSE as APPLICATIONS_RESPONSE,
-)
-from .applications.test_fence_guard import (
-    GET_CONFIGURATION_RESPONSE as FENCE_GUARD_RESPONSE,
-)
-from .applications.test_loitering_guard import (
-    GET_CONFIGURATION_RESPONSE as LOITERING_GUARD_RESPONSE,
-)
-from .applications.test_motion_guard import (
-    GET_CONFIGURATION_RESPONSE as MOTION_GUARD_RESPONSE,
-)
-from .applications.test_vmd4 import GET_CONFIGURATION_RESPONSE as VMD4_RESPONSE
 from .event_fixtures import EVENT_INSTANCES
 from .http_route_mock import (
     SimulateConnectionError,
     SimulateRequestError,
     SimulateTimeout,
 )
-from .parameters.test_param_cgi import PARAM_RESPONSE as PARAM_CGI_RESPONSE
-from .test_api_discovery import GET_API_LIST_RESPONSE as API_DISCOVERY_RESPONSE
-from .test_basic_device_info import (
-    GET_ALL_PROPERTIES_RESPONSE as BASIC_DEVICE_INFO_RESPONSE,
-)
-from .test_light_control import GET_LIGHT_INFORMATION_RESPONSE as LIGHT_CONTROL_RESPONSE
-from .test_port_management import GET_PORTS_RESPONSE as IO_PORT_MANAGEMENT_RESPONSE
-from .test_stream_profiles import LIST_RESPONSE as STREAM_PROFILE_RESPONSE
-from .test_temperature_control import (
-    STATUS_ALL_RESPONSE as TEMPERATURE_CONTROL_RESPONSE,
-)
 
 from tests.conftest import MockApiResponseSpec, bind_mock_api_request
+from tests.response_fixtures import (
+    API_DISCOVERY_RESPONSE,
+    APPLICATIONS_RESPONSE,
+    BASIC_DEVICE_INFO_RESPONSE,
+    FENCE_GUARD_RESPONSE,
+    IO_PORT_MANAGEMENT_RESPONSE,
+    LIGHT_CONTROL_RESPONSE,
+    LOITERING_GUARD_RESPONSE,
+    MOTION_GUARD_RESPONSE,
+    PARAM_CGI_RESPONSE,
+    STREAM_PROFILE_RESPONSE,
+    TEMPERATURE_CONTROL_RESPONSE,
+    VMD4_RESPONSE,
+)
 
 if TYPE_CHECKING:
     from axis.device import AxisDevice
     from axis.interfaces.vapix import Vapix
+
+
+async def test_http_probe_is_bounded_and_does_not_follow_redirects(axis_device):
+    """Any HTTP response proves reachability, not device identity or upgrade success."""
+    vapix = axis_device.vapix
+    vapix._perform_request = AsyncMock(return_value=(503, {}, b""))
+    await vapix.probe()
+    kwargs = vapix._perform_request.await_args.kwargs
+    assert kwargs["method"] == "head"
+    assert kwargs["url"] == axis_device.config.url + "/"
+    assert kwargs["request_timeout"] == 2
+    assert kwargs["allow_redirects"] is False
 
 
 @pytest.fixture
@@ -153,6 +163,7 @@ def test_api_discovery_handlers_registration(vapix: Vapix) -> None:
         vapix.light_control,
         vapix.mqtt,
         vapix.pir_sensor_configuration,
+        vapix.siren_and_light,
         vapix.temperature_control,
         vapix.stream_profiles,
         vapix.view_areas,
@@ -307,6 +318,64 @@ async def test_inspect_interfaces_identifies_failed_probe(
 
 
 @pytest.mark.parametrize(
+    "refusal",
+    [
+        ServerError(500),
+        HttpError(400),
+        MethodNotAllowed(405),
+        Forbidden(403),
+        LoginRequired(),
+        ApiError(2004, "private-device-data"),
+    ],
+)
+async def test_inspect_interfaces_lists_a_refused_probe_as_failed(
+    vapix: Vapix, refusal: Exception, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A device refusing one probe leaves that probe failed and the rest inspected."""
+    refused, other = MagicMock(), MagicMock()
+    for handler in (refused, other):
+        handler.supported = False
+        handler.initialized = False
+        handler.api_id = None
+        handler.api_version = ""
+        handler.__len__.return_value = 0
+    refused.update = AsyncMock(side_effect=refusal)
+    other.update = AsyncMock(return_value=True)
+    vapix.api_discovery.update = AsyncMock(return_value=True)
+    vapix.interfaces = MagicMock(return_value={"a": refused, "b": other})
+    with caplog.at_level(logging.DEBUG, logger="axis.interfaces.vapix"):
+        states = await vapix.inspect_interfaces(probe=True)
+    assert states["a"].probe_attempted
+    assert not states["a"].probe_succeeded
+    assert not states["a"].supported
+    assert states["b"].probe_succeeded
+    assert "private-device-data" not in caplog.text
+    assert type(refusal).__name__ in caplog.text
+    status = getattr(refusal, "status", None)
+    assert (f"(HTTP {status})" in caplog.text) is (status is not None)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [RequestError("timeout"), ResponseError("malformed"), AxisException("other")],
+)
+async def test_inspect_interfaces_stops_on_other_probe_failures(
+    vapix: Vapix, failure: Exception
+) -> None:
+    """A lost connection or an unexpected reply still identifies the failed probe."""
+    handler = MagicMock()
+    handler.supported = False
+    handler.initialized = False
+    handler.update = AsyncMock(side_effect=failure)
+    vapix.api_discovery.update = AsyncMock(return_value=True)
+    vapix.interfaces = MagicMock(return_value={"example": handler})
+    with pytest.raises(InterfaceInspectionError) as raised:
+        await vapix.inspect_interfaces(probe=True)
+    assert raised.value.interface == "example"
+    assert raised.value.cause is failure
+
+
+@pytest.mark.parametrize(
     ("status", "should_probe"),
     [
         (None, False),
@@ -327,6 +396,40 @@ async def test_inspect_interfaces_only_probes_running_applications(
     assert handler.update.await_count == int(should_probe)
     assert states["object_analytics"].probe_attempted is should_probe
     assert states["object_analytics"].probe_succeeded is should_probe
+
+
+async def test_inspect_interfaces_identifies_parameter_decoder(
+    mock_vapix_request, vapix: Vapix
+) -> None:
+    """Identify a failing group decoder without exposing response values."""
+    mock_vapix_request(
+        ParamRequest,
+        content=b"root.Properties.API.HTTP.Version=3\nroot.Properties.Firmware.Version=private-device-data",
+    )
+    vapix.interfaces = MagicMock(return_value={"params": vapix.params})
+    with pytest.raises(InterfaceInspectionError) as raised:
+        await vapix.inspect_interfaces(refresh_discovery=False, probe=True)
+    error = raised.value
+    assert error.interface == "params"
+    assert isinstance(error.cause, KeyError)
+    assert error.decoder is not None
+    name, line = error.decoder.split(":")
+    assert name == "PropertyParam.decode"
+    assert int(line) > 0
+    assert "private-device-data" not in str(error)
+    assert "private-device-data" not in error.decoder
+
+
+async def test_inspect_interfaces_accepts_ptz_group_without_camera(
+    mock_vapix_request, vapix: Vapix
+) -> None:
+    """Keep raw parameter inspection available without inventing camera settings."""
+    mock_vapix_request(ParamRequest, content=b"root.PTZ.NbrOfSerPorts=0")
+    vapix.interfaces = MagicMock(return_value={"params": vapix.params})
+    states = await vapix.inspect_interfaces(refresh_discovery=False, probe=True)
+    assert states["params"].probe_succeeded
+    assert states["params"].items == 1
+    assert len(vapix.params.ptz_handler) == 0
 
 
 async def test_initialize(http_route_mock, mock_vapix_request, vapix: Vapix):
@@ -489,6 +592,48 @@ async def test_api_request_uses_request_response_type(mock_vapix_request, vapix:
     assert response.data == {}
 
 
+@pytest.mark.parametrize(
+    ("error", "code", "message"),
+    [
+        ({"code": 2100, "message": "Not supported"}, 2100, "Not supported"),
+        ({"code": "2004", "message": "Bad value"}, 2004, "Bad value"),
+        ({"code": 1100}, 1100, ""),
+    ],
+)
+async def test_api_request_raises_reported_errors_on_request(
+    mock_vapix_request, vapix: Vapix, error: dict, code: int, message: str
+):
+    """Read a refused request as empty by default, and raise its reason if asked to."""
+    mock_vapix_request(
+        ListViewAreasRequest,
+        json={"apiVersion": "1.0", "context": "", "method": "list", "error": error},
+    )
+    request = ListViewAreasRequest(api_version="9.0")
+    assert (await vapix.api_request(request)).data == {}
+
+    vapix.raise_api_errors = True
+    with pytest.raises(ApiError) as err:
+        await vapix.api_request(request)
+    assert (err.value.code, err.value.message) == (code, message)
+    assert isinstance(err.value, ResponseError)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        b"root.Brand.Brand=AXIS",
+        b"[]",
+        b'{"data": {}}',
+        b'{"error": "text"}',
+        b'{"error": {"code": true}}',
+        b'{"error": {"code": "unknown"}}',
+    ],
+)
+def test_other_replies_are_not_errors(reply: bytes):
+    """Leave replies without a recognizable error to the request's own decoder."""
+    assert raise_reported_error(reply) is None
+
+
 async def test_api_request_uses_param_request_response_type(
     mock_vapix_request, vapix: Vapix
 ):
@@ -573,6 +718,51 @@ async def test_initialize_api_discovery_unauthorized(http_route_mock, vapix: Vap
     assert vapix.light_control is not None
     assert vapix.mqtt is not None
     assert len(vapix.stream_profiles) == 0
+
+
+def _mock_public_api_discovery(http_route_mock) -> None:
+    """Answer API discovery without credentials and reject everything else."""
+    http_route_mock.post("/axis-cgi/apidiscovery.cgi").respond(
+        json=API_DISCOVERY_RESPONSE,
+    )
+    http_route_mock.post(
+        "",
+        path__in=(
+            "/axis-cgi/basicdeviceinfo.cgi",
+            "/axis-cgi/io/portmanagement.cgi",
+            "/axis-cgi/lightcontrol.cgi",
+            "/axis-cgi/mqtt/client.cgi",
+            "/axis-cgi/param.cgi",
+            "/axis-cgi/streamprofile.cgi",
+            "/axis-cgi/viewarea/info.cgi",
+        ),
+    ).respond(status_code=401)
+
+
+@pytest.mark.parametrize("code", [401, 403])
+async def test_initialize_rejected_credentials(
+    http_route_mock, vapix: Vapix, code: int
+):
+    """Raise Unauthorized when only public APIs could be read."""
+    _mock_public_api_discovery(http_route_mock)
+    http_route_mock.get("/axis-cgi/usergroup.cgi").respond(status_code=code)
+
+    with pytest.raises(Unauthorized):
+        await vapix.initialize()
+
+
+@pytest.mark.parametrize(("code", "text"), [(200, "viewer\nviewer"), (404, "")])
+async def test_initialize_accepted_credentials_without_device_information(
+    http_route_mock, vapix: Vapix, code: int, text: str
+):
+    """Keep going when the account is valid or the user group API is missing."""
+    _mock_public_api_discovery(http_route_mock)
+    http_route_mock.get("/axis-cgi/usergroup.cgi").respond(status_code=code, text=text)
+    http_route_mock.post("/axis-cgi/applications/list.cgi").respond(status_code=401)
+
+    await vapix.initialize()
+
+    assert vapix.serial_number == ""
 
 
 async def test_initialize_api_discovery_unsupported(http_route_mock, vapix: Vapix):
@@ -1030,3 +1220,177 @@ def test_digest_middleware_unavailable(monkeypatch, vapix: Vapix) -> None:
     monkeypatch.setattr(aiohttp, "DigestAuthMiddleware", None, raising=False)
 
     assert vapix._aiohttp_digest_middleware_obj() is None
+
+
+async def test_debug_log_hides_account_passwords(
+    mock_vapix_request, vapix: Vapix, caplog: pytest.LogCaptureFixture
+):
+    """Keep a new account's password out of the request debug log."""
+    mock_vapix_request(CreateUserRequest, text="")
+    caplog.set_level(logging.DEBUG, logger="axis.interfaces.vapix")
+
+    await vapix.api_request(
+        CreateUserRequest(user="joe", pwd="hunter2", sgrp=SecondaryGroup.ADMIN)
+    )
+
+    assert "hunter2" not in caplog.text
+    assert "'pwd': '***'" in caplog.text
+    assert "'user': 'joe'" in caplog.text
+
+
+async def test_debug_log_hides_passwords_in_json_bodies(
+    mock_vapix_request, vapix: Vapix, caplog: pytest.LogCaptureFixture
+):
+    """Hide passwords nested anywhere in JSON request and reply bodies."""
+    mock_vapix_request(
+        ConfigureClientRequest,
+        json={"apiVersion": "1.0", "data": [{"token": "reply-secret"}, 1]},
+    )
+    caplog.set_level(logging.DEBUG, logger="axis.interfaces.vapix")
+
+    await vapix.api_request(
+        ConfigureClientRequest(
+            ClientConfig(Server("192.168.0.1"), password="hunter2", username="joe")
+        )
+    )
+
+    assert "hunter2" not in caplog.text
+    assert "reply-secret" not in caplog.text
+    assert '"password":"***"' in caplog.text
+    assert '"username":"joe"' in caplog.text
+
+
+async def test_debug_log_hides_passwords_in_parameter_lists(
+    mock_vapix_request, vapix: Vapix, caplog: pytest.LogCaptureFixture
+):
+    """Hide password parameters in param.cgi replies and query parameters."""
+    mock_vapix_request(
+        ParamRequest,
+        text="root.SMTP.Password=hunter2\r\nroot.SMTP.User=joe\n",
+    )
+    caplog.set_level(logging.DEBUG, logger="axis.interfaces.vapix")
+
+    await vapix.request(
+        "post", "/axis-cgi/param.cgi", params={"action": "list", "Token": "abc"}
+    )
+
+    log = "\n".join(
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "axis.interfaces.vapix"
+    )
+    assert "hunter2" not in log
+    assert "abc" not in log
+    assert "'Token': '***'" in log
+    assert "root.SMTP.Password=***" in log
+    assert "root.SMTP.User=joe" in log
+
+
+@pytest.mark.parametrize(
+    ("body", "expected"),
+    [
+        (None, None),
+        (b"", b""),
+        (b"1", b"1"),
+        (b"<Envelope>token</Envelope>", b"<Envelope>token</Envelope>"),
+    ],
+)
+def test_redact_body_keeps_bodies_without_secret_fields(
+    body: bytes | None, expected: bytes | None
+):
+    """Log empty, scalar JSON, and XML bodies without secret fields as they are."""
+    assert _redact_body(body) == expected
+
+
+async def test_debug_log_is_not_built_without_debug_logging(
+    mock_vapix_request,
+    vapix: Vapix,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    """Skip redaction work for requests while debug logging is off."""
+    mock_vapix_request(CreateUserRequest, text="")
+    caplog.set_level(logging.INFO, logger="axis.interfaces.vapix")
+    redact = MagicMock()
+    monkeypatch.setattr("axis.interfaces.vapix._redact_body", redact)
+    monkeypatch.setattr("axis.interfaces.vapix._redact_fields", redact)
+
+    await vapix.api_request(
+        CreateUserRequest(user="joe", pwd="hunter2", sgrp=SecondaryGroup.ADMIN)
+    )
+
+    redact.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError(),
+        aiohttp.ClientConnectionError("refused"),
+        aiohttp.ClientError("client error"),
+    ],
+)
+@pytest.mark.parametrize("method", ["api_request_once", "upload_multipart", "probe"])
+async def test_single_requests_raise_request_error_with_cause(
+    monkeypatch, vapix: Vapix, error: Exception, method: str
+) -> None:
+    """Report transport failures from writes, uploads, and probes as RequestError."""
+    monkeypatch.setattr(vapix, "_perform_request", AsyncMock(side_effect=error))
+    calls = {
+        "api_request_once": lambda: vapix.api_request_once(
+            CreateUserRequest(user="joe", pwd="pwd", sgrp=SecondaryGroup.ADMIN)
+        ),
+        "upload_multipart": lambda: vapix.upload_multipart(
+            "/axis-cgi/upload.cgi", aiohttp.FormData(), request_timeout=5
+        ),
+        "probe": vapix.probe,
+    }
+
+    with pytest.raises(RequestError) as caught:
+        await calls[method]()
+
+    assert caught.value.__cause__ is error
+
+
+@pytest.mark.parametrize("method", ["api_request_once", "upload_multipart"])
+async def test_single_requests_are_sent_once(
+    http_route_mock, vapix: Vapix, method: str
+) -> None:
+    """Send writes and uploads once, without a Basic retry or following redirects."""
+    vapix.device.config.auth_scheme = AuthScheme.AUTO
+    route = http_route_mock.post("/axis-cgi/pwdgrp.cgi").respond(
+        401, headers={"WWW-Authenticate": 'Basic realm="AXIS"'}
+    )
+    calls = {
+        "api_request_once": lambda: vapix.api_request_once(
+            CreateUserRequest(user="joe", pwd="pwd", sgrp=SecondaryGroup.ADMIN)
+        ),
+        "upload_multipart": lambda: vapix.upload_multipart(
+            "/axis-cgi/pwdgrp.cgi", aiohttp.FormData({"a": "b"}), request_timeout=5
+        ),
+    }
+
+    with pytest.raises(Unauthorized):
+        await calls[method]()
+    assert route.call_count == 1
+
+    route.respond(302, headers={"Location": "/elsewhere"})
+    with pytest.raises(ResponseError, match="Unexpected device redirect"):
+        await calls[method]()
+    assert route.call_count == 2
+
+
+async def test_api_request_once_raises_reported_errors(
+    mock_vapix_request, vapix: Vapix
+) -> None:
+    """Apply raise_api_errors to writes as well as to ordinary requests."""
+    mock_vapix_request(
+        ListViewAreasRequest,
+        json={"apiVersion": "1.0", "error": {"code": 2100, "message": "No"}},
+    )
+    vapix.raise_api_errors = True
+
+    with pytest.raises(ApiError) as caught:
+        await vapix.api_request_once(ListViewAreasRequest(api_version="1.0"))
+
+    assert caught.value.code == 2100

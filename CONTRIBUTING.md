@@ -52,14 +52,15 @@ Always run the full suite before opening a pull request:
 ```bash
 uv run ruff check .
 uv run ruff format --check .
-uv run mypy axis
-uv run ty check axis
+uv run mypy axis frontend/app script
+uv run ty check axis frontend/app
 uv run pytest
 ```
 
 Mypy remains the required type checker. Ty runs alongside it in a non-blocking
 **Typing (ty, advisory)** CI check; review its diagnostics without suppressing
-them just to make CI pass. Both tools check `axis`, and ty does not honor mypy's
+them just to make CI pass. Both tools check the library (`axis`) and the app
+(`frontend/app`), and ty does not honor mypy's
 `type: ignore` comments. Ty also runs as an advisory pre-commit hook.
 
 For faster iteration, target only the files you changed:
@@ -71,37 +72,46 @@ uv run ruff check axis/<file>.py
 
 Run broader checks only when your change affects shared behavior (for example, base classes, event parsing, or configuration).
 
-CLI development dependencies are included by `uv sync --all-extras`.
-For quick CLI iteration use `uv run pytest tests/cli --no-cov`; this is not a
+The app in `frontend/` and its dependencies are installed by `uv sync`, through the
+root project's `dev` dependency group.
+For quick CLI iteration use `uv run pytest tests/app/cli --no-cov`; this is not a
 coverage acceptance check. The configured full-suite threshold is 100%.
 Zsh must be installed for the real completion tests.
 
-Before publishing CLI packaging or entrypoint changes, also run:
+Before changing packaging or the `axis` command, also run:
 
 ```bash
 uv run python script/check_cli_install.py
 ```
 
-This builds the wheel and installs library-only and CLI-extra profiles into
-temporary environments outside the checkout, verifies package origin, the
-single canonical executable, help for every command path, non-terminal
+This builds the library and the app, checks that the library wheel and source
+archive contain no app code, frontend files, or app dependencies, and installs
+the library alone and then with the app into temporary environments outside the
+checkout. It verifies package origin, that the library installs no executable,
+the app's single `axis` executable, help for every command path, non-terminal
 behavior, and isolated Zsh startup/completion. It downloads runtime
 dependencies and needs network access. It does not change personal shell or
 device configuration. CI runs the same check independently.
 
 For frontend work, use Node.js 24 and the pnpm version pinned in
-`web/package.json`. Run the [frontend checks](README.md#local-web-interface)
-before opening a pull request. Commit `web/pnpm-lock.yaml` and the regenerated
-`axis/web/static/app.js` when they change. Do not edit the generated bundle
+`frontend/web/package.json`. Run the [frontend checks](README.md#local-web-interface)
+before opening a pull request. Commit `frontend/web/pnpm-lock.yaml` and the regenerated
+`frontend/app/web/static/app.js` when they change. Do not edit the generated bundle
 directly. ESLint, Prettier, TypeScript, Vitest, and Playwright run in the
 independent **Frontend** CI job.
+
+Use Vitest controller tests for read ordering, cancellation, cached data, and
+error/retry state combinations. Keep Playwright tests focused on browser
+integration: rendering, navigation, focus, dialogs, and user actions. Preserve
+representative race and retry checks in the browser, without repeating the
+full shared-state matrix for every view.
 
 pnpm waits at least three days after a dependency version is published and
 rejects downgrades in package trust evidence. Keep these policies enabled when
 updating the lockfile. Only esbuild is allowed to run a dependency install script.
 
 If you change a WebSocket command or response, update the shared
-[wire examples](web/tests/fixtures/websocket.json). Python compares them with
+[wire examples](frontend/web/tests/fixtures/websocket.json). Python compares them with
 actual server replies, and TypeScript checks them against the client result types.
 
 Async fixtures use function-scoped event loops, configured explicitly in
@@ -115,18 +125,18 @@ pytest-asyncio configuration warnings.
 - Split large migrations into reviewable commits with one clear objective per commit.
 - For syntax-only migrations, require full lint/type/test validation before merge.
 
-Coverage must stay at or above 95% overall. All new code you introduce must have 100% test coverage. `axis/stream_transport.py` is excluded from the threshold. `TYPE_CHECKING` blocks are automatically excluded.
+The full test suite enforces 100% statement coverage (`fail_under = 100` in `pyproject.toml`), so all new code needs complete test coverage. `TYPE_CHECKING` blocks are automatically excluded.
 
 ## Pre-commit hooks
 
 The repository ships local hooks that refresh dependency lock data when needed
-and run `ruff check --fix`, `ruff format`, `mypy`, and advisory `ty check axis`.
+and run `ruff check --fix`, `ruff format`, `mypy`, and advisory `ty check axis frontend/app`.
 The ty hook always displays diagnostics but does not block commits on type
 findings. Setup or execution errors still fail the hook. The bootstrap script
 installs the hooks automatically; for manual environment setup, install them with:
 
 ```bash
-uv run pre-commit install
+uv run prek install
 ```
 
 If a hook modifies files, stage the changes and re-run the commit:
@@ -149,8 +159,12 @@ The library is split into three layers. Keep changes inside the appropriate boun
 
 ### Shared applications and separation of concerns
 
-Axis remains one repository and distribution. Scale responsibilities with Python
-subpackages, not by making the device library depend on a CLI or graphical app.
+The repository holds two projects in one uv workspace: the device library in
+`axis/`, published to PyPI as `axis`, and the app in `frontend/`, which is never
+published. The app holds the shared application code (`frontend/app/application/`),
+the CLI (`frontend/app/cli/`), the web server (`frontend/app/web/`), and the web client's TypeScript
+sources (`frontend/web/`). Its tests are in `tests/app/`; the library's tests are
+the rest of `tests/`. Do not make the device library depend on the app.
 Home Assistant and other integrations must retain direct access to the device
 library without local registrations, terminal dependencies, or application
 confirmation policies.
@@ -160,45 +174,77 @@ The dependency direction is:
 ```text
 CLI / web presentation adapter
               |
-    axis.application services
+    app.application services
               |
        existing device library
 ```
 
 Applications may also use the local persistence adapter. Core library consumers
 can bypass application services and own their existing sessions and event loops.
-The core does not import `axis.application` or presentation packages; application
-services do not import `axis.cli`, Click, or prompt_toolkit. Architecture tests
-enforce these import boundaries, and installed-wheel checks exercise the
-application services without optional CLI dependencies.
+The library does not import `app` or terminal packages; application services do
+not import `app.cli`, `app.web`, Click, or prompt_toolkit. Architecture tests
+enforce these import boundaries, and the packaging check verifies that the
+published library contains nothing from the app.
 
 | Responsibility | Placement |
 |----------------|-----------|
 | VAPIX request, response, enum, or parser | Existing `axis/models/` feature |
 | Endpoint support, device control, transport, or event handling | Existing library interfaces/transport |
 | Device and handler lifecycle | Existing device/VAPIX orchestration |
-| Reusable application read or mutation workflow | `axis/application/operations.py` |
-| Validate and describe account changes without device access or passwords | `axis/application/accounts.py` |
-| Saved device settings and displayable details without login credentials | `axis/application/records.py` |
-| Save devices in TOML, coordinate writers, and replace completed files | `axis/application/storage.py` |
-| Network discovery without prompts or registration | `axis/application/discovery.py` |
-| CLI arguments, completion, secret input, confirmation, rendering | `axis/cli/` |
-| Local web server, WebSocket API, packaged frontend | `axis/web/` |
-| Web screen navigation and loading state | `web/src/app.ts` |
-| Typed web commands, responses, and WebSocket lifecycle | `web/src/data/` |
-| Reusable Lit presentation and Web Awesome-based Axis controls | `web/src/components/` |
-| Semantic theme tokens and shared presentation styles | `web/src/resources/` |
+| Reusable application read or mutation workflow | The feature's module in `frontend/app/application/operations/`, for example `ports.py`; shared connection and redaction helpers are in `connection.py` |
+| Count the device HTTP requests a piece of work sends, for diagnostics | `frontend/app/application/diagnostics.py` |
+| Keep device connections open between a long-running application's reads | `frontend/app/application/sessions.py` |
+| Do the same work for many devices, a few at a time | `frontend/app/application/concurrency.py` |
+| Run a batch of software updates of any kind and keep its progress; each kind is an `UpdateJob` | `frontend/app/application/update_queue.py` |
+| Describe a firmware update, and check the device after it | `frontend/app/application/firmware_updates.py` |
+| Review application updates on several devices, carry them out, and check what the device then has | `frontend/app/application/application_updates.py` |
+| Compare the applications on several devices with the package folder, without contacting a device | `frontend/app/application/application_overview.py` |
+| Public firmware repository lookup, version discovery, and release listings | `frontend/app/application/firmware_online.py` |
+| Download, inspect, and publish pinned firmware images without installing them | `frontend/app/application/firmware_download.py` |
+| Validate and describe account changes without device access or passwords | `frontend/app/application/accounts.py` |
+| Saved device settings and displayable details without login credentials | `frontend/app/application/records.py` |
+| Save devices in TOML, coordinate writers, and replace completed files | `frontend/app/application/storage.py` |
+| Reuse what was read from a file until the file changes | `frontend/app/application/file_memory.py` |
+| Network discovery without prompts or registration | `frontend/app/application/discovery.py` |
+| CLI arguments, completion, secret input, confirmation, rendering | `frontend/app/cli/` |
+| Local web server, WebSocket API, packaged frontend | `frontend/app/web/` |
+| Web command: its handler, and its text for a timeout or an unreachable device | One entry in a command table; see `frontend/app/web/server/commands.py` |
+| Carry out one kind of update from the web server's queue, with no other change running on the device | An `_Updater` in `frontend/app/web/server/update_jobs.py` |
+| Read and save a device view on the web server's own initiative, for one device or all | `_refresh_view` in `frontend/app/web/server/device_commands.py`, with `for_each` for several |
+| Web connection lifecycle, top-level navigation, and feature composition | `frontend/web/src/app.ts` |
+| Per-device view data, read lifecycle, cache hydration, and status | `frontend/web/src/controllers/` |
+| Web feature workflows, drafts, actions, and feature-specific presentation | `frontend/web/src/features/` |
+| Typed web commands, responses, and WebSocket lifecycle | `frontend/web/src/data/` |
+| Reusable Lit presentation and Web Awesome-based Axis controls | `frontend/web/src/components/` |
+| Semantic theme tokens and shared presentation styles | `frontend/web/src/resources/` |
+
+For frontend ownership and preserved interaction rules, see
+[Web interface behavior and ownership](frontend/web/FRONTEND_DESIGN.md). Feature
+controllers own their state and actions; presentation consumes that state
+and typed actions. Keep shared controls independent of device and settings
+workflows, and use narrow callbacks rather than giving features the entire
+application shell.
 
 Do not put every dataclass in `axis/models/`. Device protocol models remain
 separate from saved device registrations, proposed account changes, and screen
 state. Keep API-specific enums and parsing close to their feature. The current
-separation does not reorganize models, interfaces, VAPIX, or their public imports.
-A future device-capability layer or feature regrouping needs a separate proposal.
+separation does not reorganize VAPIX or remove existing device-library imports.
+Event models and handlers are grouped in event subpackages, with their previous
+imports retained. A future device-capability layer or further feature regrouping
+needs a separate proposal.
 
 ### Supported Python APIs and import paths
 
-Choose an API by who manages the device connection, not by which interface the
-user sees. A graphical application does not need to import CLI code.
+Only the device library is a Python API for others. Home Assistant and other
+integrations depend on it, so its imports and behavior stay compatible:
+`axis.device`, `axis.errors`, `axis.interfaces`, `axis.models`, `axis.rtsp`,
+`axis.stream_manager`, `axis.stream_transport`, and `axis.websocket`.
+
+`app.application`, `app.cli`, and `app.web` are used by people, through the
+`axis` command and the web client. Treat their code as internal: move, rename, or
+remove it when that makes it simpler, without keeping old imports. What must keep
+working is what a person sees: documented commands, their output formats, saved
+device registrations, and the web client.
 
 #### Device library: integrations manage their own connections
 
@@ -219,24 +265,39 @@ device lifecycle.
 Existing documented feature handlers in `axis.interfaces`, request/response
 types and enums in `axis.models`, and event/stream APIs remain available at their
 current import paths. Device exceptions remain available from `axis.errors` and
-the existing `axis` exports. This PR does not remove or move those APIs, or require
-integrations to adopt application records, a local registry, or CLI dependencies.
+the existing `axis` exports. Add a new error class under the existing
+hierarchy (README, "Errors"); never move a class under `RequestError` or out
+of `AxisException`, because Home Assistant decides between retrying and
+asking for new credentials by those bases. `tests/test_home_assistant_imports.py`
+guards that classification. Integrations do not need to adopt application
+records, a local registry, or CLI dependencies.
 
-#### Shared application APIs: operations manage their own connections
+Event implementations are defined in `axis.models.events.event`,
+`axis.models.events.event_instance`, `axis.interfaces.events.event_manager`, and
+`axis.interfaces.events.event_instances`. The corresponding paths without
+`.events` remain available and expose the same objects. Previously serialized
+objects referencing those paths can still be read; newly serialized objects
+reference the new defining modules and may not be readable by older releases.
 
-Use these defining modules for new applications and third-party consumers:
+#### Shared application functions: operations manage their own connections
 
-| Purpose | Import from | Supported entry points |
+The CLI and web client share these entry points. Use the defining modules when
+adding a feature to either of them:
+
+| Purpose | Import from | Entry points |
 |---------|-------------|------------------------|
-| Find devices on the local network | `axis.application.discovery` | `discover_axis_devices` |
-| Describe connections and read results | `axis.application.records` | `ConnectionSettings`, `DeviceRecord`, `DeviceSummary`, `DiscoverySnapshot`, `HealthSnapshot` |
-| Save and select local registrations | `axis.application.storage` | `DeviceRegistry`, `default_config_path` |
-| Identify a device or read its information | `axis.application.operations` | `identify`, `read_health`, `list_apis`, `list_interfaces`, `read_interface`, `parameters`, `list_events`, `list_accounts` |
-| Receive live events | `axis.application.operations` | `listen` |
-| Validate and review account changes | `axis.application.accounts` | `validate_account_username`, `prepare_account_change`, `AccountChange`, `AccountChangeResult` |
-| Execute an approved account change | `axis.application.operations` | `apply_account_change` |
-| Convert data for safe display/export | `axis.application.operations` | `normalize_payload` |
-| Handle application failures | `axis.application.errors` | `ErrorKind`, `OperationError`, `StorageError` |
+| Find devices on the local network | `app.application.discovery` | `discover_axis_devices` |
+| Describe connections and read results | `app.application.records` | `ConnectionSettings`, `DeviceRecord`, `DeviceSummary`, `DiscoverySnapshot`, `HealthSnapshot` |
+| Save and select local registrations | `app.application.storage` | `DeviceRegistry`, `default_config_path` |
+| Identify a device or read its information | `app.application.operations` | `identify`, `read_health`, `list_apis`, `list_interfaces`, `read_interface`, `parameters`, `list_events`, `list_accounts` |
+| Read the applications on several devices, and compare them with a folder of packages | `app.application.operations`, `app.application.application_overview` | `read_applications`, `compare_applications`, `newest_packages` |
+| Receive live events | `app.application.operations` | `listen` |
+| Validate and review account changes | `app.application.accounts` | `validate_account_username`, `prepare_account_change`, `AccountChange`, `AccountChangeResult` |
+| Execute an approved account change | `app.application.operations` | `apply_account_change` |
+| Start and stop sirens, lights and profiles | `app.application.operations` | `start_siren_and_light`, `stop_siren_and_light` |
+| Start, stop and configure sirens and lights (Siren and light configuration API) | `app.application.operations` | `start_siren_light_pattern`, `start_siren_light_profile`, `stop_siren_light_tasks`, `change_siren_light_task`, `set_siren_light_default_beam_shape`, `check_siren_light_health`, `set_siren_light_maintenance_mode`, `add_siren_light_profile`, `remove_siren_light_profile`, `add_siren_light_profile_function`, `remove_siren_light_profile_function`, `change_siren_light_profile_function` |
+| Convert data for safe display/export | `app.application.operations` | `normalize_payload` |
+| Handle application failures | `app.application.errors` | `ErrorKind`, `OperationError`, `StorageError`, `next_step` |
 
 `discover_axis_devices` only returns network observations. Applications that
 choose to trust local announcements can explicitly pass those results and the
@@ -252,66 +313,82 @@ an account-change review; changing the connection host does.
 For example:
 
 ```python
-from axis.application.operations import read_health
-from axis.application.records import DeviceRecord, HealthSnapshot
-from axis.application.storage import DeviceRegistry
+from app.application.operations import read_health
+from app.application.records import DeviceRecord, HealthSnapshot
+from app.application.storage import DeviceRegistry
 ```
 
-Import application symbols from these modules, not from `axis.cli` or an assumed
-package-root facade. `axis.application` currently does not re-export this table's
-symbols. A saved registry is optional: callers can construct a `DeviceRecord`
-from connection settings instead. These operations open and close their own
+Import these names from the modules above, not from `app.application` itself. A
+saved registry is optional: callers can construct a `DeviceRecord` from
+connection settings instead. These operations open and close their own
 connections; they do not borrow an integration's existing `AxisDevice` session.
 
-Public means intended for consumer use, not supported by every device or account.
 Handle feature availability and failures. Use exception types for library errors,
 and `OperationError.kind`/`outcome_unknown` for application recovery decisions,
 rather than matching human-readable error messages.
 
-#### Retained compatibility imports: keep working, but do not build on them
+`list_apis` preserves advertised API fields and adds an optional `interface_name`
+when the library has a handler for that API ID. It discovers this binding locally,
+without initializing or probing that handler. Consumers must allow optional
+fields; APIs without a corresponding handler omit the binding.
 
-| Existing path | Preferred path for new code |
-|---------------|-----------------------------|
-| `axis.cli.operations` device-operation re-exports | `axis.application.operations`; exceptions from `axis.application.errors` |
-| `axis.cli.storage` record/registry re-exports | `axis.application.records`, `axis.application.storage`, `axis.application.errors` |
-| `discover_axis_devices` re-exported by `axis.cli.main` or `axis.cli.packs.devices` | `axis.application.discovery.discover_axis_devices` |
+`read_interface` returns a handler's items. When a handler's useful data is not
+its items, such as MQTT settings or the Siren and light API's capabilities and
+running operations, give it one composed read in `read_interface` that returns
+a dictionary of named parts from a single connection. The CLI's `api read`, the
+CLI commands built on it, and the web client's interface dialog then show the
+same data.
 
-These imports remain in place for existing callers. Their presence, including
-names in `__all__`, does not make CLI internals a reusable application API.
-No compatibility import is removed or given a new deprecation warning here.
-
-Within application operations, `health` retains the four-field dictionary for
-existing callers; prefer `read_health` for a typed result with target and read
-time. `change_account` retains the older direct executor; new applications should
-use `prepare_account_change` and `apply_account_change` for review, authorization,
-and device identity checks. Lower-level device-library account controls remain
-available to integrations that manage their own policies.
-
-#### Internal implementation: not a third-party contract
-
-Underscore-prefixed helpers, CLI command callbacks, `Runtime`, completion/menu
-machinery, and the earlier `axis.cli.core`/`axis.cli.packs` router implementation
-are internal. Implementation constants such as `STARTUP_TIMEOUT` are not
-configuration APIs, even if an older module re-exports them. Importability or a
-name without an underscore alone does not establish a supported API.
+Use `prepare_account_change` and `apply_account_change` for review, authorization,
+and device identity checks when changing accounts. Lower-level device-library
+account controls remain available to integrations that manage their own policies.
 
 Scripts should use documented `axis` commands and output formats rather than
-importing command callbacks. Python applications should use the library or
-application APIs above, not launch the CLI to reach device operations.
+importing Python code from the CLI.
 
-Changes to supported imports, signatures, result fields/output shapes, connection
+Changes to the device library's imports, signatures, result fields, connection
 ownership, or error meanings require explicit compatibility review and relevant
-release/migration documentation. Keep compatibility exports distinct from new
-public APIs when adding functionality; do not silently widen the supported
-surface by importing a helper into another module.
+release/migration documentation.
 
-### Public contracts and ownership
+### Contracts and ownership
 
-The APIs above follow these state and connection ownership rules.
+The functions above follow these state and connection ownership rules.
 `DeviceRecord.summary()` returns an immutable
 `DeviceSummary` with no login username/password. `OperationError.kind` uses
 `ErrorKind`; `outcome_unknown` means a write may have completed without a clear
-response from the device.
+response from the device. An HTTP error status without its own kind (anything
+but 401, 403, 404 and 405, `ServerError` included) is `ErrorKind.RESPONSE`,
+and the message ends with "The device answered HTTP <status>."
+`OperationError.http_status` keeps that status.
+
+A handler's `update()` returns False alike for a refused login and for an API
+the device does not have. When an operation cannot go on without the data, raise
+`await _unavailable(device, message)` from `operations/connection.py`: it asks
+the device once more, and names the login when that is what failed.
+
+`next_step(error, request_log=...)` gives the one thing to try after a failure,
+by kind (and by status for 5xx replies), or None for invalid input, conflicts
+and unknown outcomes. Each frontend shows it after the error: the CLI prints
+`Next step: …` under `Error: …`, and the web server appends it to the message
+with `device_error_text`, for commands and uploads alike, unless the command
+replaced the message with its own advice, or the failure is a connection or
+timeout, whose web messages already say what to check. An event stream keeps
+its own words for those as well, so it uses `with_next_step`.
+`request_log` names that frontend's request log in its own words. Write an
+operation's message to say what failed, and leave the advice to `next_step`;
+when a new kind needs advice, add it there, not to individual messages.
+
+Device requests are recorded in the application layer, never in the device
+library: `app.application.diagnostics` traces the app's own aiohttp sessions,
+redacts secrets before anything is kept, and stores the latest requests per
+device address, with the request body and the reply's body once it is read,
+while `record_device_requests(log)` is active. `redact_body` in
+`app.application.redaction` hides the secrets of requests and replies alike.
+A body may be cut short, so it finds them without parsing. When a new shape can
+carry credentials, add it there with a case in `test_redaction.py`. An ID whose
+name only looks like a secret, such as `CredentialId`, is named in `_IDENTIFIERS`
+there, and then shows everywhere. The CLI's
+`--trace` and the web server's Device requests panel both read such a log.
 
 Application functions can be awaited directly: they do not prompt, print, exit,
 start an event loop, or choose a selected device. The CLI owns its runner; other
@@ -371,7 +448,7 @@ Before adding or moving functionality:
 
 1. Identify its responsibility, consumers, and state/lifecycle owner.
 2. Search for existing behavior and choose the lowest appropriate layer.
-3. Verify dependency direction and supported public import paths.
+3. Verify dependency direction and, for the device library, public import paths.
 4. Preserve CLI output shapes, exit statuses, and device-library contracts.
 5. Add focused tests for the changed behavior and update this guide if needed.
 
@@ -400,6 +477,44 @@ Handlers declare the phases they participate in via `handler_groups` on the `Api
 - `APPLICATION` — initialized after application loading.
 
 Override `should_initialize_in_group()` to customize eligibility within a phase. See [`axis/interfaces/light_control.py`](axis/interfaces/light_control.py) for a concrete fallback example.
+
+### Adding a Device Configuration API
+
+Device Configuration has its own discovery catalog and is not loaded during
+device initialization. When adding an API:
+
+1. Compare the published API documentation with the device-provided
+   documentation, model, and OpenAPI specification when available. Inventory
+   the properties and operations, their request and response shapes, and
+   permissions. Record omissions, conflicting documentation, and unresolved
+   schema questions rather than inferring defaults or claiming full support.
+   Treat device-provided data as untrusted and review it before sharing.
+2. Put request and response models in `axis/models/device_configuration/` and
+   the handler in `axis/interfaces/device_configuration/`. Extend
+   `DeviceConfigurationHandler`, declare the configuration API ID and major
+   version, and register the handler on `DeviceConfiguration` as an
+   `_handler` attribute. Preserve the existing
+   `device_configuration.<name>` interface naming. Use the configuration
+   catalog and its released-version, endpoint, and freshness checks rather
+   than CGI API discovery; do not add automatic initialization.
+3. Validate advertised paths using the existing helpers. Surface authentication,
+   permission, unsupported, and malformed-response errors. Invalidate cached
+   settings when discovery is refreshed or a write is attempted; a failed write
+   may have changed the device. Send writes and side-effecting actions once,
+   report uncertain outcomes, and read current state before deciding on a retry.
+4. Document supported API and firmware versions and the evidence for them.
+   Do not assume that older firmware uses the same methods or payloads. State
+   what was not verified on a physical device.
+5. Check that advertised versions appear in the web APIs list and that the
+   registered interface is discoverable. Decide explicitly which implemented
+   operations need CLI or web controls; discovery alone does not provide
+   controls. Follow [Web interface behavior and ownership](frontend/web/FRONTEND_DESIGN.md)
+   for source labels, freshness, and interactions.
+6. Add focused tests for catalog support and registration, versions and paths,
+   request and response shapes, invalid input and failure responses, and cache
+   freshness. Test writes and actions for single-attempt behavior and uncertain
+   outcomes, and cover any new CLI or web interactions. Use existing fixtures;
+   distinguish mocked results from real-device validation.
 
 ### Terminal UX guidelines
 
@@ -451,6 +566,11 @@ This explains the purpose and connection lifetime instead of relying on
 
 ## Adding a new API handler
 
+Start from real responses. For a VAPIX JSON API, read them from a registered
+device with `axis api probe PATH METHOD`, or with Probe an API… in the web
+client's APIs view, and base the models and test fixtures on them instead of
+only on the documentation's examples.
+
 1. Add a model in `axis/models/<name>.py` — dataclass(es), enums with `_missing_` fallbacks, and any parsing helpers.
 2. Add a handler in `axis/interfaces/<name>.py` — extend `ApiHandler`, declare `api_id`, `handler_groups`, and implement `_api_request()`.
 3. Register the handler on `Vapix` in [`axis/interfaces/vapix.py`](axis/interfaces/vapix.py).
@@ -484,7 +604,22 @@ def __post_init__(self) -> None:
 
 - Use `xmltodict.parse()` with `process_namespaces=True` and the relevant `namespaces` mapping.
 - Always normalize the parsed root to a `dict` before traversing — never assume a fixed shape.
-- Use the `traverse()` helper in [`axis/models/event.py`](axis/models/event.py) for nested key access.
+- Use the `traverse()` helper in [`axis/models/events/event.py`](axis/models/events/event.py) for nested key access.
+
+To support a new event topic, add it to `EventTopic` in the same file, and to the
+tables below it when they apply. RTSP, WebSocket, MQTT and the events made from a
+device's declarations all read them, so a topic means the same everywhere:
+
+- `TOPIC_TO_SOURCE_ITEM` and `TOPIC_TO_STATE_ITEM`, when its events have several
+  source or data items. Name the one that identifies the event and the one that is
+  its state. Never rely on the order in which a device sends them.
+- `KNOWN_FALSE_STATES`, when it has a word of its own for that nothing goes on,
+  and `TOPIC_TO_INACTIVE_STATE`, so that an event made from a declaration starts
+  there.
+
+Use what a device really sends as test data: `axis events listen --all --json` for
+events, and `axis events list --json` for declarations. Leave out serial numbers
+and IDs that belong to the device.
 
 ### Type annotations
 
@@ -514,7 +649,33 @@ If an interface method intentionally preserves a legacy `bytes` return type, unw
 
 ## Tests
 
-Tests live in `tests/` and mirror the `axis/` structure. Use the nearest relevant test module for any behavior change.
+Use the nearest relevant test file for any behavior change:
+
+| Code | Tests |
+|------|-------|
+| Device library | `tests/test_<area>.py`, for example `tests/test_mqtt.py` |
+| Device applications such as VMD4 | `tests/applications/` |
+| Device parameters | `tests/parameters/` |
+| `frontend/app/application/` | `tests/app/application/` |
+| `frontend/app/cli/` | `tests/app/cli/` |
+| `frontend/app/web/` | `tests/app/web/` |
+
+Device operations (`frontend/app/application/operations/`) have one module per
+feature, and their tests mirror them in `tests/app/application/operations/`, for
+example `ports.py` and `test_ports.py`. Callers use the package,
+`operations.set_port_state`; a test that replaces something an operation uses
+patches the module where it is used, such as `operations.connection.AxisDevice`.
+The tests' `conftest.py` provides a saved device (`record`) and a fake device
+(`device`).
+
+When a second test file needs the same fixture, move it to the nearest shared
+`conftest.py`. Put shared functions in that folder's `helpers.py` instead of
+importing them from another test file; a test checks that test files do not import
+each other.
+
+Keep an example device response in the test file that uses it. When a second file
+needs it, move it to `tests/response_fixtures.py`. Event XML is in
+`tests/event_fixtures.py` and RTP packets are in `tests/packet_fixtures.py`.
 
 ### Fixtures
 
@@ -647,6 +808,10 @@ future contributors.
 
 `asyncio_mode = "auto"` is configured — write `async def test_*` without any extra decorator.
 
+Do not expect an order between things that run at the same time, such as two tasks
+that each read a file in a thread. They usually finish in the same order, but not on
+a busy machine. Compare them with `sorted()`, unless the code promises the order.
+
 ### Future extraction policy
 
 The current recommended architecture is the hybrid pattern already in this repository:
@@ -674,5 +839,6 @@ If extraction is justified later, extract locally first while keeping `tests/con
   ```
 
 - Keep each PR focused. Don't mix unrelated fixes or refactors.
+- When a change adds or changes a pattern, component, API, or convention, update the documents that state its rules in the same PR, so the next extension follows a clear rule. "Documentation Kept In Step" in `.github/copilot-instructions.md` lists where each kind of rule lives.
 - If pre-existing tests, typing, or linting fail for reasons unrelated to your change, note that clearly in the PR description rather than fixing unrelated code.
-- Ensure all required checks pass (Ruff, mypy, pytest with ≥95% coverage) before requesting review.
+- Ensure all required checks pass (Ruff, mypy, pytest with 100% coverage) before requesting review.
