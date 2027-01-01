@@ -34,10 +34,15 @@ class IoLightControlHandler(ApiHandler[LightControlParam]):
         return dict(self.vapix.params.light_control_handler.items())
 
     async def set_intensity(self, light_id: str, intensity: int) -> None:
-        """Set intensity in percent, where 0 turns the light off."""
+        """Set intensity in percent, where 0 turns the light off.
+
+        Raises KeyError for an unknown light, since the device accepts any light.
+        """
         if not 0 <= intensity <= 100:
             msg = f"Intensity must be between 0 and 100, got {intensity}"
             raise ValueError(msg)
+        if light_id not in self:
+            raise KeyError(light_id)
         await self.vapix.api_request(SetIoLightIntensityRequest(light_id, intensity))
 
     async def get_intensity(self, light_id: str) -> float:

@@ -76,6 +76,18 @@ async def test_io_lights(mock_intensity_request, axis_device: AxisDevice) -> Non
     assert mock_intensity_request.calls.last.request.url.params == {"action": "L1:0"}
 
 
+@pytest.mark.usefixtures("mock_param_request")
+async def test_set_intensity_unknown_light(
+    mock_intensity_request, axis_device: AxisDevice
+) -> None:
+    """Reject a light the device does not have without contacting the device."""
+    await axis_device.vapix.initialize_param_cgi(preload_data=False)
+
+    with pytest.raises(KeyError, match="1"):
+        await axis_device.vapix.io_light_control.set_intensity("1", 40)
+    assert not mock_intensity_request.called
+
+
 @pytest.mark.parametrize("intensity", [-1, 101])
 async def test_set_intensity_out_of_range(
     mock_intensity_request, axis_device: AxisDevice, intensity: int
